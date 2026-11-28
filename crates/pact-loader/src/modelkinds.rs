@@ -123,7 +123,7 @@ fn walk(
         };
         if field.names.iter().any(|n| n == "pact:models") {
             if !field.model_kind.is_empty() {
-                for id in crate::workflows::list(&entry.node) {
+                for id in crate::pins::ids(&entry.node) {
                     held(id, &group.name, &field.name, &field.model_kind, rows, diags);
                 }
             }

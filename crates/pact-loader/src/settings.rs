@@ -50,11 +50,10 @@ pub fn check(document: &Node, builtin: &str, diags: &mut Diagnostics) {
         let mut models: Vec<String> = entry
             .node
             .get("model")
-            .map(crate::workflows::list)
+            .map(crate::pins::id_words)
             .into_iter()
             .flatten()
-            .filter_map(Node::as_str)
-            .map(|s| s.trim().to_string())
+            .map(str::to_string)
             .collect();
         if models.is_empty() {
             models.extend(default.clone());

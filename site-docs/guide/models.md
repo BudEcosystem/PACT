@@ -31,6 +31,23 @@ needs:
 catalogue `context-window`, which `accept-when:` (or `needs.context-at-least:`)
 holds it to.
 
+An entry of `model:` may also be written long, to keep the name the system that
+runs the agent gives what serves that model — a deployment, an endpoint:
+
+```yaml title="agents/desk/agent.yaml — a pin with the host's name for it"
+model:
+  - { id: qwen2.5-14b-instruct, alias: prod-14b }
+  - qwen2.5-7b-instruct             # a fallback, written short
+```
+
+`{id, alias}` pins exactly what `id` alone pins: the id is held to the
+catalogue, to `allow-egress:` and to the model's kind as a short entry is, and
+the alias is resolved by nothing here. A host that exported the tree reads it to
+find its own deployment again; every other runtime reads the id. The same
+`alias:` line is written on an agent, a resource, a skill (in `SKILL.md`), a
+policy, an interceptor and a port, each the host's own name for what it stands
+for.
+
 ## A setting the model would throw away is refused
 
 Not every model takes every setting. In the code PACT runs on, OpenAI's models

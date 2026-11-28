@@ -15,6 +15,20 @@
         "concern": "one of none, low, high",
         "why": "text"
       },
+      "policy-settings": {
+        "approvals": {
+          "mode": "enforce",
+          "callers": [
+            "agents"
+          ]
+        },
+        "redact-card-numbers": {
+          "mode": "enforce",
+          "callers": [
+            "agents"
+          ]
+        }
+      },
       "instructions": "Look at this refund request and say whether anything about it looks wrong.\n\nThings worth noticing:\n\n- The same customer has asked for several refunds recently.\n- The delivery address does not match previous orders.\n- The photo does not show the item that was ordered.\n- The story changed between messages.\n\nSay \"none\" unless you can point at something specific. Being suspicious\nwithout a reason is worse than being wrong."
     },
     "policy-checker": {
@@ -26,6 +40,20 @@
       "answers-with": {
         "allowed": "yes or no",
         "clause": "text"
+      },
+      "policy-settings": {
+        "approvals": {
+          "mode": "observe",
+          "callers": [
+            "agents"
+          ]
+        },
+        "redact-card-numbers": {
+          "mode": "enforce",
+          "callers": [
+            "agents"
+          ]
+        }
       },
       "instructions": "You are given the details of a purchase and what went wrong.\n\nSay whether our refund policy allows a refund, and quote the exact part of the\npolicy that decides it.\n\nDo not consider whether the customer seems honest. That is someone else's job.\nIf the policy genuinely does not cover the situation, say so plainly rather\nthan guessing."
     },
@@ -80,6 +108,29 @@
           "when": "the model is smaller and skips steps",
           "says": "Always look the order up with the ticket tool before deciding anything.",
           "steps-at-most": 6
+        }
+      },
+      "policy-settings": {
+        "approvals": {
+          "mode": "enforce",
+          "callers": [
+            "end-users",
+            "events"
+          ],
+          "remember-approval": "no"
+        },
+        "redact-card-numbers": {
+          "mode": "enforce"
+        },
+        "stop-runaway-refunds": {
+          "mode": "enforce",
+          "when": [
+            {
+              "fact": "channel",
+              "op": "eq",
+              "value": "slack"
+            }
+          ]
         }
       },
       "instructions": "You decide whether a customer should get a refund.\n\nWork in this order:\n\n1. Read the ticket and find out what was bought, when, and what went wrong.\n2. Ask **policy-checker** whether our policy allows a refund for this case.\n3. Ask **fraud-checker** whether anything about the request looks wrong.\n4. Make the call.\n\nRules you must never break:\n\n- Never approve a refund for something bought more than 30 days ago.\n- Never promise a date. Say \"within 5 working days\" and nothing more specific.\n- If policy-checker and fraud-checker disagree, decline and explain that a\n  person will look at it.\n\nAlways give your reason in one plain sentence. The customer reads it.",
@@ -428,8 +479,13 @@
       "kind": "inbound-call",
       "through": "helpdesk",
       "answers": "refund-desk",
+      "reached-in": "support@",
+      "category": "email",
+      "arrives-as": [
+        "email.received"
+      ],
       "same-conversation-when": [
-        "they are replies to the same email"
+        "thread"
       ],
       "who-can-reach-it": [
         "anyone who emails support@"
@@ -440,8 +496,13 @@
       "kind": "conversation",
       "through": "slack",
       "answers": "refund-desk",
+      "reached-in": "#support",
+      "category": "chat",
+      "arrives-as": [
+        "message"
+      ],
       "same-conversation-when": [
-        "they are in the same thread"
+        "thread"
       ],
       "who-can-reach-it": [
         "people in our Slack workspace"
@@ -451,6 +512,7 @@
       "description": "Summarise the week's refund decisions for the team.",
       "kind": "schedule",
       "every": "Friday at 4pm",
+      "in-time-zone": "America/Chicago",
       "answers": "refund-desk",
       "says": "Summarise this week's refund decisions. How many approved, how many\ndeclined, and anything a person had to step in on.",
       "if-still-running": "skip"

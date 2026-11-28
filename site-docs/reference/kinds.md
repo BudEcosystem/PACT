@@ -1,11 +1,11 @@
-# The 72 kinds
+# The 77 kinds
 
 Generated from `spec/schema.yaml`. Every kind, what it is for, and how
 many fields it has. You do not need to learn these — `pact check` names the
 right one when you need it.
 
 
-**72 kinds.** A kind is a *shape a document can take*, not a file you must
+**77 kinds.** A kind is a *shape a document can take*, not a file you must
 write: most workspaces use a dozen.
 
 
@@ -14,10 +14,13 @@ write: most workspaces use a dozen.
 | Kind | Fields | Core fields |
 |---|---:|---|
 | `action` | 22 | `description`, `topics`, `takes`, `reads-only`, `needs-a-person` |
-| `agent` | 30 | `name`, `description`, `instructions`, `team`, `teamwork` |
+| `agent` | 32 | `name`, `description`, `instructions`, `team`, `teamwork` |
+| `policy-setting` | 4 | — |
+| `run-condition` | 4 | — |
+| `model-pin` | 2 | `id` |
 | `loop` | 4 | `description`, `based-on` |
 | `knowledge` | 15 | `description`, `topics`, `documents`, `passages-at-most`, `must-cite` |
-| `skill` | 14 | `name`, `description`, `use-when`, `do-not-use-when`, `if-unsure` |
+| `skill` | 19 | `name`, `description`, `use-when`, `do-not-use-when`, `if-unsure` |
 | `stage` | 32 | `does`, `says`, `asks`, `call`, `may-call` |
 | `tool` | 17 | `description`, `connect`, `url`, `method`, `says` |
 | `program` | 7 | `description` |
@@ -56,8 +59,8 @@ write: most workspaces use a dozen.
 | Kind | Fields | Core fields |
 |---|---:|---|
 | `credential-reference` | 1 | `by-reference` |
-| `interceptor` | 6 | `description`, `when`, `applies-to`, `may`, `rules` |
-| `policy` | 2 | `applies-to`, `ask-a-person` |
+| `interceptor` | 7 | `description`, `when`, `applies-to`, `may`, `rules` |
+| `policy` | 3 | `applies-to`, `ask-a-person` |
 | `question` | 20 | `description`, `says`, `answer`, `shows`, `asked-of` |
 | `question-rule` | 4 | `when`, `because`, `question`, `first-times` |
 | `redaction` | 2 | `description`, `hide` |
@@ -97,8 +100,10 @@ write: most workspaces use a dozen.
 |---|---:|---|
 | `bundle` | 5 | `description`, `version`, `from`, `brings` |
 | `plugin` | 7 | `description`, `if-it-cannot-be-loaded` |
-| `port` | 22 | `description`, `kind`, `every`, `says`, `if-still-running` |
-| `resource` | 14 | `resource-kind`, `endpoint`, `auth`, `asks-to-connect`, `description` |
+| `port` | 26 | `description`, `kind`, `every`, `says`, `if-still-running` |
+| `resource` | 20 | `resource-kind`, `endpoint`, `auth`, `capability`, `asks-to-connect` |
+| `sandbox-size` | 2 | — |
+| `sandbox-network` | 3 | — |
 | `published` | 5 | — |
 | `published-tool` | 4 | — |
 | `teamwork` | 9 | `may-start`, `waits-for`, `enough-is`, `gives-up-after`, `starts` |

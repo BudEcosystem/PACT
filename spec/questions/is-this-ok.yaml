@@ -20,10 +20,11 @@
 #   because:   which tool is about to do what, in the action's own words
 #   shows:     the values that action was called with
 #
-# What this file cannot know is who, in your organisation, decides. So it names
-# whoever is running the agent — the only party PACT can be sure exists. Naming
-# a real team is the one thing that needs the longer form (a question of your
-# own and a rule in `policies/`), and that form wins wherever both are written.
+# What this file cannot know is who, in your organisation, decides. So it asks
+# the requester — the person whose request the run is answering, the only party
+# PACT can be sure exists. Naming a real team is the one thing that needs the
+# longer form (a question of your own and a rule in `policies/`), and that form
+# wins wherever both are written.
 
 description: The yes-or-no PACT puts when an action says it needs a person and nothing else is written.
 
@@ -33,10 +34,14 @@ answer:
   approved: yes or no
   because: text
 
-# Not a team name, because this file does not know your teams. Whoever is
-# running the agent is the one party that certainly exists; write your own
-# question if the decision belongs somewhere else.
-asked-of: [whoever-is-running-this]
+# Not a team name, because this file does not know your teams. The requester is
+# the one party that certainly exists; write your own question if the decision
+# belongs somewhere else.
+#
+# `the-requester` and not `whoever-is-running-this`, which is no word `asked-of:`
+# has: it was read as the name of a team nobody belongs to, so a host routing
+# asks by kind found a team with no members and asked nobody.
+asked-of: [the-requester]
 
 answer-within: 30m
 

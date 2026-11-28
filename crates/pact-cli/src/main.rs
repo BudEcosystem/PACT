@@ -12,7 +12,9 @@
 mod digests;
 mod discover;
 mod egress;
+mod reporting;
 mod suites;
+mod target;
 
 use anyhow::{Result, bail};
 use camino::{Utf8Path, Utf8PathBuf};
@@ -47,6 +49,18 @@ PATH defaults to the current directory.
 
 OPTIONS:
     --quiet               Only print problems, not the summary
+    --json                For `check`, `show`, `waits` and `discover`: the
+                          problems as one JSON object, for a program to read.
+                          `check` prints it on stdout in place of its report;
+                          the other three print it on stderr and keep stdout
+                          exactly as it was. The exit code is the same either
+                          way.
+    --target <table.yaml> For `pact check`: a host's table of what it keeps of
+                          each field (`<group>.<field>: {outcome: carried |
+                          mapped | loss, how}`), and the report of every field
+                          this tree writes against it — carried, mapped or
+                          lost, per agent, and every written field the table
+                          does not mention.
     --deny-warnings       Fail the run on a warning as well as on a problem. For
                           a pipeline, where a run with warnings and a run
                           without them are the same green tick.
@@ -84,6 +98,8 @@ OPTIONS:
 /// honest about this list rather than merely adjacent to it.
 const OPTIONS: &[&str] = &[
     "--quiet",
+    "--json",
+    "--target",
     "--unsafe-spec",
     "--deny-warnings",
     "--base-url",
@@ -96,6 +112,7 @@ const OPTIONS: &[&str] = &[
 
 /// The options that are followed by a value, which is theirs and not a path.
 const TAKES_A_VALUE: &[&str] = &[
+    "--target",
     "--base-url",
     "--to",
     "--run-inputs",
@@ -158,7 +175,15 @@ fn main() {
     match run() {
         Ok(code) => std::process::exit(code),
         Err(e) => {
-            eprintln!("error: {e}");
+            // `--json` promises one object a program can parse, so a command that
+            // read nothing says so in that shape too, rather than in a line the
+            // program would have to recognise.
+            let args: Vec<String> = std::env::args().skip(1).collect();
+            if reporting::asked_for(&args) {
+                reporting::to_stderr(&reporting::could_not_run(&e.to_string()));
+            } else {
+                eprintln!("error: {e}");
+            }
             std::process::exit(2);
         }
     }
@@ -343,13 +368,14 @@ fn run() -> Result<i32> {
         out_raw!("{USAGE}");
         return Ok(0);
     }
+    let json = reporting::asked_for(&args);
     let refused = unknown_options(&args);
     if !refused.is_empty() {
         // stderr, not stdout: `show`, `waits` and `discover` put machine-readable
         // JSON on stdout, and a command that was never understood must not put
         // anything there. Exit 2 for the same reason `unknown command` does —
         // 1 means the tree has problems, and here the tree was never read.
-        eprint!("{}", refused.render());
+        refuse_on_stderr(&refused, json);
         return Ok(2);
     }
 
@@ -423,10 +449,18 @@ fn run() -> Result<i32> {
 
     match cmd {
         "about" => about(),
-        "check" => check(&path, quiet, unsafe_spec, deny_warnings),
-        "show" => show(&path, unsafe_spec, leave_out_broken),
-        "waits" => waits_cmd(&path, unsafe_spec),
-        "discover" => discover_cmd(&path, unsafe_spec, leave_out_broken),
+        "check" => {
+            let table = args
+                .iter()
+                .position(|a| a == "--target")
+                .and_then(|i| args.get(i + 1))
+                .map(|s| Utf8PathBuf::from(s.as_str()));
+            let how = Checking { quiet, unsafe_spec, deny_warnings, json, table };
+            check(&path, &how)
+        }
+        "show" => show(&path, unsafe_spec, leave_out_broken, json),
+        "waits" => waits_cmd(&path, unsafe_spec, json),
+        "discover" => discover_cmd(&path, unsafe_spec, leave_out_broken, json),
         "write" => write_cmd(&path),
         "build" => {
             let to = args
@@ -478,17 +512,54 @@ fn run() -> Result<i32> {
                 Some(near) => format!("Did you mean `pact {near}`?"),
                 None => format!("The commands are: {}.", verbs.join(", ")),
             };
-            eprint!(
-                "{}",
-                refuse(
+            refuse_on_stderr(
+                &refuse(
                     "cli/unknown-command",
                     format!("there is no command called '{other}'."),
                     fix,
-                )
-                .render()
+                ),
+                json,
             );
             Ok(2)
         }
+    }
+}
+
+/// A refusal about the command line, on stderr: rendered, or as the one object
+/// `--json` promises.
+fn refuse_on_stderr(refused: &Diagnostics, json: bool) {
+    if json {
+        reporting::to_stderr(&reporting::object(
+            refused,
+            Utf8Path::new(""),
+            None,
+            serde_json::Value::Null,
+        ));
+    } else {
+        eprint!("{}", refused.render());
+    }
+}
+
+/// Diagnostics beside a document on stdout: on stderr, rendered when there are
+/// any, or — with `--json` — always as the one object, so a program reading
+/// stderr reads the same shape whether or not anything was found.
+fn diagnostics_on_stderr(
+    diags: &Diagnostics,
+    json: bool,
+    path: &Utf8Path,
+    document: Option<&pact_doc::Node>,
+) {
+    if json {
+        // `egress` is `check`'s: the document these three print says it already.
+        let root = reporting::folder_of(path);
+        reporting::to_stderr(&reporting::object(
+            diags,
+            &root,
+            document,
+            serde_json::Value::Null,
+        ));
+    } else if !diags.is_empty() {
+        eprint!("{}", diags.render());
     }
 }
 
@@ -901,6 +972,12 @@ fn nothing_reaches_outside_the_box(
 
     let mut found: Vec<(String, String, pact_diag::Span)> = Vec::new();
     walk_for_outbound(root, "", &outbound, &mut found);
+    // P20: a runtime's own tool that searches or fetches from the web, and a
+    // locked room whose network is not `off`, talk outside with no address
+    // written anywhere for the walk above to find.
+    for (name, span, what) in pact_loader::hosttools::reaching_outside(root) {
+        found.push((format!("`resources/{name}`"), what, span));
+    }
     for (owner, address, span) in found {
         diags.push(pact_diag::Diagnostic::error(
             "loader/reaches-outside-the-box",
@@ -1308,10 +1385,7 @@ fn judge_is_not_the_model_under_test(root: &pact_doc::Node, diags: &mut Diagnost
         };
         // One id, or an ordered fallback list (02P A2): any model the agent may
         // end up running on is one whose answers the grader would be marking.
-        let pinned_ids: Vec<&pact_doc::Node> = match written.as_list() {
-            Some(items) => items.iter().collect(),
-            None => vec![written],
-        };
+        let pinned_ids = pact_loader::pins::ids(written);
         for pinned in pinned_ids {
             let Some(id) = pinned.as_str().map(str::trim).filter(|s| !s.is_empty()) else {
                 continue;
@@ -1884,6 +1958,13 @@ fn validate_leaving_out(
         // workspace could carry a program in one language and a locked room that
         // cannot run it, and the first call was the only way to find out.
         pact_loader::programs::check(root, &schema, &mut diags);
+        // P20: the runtime's own tools, and how a locked room is sized and what
+        // it may reach — each line on the kind it belongs to, and a tool that
+        // reaches one writing none of the actions the runtime supplies.
+        pact_loader::hosttools::check(root, &mut diags);
+        // P21: an agent's settings for a rule file, held to the files that
+        // really cover it.
+        pact_loader::policysettings::check(root, &mut diags);
         pact_loader::closed_world::check(root, &schema, &mut diags);
         pact_loader::termination::check(root, &mut diags);
         pact_loader::exactly_once::check(root, &mut diags);
@@ -1899,6 +1980,10 @@ fn validate_leaving_out(
         // side; this is the half that lets an author SEE the boundary, so moving
         // it is a decision rather than a discovery.
         pact_loader::clauses::say_where_the_rules_are(root, &mut diags);
+        // And a skill's name, held to what an Agent Skills runtime accepts: the
+        // folder is that layout, so the same skill can leave, and its name is
+        // how it is found there.
+        pact_loader::skillnames::check(root, &mut diags);
         // And the sixth, which runs the other way round from every check above:
         // `names:` asks whether a name RESOLVES, and never whether anything names
         // a document. A fully-written approval policy that no agent points at
@@ -2639,22 +2724,79 @@ fn not_a_workspace(path: &Utf8PathBuf, root: &pact_doc::Node, diags: &mut Diagno
     true
 }
 
-fn check(path: &Utf8PathBuf, quiet: bool, unsafe_spec: bool, deny_warnings: bool) -> Result<i32> {
+/// How `pact check` was asked to run: its options, read once.
+struct Checking {
+    quiet: bool,
+    unsafe_spec: bool,
+    deny_warnings: bool,
+    json: bool,
+    /// `--target <table.yaml>`.
+    table: Option<Utf8PathBuf>,
+}
+
+/// `--target`: the host's table read against the document, its own problems
+/// added to the check's, and the report — `None` without `--target` or when
+/// the table could not be read.
+fn against_the_table(
+    how: &Checking,
+    document: Option<&pact_doc::Node>,
+    top: &str,
+    root: &Utf8Path,
+    diags: &mut Diagnostics,
+) -> Result<Option<serde_json::Value>> {
+    let Some(table) = &how.table else {
+        return Ok(None);
+    };
+    let mut sd = Diagnostics::new();
+    let schema = pact_schema::from_doc::schema_from_yaml(&find_spec(how.unsafe_spec).text()?, &mut sd);
+    let mut said = Diagnostics::new();
+    let read = target::Table::read(table, &schema, &mut said);
+    diags.borrow_sources_from(&said);
+    diags.extend(said.items().iter().cloned());
+    Ok(match (read, document) {
+        (Some(t), Some(doc)) if !top.is_empty() => Some(target::report(doc, top, &schema, &t, root)),
+        _ => None,
+    })
+}
+
+/// The check's object with the report against the table beside it, when asked.
+fn with_target(mut object: serde_json::Value, how: &Checking, report: Option<serde_json::Value>) -> serde_json::Value {
+    if how.table.is_some()
+        && let Some(map) = object.as_object_mut()
+    {
+        map.insert("target".into(), report.unwrap_or(serde_json::Value::Null));
+    }
+    object
+}
+
+fn check(path: &Utf8PathBuf, how: &Checking) -> Result<i32> {
     // Checking ONE AGENT is the obvious thing to type while working on one. Its
     // tools and policies live in the workspace above it, so the workspace is what
     // gets loaded and only what is wrong inside the folder the reader named is
     // printed.
     if let Some(root) = enclosing_workspace(path) {
-        return check_in_context(path, &root, quiet, unsafe_spec, deny_warnings);
+        return check_in_context(path, &root, how);
     }
-    let (node, diags, _, kind) = validate_as(path, unsafe_spec)?;
+    let Checking { quiet, unsafe_spec, deny_warnings, json, .. } = *how;
+    let (node, mut diags, _, kind) = validate_as(path, unsafe_spec)?;
+    let root = reporting::folder_of(path);
+    let report = against_the_table(how, node.as_ref(), kind, &root, &mut diags)?;
+    diags.sort();
+
+    let errors = diags.error_count();
+    let warnings = diags.warning_count();
+    let failed = errors > 0 || (deny_warnings && warnings > 0);
+
+    if json {
+        let egress = reporting::egress(node.as_ref(), kind == "workspace", errors);
+        let object = reporting::object(&diags, &root, node.as_ref(), egress);
+        out!("{}", serde_json::to_string_pretty(&with_target(object, how, report))?);
+        return Ok(i32::from(failed));
+    }
 
     if !diags.is_empty() {
         out_raw!("{}", diags.render());
     }
-
-    let errors = diags.error_count();
-    let warnings = diags.warning_count();
 
     if !quiet {
         match (errors, warnings) {
@@ -2668,16 +2810,15 @@ fn check(path: &Utf8PathBuf, quiet: bool, unsafe_spec: bool, deny_warnings: bool
         }
         say_the_boundary(node.as_ref().filter(|_| kind == "workspace"), errors);
     }
+    if let Some(report) = &report {
+        out_raw!("{}", target::in_words(report));
+    }
 
     // A warning is a heuristic cross-document judgement, and what makes those
     // safe to ADD is that a false positive costs a line of noise rather than a
     // broken build. `--deny-warnings` gives that up on purpose, per run, where
     // somebody has decided the trade — never by default.
-    Ok(if errors > 0 || (deny_warnings && warnings > 0) {
-        1
-    } else {
-        0
-    })
+    Ok(i32::from(failed))
 }
 
 /// Say where a workspace draws its egress boundary, after the result of a
@@ -2726,13 +2867,8 @@ fn enclosing_workspace(path: &Utf8PathBuf) -> Option<Utf8PathBuf> {
 /// folder. Checking the whole workspace and printing all of it would answer a
 /// question they did not ask; refusing would be the fourteen false errors again
 /// in a politer voice.
-fn check_in_context(
-    agent: &Utf8PathBuf,
-    root: &Utf8PathBuf,
-    quiet: bool,
-    unsafe_spec: bool,
-    deny_warnings: bool,
-) -> Result<i32> {
+fn check_in_context(agent: &Utf8PathBuf, root: &Utf8PathBuf, how: &Checking) -> Result<i32> {
+    let Checking { quiet, unsafe_spec, deny_warnings, json, .. } = *how;
     let here = agent.canonicalize_utf8().unwrap_or_else(|_| agent.clone());
     let (around, whole, _) = validate(root, unsafe_spec)?;
     let mut mine = Diagnostics::new();
@@ -2808,10 +2944,19 @@ fn check_in_context(
         ));
     }
     mine.borrow_sources_from(&whole);
+    // The table is reported against the whole workspace the agent is in: it is
+    // what a host imports, and the agent's own entries are under its key.
+    let report = against_the_table(how, around.as_ref(), "workspace", root, &mut mine)?;
     mine.sort();
 
     let errors = mine.error_count();
     let warnings = mine.warning_count();
+    if json {
+        let egress = reporting::egress(around.as_ref(), true, errors + elsewhere);
+        let object = reporting::object(&mine, root, around.as_ref(), egress);
+        out!("{}", serde_json::to_string_pretty(&with_target(object, how, report))?);
+        return Ok(i32::from(errors > 0 || (deny_warnings && warnings > 0)));
+    }
     if !mine.is_empty() {
         out_raw!("{}", mine.render());
     }
@@ -2828,6 +2973,9 @@ fn check_in_context(
         // The boundary is the workspace's, and it is the one this agent runs
         // inside: an agent's own folder has nowhere to write another.
         say_the_boundary(around.as_ref(), errors + elsewhere);
+    }
+    if let Some(report) = &report {
+        out_raw!("{}", target::in_words(report));
     }
     // `--deny-warnings` is read HERE too. It was read only on the other branch,
     // so the one flag whose whole job is *"treat a warning as a refusal, this
@@ -2855,7 +3003,7 @@ fn check_in_context(
 /// Deliberately its own command rather than a key on `pact show`. `show` prints
 /// the loaded DOCUMENT — what the author wrote, expanded — and a derived list
 /// mixed into it would be indistinguishable from a field somebody typed.
-fn waits_cmd(path: &Utf8PathBuf, unsafe_spec: bool) -> Result<i32> {
+fn waits_cmd(path: &Utf8PathBuf, unsafe_spec: bool, json: bool) -> Result<i32> {
     // VALIDATE, not merely load. Every command below `check` ran the loader
     // alone, so a tree `pact check` refuses was served as valid interop output
     // at exit 0: with `throuh: slack` in a port, `check` printed
@@ -2871,7 +3019,7 @@ fn waits_cmd(path: &Utf8PathBuf, unsafe_spec: bool) -> Result<i32> {
     if diags.has_errors() {
         // stderr: stdout is the machine-readable list the runtime asked for, and
         // a refusal must not arrive there looking like data.
-        eprint!("{}", diags.render());
+        diagnostics_on_stderr(&diags, json, path, Some(root));
         return Ok(1);
     }
     let mut report = pact_loader::report::LoadReport::of(root, &mut diags);
@@ -2882,9 +3030,7 @@ fn waits_cmd(path: &Utf8PathBuf, unsafe_spec: bool) -> Result<i32> {
     // Warnings the report itself found go to stderr, so the JSON on stdout stays
     // machine-readable for the runtime that asked for it.
     diags.sort();
-    if !diags.is_empty() {
-        eprint!("{}", diags.render());
-    }
+    diagnostics_on_stderr(&diags, json, path, Some(root));
     out!("{}", serde_json::to_string_pretty(&report.to_json())?);
     Ok(0)
 }
@@ -2933,9 +3079,18 @@ fn described_with_a_hole(
 
 /// D2/AC-6.1: the runtime finds agents by walking the tree. No registration
 /// step, no build artifact, no `.pact/` dependency.
-fn discover_cmd(path: &Utf8PathBuf, unsafe_spec: bool, leave_out_broken: bool) -> Result<i32> {
+fn discover_cmd(
+    path: &Utf8PathBuf,
+    unsafe_spec: bool,
+    leave_out_broken: bool,
+    json: bool,
+) -> Result<i32> {
     let roots = discover::find_workspaces(path, 6);
     let mut out = Vec::new();
+    // With `--json`, every workspace's diagnostics and every skip, gathered into
+    // the one object stderr gets at the end.
+    let mut found: Vec<(Diagnostics, Utf8PathBuf, Option<pact_doc::Node>)> = Vec::new();
+    let mut skipped: Vec<serde_json::Value> = Vec::new();
     for root in &roots {
         // Validated AND derived: `validate` resolves `based-on:` before the
         // schema sees anything (G11), so the inventory publishes each agent as
@@ -2946,16 +3101,32 @@ fn discover_cmd(path: &Utf8PathBuf, unsafe_spec: bool, leave_out_broken: bool) -
             Err(e) => {
                 // Never silent: a folder this walk found and then could not
                 // read is named, the way every other skip here is.
-                eprintln!("skipping {root}: {e}");
+                if json {
+                    skipped.push(serde_json::json!({ "root": root.as_str(), "because": e.to_string() }));
+                } else {
+                    eprintln!("skipping {root}: {e}");
+                }
                 continue;
             }
         };
         if d.has_errors() {
-            eprintln!("skipping {root}: {} problem(s)", d.error_count());
+            if json {
+                skipped.push(serde_json::json!({
+                    "root": root.as_str(),
+                    "because": format!("{} problem(s)", d.error_count()),
+                }));
+                found.push((d, root.clone(), node));
+            } else {
+                eprintln!("skipping {root}: {} problem(s)", d.error_count());
+            }
             continue;
         }
         let Some(document) = node else {
-            eprintln!("skipping {root}: nothing loadable");
+            if json {
+                skipped.push(serde_json::json!({ "root": root.as_str(), "because": "nothing loadable" }));
+            } else {
+                eprintln!("skipping {root}: nothing loadable");
+            }
             continue;
         };
         // The inventory publishes each description as written, like a card.
@@ -2977,13 +3148,17 @@ fn discover_cmd(path: &Utf8PathBuf, unsafe_spec: bool, leave_out_broken: bool) -
         }
         // Warnings on stderr, stdout untouched — the same channel as before.
         d.sort();
-        if !d.is_empty() {
+        if !json && !d.is_empty() {
             eprint!("{}", d.render());
         }
-        let mut inventory = discover::inventory(&discover::Found {
+        let workspace = discover::Found {
             root: root.clone(),
             document,
-        });
+        };
+        let mut inventory = discover::inventory(&workspace);
+        if json {
+            found.push((d, root.clone(), Some(workspace.document)));
+        }
         // The agents this workspace holds and does not serve until their own
         // problems are fixed, so a runtime can keep what it last served of them.
         if !left_out.is_empty()
@@ -3000,6 +3175,13 @@ fn discover_cmd(path: &Utf8PathBuf, unsafe_spec: bool, leave_out_broken: bool) -
             );
         }
         out.push(inventory);
+    }
+    if json {
+        let mut object = reporting::object_of_many(&found, &reporting::folder_of(path));
+        if let Some(map) = object.as_object_mut() {
+            map.insert("skipped".into(), serde_json::Value::Array(skipped));
+        }
+        reporting::to_stderr(&object);
     }
     out!(
         "{}",
@@ -3350,13 +3532,13 @@ fn build_cmd(path: &Utf8PathBuf, named: bool, to: Option<Utf8PathBuf>) -> Result
     Ok(0)
 }
 
-fn show(path: &Utf8PathBuf, unsafe_spec: bool, leave_out_broken: bool) -> Result<i32> {
+fn show(path: &Utf8PathBuf, unsafe_spec: bool, leave_out_broken: bool, json: bool) -> Result<i32> {
     // Validated, for the reason `waits_cmd` gives: every adapter in this
     // repository reads its document through `pact show`, so a tree that only
     // `check` refuses is a tree every adapter accepts.
     let Isolated { node, mut diags, .. } = isolate(path, unsafe_spec, leave_out_broken)?;
     if diags.has_errors() {
-        eprint!("{}", diags.render());
+        diagnostics_on_stderr(&diags, json, path, node.as_ref());
         return Ok(1);
     }
     // Warnings too, on stderr. This gate used to be `has_errors()` alone, and
@@ -3366,14 +3548,23 @@ fn show(path: &Utf8PathBuf, unsafe_spec: bool, leave_out_broken: bool) -> Result
     // exit 0, stderr zero bytes, measured. stdout stays exactly the JSON it was,
     // so nothing that parses `show` output can tell the difference.
     diags.sort();
-    if !diags.is_empty() {
-        eprint!("{}", diags.render());
-    }
-    match node {
-        Some(n) => {
-            out!("{}", serde_json::to_string_pretty(&n.to_json())?);
-            Ok(0)
+    let Some(n) = node else {
+        if json {
+            // One object, and the refusal in it, rather than a second object
+            // from `main` after this one.
+            diags.push(pact_diag::Diagnostic::error(
+                "cli/nothing-was-read",
+                pact_diag::Span::whole_file(path.as_str()),
+                format!("nothing loadable found at '{path}'"),
+                "Name a workspace folder, an agent folder, or a file in one.",
+            ));
+            diagnostics_on_stderr(&diags, json, path, None);
+            return Ok(2);
         }
-        None => bail!("nothing loadable found at '{path}'"),
-    }
+        diagnostics_on_stderr(&diags, json, path, None);
+        bail!("nothing loadable found at '{path}'");
+    };
+    diagnostics_on_stderr(&diags, json, path, Some(&n));
+    out!("{}", serde_json::to_string_pretty(&n.to_json())?);
+    Ok(0)
 }

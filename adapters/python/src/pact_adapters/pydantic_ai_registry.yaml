@@ -27,6 +27,14 @@ fields:
     construct: "Agent(name=...)"
     outcome: carried
     rows: [A2]
+  agent.policy-settings:
+    construct: "nothing: the harness runs every rule as written; how a host binds each one to this agent (mode, callers, when, remembered approvals) is held by that host"
+    outcome: loss
+    rows: [T4, H1]
+  agent.alias:
+    construct: "nothing: the name the host that wrote the tree gives the agent, kept for that host to find it again; no Pydantic AI construct names a host's records"
+    outcome: loss
+    rows: [A2]
   agent.description:
     construct: "Agent(description=...)"
     outcome: carried

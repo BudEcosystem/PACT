@@ -712,10 +712,10 @@ LIBRARY: Mapping[str, Mapping[str, Any]] = {
         ),
         "says": "Somebody has to say yes before this runs.",
         "answer": {"approved": "yes or no", "because": "text"},
-        # Not a team name: this file does not know your teams. Whoever is
-        # running the agent is the one party that certainly exists, and naming
-        # somebody else is the one thing that needs the longer form.
-        "asked-of": ["whoever-is-running-this"],
+        # Not a team name: this file does not know your teams. The requester is
+        # the one party that certainly exists, and naming somebody else is the
+        # one thing that needs the longer form.
+        "asked-of": ["the-requester"],
         "answer-within": "30m",
         # Never `escalate` — there is nobody here to escalate TO, so the deadline
         # would dead-end. Never `decline` either: a run that carries on having

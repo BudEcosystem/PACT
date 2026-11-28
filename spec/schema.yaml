@@ -493,10 +493,13 @@ groups:
         help: >
           what must never leave this workspace. Write it in a file called
           `redaction.yaml` next to `workspace.yaml`, and put everything you want
-          kept in inside that one file, one line each. There is one for the
-          whole system, the same way `watch:` is: what may not leave is a fact
-          about the workspace, not about one agent, and letting an agent opt out
-          by deleting a line is not a setting anybody wants.
+          kept in inside that one file, one line each. It is hidden for every
+          agent here, at every moment of a run that carries values — what
+          reaches the model, what is handed to a tool, what a tool answers, and
+          what is written down — and in a promoted case or a report. There is one
+          for the whole system, the same way `watch:` is: what may not leave is a
+          fact about the workspace, not about one agent, and letting an agent opt
+          out by deleting a line is not a setting anybody wants.
       questions:
         type: map of group:question
         surface: S-EXEC
@@ -662,6 +665,19 @@ groups:
           what to call this agent when a person reads about it. Leave it out and
           the folder name is used, which is the name everything else here
           resolves against anyway.
+      alias:
+        # P19. The name the HOST that wrote this tree gives what this stands
+        # for in its own records — so a tree exported from a host and read back
+        # into it finds the same thing again. Resolved by nothing here: like
+        # `through:`, it names something outside the workspace, and a tree read
+        # by any other runtime means exactly what it meant without it.
+        type: text
+        surface: S-GEN
+        tier: expert
+        help: >
+          the name the system that runs this gives this agent in its own records, so
+          the tree finds it again when it goes back there. PACT keeps it as
+          written and resolves nothing by it.
       description:
         template: yes
         type: text
@@ -963,7 +979,13 @@ groups:
         # no change there — a fallback to an off-box model is refused at check
         # time in a sovereign workspace, which is why the list lives in the
         # document and not only in the gateway.
-        type: list of text
+        # P19: an entry may also be `{id, alias}` — the same id, with the name
+        # the host gives what serves it. `text-or-group:` reads a bare entry as
+        # the group's first field written alone, so `names:` and `model-kind:`
+        # hold the `id:` of the longer spelling exactly as they hold the
+        # shorter, and every reader of the line reads both through
+        # `pact_loader::pins`.
+        type: list of text-or-group:model-pin
         # 96 §A2: a model that does the agent's thinking reads and writes, so
         # an embedding or a speech model here is refused by kind, not found
         # out on the first call.
@@ -987,7 +1009,10 @@ groups:
           they are tried in order when a call fails (the provider errors or
           times out), never because an answer was wrong (that is
           `checked-by:`). Every model in the list is held to `allow-egress:`
-          and to `needs:` exactly as a single one is.
+          and to `needs:` exactly as a single one is. An entry may be written
+          `{id: qwen2.5-14b-instruct, alias: prod-14b}` to keep the name the
+          system that runs this gives what serves that model; it pins the same
+          model as the id alone.
       model-for-checking:
         # G14. Eve resolves the model at three scopes with precedence
         # step > turn > session > fallback (`guides/dynamic-capabilities.md`),
@@ -1076,6 +1101,24 @@ groups:
         tier: expert
         kernel-op: flow.handler
         help: which rules may change what happens as it runs
+      policy-settings:
+        # P21. A policy and an interceptor say WHAT they hold; how hard, for
+        # whom and when is a fact about the agent they cover, and a runtime
+        # that binds a rule file per agent keeps exactly those four. Keyed by
+        # the rule file's name, and held to the files that really cover this
+        # agent (`crates/pact-loader/src/policysettings.rs`): a setting for a
+        # rule that does not apply would be read by nothing.
+        type: map of group:policy-setting
+        key-names: [policies, interceptors]
+        surface: S-EXEC
+        tier: expert
+        help: >
+          how each rule file covering this agent is applied to it, keyed by the
+          policy's or the interceptor's name — the one `policy:` names, one in
+          `interceptors:`, or one that `applies-to: every-agent`. Each says
+          `mode:`, `callers:`, `when:` and `remember-approval:`. Leave it out and
+          every rule is enforced for every caller, always. The runtime takes the
+          settings it can honour and says which it cannot.
       reactions:
         type: list of text
         names: reactions
@@ -1141,6 +1184,106 @@ groups:
           which of the workspace's plugins this agent needs, by name. One whose
           `applies-to:` is `every-agent` is loaded for every agent here and need
           not be named.
+
+  # P21. How one rule file is applied to the agent whose `policy-settings:`
+  # names it.
+  policy-setting:
+    describe: something a policy setting can have
+    fields:
+      mode:
+        type: one-of
+        choices: [enforce, observe, "off"]
+        surface: S-EXEC
+        tier: expert
+        help: >
+          `enforce` (it does what it says), `observe` (it records what it would
+          have done and changes nothing) or `off` (it is not run for this
+          agent). Leave it out for `enforce`.
+      callers:
+        type: list of one-of
+        choices: [end-users, agents, events]
+        surface: S-EXEC
+        tier: expert
+        help: >
+          whose runs it covers: `end-users` (a person talking to the agent),
+          `agents` (another agent asking it) and `events` (a port starting it).
+          Leave it out for all three.
+      when:
+        type: list of group:run-condition
+        surface: S-EXEC
+        tier: expert
+        help: >
+          the conditions on the run under which it applies, every one of them,
+          each `{fact, op, value}` or `{fact, presence}` in the runtime's own
+          words. Leave it out for always. The facts and the comparisons are the
+          runtime's: it takes those it knows and says which it does not.
+      remember-approval:
+        type: yes-no
+        surface: S-EXEC
+        tier: expert
+        help: >
+          whether a person's yes is remembered for the same call later in the
+          conversation, so they are not asked again. Leave it out for no.
+
+  # P21. One condition on a run, in the runtime's own words.
+  run-condition:
+    describe: something a condition on a run can have
+    fields:
+      fact:
+        type: text
+        required: yes
+        surface: S-EXEC
+        tier: expert
+        help: what about the run is looked at, as the runtime names it — `channel`, `user.role`
+      op:
+        type: text
+        surface: S-EXEC
+        tier: expert
+        help: how it is compared, as the runtime names it — `eq`, `in`, `contains`
+      value:
+        type: anything
+        surface: S-EXEC
+        tier: expert
+        help: what it is compared with
+      presence:
+        type: text
+        surface: S-EXEC
+        tier: expert
+        help: >
+          instead of a comparison, whether the fact is there at all, as the
+          runtime words it — `present`, `absent`
+
+  # P19. One entry of `agent.model:` written long: the model's id, and the name
+  # the host gives what serves it. Written short, an entry is the id alone.
+  model-pin:
+    describe: something a model entry can have
+    fields:
+      id:
+        # Held by the agent's `model:` line itself — `names: pact:models` and
+        # `model-kind:` — because `text-or-group:` reads this first field as the
+        # entry's text. Carrying `names:` here as well would be the same check
+        # made twice, and a second binding the egress walk would have to find.
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: core
+        kernel-op: actor.model
+        help: >
+          which model, by its id in the catalogue — what `model: <id>` says on
+          its own.
+      alias:
+        # P19. The name the HOST that wrote this tree gives what this stands
+        # for in its own records — so a tree exported from a host and read back
+        # into it finds the same thing again. Resolved by nothing here: like
+        # `through:`, it names something outside the workspace, and a tree read
+        # by any other runtime means exactly what it meant without it.
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: >
+          the name the system that runs this gives what serves this model (a deployment, an endpoint) in its own records, so
+          the tree finds it again when it goes back there. PACT keeps it as
+          written and resolves nothing by it.
 
   variant:
     describe: something a variant can have
@@ -2875,14 +3018,22 @@ groups:
         # card it may ask, each by the skill's id. What comes back is words a
         # remote agent wrote, so no action of such a tool says `answers-with:`
         # (`crates/pact-loader/src/remote.rs`).
-        choices: [mcp-server, sandbox, a2a-agent]
+        # `host-tool` (P20) is the fourth: one of the tools the runtime itself
+        # ships — searching the web, fetching a page, keeping a plan, waiting
+        # for work started elsewhere — named by `capability:` and set up by
+        # `settings:`. A tool `connect:`s to it with no `actions:`, because the
+        # runtime supplies them; a runtime that has no such tool says so.
+        choices: [mcp-server, sandbox, a2a-agent, host-tool]
+        needed-when:
+          capability: host-tool
         required: yes
         surface: S-CAP
         tier: core
         kernel-op: [actor.tool, actor.remote]
         help: >
           what kind of thing this is: an MCP server, a locked room that runs
-          carried programs, or an agent somewhere else reached over A2A.
+          carried programs, an agent somewhere else reached over A2A, or one of
+          the tools the runtime itself ships (`host-tool`, with `capability:`).
       endpoint:
         # Carries an address that can point outside the workspace. See
         # `tool.url` for why this is data rather than a list in Rust.
@@ -2894,6 +3045,19 @@ groups:
         help: >
           a name your platform team publishes. Ask them which ones this
           machine already knows about — it is their list, not a file in here.
+      alias:
+        # P19. The name the HOST that wrote this tree gives what this stands
+        # for in its own records — so a tree exported from a host and read back
+        # into it finds the same thing again. Resolved by nothing here: like
+        # `through:`, it names something outside the workspace, and a tree read
+        # by any other runtime means exactly what it meant without it.
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: >
+          the name the system that runs this gives this connection in its own records, so
+          the tree finds it again when it goes back there. PACT keeps it as
+          written and resolves nothing by it.
       auth:
         # Was `map of text` with no key constraint, so `auth: {bearer-token:
         # sk-live-2f9c41ab77d3e015aa9e}` loaded clean — a secret pasted into a
@@ -2935,6 +3099,53 @@ groups:
           which kinds of program this locked room can run. A tool that
           `connect:`s here and runs a program written for a kind this room cannot
           host is refused when the file is read, rather than on the first call.
+      capability:
+        type: one-of
+        choices: [web-search, web-fetch, planner, await]
+        surface: S-CAP
+        tier: core
+        kernel-op: actor.tool
+        summary: which of the runtime's own tools this is
+        help: >
+          on a `host-tool`, which of the runtime's own tools this is:
+          `web-search`, `web-fetch`, `planner` (writes a plan and keeps it as the
+          work goes) or `await` (waits for work it started elsewhere to finish).
+          A tool that `connect:`s here writes no `actions:` — the runtime
+          supplies them. `web-search` and `web-fetch` talk to something outside
+          this box, so `allow-egress:` has to list `tools` for them.
+      settings:
+        # The runtime's words, not PACT's: the keys a host's own tool takes are
+        # the host's, so they are read by nothing here and kept as written —
+        # the same division `metric.with:` makes for a score's own settings.
+        type: map of anything
+        surface: S-CAP
+        tier: expert
+        help: >
+          on a `host-tool`, how the runtime sets it up, in its own words
+          (`max-results: 5`). It takes the settings it knows and says which it
+          did not; PACT checks none of them.
+      size:
+        type: group:sandbox-size
+        surface: S-CAP
+        tier: expert
+        help: >
+          on a `sandbox`, how big the room is — `{cpus: 2, memory: 2GB}`.
+      idle-timeout:
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: >
+          on a `sandbox`, how long it may sit unused before it is taken down — a
+          length of time like `20m` — or `never`.
+      network:
+        type: text-or-group:sandbox-network
+        surface: S-CAP
+        tier: expert
+        help: >
+          on a `sandbox`, what the programs in it may reach: `off` (nothing),
+          `open` (anything), or `{mode: filtered, allow: [api.example.com],
+          block: [...]}`. `open` and `filtered` talk to something outside this
+          box, so `allow-egress:` has to list `tools` for them.
       asks-to-run:
         type: text
         names: questions
@@ -3116,6 +3327,46 @@ groups:
   # `passages-at-most: 5` means nobody knows at check time which five. A skill is
   # determinate and this is not, and that is a difference a reviewer has to be
   # told about rather than one PACT can hide by reusing a word.
+  # P20. How big a `sandbox` is.
+  sandbox-size:
+    describe: something a sandbox's size can have
+    fields:
+      cpus:
+        type: number
+        surface: S-CAP
+        tier: expert
+        help: how many processors, as the runtime counts them — `2`, or `0.5` for half of one
+      memory:
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: how much memory, with its unit — `512MB`, `2GB`, `4GiB`
+
+  # P20. What the programs in a `sandbox` may reach. Written short, it is the
+  # `mode:` alone (`network: off`).
+  sandbox-network:
+    describe: something a sandbox's network can have
+    fields:
+      mode:
+        type: one-of
+        choices: ["off", open, filtered]
+        required: yes
+        surface: S-CAP
+        tier: expert
+        help: >
+          `off` (nothing), `open` (anything) or `filtered` (what `allow:` lists,
+          less what `block:` lists).
+      allow:
+        type: list of text
+        surface: S-CAP
+        tier: expert
+        help: with `filtered`, the hosts the programs may reach — `api.example.com`, `*.example.com`
+      block:
+        type: list of text
+        surface: S-CAP
+        tier: expert
+        help: with `filtered`, the hosts they may not reach, even where `allow:` would let them
+
   knowledge:
     describe: set of documents
     fields:
@@ -3373,6 +3624,19 @@ groups:
         tier: core
         help: >
           what to call this procedure. Leave it out and the folder name is used.
+      alias:
+        # P19. The name the HOST that wrote this tree gives what this stands
+        # for in its own records — so a tree exported from a host and read back
+        # into it finds the same thing again. Resolved by nothing here: like
+        # `through:`, it names something outside the workspace, and a tree read
+        # by any other runtime means exactly what it meant without it.
+        type: text
+        surface: S-GEN
+        tier: expert
+        help: >
+          the name the system that runs this gives this procedure — written in `SKILL.md` beside `name:` in its own records, so
+          the tree finds it again when it goes back there. PACT keeps it as
+          written and resolves nothing by it.
       description:
         type: text
         required: yes
@@ -3436,6 +3700,44 @@ groups:
         surface: S-GEN
         tier: expert
         help: pictures and other files this procedure refers to, in an `assets/` folder
+      # The four optional keys of an Agent Skills `SKILL.md`, beside `name:` and
+      # `description:`. A PACT skill IS that layout — a folder holding `SKILL.md`
+      # — so a skill written for another runtime was refused here
+      # (`schema/unknown-field`) for lines that runtime reads, and a skill
+      # exported from here had to drop them to load. Kept as written, read by
+      # nothing that runs: they describe the procedure to whatever loads it.
+      license:
+        type: text
+        surface: S-GEN
+        tier: expert
+        help: >
+          the licence this procedure is shared under, as Agent Skills writes it —
+          a name like `Apache-2.0`, or the file beside `SKILL.md` that holds it.
+      compatibility:
+        type: text
+        surface: S-GEN
+        tier: expert
+        help: >
+          what this procedure needs of the place it runs — a product, a package,
+          network access — in a line or two, as Agent Skills writes it.
+      metadata:
+        type: map of text
+        surface: S-GEN
+        tier: expert
+        help: >
+          further facts about this procedure, one named value each (`author:`,
+          `version:`), as Agent Skills writes them. Kept as written.
+      allowed-tools:
+        # S-CAP, although nothing reads it as a capability: it is phrased as one,
+        # and a line that looks like a permission is classed as one, so editing
+        # it is never the unattended kind of change.
+        type: list of text
+        surface: S-CAP
+        tier: expert
+        help: >
+          the tools Agent Skills says this procedure may use, written its way
+          (`Read Grep`). Recorded and never a permission: what an agent may call
+          is its own `uses:`, and nothing here gives it more.
       interface: *an-interface
       chosen-by: *chosen-by
       implements:
@@ -4276,6 +4578,19 @@ groups:
           — the agent that forgets to name it is the one that spends without
           asking. `the-agents-that-name-it` is the default and is for a rule
           about one job.
+      alias:
+        # P19. The name the HOST that wrote this tree gives what this stands
+        # for in its own records — so a tree exported from a host and read back
+        # into it finds the same thing again. Resolved by nothing here: like
+        # `through:`, it names something outside the workspace, and a tree read
+        # by any other runtime means exactly what it meant without it.
+        type: text
+        surface: S-EXEC
+        tier: expert
+        help: >
+          the name the system that runs this gives the policy this file stands for in its own records, so
+          the tree finds it again when it goes back there. PACT keeps it as
+          written and resolves nothing by it.
       ask-a-person:
         type: list of group:question-rule
         surface: S-EXEC
@@ -5594,6 +5909,52 @@ groups:
         help: >
           which connected system carries this, by name — the one your runtime
           already has set up. Leave it out for the built-in web endpoint.
+      # The three lines a host needs to BIND a port to one of its own
+      # connections, rather than read the place, the kind of system and the
+      # events out of `description:` prose. `through:` names the system; these
+      # say where in it, what sort of system it is, and what it calls what
+      # arrives. None of them is resolved here: like `through:`, each names
+      # something in the system outside the workspace.
+      reached-in:
+        type: text
+        needs-also: [through]
+        surface: S-TOPO
+        tier: core
+        help: >
+          where in the `through:` system work arrives, the way that system
+          names it — a channel (`"#support"`, quoted because of the `#`), a
+          mailbox (`support@`), a queue or a board.
+      category:
+        type: one-of
+        choices: [chat, email, tickets, webhook, phone, monitoring]
+        surface: S-TOPO
+        tier: core
+        help: >
+          what sort of system `through:` is: `chat`, `email`, `tickets`,
+          `webhook`, `phone` or `monitoring`. A runtime with a connector of its
+          own for each sort reads this to choose one, rather than guessing from
+          the system's name.
+      arrives-as:
+        type: list of text
+        surface: S-TOPO
+        tier: core
+        help: >
+          the names the `through:` system gives what arrives here, written its
+          way — `ticket.created`, `message`. On a conversation, an event or an
+          inbound call; a timer has nothing arriving, and it is refused there.
+      alias:
+        # P19. The name the HOST that wrote this tree gives what this stands
+        # for in its own records — so a tree exported from a host and read back
+        # into it finds the same thing again. Resolved by nothing here: like
+        # `through:`, it names something outside the workspace, and a tree read
+        # by any other runtime means exactly what it meant without it.
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: >
+          the name the system that runs this gives the connection this port listens on in its own records, so
+          the tree finds it again when it goes back there. PACT keeps it as
+          written and resolves nothing by it.
       answers:
         type: text
         required: yes
@@ -5668,9 +6029,13 @@ groups:
           what makes two messages part of the same conversation — usually the
           thread they are in. Get this wrong and every message starts over, or
           unrelated people share one memory. Meaningful on every kind of port.
-          On a port that answers a workflow each entry names a field of what
-          arrives (WF-27), and a list (`[vendor-tax-id, invoice-number,
-          total]`) is the run key.
+          On a port that answers an agent, write the words a runtime can bind:
+          `thread` (the same thread), `channel` (the same channel or mailbox),
+          `sender` (the same person) and `direct-message` (one private
+          conversation); a list means all of them at once. Anything else is
+          read as words, and `pact check` says so. On a port that answers a
+          workflow each entry names a field of what arrives (WF-27), and a list
+          (`[vendor-tax-id, invoice-number, total]`) is the run key.
       counts-as-the-same-for:
         type: duration
         surface: S-CTRL
@@ -6887,6 +7252,19 @@ groups:
         surface: S-GEN
         tier: core
         help: what this changes and why
+      alias:
+        # P19. The name the HOST that wrote this tree gives what this stands
+        # for in its own records — so a tree exported from a host and read back
+        # into it finds the same thing again. Resolved by nothing here: like
+        # `through:`, it names something outside the workspace, and a tree read
+        # by any other runtime means exactly what it meant without it.
+        type: text
+        surface: S-EXEC
+        tier: expert
+        help: >
+          the name the system that runs this gives the rule this file stands for in its own records, so
+          the tree finds it again when it goes back there. PACT keeps it as
+          written and resolves nothing by it.
       when:
         # The three closed lists ARE the vocabulary — nothing anywhere else
         # holds a copy. For a round this was `type: text` with no constraint, so
@@ -7258,7 +7636,14 @@ groups:
           moment the run knows which tool is about to be called.
 
   # ── REDACTION ───────────────────────────────────────────────────────────────
-  # What must never leave this workspace inside a promoted case or a report.
+  # What must never leave this workspace. It is hidden for EVERY agent here, at
+  # every moment of a run that carries values — before the customer's words reach
+  # the model (`step.message.before`), before a step's words and the reply are
+  # written down (`step.message.after`, `turn.message.after`), before a value is
+  # handed to a tool (`step.tool.before`) and once a tool has answered
+  # (`step.tool.completed`) — and it is held back from a promoted case and a
+  # report as well. It used to say only the last of those, which is the smallest
+  # part of what it does (`interceptors.from_redaction`, `HIDES_AT`).
   # One per workspace, written as `redaction.yaml` beside `workspace.yaml` —
   # the Expansion Rule makes that file the workspace's `redaction:` field, the
   # same way `learning.yaml` is its `learning:` field. There is no name to bind

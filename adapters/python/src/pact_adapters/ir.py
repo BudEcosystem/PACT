@@ -173,6 +173,19 @@ class ResourceSpec:
     #: `available-when:` — when the tools reaching this server are offered to the
     #: model at all (G12). `""` is `always`. Decided by `available`.
     available_when: str = ""
+    #: The host's own name for this connection (P19), or "". Resolved by nothing here.
+    alias: str = ""
+    #: On a `host-tool` (P20): which of the runtime's own tools, one of `HOST_TOOL_CAPABILITIES`.
+    capability: str = ""
+    #: On a `host-tool`: how the runtime sets it up, in its own words, as written.
+    settings: Mapping[str, Any] = field(default_factory=dict)
+    #: On a `sandbox` (P20): `size:` as written (`cpus`, `memory`), `idle-timeout:`, and
+    #: `network:` read long — its mode (one of `NETWORK_MODES`) and its two lists.
+    size: Mapping[str, Any] = field(default_factory=dict)
+    idle_timeout: str = ""
+    network: str = ""
+    network_allow: tuple[str, ...] = ()
+    network_block: tuple[str, ...] = ()
 
     @staticmethod
     def from_document(doc: Mapping[str, Any], name: str) -> "ResourceSpec":
@@ -512,6 +525,8 @@ class SkillSpec:
     #: because a procedure with no procedure in it is not what the author read
     #: back from `pact check`.
     content: str = ""
+    #: The host's own name for this procedure, from `SKILL.md` (P19), or "".
+    alias: str = ""
     #: `available-when:` — when this procedure is shown to the model at all
     #: (G12). `""` is `always`; `available` decides.
     available_when: str = ""
@@ -545,6 +560,42 @@ class SkillSpec:
         if self.content:
             out.append(self.content)
         return "\n\n".join(out)
+
+
+#: `policy-setting.mode` (P21): how hard a rule file is applied to an agent.
+POLICY_MODES: tuple[str, ...] = ("enforce", "observe", "off")
+#: `policy-setting.callers` (P21): whose runs it covers.
+POLICY_CALLERS: tuple[str, ...] = ("end-users", "agents", "events")
+
+
+@dataclass(frozen=True)
+class PolicySetting:
+    """How one policy or interceptor is applied to the agent whose `policy-settings:` names
+    it (P21). The facts and comparisons in `when` are the runtime's own words, carried as
+    written; nothing here evaluates them."""
+
+    #: One of `POLICY_MODES`; `enforce` when unwritten.
+    mode: str = "enforce"
+    #: A subset of `POLICY_CALLERS`; all three when unwritten.
+    callers: tuple[str, ...] = POLICY_CALLERS
+    #: `[{fact, op, value, presence}]`, as written; empty means always.
+    when: tuple[Mapping[str, Any], ...] = ()
+    remember_approval: bool = False
+
+    @staticmethod
+    def read(raw: Mapping[str, Any]) -> "PolicySetting":
+        mode = _text(raw.get("mode", "")) or "enforce"
+        callers = tuple(c for c in _as_list(raw.get("callers")) if c in POLICY_CALLERS)
+        return PolicySetting(
+            mode=mode if mode in POLICY_MODES else "enforce",
+            callers=callers or POLICY_CALLERS,
+            when=tuple(
+                {k: w[k] for k in ("fact", "op", "value", "presence") if k in w}
+                for w in raw.get("when") or ()
+                if isinstance(w, Mapping)
+            ),
+            remember_approval=said_yes(raw.get("remember-approval")),
+        )
 
 
 @dataclass(frozen=True)
@@ -711,6 +762,14 @@ class AgentSpec:
     #: run starts on" keeps reading `model`. `pact check` has held every entry
     #: to `allow-egress:` and to the catalogue already.
     models: tuple[str, ...] = ()
+    #: `{model id: the host's name for what serves it}`, for the entries of `model:` written
+    #: `{id, alias}` (P19). Nothing here binds by it; a host reads it to find its own again.
+    model_aliases: Mapping[str, str] = field(default_factory=dict)
+    #: The name the host that wrote this tree gives this agent (P19), or "".
+    alias: str = ""
+    #: `policy-settings:` (P21): `{rule file: PolicySetting}` for each policy or interceptor
+    #: covering this agent that says how it is applied to it.
+    policy_settings: Mapping[str, "PolicySetting"] = field(default_factory=dict)
     #: Where this workspace lives on disk, when the adapter was handed a tree as
     #: well as a document. Carried for exactly one thing: a workspace may add
     #: models the distribution has never heard of, in its own
@@ -977,6 +1036,7 @@ class AgentSpec:
                 do_not_use_when=_text(s.get("do-not-use-when", "")),
                 if_unsure=_text(s.get("if-unsure", "")),
                 content=_text(s.get("content", "")),
+                alias=_text(s.get("alias", "")),
                 available_when=_text(s.get("available-when", "")),
                 references=_document_names(s.get("references")) if s.get("references") is not None else (),
                 references_at=_payload_at(s.get("references"), f"skills/{n}/references"),
@@ -1015,7 +1075,7 @@ class AgentSpec:
             if n in set(_as_list(a.get("uses"))) and isinstance(k, Mapping)
         )
         written = a.get("limits") or {}
-        models = tuple(m.strip() for m in _as_list(a.get("model")) if m.strip())
+        models = model_ids(a.get("model"))
         description = _text(a.get("description", ""))
         instructions = _text(a.get("instructions", ""))
         return AgentSpec(
@@ -1092,6 +1152,13 @@ class AgentSpec:
             # which is the "did not choose" these fields document.
             model=models[0] if models else "",
             models=models,
+            model_aliases=model_aliases(a.get("model")),
+            alias=_text(a.get("alias", "")),
+            policy_settings={
+                str(k): PolicySetting.read(v)
+                for k, v in (a.get("policy-settings") or {}).items()
+                if isinstance(v, Mapping)
+            },
             programs=_programs_reached_by(doc, a),
             programs_may_reach_outside=_programs_may_reach_outside(doc),
             projections=_projections(doc, a),
@@ -1535,6 +1602,23 @@ def _reaches(tool: Any, resources: Any) -> "Reach | None":
     )
 
 
+#: `resource.capability` (P20): the runtime's own tools a `host-tool` names.
+HOST_TOOL_CAPABILITIES: tuple[str, ...] = ("web-search", "web-fetch", "planner", "await")
+#: `sandbox-network.mode` (P20): what a locked room's programs may reach.
+NETWORK_MODES: tuple[str, ...] = ("off", "open", "filtered")
+
+
+def _network(written: Any) -> dict[str, Any]:
+    """A sandbox's `network:` (P20), short (`off`) or long (`{mode, allow, block}`)."""
+    long = written if isinstance(written, Mapping) else {"mode": written}
+    mode = _text(long.get("mode", ""))
+    return {
+        "network": mode if mode in NETWORK_MODES else "",
+        "network_allow": tuple(_as_list(long.get("allow"))),
+        "network_block": tuple(_as_list(long.get("block"))),
+    }
+
+
 def _resource(name: str, entry: Mapping[str, Any]) -> "ResourceSpec":
     """One entry of `resources:`, as the tool that connects to it needs it.
 
@@ -1559,6 +1643,12 @@ def _resource(name: str, entry: Mapping[str, Any]) -> "ResourceSpec":
             _text(auth.get("by-reference", "")) if isinstance(auth, Mapping) else ""
         ),
         asks_to_connect=_text(entry.get("asks-to-connect", "")),
+        alias=_text(entry.get("alias", "")),
+        capability=c if (c := _text(entry.get("capability", ""))) in HOST_TOOL_CAPABILITIES else "",
+        settings=dict(entry.get("settings") or {}) if isinstance(entry.get("settings"), Mapping) else {},
+        size=dict(entry.get("size") or {}) if isinstance(entry.get("size"), Mapping) else {},
+        idle_timeout=_text(entry.get("idle-timeout", "")),
+        **_network(entry.get("network")),
         # AD-71. Read here beside the other four for the reason this function
         # exists at all: a bridge that went back to the document for them would
         # be a second walk over `resources:`, and the pin has to arrive on the
@@ -1590,6 +1680,34 @@ def _published(entry: Mapping[str, Any]) -> Mapping[str, Any]:
     """A resource's `published:` block (96 §E), or nothing."""
     block = entry.get("published")
     return block if isinstance(block, Mapping) else {}
+
+
+def model_ids(written: Any) -> tuple[str, ...]:
+    """The ids an agent's `model:` pins, in order: one id, a fallback list, and any entry
+    written `{id, alias}` (P19) read as its `id:` — the Python half of `pact_loader::pins`."""
+    out = []
+    for entry in _entries(written):
+        said = entry.get("id") if isinstance(entry, Mapping) else entry
+        if isinstance(said, str) and said.strip():
+            out.append(said.strip())
+    return tuple(out)
+
+
+def model_aliases(written: Any) -> dict[str, str]:
+    """`{id: alias}` for the entries of `model:` written `{id, alias}` (P19)."""
+    return {
+        str(e["id"]).strip(): str(e["alias"]).strip()
+        for e in _entries(written)
+        if isinstance(e, Mapping) and e.get("id") and str(e.get("alias") or "").strip()
+    }
+
+
+def _entries(written: Any) -> list[Any]:
+    """A `model:` line's entries: a list as written, or one entry on its own. Not
+    `_as_list`, which keeps only text and so read a long entry as no model at all."""
+    if isinstance(written, list):
+        return written
+    return [] if written is None else [written]
 
 
 def _text(v: Any) -> str:
@@ -1662,6 +1780,11 @@ def _as_list(v: Any) -> list[str]:
 # ──────────────────────────────────────────────────────────────── ports
 
 
+#: What sort of system a port's `through:` is (`port.category`), for a runtime choosing one of
+#: its own connectors for it. A word outside these is refused by `pact check` and read as unsaid.
+PORT_CATEGORIES: tuple[str, ...] = ("chat", "email", "tickets", "webhook", "phone", "monitoring")
+
+
 @dataclass(frozen=True)
 class PortSpec:
     """One `ports/<name>.yaml`: how the outside world reaches an agent.
@@ -1687,6 +1810,14 @@ class PortSpec:
     #: port starts another run).
     if_still_running: str = ""
     through: str = ""
+    #: Where in the `through:` system work arrives (`#support`), as that system names it.
+    reached_in: str = ""
+    #: The host's own name for the connection this port listens on (P19), or "".
+    alias: str = ""
+    #: What sort of system `through:` is: chat, email, tickets, webhook, phone or monitoring.
+    category: str = ""
+    #: The `through:` system's own names for what arrives (`ticket.created`).
+    arrives_as: tuple[str, ...] = ()
     #: The agent or the workflow that handles what arrives.
     answers: str = ""
     same_conversation_when: tuple[str, ...] = ()
@@ -1745,6 +1876,10 @@ class PortSpec:
             says=str(raw.get("says") or "").strip(),
             if_still_running=str(raw.get("if-still-running") or "").strip(),
             through=str(raw.get("through") or "").strip(),
+            reached_in=_text(raw.get("reached-in", "")),
+            alias=_text(raw.get("alias", "")),
+            category=c if (c := _text(raw.get("category", ""))) in PORT_CATEGORIES else "",
+            arrives_as=tuple(str(a).strip() for a in _as_list(raw.get("arrives-as"))),
             answers=str(raw.get("answers") or "").strip(),
             same_conversation_when=tuple(_as_list(raw.get("same-conversation-when"))),
             who_can_reach_it=tuple(_as_list(raw.get("who-can-reach-it"))),

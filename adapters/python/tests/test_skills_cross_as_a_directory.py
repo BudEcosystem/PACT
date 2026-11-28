@@ -80,8 +80,8 @@ def test_what_a_pact_skill_has_no_field_for_is_named_and_left_out(tmp_path: Path
     at = write(
         tmp_path / "skills",
         {
-            "triage/SKILL.md": "---\nname: triage\ndescription: Sort a ticket.\nlicense: MIT\n"
-            "allowed-tools: Read\n---\nSort it.\n",
+            "triage/SKILL.md": "---\nname: triage\ndescription: Sort a ticket.\nversion: 1.2.0\n"
+            "license: MIT\n---\nSort it.\n",
             "triage/references/codes.md": "| code |\n",
             "triage/NOTES.txt": "scratch\n",
             "README.md": "a library\n",
@@ -89,12 +89,41 @@ def test_what_a_pact_skill_has_no_field_for_is_named_and_left_out(tmp_path: Path
     )
     imported = from_skills_directory(at)
     assert imported.report.silent_drops == ()
-    assert set(imported.report.not_portable) == {"triage.license", "triage.allowed-tools", "triage/NOTES.txt", "README.md"}
+    assert set(imported.report.not_portable) == {"triage.version", "triage/NOTES.txt", "README.md"}
     assert set(imported.files) == {"skills/triage/SKILL.md", "skills/triage/references/codes.md"}
-    assert "license" not in str(imported.files["skills/triage/SKILL.md"])
+    assert "version" not in str(imported.files["skills/triage/SKILL.md"])
     root = write(tmp_path / "tree", {"workspace.yaml": "name: back\nallow-egress: []\n"})
     write_into(root, imported)
     assert shown(root)["skills"]["triage"]["content"] == "Sort it."
+
+
+def test_the_agent_skills_keys_are_a_skills_own_and_cross_both_ways(tmp_path: Path) -> None:
+    """`license`, `compatibility`, `metadata` and `allowed-tools` are PACT skill fields: a
+    SKILL.md writing them loads, imports with each one kept, and exports with each one written
+    back. `allowed-tools` is recorded and grants nothing."""
+    front = (
+        "---\nname: triage\ndescription: Sort a ticket.\nlicense: Apache-2.0\n"
+        "compatibility: Needs network access to the ticket system.\n"
+        "metadata:\n  author: support-ops\n  version: '1.2'\nallowed-tools: Read Grep\n---\nSort it.\n"
+    )
+    imported = from_skills_directory(write(tmp_path / "skills", {"triage/SKILL.md": front}))
+    assert imported.report.silent_drops == () and not imported.report.not_portable
+    for key in ("license", "compatibility", "metadata", "allowed-tools"):
+        assert imported.report.mapped[f"triage.{key}"] == f"`{key}:`"
+    root = write(tmp_path / "tree", {
+        "workspace.yaml": "name: back\nallow-egress: []\n",
+        "agents/desk/agent.yaml": "description: Sorts.\ninstructions: Sort.\nuses: [triage]\n",
+    })
+    write_into(root, imported)
+    skill = shown(root)["skills"]["triage"]
+    assert skill["license"] == "Apache-2.0"
+    assert skill["metadata"] == {"author": "support-ops", "version": "1.2"}
+    assert skill["allowed-tools"] == "Read Grep"
+    files, report = skills_directory(shown(root), "desk", root)
+    back = files["triage/SKILL.md"].decode()
+    for line in ("license: Apache-2.0", "compatibility: Needs network access", "author: support-ops", "allowed-tools: Read Grep"):
+        assert line in back, back
+    assert "`license:`" in report.not_carried["skills.triage.frontmatter"]
 
 
 def test_a_skill_named_unlike_its_folder_is_refused(tmp_path: Path) -> None:

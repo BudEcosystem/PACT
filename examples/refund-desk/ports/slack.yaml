@@ -3,10 +3,17 @@ kind: conversation
 through: slack
 answers: refund-desk
 
+# Where in Slack, what sort of system it is, and what Slack calls what arrives:
+# what a runtime binds this port to one of its own Slack connections with.
+reached-in: "#support"
+category: chat
+arrives-as:
+  - message
+
 # Two messages belong to the same conversation when they are in the same
 # thread. Without this every reply would start from nothing.
 same-conversation-when:
-  - they are in the same thread
+  - thread
 
 who-can-reach-it:
   - people in our Slack workspace

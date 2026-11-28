@@ -241,6 +241,11 @@ def test_every_spec_field_that_holds_authored_state_is_filled_from_the_document(
         "model",
         # The same line as a tuple (02P A2), so empty for the same reason.
         "models",
+        # The host's names for the models it pins and for the agent itself (P19):
+        # written by a host exporting its own agents, and the example was written
+        # by hand for no host.
+        "model_aliases",
+        "alias",
         # NOT authored at all, and no document can fill it: this is what an MCP
         # server said about its own tools, which arrives over a live connection
         # on the host's machine AFTER `pact check` has finished. That is the
