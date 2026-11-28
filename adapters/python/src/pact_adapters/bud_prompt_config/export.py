@@ -766,7 +766,15 @@ def _agent_entries(
         agent["team"] = team
     else:
         agent.pop("team", None)
-    agent["uses"] = list(dict.fromkeys(uses)) if uses else []
+    removed = set(
+        as_list(((original.get("keys") or {}).get("removed") or {}).get("uses"))
+    )
+    kept = [
+        u
+        for u in as_list((orig_agent or {}).get("uses"))
+        if u not in uses and u not in removed
+    ]
+    agent["uses"] = list(dict.fromkeys(uses + kept))
     if not agent["uses"]:
         agent.pop("uses")
     _governance(agent_key, bundle, files, agent, xb, every, keys, tool_names)
