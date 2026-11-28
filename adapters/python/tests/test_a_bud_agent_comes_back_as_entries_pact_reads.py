@@ -1,0 +1,207 @@
+"""The Bud module (P22), the other way: a Bud agent team as PACT entries.
+
+The bundle is what Bud's export gathers: the version's stored config plus the names its ids
+refer to. The entries are checked two ways: field by field against what import made, and
+by writing them as a tree the real loader reads clean.
+"""
+
+from __future__ import annotations
+
+import json
+import subprocess
+from pathlib import Path
+
+import yaml
+
+from pact_adapters import bud_prompt_config as bud
+from pact_adapters.loader import pact_binary
+
+ORIGINAL = {
+    "name": "desk",
+    "workspace-id": "w-1",
+    "agents": {
+        "desk": {
+            "name": "Desk",
+            "description": "Answers tickets.",
+            "instructions": "Help {{run-inputs.customer-id}}. Remember {{remembers.tone}}.",
+            "run-inputs": {"customer-id": "text"},
+            "accepts": {"message": "text"},
+            "answers-with": {"decision": "one of approved, declined"},
+        }
+    },
+}
+
+
+def _bundle(**over):
+    drafts = bud.drafts(ORIGINAL)["payload"]["agents"]["desk"]
+    ins = drafts["instructions"]
+    bundle = {
+        "key": "desk",
+        "bud_name": "desk-bud",
+        "display_name": "Desk",
+        "description": "Answers tickets.",
+        "prompt_config": {
+            "system_prompt": ins["system_prompt"],
+            "messages": [
+                {"role": "user", "content": "Hi"},
+                {"role": "assistant", "content": "Hello {{ customer_id }}"},
+            ],
+            "input_schema": drafts["input_schema"]["schema"],
+            "output_schema": drafts["output_schema"]["schema"],
+            "model_settings": {
+                "temperature": 0.4,
+                "reasoning": {"enabled": False},
+                "seed": 7,
+            },
+            "llm_retry_limit": 3,
+            "context_management": {"compaction": "off"},
+            "client_metadata": {"secret": "never"},
+        },
+        "deployment": {"name": "qwen-prod", "model_uri": "qwen2.5-7b-instruct"},
+        "connections": [
+            {
+                "slug": "zendesk",
+                "name": "Zendesk",
+                "description": "Tickets",
+                "tools": [{"name": "reply", "bud_tool_name": "zendesk__reply"}],
+            }
+        ],
+        "native_tools": {"web_search": {"max_results": 3}},
+        "skills": [
+            {
+                "name": "refunds",
+                "files": {
+                    "SKILL.md": b"---\nname: refunds\ndescription: How.\nversion: 2\n---\nBody\n"
+                },
+            }
+        ],
+        "bindings": [
+            {
+                "policy_name": "approvals",
+                "policy_id": "p-1",
+                "mode": "observe",
+                "applies_to": ["end_user"],
+                "applies_when": [
+                    {"key": "bud.channel", "op": "eq", "value": "slack"},
+                    {"key": "bud.project_id", "op": "eq", "value": "id"},
+                ],
+                "sticky_approval": True,
+                "approver_emails": ["lead@example.com"],
+                "min_approvals": 1,
+                "escalation_target": {"include_invoker": True, "ttl_secs": 600},
+                "config": {
+                    "policy": {
+                        "rules": [
+                            {
+                                "name": "ask",
+                                "verdict": "require_approval",
+                                "guard_types": ["pre_tool"],
+                                "checks": [
+                                    {"kind": "action", "patterns": ["zendesk__reply"]}
+                                ],
+                                "approval_policy": {"on_expiry": "deny"},
+                            }
+                        ]
+                    }
+                },
+            }
+        ],
+        "channels": [{"provider": "slack", "reached_in": "#support"}],
+    }
+    bundle.update(over)
+    return bundle
+
+
+def _payload(bundles, original):
+    env = bud.entries(
+        bundles, original, workspace={"name": "desk", "workspace-id": "w-1"}
+    )
+    assert (
+        env["kind"] == "entries" and env["bud_draft_version"] == bud.BUD_DRAFT_VERSION
+    )
+    return env["payload"]
+
+
+def test_holes_come_back_through_the_original_inputs():
+    p = _payload([_bundle()], {"document": ORIGINAL, "keys": {}})
+    agent = p["files"]["agents/desk.yaml"]
+    assert (
+        agent["instructions"]
+        == "Help {{run-inputs.customer-id}}. Remember {{remembers.tone}}."
+    )
+    assert agent["run-inputs"] == {"customer-id": "text"}
+    assert agent["answers-with"] == {"decision": "one of approved, declined"}
+    assert agent["checks-at-most"] == 4
+    assert agent["name"] == "Desk" and agent["alias"] == "desk-bud"
+    assert agent["turns"][1] == {
+        "from": "agent",
+        "says": "Hello {{run-inputs.customer-id}}",
+    }
+
+
+def test_settings_and_the_model_carry_their_aliases():
+    agent = _payload([_bundle()], {"document": ORIGINAL, "keys": {}})["files"][
+        "agents/desk.yaml"
+    ]
+    assert (
+        agent["settings"]["thinking"] == "none"
+        and agent["settings"]["temperature"] == 0.4
+    )
+    assert agent["model"] == [{"id": "qwen2.5-7b-instruct", "alias": "qwen-prod"}]
+    assert "context-policy" not in agent
+
+
+def test_policy_settings_leave_out_conditions_on_bud_ids():
+    p = _payload([_bundle()], {"document": ORIGINAL, "keys": {}})
+    agent = p["files"]["agents/desk.yaml"]
+    assert agent["policy-settings"]["approvals"] == {
+        "mode": "observe",
+        "callers": ["end-users"],
+        "when": [{"fact": "channel", "op": "eq", "value": "slack"}],
+        "remember-approval": "yes",
+    }
+    assert any("project_id" in n for n in agent["x-bud"]["notes"])
+    assert p["files"]["policies/approvals.yaml"]["ask-a-person"][0]["when"] == [
+        {"tool": "zendesk/reply"}
+    ]
+    q = p["files"]["questions/approvals-approval.yaml"]
+    assert (
+        q["asked-of"] == ["lead@example.com", "the-requester"]
+        and q["answer-within"] == "600s"
+    )
+
+
+def test_a_skill_keeps_its_bytes_but_two_frontmatter_edits():
+    files = _payload([_bundle()], None)["files"]
+    skill = files["skills/refunds/SKILL.md"].decode()
+    front = yaml.safe_load(skill.split("---")[1])
+    assert (
+        front["metadata"] == {"version": "2"}
+        and front["alias"] == "refunds"
+        and "version" not in front
+    )
+    assert skill.endswith("Body\n")
+
+
+def test_native_tools_become_host_tools_and_secrets_never_leave():
+    p = _payload([_bundle()], None)
+    files = p["files"]
+    assert files["resources/desk-web-search.yaml"]["resource-kind"] == "host-tool"
+    assert files["resources/desk-web-search.yaml"]["settings"] == {"max-results": 3}
+    assert "desk-web-search" in files["agents/desk.yaml"]["uses"]
+    assert "never" not in json.dumps(
+        {k: v for k, v in files.items() if not isinstance(v, bytes)}
+    )
+
+
+def test_the_entries_write_a_tree_the_loader_reads_clean(tmp_path: Path):
+    p = _payload([_bundle()], None)
+    (tmp_path / "workspace.yaml").write_text(yaml.safe_dump(p["workspace"]))
+    for path, data in bud.serialise(p).items():
+        f = tmp_path / path
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(data)
+    r = subprocess.run(
+        [str(pact_binary()), "check", str(tmp_path)], capture_output=True, text=True
+    )
+    assert r.returncode == 0, r.stdout + r.stderr

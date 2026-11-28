@@ -1,0 +1,2366 @@
+# Bud's loss table for `pact check --target` (P2), shipped in the Bud module (P22).
+#
+# One row per `<group>.<field>`: `carried` (Bud holds the same value), `mapped` (Bud holds it
+# differently; Review's "Comes across differently" when `review_line` is set) or `loss`
+# (Review's "Can't convert", under `review_group`). A row whose `review_line` is a short id
+# (e.g. `seed-zero`) is shown only when the written value meets that row's condition; the
+# Bud module's `notes` carry those. Bud spec 035 FRD §8 is the list these rows encode.
+bud-target: '1'
+fields:
+  action.answers-with:
+    outcome: carried
+  action.bind:
+    outcome: mapped
+    how: the model sees and supplies a bound argument
+    review_group: Tools
+    review_line: bind-arguments
+  action.calls:
+    outcome: carried
+  action.claim-lasts:
+    outcome: loss
+    review_group: Tools
+    review_line: Undo and claims
+  action.description:
+    outcome: carried
+  action.gets-hidden-values:
+    outcome: loss
+    review_group: Tools
+    review_line: Undo and claims
+  action.inspects:
+    outcome: loss
+    review_group: Tools
+    review_line: What an approval may look at
+  action.moves-hardware:
+    outcome: loss
+    review_group: Tools
+    review_line: Repeated-call check
+  action.needs-a-person:
+    outcome: mapped
+    how: an approval rule on step 12
+    review_group: Governance
+  action.passes:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool topics and interfaces
+  action.program:
+    outcome: loss
+    review_group: Tools
+    review_line: Model-as-tool, programs, remote agents
+  action.projects-with:
+    outcome: loss
+    review_group: Tools
+    review_line: Undo and claims
+  action.reads-only:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool safety markers
+  action.remember-as:
+    outcome: loss
+    review_group: Tools
+    review_line: Undo and claims
+  action.same-request-key:
+    outcome: loss
+    review_group: Tools
+    review_line: Repeated-call check
+  action.same-request-key-across:
+    outcome: loss
+    review_group: Tools
+    review_line: Repeated-call check
+  action.spends-money:
+    outcome: loss
+    review_group: Tools
+    review_line: Repeated-call check
+  action.status-check:
+    outcome: loss
+    review_group: Tools
+    review_line: Undo and claims
+  action.takes:
+    outcome: carried
+  action.topics:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool topics and interfaces
+  action.undone-by:
+    outcome: loss
+    review_group: Tools
+    review_line: Undo and claims
+  action.writes:
+    outcome: loss
+    review_group: Tools
+    review_line: Undo and claims
+  agent.accepts:
+    outcome: mapped
+    how: the Input and Output schemas
+    review_group: Instructions
+  agent.alias:
+    outcome: mapped
+    how: names the Bud resource; ranks it first on re-import
+    review_group: Whole workspace
+  agent.answers-with:
+    outcome: mapped
+    how: the Input and Output schemas
+    review_group: Instructions
+  agent.answers-with-mode:
+    outcome: loss
+    review_group: Instructions
+    review_line: Answer mode and checks
+  agent.base:
+    outcome: carried
+    how: a base agent never runs; its fields reach the agents built on it
+  agent.checked-by:
+    outcome: loss
+    review_group: Instructions
+    review_line: Answer mode and checks
+  agent.checks-at-most:
+    outcome: mapped
+    how: LLM Retry Limit = N - 1, clamped to 3-10
+    review_group: Settings
+    review_line: out-of-range
+  agent.context-policy:
+    outcome: mapped
+    how: Compaction on, Compact at P%
+    review_group: Settings
+  agent.description:
+    outcome: carried
+  agent.evals:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  agent.instructions:
+    outcome: carried
+  agent.interceptors:
+    outcome: mapped
+    how: a synthesized policy; a covering deployed one is attached
+    review_group: Governance
+  agent.limits:
+    outcome: loss
+    review_group: Governance
+    review_line: Limits
+  agent.listens-for:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  agent.loop:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool loop setting
+  agent.model:
+    outcome: mapped
+    how: the first entry is matched against the project's deployments; later entries are the Backup model loss
+    review_group: Deployment
+  agent.model-for-checking:
+    outcome: loss
+    review_group: Deployment
+    review_line: Checking model
+  agent.name:
+    outcome: carried
+  agent.needs:
+    outcome: mapped
+    how: decides which deployments are Recommended
+    review_group: Deployment
+  agent.plugins:
+    outcome: loss
+    review_group: Instructions
+    review_line: Plugins
+  agent.policy:
+    outcome: mapped
+    how: a synthesized policy; a covering deployed one is attached
+    review_group: Governance
+  agent.policy-settings:
+    outcome: mapped
+    how: the binding's mode, Applies to, When and Allow always
+    review_group: Governance
+  agent.reactions:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  agent.remembers:
+    outcome: loss
+    review_group: Instructions
+    review_line: Memory
+  agent.run-inputs:
+    outcome: mapped
+    how: the caller sends it and the model sees it
+    review_group: Instructions
+    review_line: run-inputs
+  agent.settings:
+    outcome: carried
+  agent.team:
+    outcome: mapped
+    how: Bud describes a teammate by its own description
+    review_group: Agents
+    review_line: team-lines
+  agent.teamwork:
+    outcome: loss
+    review_group: Agents
+    review_line: Teamwork
+  agent.turns:
+    outcome: mapped
+    how: Prompt Message
+    review_group: Instructions
+  agent.uses:
+    outcome: carried
+  agent.variants:
+    outcome: loss
+    review_group: Instructions
+    review_line: Prompt variants
+  agent.voice:
+    outcome: loss
+    review_group: Settings
+    review_line: Voice
+  benchmark.also-known-as:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  benchmark.description:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  benchmark.runs:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  benchmark.scale:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  benchmark.with:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  bundle.brings:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Bundles
+  bundle.contributes:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Bundles
+  bundle.description:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Bundles
+  bundle.from:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Bundles
+  bundle.version:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Bundles
+  call-order.call:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  call-order.first:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  case.because:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  case.expect:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  case.from-these-passages:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  case.must-also:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  case.split:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  case.turns:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  case.when:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  case.with:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  catalog.benchmarks:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  catalog.default:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  catalog.models:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  catalog.version:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  comparand.now-minus:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval amounts
+  comparand.now-plus:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval amounts
+  comparand.value:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval amounts
+  context-policy.always-keep:
+    outcome: loss
+    review_group: Settings
+    review_line: Context policy details
+  context-policy.asks:
+    outcome: loss
+    review_group: Settings
+    review_line: Context policy details
+  context-policy.description:
+    outcome: loss
+    review_group: Settings
+    review_line: Context policy details
+  context-policy.if-it-still-does-not-fit:
+    outcome: loss
+    review_group: Settings
+    review_line: Context policy details
+  context-policy.summarised-by:
+    outcome: loss
+    review_group: Settings
+    review_line: Context policy details
+  context-policy.then:
+    outcome: loss
+    review_group: Settings
+    review_line: Context policy details
+  context-policy.when-full:
+    outcome: mapped
+    how: Compaction on, Compact at P%
+    review_group: Settings
+  copied-from.digest:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  credential-reference.by-reference:
+    outcome: carried
+  cycle-limits.evals:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Learning proposals
+  cycle-limits.per-cycle:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Learning proposals
+  cycle-limits.per-month:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Learning proposals
+  detector.description:
+    outcome: loss
+    review_group: Governance
+    review_line: Your own detectors
+  detector.examples:
+    outcome: loss
+    review_group: Governance
+    review_line: Your own detectors
+  detector.looks-like:
+    outcome: loss
+    review_group: Governance
+    review_line: Your own detectors
+  drift.at-most:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Learning proposals
+  eval-rule.because:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  eval-rule.judged:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  eval-rule.library:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  eval-rule.must-call-before:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  eval-rule.must-contain:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  eval-rule.must-not-contain:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  eval-rule.must-say-one-of:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  eval-rule.program:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  evals.cases:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  evals.description:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  evals.from-the-last:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  evals.graded-by:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  evals.metrics:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  evals.must-pass:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  evals.population:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  evals.reviewed-by:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  evals.rules:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  evals.runs-every:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  evals.sample:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  evals.sliced-by:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  event.at:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  event.description:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  event.judged:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  event.more-than:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  event.topic:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  event.when-this:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  figure-interval.high:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  figure-interval.level:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  figure-interval.low:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  figure.provenance:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  figure.value:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  if-it-fails.after-that:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  if-it-fails.asks:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  if-it-fails.backup:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  if-it-fails.carry-on-with:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  if-it-fails.gives-up-after:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  if-it-fails.new-version-of:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  if-it-fails.undo:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  if-it-fails.undo-where:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  interceptor.alias:
+    outcome: mapped
+    how: names the Bud resource; ranks it first on re-import
+    review_group: Whole workspace
+  interceptor.applies-to:
+    outcome: loss
+    review_group: Governance
+    review_line: Rules for every agent
+  interceptor.description:
+    outcome: loss
+    how: kept for export
+    review_group: Governance
+    review_line: Rule file notes
+  interceptor.may:
+    outcome: mapped
+    how: a synthesized policy; a covering deployed one is attached
+    review_group: Governance
+  interceptor.rules:
+    outcome: mapped
+    how: a synthesized policy; a covering deployed one is attached
+    review_group: Governance
+  interceptor.runs-at:
+    outcome: loss
+    review_group: Governance
+    review_line: Other interceptor actions
+  interceptor.when:
+    outcome: mapped
+    how: a synthesized policy; a covering deployed one is attached
+    review_group: Governance
+  knowledge.chosen-by:
+    outcome: loss
+    review_group: Knowledge
+    review_line: Knowledge search settings
+  knowledge.description:
+    outcome: loss
+    review_group: Knowledge
+    review_line: Knowledge search settings
+  knowledge.do-not-use-when:
+    outcome: loss
+    review_group: Knowledge
+    review_line: Knowledge search settings
+  knowledge.documents:
+    outcome: carried
+  knowledge.embedded-by:
+    outcome: loss
+    review_group: Knowledge
+    review_line: Knowledge search settings
+  knowledge.if-unsure:
+    outcome: loss
+    review_group: Knowledge
+    review_line: Knowledge search settings
+  knowledge.implements:
+    outcome: loss
+    review_group: Knowledge
+    review_line: Knowledge search settings
+  knowledge.interface:
+    outcome: loss
+    review_group: Knowledge
+    review_line: Knowledge search settings
+  knowledge.looked-up-by:
+    outcome: loss
+    review_group: Knowledge
+    review_line: Knowledge search settings
+  knowledge.must-cite:
+    outcome: loss
+    review_group: Knowledge
+    review_line: Knowledge search settings
+  knowledge.passages-at-most:
+    outcome: mapped
+    how: Max Passages is a default, not a ceiling
+    review_group: Knowledge
+    review_line: passages-default
+  knowledge.reranked-by:
+    outcome: loss
+    review_group: Knowledge
+    review_line: Knowledge search settings
+  knowledge.split-by:
+    outcome: loss
+    review_group: Knowledge
+    review_line: Knowledge search settings
+  knowledge.topics:
+    outcome: loss
+    review_group: Knowledge
+    review_line: Knowledge search settings
+  knowledge.use-when:
+    outcome: loss
+    review_group: Knowledge
+    review_line: Knowledge search settings
+  learning-model.model:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Learning proposals
+  learning-model.role:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Learning proposals
+  learning.cycle-limits:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Learning proposals
+  learning.drift:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Learning proposals
+  learning.enabled:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Learning proposals
+  learning.keep-only-if:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Learning proposals
+  learning.may-improve-on-its-own:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Learning proposals
+  learning.models:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Learning proposals
+  learning.needs-a-person-to-approve:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Learning proposals
+  learning.review:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Learning proposals
+  limits.asks:
+    outcome: loss
+    review_group: Governance
+    review_line: Limits
+  limits.asks-itself-at-most:
+    outcome: loss
+    review_group: Agents
+    review_line: Teamwork
+  limits.at-once-at-most:
+    outcome: loss
+    review_group: Governance
+    review_line: Limits
+  limits.cost-per-request-from:
+    outcome: loss
+    review_group: Governance
+    review_line: Limits
+  limits.cost-per-request-under:
+    outcome: loss
+    review_group: Governance
+    review_line: Limits
+  limits.counted-per:
+    outcome: loss
+    review_group: Governance
+    review_line: Limits
+  limits.feel:
+    outcome: loss
+    review_group: Governance
+    review_line: Limits
+  limits.finishes-within:
+    outcome: loss
+    review_group: Governance
+    review_line: Limits
+  limits.first-reply-within:
+    outcome: loss
+    review_group: Governance
+    review_line: Limits
+  limits.items-at-most:
+    outcome: loss
+    review_group: Governance
+    review_line: Limits
+  limits.measured-at:
+    outcome: loss
+    review_group: Governance
+    review_line: Limits
+  limits.milestones:
+    outcome: loss
+    review_group: Governance
+    review_line: Limits
+  limits.nests-at-most:
+    outcome: loss
+    review_group: Governance
+    review_line: Limits
+  limits.paused-during:
+    outcome: loss
+    review_group: Governance
+    review_line: Limits
+  limits.per-word-under:
+    outcome: loss
+    review_group: Governance
+    review_line: Limits
+  limits.resets-every:
+    outcome: loss
+    review_group: Governance
+    review_line: Limits
+  limits.runs-for-at-most:
+    outcome: loss
+    review_group: Governance
+    review_line: Limits
+  limits.starts-at-most:
+    outcome: loss
+    review_group: Governance
+    review_line: Limits
+  limits.starts-from:
+    outcome: loss
+    review_group: Governance
+    review_line: Limits
+  limits.steps-at-most:
+    outcome: loss
+    review_group: Governance
+    review_line: Limits
+  limits.tokens-at-most:
+    outcome: loss
+    review_group: Governance
+    review_line: Limits
+  limits.tool-calls-at-most:
+    outcome: loss
+    review_group: Governance
+    review_line: Limits
+  limits.unbounded:
+    outcome: loss
+    review_group: Governance
+    review_line: Limits
+  limits.when-it-runs-out:
+    outcome: loss
+    review_group: Governance
+    review_line: Limits
+  loop.based-on:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool loop setting
+  loop.description:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool loop setting
+  loop.starts-at:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool loop setting
+  loop.steps:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool loop setting
+  metric.name:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  metric.threshold:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  metric.uri:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  metric.with:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  model-can.computer-use:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model-can.context-window:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model-can.dimensions:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model-can.ignores:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model-can.ignores-while-thinking:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model-can.languages:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model-can.modality-in:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model-can.modality-out:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model-can.sessions:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model-can.thinks-unless-told:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model-can.tool-calling:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model-can.voices:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model-cost.input-per-mtok:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model-cost.output-per-mtok:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model-requires.accelerator:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model-requires.memory:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model-speed.first-words-within:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model.also-known-as:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model.benchmarks:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model.capabilities:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model.copied-from:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model.cost:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model.description:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model.family:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model.kind:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model.reasoning:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model.requires:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model.served-by:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model.size:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model.speed:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  model.tier:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  moment.after:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  moment.at:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  moment.before:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  moment.counted-in:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  moment.in-time-zone:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  needs.accept-when:
+    outcome: loss
+    review_group: Deployment
+    review_line: Needs that pick a model
+  needs.audio:
+    outcome: loss
+    review_group: Deployment
+    review_line: Needs that pick a model
+  needs.because:
+    outcome: loss
+    review_group: Deployment
+    review_line: Needs that pick a model
+  needs.computer-use:
+    outcome: loss
+    review_group: Deployment
+    review_line: Needs that pick a model
+  needs.context-at-least:
+    outcome: mapped
+    how: decides which deployments are Recommended
+    review_group: Deployment
+  needs.documents:
+    outcome: mapped
+    how: decides which deployments are Recommended
+    review_group: Deployment
+  needs.images:
+    outcome: mapped
+    how: decides which deployments are Recommended
+    review_group: Deployment
+  needs.prefer:
+    outcome: loss
+    review_group: Deployment
+    review_line: Needs that pick a model
+  needs.reasoning:
+    outcome: mapped
+    how: careful or deep with no thinking turns Reasoning on, effort Auto
+    review_group: Settings
+    review_line: reasoning-from-needs
+  needs.scores:
+    outcome: loss
+    review_group: Deployment
+    review_line: Needs that pick a model
+  needs.tool-calling:
+    outcome: mapped
+    how: decides which deployments are Recommended
+    review_group: Deployment
+  needs.video:
+    outcome: loss
+    review_group: Deployment
+    review_line: Needs that pick a model
+  outcome.answered:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  outcome.decided-by:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  outcome.declined:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  outcome.heard:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  outcome.may-go-to:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  outcome.nobody-answered:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  outcome.too-many-times:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  outcome.used-a-tool:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  ownership.locked:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Owners and releases
+  ownership.locked-until:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Owners and releases
+  ownership.owned-by:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Owners and releases
+  plugin.applies-to:
+    outcome: loss
+    review_group: Instructions
+    review_line: Plugins
+  plugin.config:
+    outcome: loss
+    review_group: Instructions
+    review_line: Plugins
+  plugin.description:
+    outcome: loss
+    review_group: Instructions
+    review_line: Plugins
+  plugin.if-it-cannot-be-loaded:
+    outcome: loss
+    review_group: Instructions
+    review_line: Plugins
+  plugin.implements:
+    outcome: loss
+    review_group: Instructions
+    review_line: Plugins
+  plugin.package:
+    outcome: loss
+    review_group: Instructions
+    review_line: Plugins
+  plugin.version:
+    outcome: loss
+    review_group: Instructions
+    review_line: Plugins
+  policy.alias:
+    outcome: mapped
+    how: names the Bud resource; ranks it first on re-import
+    review_group: Whole workspace
+  policy.applies-to:
+    outcome: loss
+    review_group: Governance
+    review_line: Rules for every agent
+  policy.ask-a-person:
+    outcome: mapped
+    how: a synthesized policy; a covering deployed one is attached
+    review_group: Governance
+  port.accepts:
+    outcome: loss
+    review_group: Tools
+    review_line: Port details
+  port.alias:
+    outcome: mapped
+    how: names the Bud resource; ranks it first on re-import
+    review_group: Whole workspace
+  port.answer-within:
+    outcome: loss
+    review_group: Tools
+    review_line: Port details
+  port.answers:
+    outcome: carried
+  port.arrives-as:
+    outcome: mapped
+    how: ranks event connections and channels
+    review_group: Tools
+  port.bind:
+    outcome: loss
+    review_group: Tools
+    review_line: Port details
+  port.category:
+    outcome: mapped
+    how: ranks event connections and channels
+    review_group: Tools
+  port.counts-as-the-same-for:
+    outcome: loss
+    review_group: Tools
+    review_line: Port details
+  port.description:
+    outcome: carried
+  port.every:
+    outcome: loss
+    review_group: Tools
+    review_line: Schedules
+  port.if-missed:
+    outcome: loss
+    review_group: Tools
+    review_line: Port details
+  port.if-still-running:
+    outcome: loss
+    review_group: Tools
+    review_line: Port details
+  port.in-time-zone:
+    outcome: loss
+    review_group: Tools
+    review_line: Port details
+  port.kind:
+    outcome: mapped
+    how: an inbound-call port is set up as the provider's event
+    review_group: Tools
+    review_line: inbound-call-as-event
+  port.only-when:
+    outcome: loss
+    review_group: Tools
+    review_line: Port details
+  port.ordered-by:
+    outcome: loss
+    review_group: Tools
+    review_line: Port details
+  port.per-row-of:
+    outcome: loss
+    review_group: Tools
+    review_line: Port details
+  port.reached-in:
+    outcome: mapped
+    how: ranks event connections and channels
+    review_group: Tools
+  port.remembers:
+    outcome: loss
+    review_group: Tools
+    review_line: Port details
+  port.same-conversation-when:
+    outcome: mapped
+    how: the trigger's grouping key
+    review_group: Tools
+  port.says:
+    outcome: loss
+    review_group: Tools
+    review_line: Schedules
+  port.signed-with:
+    outcome: loss
+    review_group: Tools
+    review_line: Port details
+  port.then-run:
+    outcome: loss
+    review_group: Tools
+    review_line: Port details
+  port.through:
+    outcome: carried
+  port.undo:
+    outcome: loss
+    review_group: Tools
+    review_line: Port details
+  port.who-can-reach-it:
+    outcome: loss
+    review_group: Tools
+    review_line: Port details
+  program-fuel.instructions-at-most:
+    outcome: loss
+    review_group: Tools
+    review_line: Model-as-tool, programs, remote agents
+  program-fuel.memory-at-most:
+    outcome: loss
+    review_group: Tools
+    review_line: Model-as-tool, programs, remote agents
+  program-fuel.runs-for-at-most:
+    outcome: loss
+    review_group: Tools
+    review_line: Model-as-tool, programs, remote agents
+  program-fuel.when-it-runs-out:
+    outcome: loss
+    review_group: Tools
+    review_line: Model-as-tool, programs, remote agents
+  program.answers-with:
+    outcome: loss
+    review_group: Tools
+    review_line: Model-as-tool, programs, remote agents
+  program.body:
+    outcome: loss
+    review_group: Tools
+    review_line: Model-as-tool, programs, remote agents
+  program.description:
+    outcome: loss
+    review_group: Tools
+    review_line: Model-as-tool, programs, remote agents
+  program.determinism:
+    outcome: loss
+    review_group: Tools
+    review_line: Model-as-tool, programs, remote agents
+  program.engine:
+    outcome: loss
+    review_group: Tools
+    review_line: Model-as-tool, programs, remote agents
+  program.fuel:
+    outcome: loss
+    review_group: Tools
+    review_line: Model-as-tool, programs, remote agents
+  program.takes:
+    outcome: loss
+    review_group: Tools
+    review_line: Model-as-tool, programs, remote agents
+  provenance.as-of:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  provenance.contamination:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  provenance.date:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  provenance.harness:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  provenance.interval:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  provenance.population:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  provenance.recorded-by:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  provenance.sample-size:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  provenance.source:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  published-tool.answers-with:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool snapshots and drift
+  published-tool.description:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool snapshots and drift
+  published-tool.hints:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool snapshots and drift
+  published-tool.takes:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool snapshots and drift
+  published.digest:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool snapshots and drift
+  published.instructions:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool snapshots and drift
+  published.server-version:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool snapshots and drift
+  published.taken-at:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool snapshots and drift
+  published.tools:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool snapshots and drift
+  question-rule.because:
+    outcome: loss
+    how: kept for export
+    review_group: Governance
+    review_line: Rule file notes
+  question-rule.first-times:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval amounts
+  question-rule.question:
+    outcome: mapped
+    how: a synthesized policy; a covering deployed one is attached
+    review_group: Governance
+  question-rule.when:
+    outcome: mapped
+    how: a synthesized policy; a covering deployed one is attached
+    review_group: Governance
+  question.answer:
+    outcome: loss
+    how: only when an answer field isn't yes or no
+    review_group: Governance
+    review_line: Set-the-figure question
+  question.answer-within:
+    outcome: mapped
+    how: a synthesized policy; a covering deployed one is attached
+    review_group: Governance
+  question.answered-by:
+    outcome: mapped
+    how: a synthesized policy; a covering deployed one is attached
+    review_group: Governance
+  question.asked-in:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval details
+  question.asked-of:
+    outcome: mapped
+    how: a synthesized policy; a covering deployed one is attached
+    review_group: Governance
+  question.checked-by:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval details
+  question.counts-events-from:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval details
+  question.description:
+    outcome: loss
+    how: kept for export
+    review_group: Governance
+    review_line: Rule file notes
+  question.enough-is:
+    outcome: mapped
+    how: a synthesized policy; a covering deployed one is attached
+    review_group: Governance
+  question.escalates-to:
+    outcome: loss
+    review_group: Governance
+    review_line: Escalation after the wait
+  question.if-nobody-answers:
+    outcome: mapped
+    how: decline and stop-and-say-so deny the call
+    review_group: Governance
+    review_line: stop-and-say-so
+  question.needs-signature:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval details
+  question.not-the-same-as:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval details
+  question.only-when:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval details
+  question.ordered-by:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval details
+  question.reminds-at:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval details
+  question.says:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval details
+  question.shows:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval details
+  question.starts-with:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval details
+  question.urgency:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval details
+  reaction-step.consult:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  reaction-step.remind:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  reaction-step.stop:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  reaction-step.tell:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  reaction.applies-to:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  reaction.at:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  reaction.description:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  reaction.event:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  reaction.fires:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  reaction.judged:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  reaction.more-than:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  reaction.then:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  reaction.topic:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  reaction.when-this:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  redaction.description:
+    outcome: loss
+    how: kept for export
+    review_group: Governance
+    review_line: Rule file notes
+  redaction.hide:
+    outcome: mapped
+    how: a synthesized policy; a covering deployed one is attached
+    review_group: Governance
+  release.asks:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Owners and releases
+  reminder.at:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval details
+  reminder.hands-over-to:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval details
+  reminder.nudges:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval details
+  reminder.runs:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval details
+  reminder.tells:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval details
+  resource.alias:
+    outcome: mapped
+    how: names the Bud resource; ranks it first on re-import
+    review_group: Whole workspace
+  resource.asks-to-connect:
+    outcome: loss
+    review_group: Tools
+    review_line: Consent before first use
+  resource.asks-to-run:
+    outcome: loss
+    review_group: Tools
+    review_line: Consent before first use
+  resource.asks-when-it-changes:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool snapshots and drift
+  resource.auth:
+    outcome: mapped
+    how: the connection signs in on Bud; no credential is imported
+    review_group: Tools
+  resource.available-when:
+    outcome: loss
+    review_group: Tools
+    review_line: When a tool is offered
+  resource.capability:
+    outcome: mapped
+    how: a native tool's form
+    review_group: Tools
+  resource.description:
+    outcome: carried
+  resource.endpoint:
+    outcome: carried
+  resource.engines:
+    outcome: mapped
+    how: python and typescript become Code Interpreter runtimes; wasm is a note
+    review_group: Tools
+  resource.idle-timeout:
+    outcome: mapped
+    how: a native tool's form
+    review_group: Tools
+  resource.if-it-changes:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool snapshots and drift
+  resource.network:
+    outcome: mapped
+    how: a native tool's form
+    review_group: Tools
+  resource.published:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool snapshots and drift
+  resource.resource-kind:
+    outcome: carried
+  resource.settings:
+    outcome: mapped
+    how: a native tool's form
+    review_group: Tools
+  resource.size:
+    outcome: mapped
+    how: a native tool's form
+    review_group: Tools
+  resource.tool-snapshot-digest:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool snapshots and drift
+  resource.tool-snapshot-max-age:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool snapshots and drift
+  resource.tool-snapshot-taken-at:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool snapshots and drift
+  route-rule.because:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  route-rule.choose:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  route-rule.when:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  rung.agent:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  rung.asks:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  rung.if-it-disagrees:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  rung.if-unsure-below:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  rung.rules:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  served-by.endpoint:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  served-by.region:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  served-by.runtime:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  settings.frequency-penalty:
+    outcome: carried
+  settings.max-tokens:
+    outcome: carried
+  settings.parallel-tool-calls:
+    outcome: carried
+  settings.presence-penalty:
+    outcome: carried
+  settings.seed:
+    outcome: mapped
+    how: seed 0 is random in Bud
+    review_group: Settings
+    review_line: seed-zero
+  settings.service-tier:
+    outcome: loss
+    review_group: Settings
+    review_line: Model settings
+  settings.stop-sequences:
+    outcome: carried
+  settings.temperature:
+    outcome: carried
+  settings.thinking:
+    outcome: mapped
+    how: Reasoning on or off, with its effort
+    review_group: Settings
+  settings.tool-choice:
+    outcome: mapped
+    how: kept in the config; the builder doesn't show it
+    review_group: Settings
+    review_line: tool-choice
+  settings.top-k:
+    outcome: loss
+    review_group: Settings
+    review_line: Model settings
+  settings.top-p:
+    outcome: carried
+  skill.alias:
+    outcome: mapped
+    how: names the Bud resource; ranks it first on re-import
+    review_group: Whole workspace
+  skill.allowed-tools:
+    outcome: carried
+  skill.assets:
+    outcome: carried
+  skill.available-when:
+    outcome: loss
+    review_group: Skills
+    review_line: Skill routing
+  skill.chosen-by:
+    outcome: loss
+    review_group: Skills
+    review_line: Interchangeable skills
+  skill.compatibility:
+    outcome: carried
+  skill.content:
+    outcome: mapped
+    how: Bud loads a skill when the model asks for it
+    review_group: Skills
+    review_line: skill-loaded-on-demand
+  skill.costs-about:
+    outcome: loss
+    review_group: Skills
+    review_line: Skill routing
+  skill.description:
+    outcome: carried
+  skill.do-not-use-when:
+    outcome: loss
+    review_group: Skills
+    review_line: Skill routing
+  skill.if-unsure:
+    outcome: loss
+    review_group: Skills
+    review_line: Skill routing
+  skill.implements:
+    outcome: loss
+    review_group: Skills
+    review_line: Interchangeable skills
+  skill.interface:
+    outcome: loss
+    review_group: Skills
+    review_line: Interchangeable skills
+  skill.license:
+    outcome: carried
+  skill.metadata:
+    outcome: carried
+  skill.name:
+    outcome: carried
+  skill.references:
+    outcome: carried
+  skill.scripts:
+    outcome: mapped
+    how: scripts run with python and --key value arguments
+    review_group: Skills
+    review_line: skill-scripts
+  skill.use-when:
+    outcome: loss
+    review_group: Skills
+    review_line: Skill routing
+  stage.asks:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.at-most:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.bind:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.by:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.call:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.checked-by:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.checks-at-most:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.chooses-between:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.combines-by:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.does:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.forks:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.fuel:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.identified-by:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.if-it-fails:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.keeps-taking:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.limits:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.may-call:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.may-use:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.ordered-by:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.over:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.remembers:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.runs-in:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.says:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.starts-at:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.steps:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.stops:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.teamwork:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.then:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.undone-by:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.until:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.version:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  stage.waits-for-result:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  state.admitted-by:
+    outcome: loss
+    review_group: Instructions
+    review_line: Memory
+  state.admitted-when:
+    outcome: loss
+    review_group: Instructions
+    review_line: Memory
+  state.combines-by:
+    outcome: loss
+    review_group: Instructions
+    review_line: Memory
+  state.comes-from:
+    outcome: loss
+    review_group: Instructions
+    review_line: Memory
+  state.description:
+    outcome: loss
+    review_group: Instructions
+    review_line: Memory
+  state.forget-after:
+    outcome: loss
+    review_group: Instructions
+    review_line: Memory
+  state.kept-for:
+    outcome: loss
+    review_group: Instructions
+    review_line: Memory
+  state.kept-per:
+    outcome: loss
+    review_group: Instructions
+    review_line: Memory
+  state.lasts:
+    outcome: loss
+    review_group: Instructions
+    review_line: Memory
+  state.never-from:
+    outcome: loss
+    review_group: Instructions
+    review_line: Memory
+  state.shaped-like:
+    outcome: loss
+    review_group: Instructions
+    review_line: Memory
+  state.shared-with:
+    outcome: loss
+    review_group: Instructions
+    review_line: Memory
+  state.starts-as:
+    outcome: loss
+    review_group: Instructions
+    review_line: Memory
+  state.stops-being-true-when:
+    outcome: loss
+    review_group: Instructions
+    review_line: Memory
+  state.survives-shortening:
+    outcome: loss
+    review_group: Instructions
+    review_line: Memory
+  subscription.event:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  subscription.how:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  subscription.topic:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  teamwork.asks:
+    outcome: loss
+    review_group: Agents
+    review_line: Teamwork
+  teamwork.divides-the-budget:
+    outcome: loss
+    review_group: Agents
+    review_line: Teamwork
+  teamwork.enough-is:
+    outcome: loss
+    review_group: Agents
+    review_line: Teamwork
+  teamwork.gives-up-after:
+    outcome: loss
+    review_group: Agents
+    review_line: Teamwork
+  teamwork.if-someone-fails:
+    outcome: loss
+    review_group: Agents
+    review_line: Teamwork
+  teamwork.may-start:
+    outcome: loss
+    review_group: Agents
+    review_line: Teamwork
+  teamwork.shares:
+    outcome: loss
+    review_group: Agents
+    review_line: Teamwork
+  teamwork.starts:
+    outcome: loss
+    review_group: Agents
+    review_line: Teamwork
+  teamwork.waits-for:
+    outcome: loss
+    review_group: Agents
+    review_line: Teamwork
+  tidy-step.applies-to:
+    outcome: loss
+    review_group: Settings
+    review_line: Context policy details
+  tidy-step.down-to:
+    outcome: loss
+    review_group: Settings
+    review_line: Context policy details
+  tidy-step.what:
+    outcome: loss
+    review_group: Settings
+    review_line: Context policy details
+  tool.actions:
+    outcome: carried
+  tool.available-when:
+    outcome: loss
+    review_group: Tools
+    review_line: When a tool is offered
+  tool.carries:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool safety markers
+  tool.category:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool topics and interfaces
+  tool.chosen-by:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool topics and interfaces
+  tool.connect:
+    outcome: carried
+  tool.description:
+    outcome: carried
+  tool.implements:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool topics and interfaces
+  tool.interface:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool topics and interfaces
+  tool.method:
+    outcome: mapped
+    how: an HTTP tool becomes a generated connection from an OpenAPI document
+    review_group: Tools
+  tool.rests-after:
+    outcome: loss
+    review_group: Tools
+    review_line: Circuit breaker
+  tool.rests-for:
+    outcome: loss
+    review_group: Tools
+    review_line: Circuit breaker
+  tool.says:
+    outcome: loss
+    review_group: Tools
+    review_line: Model-as-tool, programs, remote agents
+  tool.schemas-from:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool snapshots and drift
+  tool.topics:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool topics and interfaces
+  tool.unlisted-actions:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool snapshots and drift
+  tool.url:
+    outcome: mapped
+    how: an HTTP tool becomes a generated connection from an OpenAPI document
+    review_group: Tools
+  topic.description:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  topic.noticed-by:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  turn.answer:
+    outcome: loss
+    review_group: Instructions
+    review_line: Few-shot turns
+  turn.attaches:
+    outcome: loss
+    review_group: Instructions
+    review_line: Few-shot turns
+  turn.calls:
+    outcome: loss
+    review_group: Instructions
+    review_line: Few-shot turns
+  turn.from:
+    outcome: mapped
+    how: Prompt Message
+    review_group: Instructions
+  turn.says:
+    outcome: mapped
+    how: Prompt Message
+    review_group: Instructions
+  turn.with:
+    outcome: loss
+    review_group: Instructions
+    review_line: Few-shot turns
+  value.description:
+    outcome: carried
+    how: resolved by the loader before Bud reads anything
+  value.rows-are:
+    outcome: carried
+    how: resolved by the loader before Bud reads anything
+  value.shape:
+    outcome: carried
+    how: resolved by the loader before Bud reads anything
+  value.value:
+    outcome: carried
+    how: resolved by the loader before Bud reads anything
+  variant.instructions:
+    outcome: loss
+    review_group: Instructions
+    review_line: Prompt variants
+  variant.may-use:
+    outcome: loss
+    review_group: Instructions
+    review_line: Prompt variants
+  variant.says:
+    outcome: loss
+    review_group: Instructions
+    review_line: Prompt variants
+  variant.steps-at-most:
+    outcome: loss
+    review_group: Instructions
+    review_line: Prompt variants
+  variant.turns:
+    outcome: loss
+    review_group: Instructions
+    review_line: Prompt variants
+  variant.when:
+    outcome: loss
+    review_group: Instructions
+    review_line: Prompt variants
+  voice.hears-with:
+    outcome: loss
+    review_group: Settings
+    review_line: Voice
+  voice.keeps-the-audio:
+    outcome: loss
+    review_group: Settings
+    review_line: Voice
+  voice.languages:
+    outcome: loss
+    review_group: Settings
+    review_line: Voice
+  voice.may-be-interrupted:
+    outcome: loss
+    review_group: Settings
+    review_line: Voice
+  voice.pipeline:
+    outcome: loss
+    review_group: Settings
+    review_line: Voice
+  voice.speaks-as:
+    outcome: loss
+    review_group: Settings
+    review_line: Voice
+  voice.speaks-with:
+    outcome: loss
+    review_group: Settings
+    review_line: Voice
+  voice.talking:
+    outcome: loss
+    review_group: Settings
+    review_line: Voice
+  voice.turn-ends-after:
+    outcome: loss
+    review_group: Settings
+    review_line: Voice
+  watch.description:
+    outcome: loss
+    review_group: Governance
+    review_line: Tool-call log
+  watch.when:
+    outcome: loss
+    review_group: Governance
+    review_line: Tool-call log
+  watch.writes-to:
+    outcome: loss
+    review_group: Governance
+    review_line: Tool-call log
+  when-this.arg:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval amounts
+  when-this.contains-any-of:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval amounts
+  when-this.effect:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval amounts
+  when-this.in-share:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval amounts
+  when-this.is:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval amounts
+  when-this.is-empty:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval amounts
+  when-this.is-one-of:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval amounts
+  when-this.less-than:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval amounts
+  when-this.looks-like:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval amounts
+  when-this.more-than:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval amounts
+  when-this.tool:
+    outcome: mapped
+    how: a synthesized policy; a covering deployed one is attached
+    review_group: Governance
+  when-this.value:
+    outcome: loss
+    review_group: Governance
+    review_line: Approval amounts
+  workflow.accepts:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  workflow.answers-with:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  workflow.base:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  workflow.data-stays-in:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  workflow.description:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  workflow.evals:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  workflow.hides:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  workflow.kept-for:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  workflow.limits:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  workflow.policy:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  workflow.published-as:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  workflow.questions:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  workflow.release:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  workflow.remembers:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  workflow.starts-at:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  workflow.steps:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  workflow.undone-by:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  workspace.agents:
+    outcome: carried
+  workspace.allow-egress:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Egress boundary
+  workspace.bundles:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Bundles
+  workspace.calendar:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Calendar and time zone
+  workspace.context-policies:
+    outcome: carried
+  workspace.description:
+    outcome: loss
+    how: shown on the workspace card; kept for export
+    review_group: Whole workspace
+    review_line: Workspace details
+  workspace.detectors:
+    outcome: loss
+    review_group: Governance
+    review_line: Your own detectors
+  workspace.durability:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Durability
+  workspace.evals:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Tests
+  workspace.events:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  workspace.interceptors:
+    outcome: carried
+  workspace.knowledge:
+    outcome: carried
+  workspace.learning:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Learning proposals
+  workspace.loops:
+    outcome: loss
+    review_group: Tools
+    review_line: Tool loop setting
+  workspace.models:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Model catalogue rows
+  workspace.name:
+    outcome: carried
+  workspace.owner:
+    outcome: loss
+    how: shown on the workspace card; kept for export
+    review_group: Whole workspace
+    review_line: Workspace details
+  workspace.owners:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Owners and releases
+  workspace.pact-version:
+    outcome: carried
+  workspace.plugins:
+    outcome: loss
+    review_group: Instructions
+    review_line: Plugins
+  workspace.policies:
+    outcome: carried
+  workspace.ports:
+    outcome: carried
+  workspace.profile:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Profile
+  workspace.programs:
+    outcome: loss
+    review_group: Tools
+    review_line: Model-as-tool, programs, remote agents
+  workspace.questions:
+    outcome: carried
+  workspace.reactions:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  workspace.redaction:
+    outcome: mapped
+    how: a synthesized hiding policy
+    review_group: Governance
+  workspace.release:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Owners and releases
+  workspace.remembers:
+    outcome: loss
+    review_group: Instructions
+    review_line: Memory
+  workspace.resources:
+    outcome: carried
+  workspace.shapes:
+    outcome: mapped
+    how: named shapes become $defs
+    review_group: Instructions
+  workspace.skills:
+    outcome: carried
+  workspace.template-language:
+    outcome: mapped
+    how: Jinja prompts are taken as they are
+    review_group: Instructions
+  workspace.time-zone:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Calendar and time zone
+  workspace.tools:
+    outcome: carried
+  workspace.topics:
+    outcome: loss
+    review_group: Instructions
+    review_line: Subscriptions and reactions
+  workspace.values:
+    outcome: carried
+  workspace.watch:
+    outcome: loss
+    review_group: Governance
+    review_line: Tool-call log
+  workspace.workflows:
+    outcome: loss
+    review_group: Whole workspace
+    review_line: Workflows
+  workspace.workspace-id:
+    outcome: carried
+
