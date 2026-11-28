@@ -1,0 +1,118 @@
+# A host's table for `pact check --target` (site-docs/reference/cli.md, "What a
+# host keeps"), in the shape of `pydantic_ai_registry.yaml`: what a host that
+# imports agents into its own records does with each field `examples/refund-desk`
+# writes. `crates/pact-cli/tests/a_host_says_what_it_keeps_of_every_field.rs`
+# holds it to that tree: a field the tree writes and this table does not mention
+# is a silent loss, and fails the test. `review` is this host's own key, and
+# comes back on each entry it decides; `host-table` is its own line too.
+host-table: "1"
+fields:
+  workspace.name: {outcome: mapped, how: the import's name}
+  workspace.workspace-id: {outcome: mapped, how: provenance}
+  workspace.description: {outcome: mapped, how: the import's description}
+  workspace.owner: {outcome: loss, how: no owner field, review: Can't convert}
+  workspace.allow-egress: {outcome: loss, how: the host decides egress}
+  workspace.agents: {outcome: mapped, how: one agent record each}
+  workspace.tools: {outcome: mapped, how: connections}
+  workspace.resources: {outcome: mapped, how: tool servers}
+  workspace.skills: {outcome: mapped, how: the skill registry}
+  workspace.policies: {outcome: mapped, how: governance policies}
+  workspace.questions: {outcome: mapped, how: approval routing}
+  workspace.interceptors: {outcome: mapped, how: transform rules}
+  workspace.ports: {outcome: mapped, how: channels and triggers}
+  workspace.context-policies: {outcome: mapped, how: context management}
+  workspace.redaction: {outcome: mapped, how: a PII policy}
+  workspace.loops: {outcome: loss, how: the host runs its own loop}
+  workspace.evals: {outcome: loss, how: no evals}
+  workspace.learning: {outcome: loss, how: no improving cycle}
+  workspace.watch: {outcome: loss, how: the host keeps its own traces}
+  agent.name: {outcome: carried, how: the display name}
+  agent.description: {outcome: carried, how: the description}
+  agent.instructions: {outcome: mapped, how: the system prompt, holes as Jinja}
+  agent.uses: {outcome: mapped, how: tools, skills and knowledge}
+  agent.team: {outcome: mapped, how: agent-to-agent tools}
+  agent.teamwork: {outcome: loss, how: no team scheduling}
+  agent.accepts: {outcome: mapped, how: the input schema}
+  agent.answers-with: {outcome: mapped, how: the output schema}
+  agent.run-inputs: {outcome: mapped, how: the input schema}
+  agent.needs: {outcome: mapped, how: deployment ranking}
+  agent.limits: {outcome: loss, how: no ceilings, review: Can't convert}
+  agent.loop: {outcome: loss, how: the host runs its own loop}
+  agent.policy: {outcome: mapped, how: a governance binding}
+  agent.interceptors: {outcome: mapped, how: governance bindings}
+  agent.context-policy: {outcome: mapped, how: context management}
+  agent.remembers: {outcome: loss, how: no memory between runs}
+  agent.evals: {outcome: loss, how: no evals}
+  agent.variants: {outcome: loss, how: no variants}
+  tool.description: {outcome: carried, how: the connection's description}
+  tool.connect: {outcome: mapped, how: the connection's server}
+  tool.actions: {outcome: mapped, how: the ticked tools}
+  action.description: {outcome: carried, how: the tool's description}
+  action.takes: {outcome: carried, how: from the server}
+  action.reads-only: {outcome: loss, how: the server says}
+  action.spends-money: {outcome: loss, how: approval policies hold it}
+  action.same-request-key: {outcome: loss, how: no exactly-once}
+  action.inspects: {outcome: loss, how: no inspection}
+  action.bind: {outcome: loss, how: no bound arguments}
+  resource.description: {outcome: carried, how: the server's description}
+  resource.resource-kind: {outcome: mapped, how: the kind of connection}
+  resource.endpoint: {outcome: mapped, how: matched by name}
+  resource.auth: {outcome: mapped, how: sign-in on connect}
+  resource.asks-to-connect: {outcome: loss, how: the host asks itself}
+  skill.name: {outcome: carried, how: the skill's name}
+  skill.description: {outcome: carried, how: the skill's description}
+  skill.use-when: {outcome: carried, how: SKILL.md}
+  skill.do-not-use-when: {outcome: carried, how: SKILL.md}
+  skill.if-unsure: {outcome: carried, how: SKILL.md}
+  skill.costs-about: {outcome: carried, how: SKILL.md}
+  skill.content: {outcome: carried, how: SKILL.md}
+  skill.references: {outcome: carried, how: the bundle}
+  skill.scripts: {outcome: carried, how: the bundle}
+  policy.applies-to: {outcome: mapped, how: bound on every agent}
+  policy.ask-a-person: {outcome: mapped, how: approval rules}
+  question-rule.when: {outcome: mapped, how: the rule's tool}
+  question-rule.because: {outcome: carried, how: the rule's reason}
+  question-rule.question: {outcome: mapped, how: the routing}
+  when-this.tool: {outcome: mapped, how: the tool name}
+  when-this.arg: {outcome: loss, how: no argument conditions, review: Approval amounts}
+  when-this.more-than: {outcome: loss, how: no argument conditions, review: Approval amounts}
+  question.description: {outcome: loss, how: no question text}
+  question.says: {outcome: loss, how: no question text}
+  question.shows: {outcome: loss, how: no question text}
+  question.answer: {outcome: loss, how: approve or deny only}
+  question.asked-of: {outcome: mapped, how: approvers}
+  question.answer-within: {outcome: mapped, how: the wait}
+  question.if-nobody-answers: {outcome: mapped, how: on expiry}
+  question.escalates-to: {outcome: loss, how: no escalation}
+  interceptor.description: {outcome: carried, how: the policy's description}
+  interceptor.applies-to: {outcome: mapped, how: bound on every agent}
+  interceptor.when: {outcome: mapped, how: hooks}
+  interceptor.may: {outcome: mapped, how: verdicts}
+  interceptor.rules: {outcome: mapped, how: detectors}
+  redaction.description: {outcome: carried, how: the policy's description}
+  redaction.hide: {outcome: mapped, how: detectors}
+  port.description: {outcome: carried, how: the trigger's description}
+  port.kind: {outcome: mapped, how: channel or trigger}
+  port.through: {outcome: mapped, how: the provider}
+  port.answers: {outcome: mapped, how: the agent}
+  port.every: {outcome: loss, how: no schedules}
+  port.says: {outcome: loss, how: no schedules}
+  port.if-still-running: {outcome: loss, how: no overlap rule}
+  port.same-conversation-when: {outcome: mapped, how: the grouping key}
+  port.who-can-reach-it: {outcome: loss, how: the provider's own access}
+  context-policy.description: {outcome: carried, how: the policy's description}
+  context-policy.when-full: {outcome: mapped, how: the compaction threshold}
+  context-policy.then: {outcome: mapped, how: the compaction steps}
+  context-policy.always-keep: {outcome: loss, how: no pinned facts}
+  context-policy.summarised-by: {outcome: loss, how: the deployment's own model}
+  context-policy.if-it-still-does-not-fit: {outcome: loss, how: no fallback}
+  context-policy.asks: {outcome: loss, how: no question}
+  tidy-step.what: {outcome: mapped, how: the compaction step}
+  tidy-step.applies-to: {outcome: loss, how: every message}
+  tidy-step.down-to: {outcome: mapped, how: the summary length}
+  credential-reference.by-reference: {outcome: mapped, how: sign-in on connect}
+  needs.because: {outcome: loss, how: words for a reader}
+  needs.context-at-least: {outcome: mapped, how: deployment ranking}
+  needs.images: {outcome: mapped, how: deployment ranking}
+  needs.reasoning: {outcome: mapped, how: reasoning effort}
+  needs.tool-calling: {outcome: mapped, how: deployment ranking}

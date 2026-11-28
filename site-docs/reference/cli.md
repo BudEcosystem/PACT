@@ -176,6 +176,7 @@ it **passes**.
 |---|---|
 | `--quiet` | only print problems, not the summary |
 | `--json` | the problems as one JSON object, for a program to read: see [Diagnostics as data](#diagnostics-as-data) |
+| `--target <table.yaml>` | for `pact check`: what a host keeps of every field the tree writes, against the host's own table: see [What a host keeps](#what-a-host-keeps) |
 | `--deny-warnings` | fail on a warning as well as on a problem |
 | `--leave-out-broken-agents` | for `show` and `discover`: serve the agents whose own folders are clean |
 | `--unsafe-spec` | validate against `$PACT_SPEC` instead of the compiled-in specification. Development builds only, and the source is named on every run that uses it |
@@ -245,6 +246,93 @@ across in the same shape on stdout: `import/left-out-with-no-note` (error),
 `import/still-to-write` (notes), with the source file and the line each key is
 on, the agent it wrote as `agent`, and `written` (with `--out`) or `imported`
 (without) beside them.
+
+## What a host keeps
+
+A host that imports PACT into its own records keeps some fields as written,
+builds others out of its own parts, and has nothing for the rest. It knows which
+is which. What it cannot know by itself is which fields one tree **wrote** — and
+on the day PACT gains a field its table has never heard of, a tree that writes it
+would lose it with nothing said. So the host hands over its table:
+
+```console
+$ pact check --target host-table.yaml --json examples/refund-desk
+```
+
+**The table** is the shape of `adapters/python/src/pact_adapters/pydantic_ai_registry.yaml`:
+
+```yaml
+host-table: "1"            # anything at the top beside `fields:` is the host's own
+fields:
+  agent.instructions: {outcome: mapped, how: the system prompt, holes as Jinja}
+  agent.limits:       {outcome: loss, how: no ceilings, review: Can't convert}
+  port.through:       {outcome: mapped, how: the provider}
+  agent.x-myhost:     {outcome: carried, how: read back as written}
+```
+
+- One row per `<group>.<field>` of `spec/schema.yaml` (`<group>.x-<name>` for an
+  extension key). The rows sit under a top-level `fields:`; with no `fields:`,
+  the top level is the rows.
+- `outcome:` is `carried` (kept as written), `mapped` (built from the host's own
+  parts) or `loss` (the host has nothing for it). Anything else is refused
+  (`target/not-an-outcome`, an error).
+- `how:` is the host's words for what happens; `construct:` is read where `how:`
+  is not written. Every other key of a row is the host's own and comes back, as
+  written, under `row` on each entry the row decides.
+- A row naming no field PACT has is said once (`target/a-row-for-nothing`, a
+  note) and decides nothing.
+
+**The walk** goes through the loaded document the way the schema does, from the
+top, and lists every field written, in document order. It goes into a field's
+value only when its row keeps it (`carried` or `mapped`): a lost field is lost
+whole, and nothing written inside it is listed again. So `workspace.agents`,
+`workspace.tools` and the other collections need rows of their own, and a host
+that keeps an agent's `limits:` needs rows for the `limits.*` fields it keeps.
+
+**The report** is `target` in the `--json` object (without `--json`, a summary in
+words follows the check):
+
+```json
+"target": {
+  "table": "host-table.yaml",
+  "agents": {
+    "refund-desk": {
+      "carried": [{ "field": "agent.description", "path": "agents.refund-desk.description",
+                    "file": "agents/refund-desk/agent.yaml", "line": 2, "column": 1,
+                    "how": "the description", "row": {} }],
+      "mapped": [ … ],
+      "lost":   [{ "field": "agent.limits", "path": "agents.refund-desk.limits",
+                   "file": "agents/refund-desk/limits.yaml", "line": 1, "column": 1,
+                   "how": "no ceilings", "row": { "review": "Can't convert" } }]
+    }
+  },
+  "workspace": { "carried": [ … ], "mapped": [ … ], "lost": [ … ] },
+  "silent_losses": [{ "field": "port.through", "path": "ports.slack.through",
+                      "file": "ports/slack.yaml", "line": 3, "column": 1,
+                      "agents": ["refund-desk"] }]
+}
+```
+
+- `path` is where the field is in `pact show`'s document: keys joined by `.`,
+  list items as `[i]`. `file`, `line` and `column` are where it is written,
+  relative to `root` as the diagnostics are.
+- An entry is under every agent it is about: the agent it is written in, or
+  every agent that reaches the entry it is written in — what the agent names
+  through any `names:` line (`uses:`, `policy:`, `interceptors:`,
+  `context-policy:`, …), followed on into what those name (a tool's `connect:`,
+  a rule's `question:`), plus every entry that `applies-to: every-agent` and every
+  port whose `answers:` is the agent. A teammate is never reached this way: its
+  fields are under its own key. What no agent reaches — the workspace's own
+  lines, `redaction.yaml`, `learning.yaml`, the eval suite — is under `workspace`.
+- `silent_losses` lists each written field the table does not mention once,
+  with `agents` (the agents it is about; empty for the workspace's). A host's
+  contract test asserts it is empty, so a new PACT field fails the test instead
+  of being dropped.
+
+A silent loss is a finding about the host, not a problem in the tree: it is not a
+diagnostic and does not change the exit code. A problem in the table is, and
+does. Checked on its own (`pact check --target t.yaml agents/desk`), an agent is
+reported with the whole workspace around it, since that is what a host imports.
 
 ## `pact write`
 

@@ -3,6 +3,31 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-11 — what a host keeps of every field a tree writes (29 November)
+
+A host importing PACT into its own records knows what it does with each field, and could not
+know which fields a particular tree wrote — so the day PACT gained a field the host had never
+heard of, a tree writing it lost it with nothing said.
+
+### What a host can now ask
+
+- **`pact check --target <table.yaml> [--json]`.** The table is the shape of
+  `pydantic_ai_registry.yaml`: rows `<group>.<field>: {outcome: carried | mapped | loss, how}`
+  under `fields:` (or at the top), anything else at the top the host's own. The check walks the
+  loaded document through the specification and lists every field written — `{field, path,
+  file, line, column, how, row}`, `row` holding the row's other keys as written — as carried,
+  mapped or lost, per agent (the agent it is written in, or every agent that reaches its entry
+  by name, by `applies-to: every-agent` or as the agent a port answers) and for the workspace.
+  The walk goes into a field only when its row keeps it.
+- **`silent_losses`**: every written field the table does not mention, with where it is and the
+  agents it is about. A host's contract test asserts it is empty, so a new field fails the test.
+- A row with no usable `outcome:` is refused (`target/not-an-outcome`); one naming no field is
+  said once (`target/a-row-for-nothing`, a note). A silent loss changes no exit code.
+
+`tests/targets/an-agent-registry.yaml` is such a table for `examples/refund-desk`
+(`a_host_says_what_it_keeps_of_every_field.rs`); the contract is in
+`site-docs/reference/cli.md`, "What a host keeps".
+
 ## 2026-11 — the problems a check found, as data (29 November)
 
 A host standing between an author and PACT — a product that shows the problems in its own

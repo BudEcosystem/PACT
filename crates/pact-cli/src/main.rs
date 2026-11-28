@@ -14,6 +14,7 @@ mod discover;
 mod egress;
 mod reporting;
 mod suites;
+mod target;
 
 use anyhow::{Result, bail};
 use camino::{Utf8Path, Utf8PathBuf};
@@ -54,6 +55,12 @@ OPTIONS:
                           the other three print it on stderr and keep stdout
                           exactly as it was. The exit code is the same either
                           way.
+    --target <table.yaml> For `pact check`: a host's table of what it keeps of
+                          each field (`<group>.<field>: {outcome: carried |
+                          mapped | loss, how}`), and the report of every field
+                          this tree writes against it — carried, mapped or
+                          lost, per agent, and every written field the table
+                          does not mention.
     --deny-warnings       Fail the run on a warning as well as on a problem. For
                           a pipeline, where a run with warnings and a run
                           without them are the same green tick.
@@ -92,6 +99,7 @@ OPTIONS:
 const OPTIONS: &[&str] = &[
     "--quiet",
     "--json",
+    "--target",
     "--unsafe-spec",
     "--deny-warnings",
     "--base-url",
@@ -104,6 +112,7 @@ const OPTIONS: &[&str] = &[
 
 /// The options that are followed by a value, which is theirs and not a path.
 const TAKES_A_VALUE: &[&str] = &[
+    "--target",
     "--base-url",
     "--to",
     "--run-inputs",
@@ -440,7 +449,15 @@ fn run() -> Result<i32> {
 
     match cmd {
         "about" => about(),
-        "check" => check(&path, quiet, unsafe_spec, deny_warnings, json),
+        "check" => {
+            let table = args
+                .iter()
+                .position(|a| a == "--target")
+                .and_then(|i| args.get(i + 1))
+                .map(|s| Utf8PathBuf::from(s.as_str()));
+            let how = Checking { quiet, unsafe_spec, deny_warnings, json, table };
+            check(&path, &how)
+        }
         "show" => show(&path, unsafe_spec, leave_out_broken, json),
         "waits" => waits_cmd(&path, unsafe_spec, json),
         "discover" => discover_cmd(&path, unsafe_spec, leave_out_broken, json),
@@ -2693,33 +2710,73 @@ fn not_a_workspace(path: &Utf8PathBuf, root: &pact_doc::Node, diags: &mut Diagno
     true
 }
 
-fn check(
-    path: &Utf8PathBuf,
+/// How `pact check` was asked to run: its options, read once.
+struct Checking {
     quiet: bool,
     unsafe_spec: bool,
     deny_warnings: bool,
     json: bool,
-) -> Result<i32> {
+    /// `--target <table.yaml>`.
+    table: Option<Utf8PathBuf>,
+}
+
+/// `--target`: the host's table read against the document, its own problems
+/// added to the check's, and the report — `None` without `--target` or when
+/// the table could not be read.
+fn against_the_table(
+    how: &Checking,
+    document: Option<&pact_doc::Node>,
+    top: &str,
+    root: &Utf8Path,
+    diags: &mut Diagnostics,
+) -> Result<Option<serde_json::Value>> {
+    let Some(table) = &how.table else {
+        return Ok(None);
+    };
+    let mut sd = Diagnostics::new();
+    let schema = pact_schema::from_doc::schema_from_yaml(&find_spec(how.unsafe_spec).text()?, &mut sd);
+    let mut said = Diagnostics::new();
+    let read = target::Table::read(table, &schema, &mut said);
+    diags.borrow_sources_from(&said);
+    diags.extend(said.items().iter().cloned());
+    Ok(match (read, document) {
+        (Some(t), Some(doc)) if !top.is_empty() => Some(target::report(doc, top, &schema, &t, root)),
+        _ => None,
+    })
+}
+
+/// The check's object with the report against the table beside it, when asked.
+fn with_target(mut object: serde_json::Value, how: &Checking, report: Option<serde_json::Value>) -> serde_json::Value {
+    if how.table.is_some()
+        && let Some(map) = object.as_object_mut()
+    {
+        map.insert("target".into(), report.unwrap_or(serde_json::Value::Null));
+    }
+    object
+}
+
+fn check(path: &Utf8PathBuf, how: &Checking) -> Result<i32> {
     // Checking ONE AGENT is the obvious thing to type while working on one. Its
     // tools and policies live in the workspace above it, so the workspace is what
     // gets loaded and only what is wrong inside the folder the reader named is
     // printed.
     if let Some(root) = enclosing_workspace(path) {
-        return check_in_context(path, &root, quiet, unsafe_spec, deny_warnings, json);
+        return check_in_context(path, &root, how);
     }
-    let (node, diags, _, kind) = validate_as(path, unsafe_spec)?;
+    let Checking { quiet, unsafe_spec, deny_warnings, json, .. } = *how;
+    let (node, mut diags, _, kind) = validate_as(path, unsafe_spec)?;
+    let root = reporting::folder_of(path);
+    let report = against_the_table(how, node.as_ref(), kind, &root, &mut diags)?;
+    diags.sort();
 
     let errors = diags.error_count();
     let warnings = diags.warning_count();
     let failed = errors > 0 || (deny_warnings && warnings > 0);
 
     if json {
-        let root = reporting::folder_of(path);
         let egress = reporting::egress(node.as_ref(), kind == "workspace", errors);
-        out!(
-            "{}",
-            serde_json::to_string_pretty(&reporting::object(&diags, &root, node.as_ref(), egress))?
-        );
+        let object = reporting::object(&diags, &root, node.as_ref(), egress);
+        out!("{}", serde_json::to_string_pretty(&with_target(object, how, report))?);
         return Ok(i32::from(failed));
     }
 
@@ -2738,6 +2795,9 @@ fn check(
             (e, w) => out!("{e} problem(s) and {w} warning(s) found in {path}."),
         }
         say_the_boundary(node.as_ref().filter(|_| kind == "workspace"), errors);
+    }
+    if let Some(report) = &report {
+        out_raw!("{}", target::in_words(report));
     }
 
     // A warning is a heuristic cross-document judgement, and what makes those
@@ -2793,14 +2853,8 @@ fn enclosing_workspace(path: &Utf8PathBuf) -> Option<Utf8PathBuf> {
 /// folder. Checking the whole workspace and printing all of it would answer a
 /// question they did not ask; refusing would be the fourteen false errors again
 /// in a politer voice.
-fn check_in_context(
-    agent: &Utf8PathBuf,
-    root: &Utf8PathBuf,
-    quiet: bool,
-    unsafe_spec: bool,
-    deny_warnings: bool,
-    json: bool,
-) -> Result<i32> {
+fn check_in_context(agent: &Utf8PathBuf, root: &Utf8PathBuf, how: &Checking) -> Result<i32> {
+    let Checking { quiet, unsafe_spec, deny_warnings, json, .. } = *how;
     let here = agent.canonicalize_utf8().unwrap_or_else(|_| agent.clone());
     let (around, whole, _) = validate(root, unsafe_spec)?;
     let mut mine = Diagnostics::new();
@@ -2876,16 +2930,17 @@ fn check_in_context(
         ));
     }
     mine.borrow_sources_from(&whole);
+    // The table is reported against the whole workspace the agent is in: it is
+    // what a host imports, and the agent's own entries are under its key.
+    let report = against_the_table(how, around.as_ref(), "workspace", root, &mut mine)?;
     mine.sort();
 
     let errors = mine.error_count();
     let warnings = mine.warning_count();
     if json {
         let egress = reporting::egress(around.as_ref(), true, errors + elsewhere);
-        out!(
-            "{}",
-            serde_json::to_string_pretty(&reporting::object(&mine, root, around.as_ref(), egress))?
-        );
+        let object = reporting::object(&mine, root, around.as_ref(), egress);
+        out!("{}", serde_json::to_string_pretty(&with_target(object, how, report))?);
         return Ok(i32::from(errors > 0 || (deny_warnings && warnings > 0)));
     }
     if !mine.is_empty() {
@@ -2904,6 +2959,9 @@ fn check_in_context(
         // The boundary is the workspace's, and it is the one this agent runs
         // inside: an agent's own folder has nowhere to write another.
         say_the_boundary(around.as_ref(), errors + elsewhere);
+    }
+    if let Some(report) = &report {
+        out_raw!("{}", target::in_words(report));
     }
     // `--deny-warnings` is read HERE too. It was read only on the other branch,
     // so the one flag whose whole job is *"treat a warning as a refusal, this
