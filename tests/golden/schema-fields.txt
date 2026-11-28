@@ -21,6 +21,7 @@ action.topics	list of text | S-GOV | core | optional
 action.undone-by	text | S-EXEC | core | optional
 action.writes	list of text | S-EXEC | expert | optional
 agent.accepts	map of answer-shape | S-CAP | core | optional
+agent.alias	text | S-GEN | expert | optional
 agent.answers-with	map of answer-shape | S-CAP | core | optional
 agent.answers-with-mode	one-of | S-CAP | expert | optional
 agent.base	yes-no | S-GOV | expert | optional
@@ -34,7 +35,7 @@ agent.interceptors	list of text | S-EXEC | expert | optional
 agent.limits	group:limits | S-GOV | core | optional
 agent.listens-for	list of group:subscription | S-EXEC | core | optional
 agent.loop	text | S-CTRL | expert | optional
-agent.model	list of text | S-CAP | core | optional
+agent.model	list of text-or-group:model-pin | S-CAP | core | optional
 agent.model-for-checking	text | S-CAP | expert | optional
 agent.name	text | S-GEN | core | optional
 agent.needs	group:needs | S-CAP | core | optional
@@ -132,6 +133,7 @@ if-it-fails.gives-up-after	moment | S-GOV | core | optional
 if-it-fails.new-version-of	text | S-GOV | core | optional
 if-it-fails.undo	text | S-EXEC | core | optional
 if-it-fails.undo-where	list of group:when-this | S-EXEC | core | optional
+interceptor.alias	text | S-EXEC | expert | optional
 interceptor.applies-to	one-of | S-EXEC | core | optional
 interceptor.description	text | S-GEN | core | required
 interceptor.may	list of one-of | S-EXEC | core | required
@@ -209,6 +211,8 @@ model-can.tool-calling	one-of | S-CAP | expert | optional
 model-can.voices	list of text | S-CAP | expert | optional
 model-cost.input-per-mtok	text | S-GOV | expert | optional
 model-cost.output-per-mtok	text | S-GOV | expert | optional
+model-pin.alias	text | S-CAP | expert | optional
+model-pin.id	text | S-CAP | core | required
 model-requires.accelerator	one-of | S-CAP | expert | optional
 model-requires.memory	group:figure | S-CAP | expert | optional
 model-speed.first-words-within	group:figure | S-CAP | expert | optional
@@ -261,9 +265,11 @@ plugin.if-it-cannot-be-loaded	one-of | S-GOV | core | optional
 plugin.implements	list of text | S-CAP | expert | optional
 plugin.package	text | S-EXEC | expert | required
 plugin.version	text | S-EXEC | expert | required
+policy.alias	text | S-EXEC | expert | optional
 policy.applies-to	one-of | S-EXEC | core | optional
 policy.ask-a-person	list of group:question-rule | S-EXEC | core | optional
 port.accepts	map of answer-shape | S-CAP | core | optional
+port.alias	text | S-CAP | expert | optional
 port.answer-within	duration | S-GOV | core | optional
 port.answers	text | S-TOPO | core | required
 port.arrives-as	list of text | S-TOPO | core | optional
@@ -363,6 +369,7 @@ reminder.hands-over-to	list of text | S-EXEC | core | optional
 reminder.nudges	yes-no | S-EXEC | core | optional
 reminder.runs	text | S-EXEC | core | optional
 reminder.tells	list of text | S-EXEC | core | optional
+resource.alias	text | S-CAP | expert | optional
 resource.asks-to-connect	text | S-EXEC | core | optional
 resource.asks-to-run	text | S-EXEC | expert | optional
 resource.asks-when-it-changes	text | S-EXEC | expert | optional
@@ -400,6 +407,7 @@ settings.thinking	one-of | S-CTRL | core | optional
 settings.tool-choice	text | S-CTRL | expert | optional
 settings.top-k	integer | S-CTRL | expert | optional
 settings.top-p	number | S-CTRL | expert | optional
+skill.alias	text | S-GEN | expert | optional
 skill.allowed-tools	list of text | S-CAP | expert | optional
 skill.assets	anything | S-GEN | expert | optional
 skill.available-when	one-of | S-ROUTE | expert | optional

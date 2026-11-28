@@ -488,14 +488,12 @@ pub fn agent_card(found: &Found, agent_key: &str, base_url: &str) -> Option<J> {
 
 /// The agent's `model:` as ids, in order: one id, a fallback list, or nothing.
 fn model_ids(a: &Node) -> Vec<String> {
-    match a.get("model").map(|m| &m.value) {
-        Some(Value::List(items)) => items
-            .iter()
-            .filter_map(|n| n.as_str().map(str::to_string))
-            .collect(),
-        Some(Value::Str(s)) => vec![s.clone()],
-        _ => Vec::new(),
-    }
+    a.get("model")
+        .map(pact_loader::pins::id_words)
+        .unwrap_or_default()
+        .into_iter()
+        .map(str::to_string)
+        .collect()
 }
 
 fn text(n: &Node, key: &str) -> Option<J> {

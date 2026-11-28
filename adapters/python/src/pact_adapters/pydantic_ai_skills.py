@@ -39,8 +39,9 @@ _BOTH = ("name", "description")
 #: The frontmatter PACT reads and Pydantic AI's `Skills` reads past.
 _PACT_ONLY = ("use-when", "do-not-use-when", "if-unsure", "costs-about", "available-when")
 #: The Agent Skills keys a PACT skill keeps as written, which Pydantic AI's `Skills` reads past too.
-#: `allowed-tools` is recorded, never a permission.
-_AGENT_SKILLS = ("license", "compatibility", "metadata", "allowed-tools")
+#: `allowed-tools` is recorded, never a permission; `alias` is the host's own name for the skill
+#: (P19), kept beside them.
+_AGENT_SKILLS = ("license", "compatibility", "metadata", "allowed-tools", "alias")
 #: The folders beside `SKILL.md` PACT keeps and the harness never loads.
 _FOLDERS = ("references", "scripts", "assets")
 

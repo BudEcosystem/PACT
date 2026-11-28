@@ -1379,10 +1379,7 @@ fn judge_is_not_the_model_under_test(root: &pact_doc::Node, diags: &mut Diagnost
         };
         // One id, or an ordered fallback list (02P A2): any model the agent may
         // end up running on is one whose answers the grader would be marking.
-        let pinned_ids: Vec<&pact_doc::Node> = match written.as_list() {
-            Some(items) => items.iter().collect(),
-            None => vec![written],
-        };
+        let pinned_ids = pact_loader::pins::ids(written);
         for pinned in pinned_ids {
             let Some(id) = pinned.as_str().map(str::trim).filter(|s| !s.is_empty()) else {
                 continue;

@@ -167,6 +167,7 @@ pub mod money;
 pub mod origins;
 pub mod phrases;
 pub mod picked;
+pub mod pins;
 pub mod plugins;
 pub mod policy;
 pub mod ports;

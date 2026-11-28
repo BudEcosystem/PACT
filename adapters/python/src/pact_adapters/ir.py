@@ -173,6 +173,8 @@ class ResourceSpec:
     #: `available-when:` — when the tools reaching this server are offered to the
     #: model at all (G12). `""` is `always`. Decided by `available`.
     available_when: str = ""
+    #: The host's own name for this connection (P19), or "". Resolved by nothing here.
+    alias: str = ""
 
     @staticmethod
     def from_document(doc: Mapping[str, Any], name: str) -> "ResourceSpec":
@@ -512,6 +514,8 @@ class SkillSpec:
     #: because a procedure with no procedure in it is not what the author read
     #: back from `pact check`.
     content: str = ""
+    #: The host's own name for this procedure, from `SKILL.md` (P19), or "".
+    alias: str = ""
     #: `available-when:` — when this procedure is shown to the model at all
     #: (G12). `""` is `always`; `available` decides.
     available_when: str = ""
@@ -711,6 +715,11 @@ class AgentSpec:
     #: run starts on" keeps reading `model`. `pact check` has held every entry
     #: to `allow-egress:` and to the catalogue already.
     models: tuple[str, ...] = ()
+    #: `{model id: the host's name for what serves it}`, for the entries of `model:` written
+    #: `{id, alias}` (P19). Nothing here binds by it; a host reads it to find its own again.
+    model_aliases: Mapping[str, str] = field(default_factory=dict)
+    #: The name the host that wrote this tree gives this agent (P19), or "".
+    alias: str = ""
     #: Where this workspace lives on disk, when the adapter was handed a tree as
     #: well as a document. Carried for exactly one thing: a workspace may add
     #: models the distribution has never heard of, in its own
@@ -977,6 +986,7 @@ class AgentSpec:
                 do_not_use_when=_text(s.get("do-not-use-when", "")),
                 if_unsure=_text(s.get("if-unsure", "")),
                 content=_text(s.get("content", "")),
+                alias=_text(s.get("alias", "")),
                 available_when=_text(s.get("available-when", "")),
                 references=_document_names(s.get("references")) if s.get("references") is not None else (),
                 references_at=_payload_at(s.get("references"), f"skills/{n}/references"),
@@ -1015,7 +1025,7 @@ class AgentSpec:
             if n in set(_as_list(a.get("uses"))) and isinstance(k, Mapping)
         )
         written = a.get("limits") or {}
-        models = tuple(m.strip() for m in _as_list(a.get("model")) if m.strip())
+        models = model_ids(a.get("model"))
         description = _text(a.get("description", ""))
         instructions = _text(a.get("instructions", ""))
         return AgentSpec(
@@ -1092,6 +1102,8 @@ class AgentSpec:
             # which is the "did not choose" these fields document.
             model=models[0] if models else "",
             models=models,
+            model_aliases=model_aliases(a.get("model")),
+            alias=_text(a.get("alias", "")),
             programs=_programs_reached_by(doc, a),
             programs_may_reach_outside=_programs_may_reach_outside(doc),
             projections=_projections(doc, a),
@@ -1559,6 +1571,7 @@ def _resource(name: str, entry: Mapping[str, Any]) -> "ResourceSpec":
             _text(auth.get("by-reference", "")) if isinstance(auth, Mapping) else ""
         ),
         asks_to_connect=_text(entry.get("asks-to-connect", "")),
+        alias=_text(entry.get("alias", "")),
         # AD-71. Read here beside the other four for the reason this function
         # exists at all: a bridge that went back to the document for them would
         # be a second walk over `resources:`, and the pin has to arrive on the
@@ -1590,6 +1603,34 @@ def _published(entry: Mapping[str, Any]) -> Mapping[str, Any]:
     """A resource's `published:` block (96 §E), or nothing."""
     block = entry.get("published")
     return block if isinstance(block, Mapping) else {}
+
+
+def model_ids(written: Any) -> tuple[str, ...]:
+    """The ids an agent's `model:` pins, in order: one id, a fallback list, and any entry
+    written `{id, alias}` (P19) read as its `id:` — the Python half of `pact_loader::pins`."""
+    out = []
+    for entry in _entries(written):
+        said = entry.get("id") if isinstance(entry, Mapping) else entry
+        if isinstance(said, str) and said.strip():
+            out.append(said.strip())
+    return tuple(out)
+
+
+def model_aliases(written: Any) -> dict[str, str]:
+    """`{id: alias}` for the entries of `model:` written `{id, alias}` (P19)."""
+    return {
+        str(e["id"]).strip(): str(e["alias"]).strip()
+        for e in _entries(written)
+        if isinstance(e, Mapping) and e.get("id") and str(e.get("alias") or "").strip()
+    }
+
+
+def _entries(written: Any) -> list[Any]:
+    """A `model:` line's entries: a list as written, or one entry on its own. Not
+    `_as_list`, which keeps only text and so read a long entry as no model at all."""
+    if isinstance(written, list):
+        return written
+    return [] if written is None else [written]
 
 
 def _text(v: Any) -> str:
@@ -1694,6 +1735,8 @@ class PortSpec:
     through: str = ""
     #: Where in the `through:` system work arrives (`#support`), as that system names it.
     reached_in: str = ""
+    #: The host's own name for the connection this port listens on (P19), or "".
+    alias: str = ""
     #: What sort of system `through:` is: chat, email, tickets, webhook, phone or monitoring.
     category: str = ""
     #: The `through:` system's own names for what arrives (`ticket.created`).
@@ -1757,6 +1800,7 @@ class PortSpec:
             if_still_running=str(raw.get("if-still-running") or "").strip(),
             through=str(raw.get("through") or "").strip(),
             reached_in=_text(raw.get("reached-in", "")),
+            alias=_text(raw.get("alias", "")),
             category=c if (c := _text(raw.get("category", ""))) in PORT_CATEGORIES else "",
             arrives_as=tuple(str(a).strip() for a in _as_list(raw.get("arrives-as"))),
             answers=str(raw.get("answers") or "").strip(),

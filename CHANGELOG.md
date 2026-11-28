@@ -3,6 +3,38 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-11 — a host's own name for what each entity stands for (29 November)
+
+A host exporting its agents as a tree had nowhere to say which of its own records each entity
+stood for — the deployment behind a model, the connection behind a resource, the policy behind
+a policy file — so reading the tree back meant matching by guesswork, and any key it added was
+refused as `schema/unknown-field`.
+
+### What an author can now write
+
+- **`alias:`** on an agent, a resource, a skill (in `SKILL.md`, beside `name:`), a policy, an
+  interceptor and a port: the name the system that runs the tree gives what it stands for. Kept
+  as written; PACT resolves nothing by it.
+- **A `model:` entry written `{id, alias}`**: the same model as `id` alone, with the host's name
+  for what serves it. A plain `model: <id>` means exactly what it meant. The new type
+  `text-or-group:<group>` reads a bare entry as the group's first field (`model-pin.id`), so
+  `names: pact:models` and `model-kind:` hold the long entry's id exactly as they hold a short
+  one, and every reader of `model:` — the egress boundary, the catalogue's kinds, the settings a
+  model drops, the grader check, `pact discover` — reads both through `pact_loader::pins`.
+  `agent.model`'s declared type is now `list of text-or-group:model-pin`; every value it
+  accepted it still accepts, to the same document and digest.
+
+### What a runtime reads
+
+- `pact show` keeps each entry as written: `agents.<key>.model[i]` is an id, or
+  `{"id": …, "alias": …}`; `agents.<key>.alias`, `resources.<key>.alias`,
+  `skills.<key>.alias`, `policies.<key>.alias`, `interceptors.<key>.alias`,
+  `ports.<key>.alias`.
+- `ir.AgentSpec.models` is the ids in order and `model_aliases` the `{id: alias}` map;
+  `AgentSpec.alias`, `ResourceSpec.alias`, `SkillSpec.alias` and `PortSpec.alias` carry the
+  rest. `pydantic_ai_skills` keeps a skill's `alias:` both ways
+  (`a_host_names_what_each_entity_stands_for.rs`, `test_a_host_finds_its_own_names_again.py`).
+
 ## 2026-11 — a timer answering an agent names its zone, and the shipped question asks somebody who exists (29 November)
 
 Four corrections that add no field.

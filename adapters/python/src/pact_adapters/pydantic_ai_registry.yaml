@@ -27,6 +27,10 @@ fields:
     construct: "Agent(name=...)"
     outcome: carried
     rows: [A2]
+  agent.alias:
+    construct: "nothing: the name the host that wrote the tree gives the agent, kept for that host to find it again; no Pydantic AI construct names a host's records"
+    outcome: loss
+    rows: [A2]
   agent.description:
     construct: "Agent(description=...)"
     outcome: carried

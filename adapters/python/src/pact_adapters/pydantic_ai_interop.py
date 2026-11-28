@@ -898,8 +898,9 @@ def to_pydantic_ai_spec(
     report = ExportReport(kind="a Pydantic AI agent spec", seen=tuple(sorted(block)))
     spec: dict[str, Any] = {}
 
-    written = block.get("model")
-    chain = [str(m).strip() for m in (written if isinstance(written, list) else [written]) if m]
+    from .ir import model_ids
+
+    chain = list(model_ids(block.get("model")))
     if len(chain) > 1:
         # 02P A2. `AgentSpec.model` is `str | None` (pydantic_ai/agent/spec.py:38),
         # so a spec file holds one model and the fallbacks cannot ride in it.

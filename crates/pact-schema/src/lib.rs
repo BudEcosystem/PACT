@@ -112,6 +112,12 @@ pub enum Ty {
     ListOf(Box<Ty>),
     /// A named group of fields.
     Group(String),
+    /// Some text, or the named group written out (P19): `model: gpt-4o` or
+    /// `model: {id: gpt-4o, alias: prod}`. The text IS the group's first field
+    /// written alone, so the field's own checks — its `names:`, its
+    /// `model-kind:` — hold that field of the longer spelling exactly as they
+    /// hold the shorter, and the group's own lines hold the rest.
+    TextOrGroup(String),
     /// A free-form map from names to values of one type — used where the keys
     /// are author-chosen (agent names, tool names).
     MapOf(Box<Ty>),
@@ -179,6 +185,7 @@ impl Ty {
             Ty::OneOf(v) => format!("one of: {}", v.join(", ")),
             Ty::ListOf(t) => format!("a list, where each item is {}", t.describe()),
             Ty::Group(name) => format!("a set of {name} settings"),
+            Ty::TextOrGroup(name) => format!("some text, or a set of {name} settings"),
             Ty::MapOf(t) => format!("a set of named entries, each one {}", t.describe()),
             Ty::EventAddress(parts, _) => format!(
                 "a moment in a run, written as {}",
@@ -1616,6 +1623,16 @@ impl Schema {
                 self.check_value(node, &Ty::Group("moment".into()), field, diags, at)
             }
             Ty::Moment => self.check_value(node, &Ty::Duration, field, diags, at),
+            // The group, then its first field as the bare text it stands for.
+            Ty::TextOrGroup(name) if node.as_map().is_some() => {
+                self.check_value(node, &Ty::Group(name.clone()), field, diags, at);
+                if let Some(first) = self.groups.get(name).and_then(|g| g.fields.first())
+                    && let Some(value) = node.get(&first.name)
+                {
+                    self.check_value(value, &Ty::Text, field, diags, at);
+                }
+            }
+            Ty::TextOrGroup(_) => self.check_value(node, &Ty::Text, field, diags, at),
             // Each setting is checked as the `comparand` group's, and exactly one
             // is written: `{value: a, now-plus: 1 day}` compares with two things.
             Ty::Comparand if node.as_map().is_some() => {

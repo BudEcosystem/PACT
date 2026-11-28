@@ -104,8 +104,10 @@ def plan_for(
     if said not in PIPELINES:
         said = "pact-picks"
     duplex = TALKING.get(str(voice.get("talking") or "takes-turns").strip(), False)
-    models = agent.get("model")
-    own = (models[0] if isinstance(models, list) and models else models) or catalogue.default
+    from .ir import model_ids
+
+    pinned = model_ids(agent.get("model"))
+    own = (pinned[0] if pinned else "") or catalogue.default
     own = str(own or "")
 
     def first(kind: str) -> str:

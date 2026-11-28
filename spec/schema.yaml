@@ -665,6 +665,19 @@ groups:
           what to call this agent when a person reads about it. Leave it out and
           the folder name is used, which is the name everything else here
           resolves against anyway.
+      alias:
+        # P19. The name the HOST that wrote this tree gives what this stands
+        # for in its own records — so a tree exported from a host and read back
+        # into it finds the same thing again. Resolved by nothing here: like
+        # `through:`, it names something outside the workspace, and a tree read
+        # by any other runtime means exactly what it meant without it.
+        type: text
+        surface: S-GEN
+        tier: expert
+        help: >
+          the name the system that runs this gives this agent in its own records, so
+          the tree finds it again when it goes back there. PACT keeps it as
+          written and resolves nothing by it.
       description:
         template: yes
         type: text
@@ -966,7 +979,13 @@ groups:
         # no change there — a fallback to an off-box model is refused at check
         # time in a sovereign workspace, which is why the list lives in the
         # document and not only in the gateway.
-        type: list of text
+        # P19: an entry may also be `{id, alias}` — the same id, with the name
+        # the host gives what serves it. `text-or-group:` reads a bare entry as
+        # the group's first field written alone, so `names:` and `model-kind:`
+        # hold the `id:` of the longer spelling exactly as they hold the
+        # shorter, and every reader of the line reads both through
+        # `pact_loader::pins`.
+        type: list of text-or-group:model-pin
         # 96 §A2: a model that does the agent's thinking reads and writes, so
         # an embedding or a speech model here is refused by kind, not found
         # out on the first call.
@@ -990,7 +1009,10 @@ groups:
           they are tried in order when a call fails (the provider errors or
           times out), never because an answer was wrong (that is
           `checked-by:`). Every model in the list is held to `allow-egress:`
-          and to `needs:` exactly as a single one is.
+          and to `needs:` exactly as a single one is. An entry may be written
+          `{id: qwen2.5-14b-instruct, alias: prod-14b}` to keep the name the
+          system that runs this gives what serves that model; it pins the same
+          model as the id alone.
       model-for-checking:
         # G14. Eve resolves the model at three scopes with precedence
         # step > turn > session > fallback (`guides/dynamic-capabilities.md`),
@@ -1144,6 +1166,38 @@ groups:
           which of the workspace's plugins this agent needs, by name. One whose
           `applies-to:` is `every-agent` is loaded for every agent here and need
           not be named.
+
+  # P19. One entry of `agent.model:` written long: the model's id, and the name
+  # the host gives what serves it. Written short, an entry is the id alone.
+  model-pin:
+    describe: something a model entry can have
+    fields:
+      id:
+        # Held by the agent's `model:` line itself — `names: pact:models` and
+        # `model-kind:` — because `text-or-group:` reads this first field as the
+        # entry's text. Carrying `names:` here as well would be the same check
+        # made twice, and a second binding the egress walk would have to find.
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: core
+        kernel-op: actor.model
+        help: >
+          which model, by its id in the catalogue — what `model: <id>` says on
+          its own.
+      alias:
+        # P19. The name the HOST that wrote this tree gives what this stands
+        # for in its own records — so a tree exported from a host and read back
+        # into it finds the same thing again. Resolved by nothing here: like
+        # `through:`, it names something outside the workspace, and a tree read
+        # by any other runtime means exactly what it meant without it.
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: >
+          the name the system that runs this gives what serves this model (a deployment, an endpoint) in its own records, so
+          the tree finds it again when it goes back there. PACT keeps it as
+          written and resolves nothing by it.
 
   variant:
     describe: something a variant can have
@@ -2897,6 +2951,19 @@ groups:
         help: >
           a name your platform team publishes. Ask them which ones this
           machine already knows about — it is their list, not a file in here.
+      alias:
+        # P19. The name the HOST that wrote this tree gives what this stands
+        # for in its own records — so a tree exported from a host and read back
+        # into it finds the same thing again. Resolved by nothing here: like
+        # `through:`, it names something outside the workspace, and a tree read
+        # by any other runtime means exactly what it meant without it.
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: >
+          the name the system that runs this gives this connection in its own records, so
+          the tree finds it again when it goes back there. PACT keeps it as
+          written and resolves nothing by it.
       auth:
         # Was `map of text` with no key constraint, so `auth: {bearer-token:
         # sk-live-2f9c41ab77d3e015aa9e}` loaded clean — a secret pasted into a
@@ -3376,6 +3443,19 @@ groups:
         tier: core
         help: >
           what to call this procedure. Leave it out and the folder name is used.
+      alias:
+        # P19. The name the HOST that wrote this tree gives what this stands
+        # for in its own records — so a tree exported from a host and read back
+        # into it finds the same thing again. Resolved by nothing here: like
+        # `through:`, it names something outside the workspace, and a tree read
+        # by any other runtime means exactly what it meant without it.
+        type: text
+        surface: S-GEN
+        tier: expert
+        help: >
+          the name the system that runs this gives this procedure — written in `SKILL.md` beside `name:` in its own records, so
+          the tree finds it again when it goes back there. PACT keeps it as
+          written and resolves nothing by it.
       description:
         type: text
         required: yes
@@ -4317,6 +4397,19 @@ groups:
           — the agent that forgets to name it is the one that spends without
           asking. `the-agents-that-name-it` is the default and is for a rule
           about one job.
+      alias:
+        # P19. The name the HOST that wrote this tree gives what this stands
+        # for in its own records — so a tree exported from a host and read back
+        # into it finds the same thing again. Resolved by nothing here: like
+        # `through:`, it names something outside the workspace, and a tree read
+        # by any other runtime means exactly what it meant without it.
+        type: text
+        surface: S-EXEC
+        tier: expert
+        help: >
+          the name the system that runs this gives the policy this file stands for in its own records, so
+          the tree finds it again when it goes back there. PACT keeps it as
+          written and resolves nothing by it.
       ask-a-person:
         type: list of group:question-rule
         surface: S-EXEC
@@ -5668,6 +5761,19 @@ groups:
           the names the `through:` system gives what arrives here, written its
           way — `ticket.created`, `message`. On a conversation, an event or an
           inbound call; a timer has nothing arriving, and it is refused there.
+      alias:
+        # P19. The name the HOST that wrote this tree gives what this stands
+        # for in its own records — so a tree exported from a host and read back
+        # into it finds the same thing again. Resolved by nothing here: like
+        # `through:`, it names something outside the workspace, and a tree read
+        # by any other runtime means exactly what it meant without it.
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: >
+          the name the system that runs this gives the connection this port listens on in its own records, so
+          the tree finds it again when it goes back there. PACT keeps it as
+          written and resolves nothing by it.
       answers:
         type: text
         required: yes
@@ -6965,6 +7071,19 @@ groups:
         surface: S-GEN
         tier: core
         help: what this changes and why
+      alias:
+        # P19. The name the HOST that wrote this tree gives what this stands
+        # for in its own records — so a tree exported from a host and read back
+        # into it finds the same thing again. Resolved by nothing here: like
+        # `through:`, it names something outside the workspace, and a tree read
+        # by any other runtime means exactly what it meant without it.
+        type: text
+        surface: S-EXEC
+        tier: expert
+        help: >
+          the name the system that runs this gives the rule this file stands for in its own records, so
+          the tree finds it again when it goes back there. PACT keeps it as
+          written and resolves nothing by it.
       when:
         # The three closed lists ARE the vocabulary — nothing anywhere else
         # holds a copy. For a round this was `type: text` with no constraint, so
