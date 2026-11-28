@@ -41,6 +41,7 @@ agent.name	text | S-GEN | core | optional
 agent.needs	group:needs | S-CAP | core | optional
 agent.plugins	list of text | S-EXEC | expert | optional
 agent.policy	text | S-EXEC | core | optional
+agent.policy-settings	map of group:policy-setting | S-EXEC | expert | optional
 agent.reactions	list of text | S-EXEC | core | optional
 agent.remembers	map of group:state | S-GOV | core | optional
 agent.run-inputs	map of answer-shape | S-CAP | core | optional
@@ -265,6 +266,10 @@ plugin.if-it-cannot-be-loaded	one-of | S-GOV | core | optional
 plugin.implements	list of text | S-CAP | expert | optional
 plugin.package	text | S-EXEC | expert | required
 plugin.version	text | S-EXEC | expert | required
+policy-setting.callers	list of one-of | S-EXEC | expert | optional
+policy-setting.mode	one-of | S-EXEC | expert | optional
+policy-setting.remember-approval	yes-no | S-EXEC | expert | optional
+policy-setting.when	list of group:run-condition | S-EXEC | expert | optional
 policy.alias	text | S-EXEC | expert | optional
 policy.applies-to	one-of | S-EXEC | core | optional
 policy.ask-a-person	list of group:question-rule | S-EXEC | core | optional
@@ -392,6 +397,10 @@ resource.tool-snapshot-taken-at	text | S-GOV | expert | optional
 route-rule.because	text | S-GEN | core | optional
 route-rule.choose	text | S-EXEC | core | required
 route-rule.when	list of group:when-this | S-EXEC | core | optional
+run-condition.fact	text | S-EXEC | expert | required
+run-condition.op	text | S-EXEC | expert | optional
+run-condition.presence	text | S-EXEC | expert | optional
+run-condition.value	anything | S-EXEC | expert | optional
 rung.agent	text | S-ROUTE | core | optional
 rung.asks	text | S-EXEC | core | optional
 rung.if-it-disagrees	one-of | S-GOV | core | optional

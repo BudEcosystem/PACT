@@ -1962,6 +1962,9 @@ fn validate_leaving_out(
         // it may reach — each line on the kind it belongs to, and a tool that
         // reaches one writing none of the actions the runtime supplies.
         pact_loader::hosttools::check(root, &mut diags);
+        // P21: an agent's settings for a rule file, held to the files that
+        // really cover it.
+        pact_loader::policysettings::check(root, &mut diags);
         pact_loader::closed_world::check(root, &schema, &mut diags);
         pact_loader::termination::check(root, &mut diags);
         pact_loader::exactly_once::check(root, &mut diags);

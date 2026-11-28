@@ -1101,6 +1101,24 @@ groups:
         tier: expert
         kernel-op: flow.handler
         help: which rules may change what happens as it runs
+      policy-settings:
+        # P21. A policy and an interceptor say WHAT they hold; how hard, for
+        # whom and when is a fact about the agent they cover, and a runtime
+        # that binds a rule file per agent keeps exactly those four. Keyed by
+        # the rule file's name, and held to the files that really cover this
+        # agent (`crates/pact-loader/src/policysettings.rs`): a setting for a
+        # rule that does not apply would be read by nothing.
+        type: map of group:policy-setting
+        key-names: [policies, interceptors]
+        surface: S-EXEC
+        tier: expert
+        help: >
+          how each rule file covering this agent is applied to it, keyed by the
+          policy's or the interceptor's name — the one `policy:` names, one in
+          `interceptors:`, or one that `applies-to: every-agent`. Each says
+          `mode:`, `callers:`, `when:` and `remember-approval:`. Leave it out and
+          every rule is enforced for every caller, always. The runtime takes the
+          settings it can honour and says which it cannot.
       reactions:
         type: list of text
         names: reactions
@@ -1166,6 +1184,74 @@ groups:
           which of the workspace's plugins this agent needs, by name. One whose
           `applies-to:` is `every-agent` is loaded for every agent here and need
           not be named.
+
+  # P21. How one rule file is applied to the agent whose `policy-settings:`
+  # names it.
+  policy-setting:
+    describe: something a policy setting can have
+    fields:
+      mode:
+        type: one-of
+        choices: [enforce, observe, "off"]
+        surface: S-EXEC
+        tier: expert
+        help: >
+          `enforce` (it does what it says), `observe` (it records what it would
+          have done and changes nothing) or `off` (it is not run for this
+          agent). Leave it out for `enforce`.
+      callers:
+        type: list of one-of
+        choices: [end-users, agents, events]
+        surface: S-EXEC
+        tier: expert
+        help: >
+          whose runs it covers: `end-users` (a person talking to the agent),
+          `agents` (another agent asking it) and `events` (a port starting it).
+          Leave it out for all three.
+      when:
+        type: list of group:run-condition
+        surface: S-EXEC
+        tier: expert
+        help: >
+          the conditions on the run under which it applies, every one of them,
+          each `{fact, op, value}` or `{fact, presence}` in the runtime's own
+          words. Leave it out for always. The facts and the comparisons are the
+          runtime's: it takes those it knows and says which it does not.
+      remember-approval:
+        type: yes-no
+        surface: S-EXEC
+        tier: expert
+        help: >
+          whether a person's yes is remembered for the same call later in the
+          conversation, so they are not asked again. Leave it out for no.
+
+  # P21. One condition on a run, in the runtime's own words.
+  run-condition:
+    describe: something a condition on a run can have
+    fields:
+      fact:
+        type: text
+        required: yes
+        surface: S-EXEC
+        tier: expert
+        help: what about the run is looked at, as the runtime names it — `channel`, `user.role`
+      op:
+        type: text
+        surface: S-EXEC
+        tier: expert
+        help: how it is compared, as the runtime names it — `eq`, `in`, `contains`
+      value:
+        type: anything
+        surface: S-EXEC
+        tier: expert
+        help: what it is compared with
+      presence:
+        type: text
+        surface: S-EXEC
+        tier: expert
+        help: >
+          instead of a comparison, whether the fact is there at all, as the
+          runtime words it — `present`, `absent`
 
   # P19. One entry of `agent.model:` written long: the model's id, and the name
   # the host gives what serves it. Written short, an entry is the id alone.

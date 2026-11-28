@@ -40,6 +40,15 @@ fields:
   agent.loop: {outcome: loss, how: the host runs its own loop}
   agent.policy: {outcome: mapped, how: a governance binding}
   agent.interceptors: {outcome: mapped, how: governance bindings}
+  agent.policy-settings: {outcome: mapped, how: each binding's settings}
+  policy-setting.mode: {outcome: carried, how: the binding's mode}
+  policy-setting.callers: {outcome: mapped, how: applies to}
+  policy-setting.when: {outcome: mapped, how: applies when}
+  policy-setting.remember-approval: {outcome: mapped, how: allow always}
+  run-condition.fact: {outcome: mapped, how: the condition's key}
+  run-condition.op: {outcome: carried, how: the condition's operator}
+  run-condition.value: {outcome: carried, how: the condition's value}
+  run-condition.presence: {outcome: carried, how: the condition's presence}
   agent.context-policy: {outcome: mapped, how: context management}
   agent.remembers: {outcome: loss, how: no memory between runs}
   agent.evals: {outcome: loss, how: no evals}

@@ -562,6 +562,42 @@ class SkillSpec:
         return "\n\n".join(out)
 
 
+#: `policy-setting.mode` (P21): how hard a rule file is applied to an agent.
+POLICY_MODES: tuple[str, ...] = ("enforce", "observe", "off")
+#: `policy-setting.callers` (P21): whose runs it covers.
+POLICY_CALLERS: tuple[str, ...] = ("end-users", "agents", "events")
+
+
+@dataclass(frozen=True)
+class PolicySetting:
+    """How one policy or interceptor is applied to the agent whose `policy-settings:` names
+    it (P21). The facts and comparisons in `when` are the runtime's own words, carried as
+    written; nothing here evaluates them."""
+
+    #: One of `POLICY_MODES`; `enforce` when unwritten.
+    mode: str = "enforce"
+    #: A subset of `POLICY_CALLERS`; all three when unwritten.
+    callers: tuple[str, ...] = POLICY_CALLERS
+    #: `[{fact, op, value, presence}]`, as written; empty means always.
+    when: tuple[Mapping[str, Any], ...] = ()
+    remember_approval: bool = False
+
+    @staticmethod
+    def read(raw: Mapping[str, Any]) -> "PolicySetting":
+        mode = _text(raw.get("mode", "")) or "enforce"
+        callers = tuple(c for c in _as_list(raw.get("callers")) if c in POLICY_CALLERS)
+        return PolicySetting(
+            mode=mode if mode in POLICY_MODES else "enforce",
+            callers=callers or POLICY_CALLERS,
+            when=tuple(
+                {k: w[k] for k in ("fact", "op", "value", "presence") if k in w}
+                for w in raw.get("when") or ()
+                if isinstance(w, Mapping)
+            ),
+            remember_approval=said_yes(raw.get("remember-approval")),
+        )
+
+
 @dataclass(frozen=True)
 class AgentSpec:
     """One agent, reduced to what a transport needs to execute it."""
@@ -731,6 +767,9 @@ class AgentSpec:
     model_aliases: Mapping[str, str] = field(default_factory=dict)
     #: The name the host that wrote this tree gives this agent (P19), or "".
     alias: str = ""
+    #: `policy-settings:` (P21): `{rule file: PolicySetting}` for each policy or interceptor
+    #: covering this agent that says how it is applied to it.
+    policy_settings: Mapping[str, "PolicySetting"] = field(default_factory=dict)
     #: Where this workspace lives on disk, when the adapter was handed a tree as
     #: well as a document. Carried for exactly one thing: a workspace may add
     #: models the distribution has never heard of, in its own
@@ -1115,6 +1154,11 @@ class AgentSpec:
             models=models,
             model_aliases=model_aliases(a.get("model")),
             alias=_text(a.get("alias", "")),
+            policy_settings={
+                str(k): PolicySetting.read(v)
+                for k, v in (a.get("policy-settings") or {}).items()
+                if isinstance(v, Mapping)
+            },
             programs=_programs_reached_by(doc, a),
             programs_may_reach_outside=_programs_may_reach_outside(doc),
             projections=_projections(doc, a),

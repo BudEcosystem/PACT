@@ -1,11 +1,11 @@
-# The 75 kinds
+# The 77 kinds
 
 Generated from `spec/schema.yaml`. Every kind, what it is for, and how
 many fields it has. You do not need to learn these — `pact check` names the
 right one when you need it.
 
 
-**75 kinds.** A kind is a *shape a document can take*, not a file you must
+**77 kinds.** A kind is a *shape a document can take*, not a file you must
 write: most workspaces use a dozen.
 
 
@@ -14,7 +14,9 @@ write: most workspaces use a dozen.
 | Kind | Fields | Core fields |
 |---|---:|---|
 | `action` | 22 | `description`, `topics`, `takes`, `reads-only`, `needs-a-person` |
-| `agent` | 31 | `name`, `description`, `instructions`, `team`, `teamwork` |
+| `agent` | 32 | `name`, `description`, `instructions`, `team`, `teamwork` |
+| `policy-setting` | 4 | — |
+| `run-condition` | 4 | — |
 | `model-pin` | 2 | `id` |
 | `loop` | 4 | `description`, `based-on` |
 | `knowledge` | 15 | `description`, `topics`, `documents`, `passages-at-most`, `must-cite` |

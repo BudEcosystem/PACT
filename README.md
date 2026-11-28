@@ -17,7 +17,7 @@
 cargo run -p pact-cli -- check examples/refund-desk
 ```
 ```
-OK — examples/refund-desk loaded cleanly (507 settings).
+OK — examples/refund-desk loaded cleanly (541 settings).
 ```
 
 That example is a supervisor, two specialists, MCP tools, a written refund

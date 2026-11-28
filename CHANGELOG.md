@@ -3,6 +3,33 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-11 — an agent says how each rule that covers it is applied to it (29 November)
+
+A policy and an interceptor say what they hold; how hard, for whose runs and under which
+conditions they hold for one agent had nowhere to be written, so a runtime that binds a rule
+per agent — enforcing for one, only watching for another, only for people and not for other
+agents — lost all of it on the way out and back.
+
+### What an author can now write
+
+- **`policy-settings:`** on an agent, keyed by the name of a policy or interceptor that covers
+  it (the one `policy:` names, one in `interceptors:`, or one that `applies-to: every-agent`),
+  each with **`mode:`** (`enforce`, `observe`, `off`), **`callers:`** (`end-users`, `agents`,
+  `events`), **`when:`** (a list of `{fact, op, value, presence}` conditions on the run, in the
+  runtime's own words, which it takes where it knows them and reports where it does not) and
+  **`remember-approval:`**.
+
+### What holds now
+
+- **`loader/a-setting-for-a-rule-that-does-not-cover-it`**: a key naming a policy or interceptor
+  that does not cover the agent, with the files that do (`policysettings.rs`). A key naming
+  nothing is `schema/no-such-name`.
+- The worked example writes an entry on every agent — `approvals` and `redact-card-numbers`
+  through `every-agent`, `stop-runaway-refunds` on refund-desk — so its document and digest
+  move. `ir.AgentSpec.policy_settings` reads them as `PolicySetting`s
+  (`an_agent_says_how_each_rule_applies_to_it.rs`,
+  `test_an_agent_says_how_each_rule_applies_to_it.py`).
+
 ## 2026-11 — a tool the runtime itself ships, and a locked room that says its size and what it may reach (29 November)
 
 A runtime's own built-in tools — searching the web, fetching a page, keeping a plan, waiting for
