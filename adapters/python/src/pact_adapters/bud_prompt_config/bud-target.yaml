@@ -846,6 +846,14 @@ fields:
     outcome: loss
     review_group: Whole workspace
     review_line: Model catalogue rows
+  model-pin.alias:
+    outcome: mapped
+    how: names the endpoint; it ranks first on re-import
+    review_group: Deployment
+  model-pin.id:
+    outcome: mapped
+    how: matched against the project deployments
+    review_group: Deployment
   model-requires.accelerator:
     outcome: loss
     review_group: Whole workspace
@@ -1055,6 +1063,23 @@ fields:
     outcome: loss
     review_group: Instructions
     review_line: Plugins
+  policy-setting.callers:
+    outcome: mapped
+    how: the binding's mode, Applies to and Allow always
+    review_group: Governance
+  policy-setting.mode:
+    outcome: mapped
+    how: the binding's mode, Applies to and Allow always
+    review_group: Governance
+  policy-setting.remember-approval:
+    outcome: mapped
+    how: the binding's mode, Applies to and Allow always
+    review_group: Governance
+  policy-setting.when:
+    outcome: mapped
+    how: the binding's applies_when; a condition Bud refuses is a note
+    review_group: Governance
+    review_line: when-refused
   policy.alias:
     outcome: mapped
     how: names the Bud resource; ranks it first on re-import
@@ -1557,6 +1582,22 @@ fields:
     outcome: loss
     review_group: Whole workspace
     review_line: Workflows
+  run-condition.fact:
+    outcome: mapped
+    how: an applies_when clause on bud.<fact>
+    review_group: Governance
+  run-condition.op:
+    outcome: mapped
+    how: an applies_when clause on bud.<fact>
+    review_group: Governance
+  run-condition.presence:
+    outcome: mapped
+    how: an applies_when clause on bud.<fact>
+    review_group: Governance
+  run-condition.value:
+    outcome: mapped
+    how: an applies_when clause on bud.<fact>
+    review_group: Governance
   rung.agent:
     outcome: loss
     review_group: Whole workspace
@@ -1577,6 +1618,26 @@ fields:
     outcome: loss
     review_group: Whole workspace
     review_line: Workflows
+  sandbox-network.allow:
+    outcome: mapped
+    how: Code Interpreter's form
+    review_group: Tools
+  sandbox-network.block:
+    outcome: mapped
+    how: Code Interpreter's form
+    review_group: Tools
+  sandbox-network.mode:
+    outcome: mapped
+    how: Code Interpreter's form
+    review_group: Tools
+  sandbox-size.cpus:
+    outcome: mapped
+    how: Code Interpreter's form
+    review_group: Tools
+  sandbox-size.memory:
+    outcome: mapped
+    how: Code Interpreter's form
+    review_group: Tools
   served-by.endpoint:
     outcome: loss
     review_group: Whole workspace

@@ -495,6 +495,16 @@ def _governance(
         xb.pop("notes", None)
 
 
+#: P10's words for what makes a conversation, on a port that answers an agent.
+CONVERSATION_WORDS = (("direct", "direct-message"), ("dm", "direct-message"), ("thread", "thread"),
+                      ("channel", "channel"), ("sender", "sender"), ("user", "sender"), ("author", "sender"))
+
+
+def _conversation_word(label: Any) -> "str | None":
+    s = str(label or "").lower()
+    return next((word for hint, word in CONVERSATION_WORDS if hint in s), None)
+
+
 def _thing_of(text: str) -> "str | None":
     for pattern, thing in PII_THINGS:
         if pattern.search(text):
@@ -805,11 +815,14 @@ def _agent_entries(
         }
         if trig.get("category"):
             entry["category"] = trig["category"]
-        if trig.get("grouping_label"):
-            entry["same-conversation-when"] = [str(trig["grouping_label"])]
+        word = _conversation_word(trig.get("grouping_label"))
+        if word:
+            entry["same-conversation-when"] = [word]
+        elif trig.get("grouping_label"):
+            trig = {**trig, "grouping": trig["grouping_label"]}
         if trig.get("connection_name"):
             entry["alias"] = trig["connection_name"]
-        pxb = {k: trig[k] for k in ("join", "ttl_seconds") if trig.get(k) is not None}
+        pxb = {k: trig[k] for k in ("join", "ttl_seconds", "grouping") if trig.get(k) is not None}
         if pxb:
             entry["x-bud"] = pxb
         files[f"ports/{pk}.yaml"] = entry
