@@ -1970,6 +1970,10 @@ fn validate_leaving_out(
         // side; this is the half that lets an author SEE the boundary, so moving
         // it is a decision rather than a discovery.
         pact_loader::clauses::say_where_the_rules_are(root, &mut diags);
+        // And a skill's name, held to what an Agent Skills runtime accepts: the
+        // folder is that layout, so the same skill can leave, and its name is
+        // how it is found there.
+        pact_loader::skillnames::check(root, &mut diags);
         // And the sixth, which runs the other way round from every check above:
         // `names:` asks whether a name RESOLVES, and never whether anything names
         // a document. A fully-written approval policy that no agent points at

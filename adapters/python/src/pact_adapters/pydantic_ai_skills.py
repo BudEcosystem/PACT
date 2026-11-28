@@ -12,9 +12,11 @@ runs the three folders (its README: "Bundled files are not loaded").
 `skills_directory` writes an agent's skills as such a directory: every PACT line is kept in
 the frontmatter and the three folders are copied, so importing the directory back gives the
 same skills, and the report says which of them Pydantic AI does not act on.
-`from_skills_directory` reads one into a tree: the Agent Skills keys PACT has no field for
-(`license`, `compatibility`, `metadata`, `allowed-tools`, ...) are named and left out, and so
-is anything in a skill's folder other than `SKILL.md` and the three.
+`from_skills_directory` reads one into a tree. The Agent Skills keys `license`,
+`compatibility`, `metadata` and `allowed-tools` are PACT skill fields, kept as written both ways
+(`allowed-tools` is recorded and never a permission: what an agent may call is its `uses:`); any
+other key PACT has no field for is named and left out, and so is anything in a skill's folder
+other than `SKILL.md` and the three.
 """
 
 from __future__ import annotations
@@ -36,6 +38,9 @@ __all__ = ["from_skills_directory", "skills_directory"]
 _BOTH = ("name", "description")
 #: The frontmatter PACT reads and Pydantic AI's `Skills` reads past.
 _PACT_ONLY = ("use-when", "do-not-use-when", "if-unsure", "costs-about", "available-when")
+#: The Agent Skills keys a PACT skill keeps as written, which Pydantic AI's `Skills` reads past too.
+#: `allowed-tools` is recorded, never a permission.
+_AGENT_SKILLS = ("license", "compatibility", "metadata", "allowed-tools")
 #: The folders beside `SKILL.md` PACT keeps and the harness never loads.
 _FOLDERS = ("references", "scripts", "assets")
 
@@ -51,7 +56,7 @@ def skills_directory(document: Mapping[str, Any], agent: str, root: Path) -> tup
     for name in used:
         skill = skills[name]
         where = f"skills.{name}"
-        front = {k: skill[k] for k in (*_BOTH, *_PACT_ONLY) if k in skill}
+        front = {k: skill[k] for k in (*_BOTH, *_PACT_ONLY, *_AGENT_SKILLS) if k in skill}
         front.setdefault("name", name)
         text = "---\n" + yaml.safe_dump(front, sort_keys=False, allow_unicode=True, width=100) + "---\n"
         files[f"{name}/SKILL.md"] = (text + str(skill.get("content") or "")).encode("utf-8")
@@ -59,7 +64,7 @@ def skills_directory(document: Mapping[str, Any], agent: str, root: Path) -> tup
             f"`{name}/SKILL.md`: its name, description and body, which `pydantic_ai_harness.Skills(<directory>)` "
             "offers by its description and loads when the model asks"
         )
-        if said := [k for k in _PACT_ONLY if k in skill]:
+        if said := [k for k in (*_PACT_ONLY, *_AGENT_SKILLS) if k in skill]:
             report.not_carried[f"{where}.frontmatter"] = (
                 f"{', '.join(f'`{k}:`' for k in said)}: kept in the frontmatter, which Pydantic AI's Skills reads past; "
                 "it offers the skill by its description alone"
@@ -99,7 +104,7 @@ def from_skills_directory(folder: Path) -> Imported:
                 "Fix: rename one to match, as Pydantic AI's Skills requires."
             )
         report.mapped[name] = f"`skills/{name}/SKILL.md`"
-        kept = {k: front[k] for k in (*_BOTH, *_PACT_ONLY) if k in front}
+        kept = {k: front[k] for k in (*_BOTH, *_PACT_ONLY, *_AGENT_SKILLS) if k in front}
         for key in front:
             report.seen += (f"{name}.{key}",)
             if key in kept:

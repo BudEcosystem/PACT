@@ -17,7 +17,7 @@ write: most workspaces use a dozen.
 | `agent` | 30 | `name`, `description`, `instructions`, `team`, `teamwork` |
 | `loop` | 4 | `description`, `based-on` |
 | `knowledge` | 15 | `description`, `topics`, `documents`, `passages-at-most`, `must-cite` |
-| `skill` | 14 | `name`, `description`, `use-when`, `do-not-use-when`, `if-unsure` |
+| `skill` | 18 | `name`, `description`, `use-when`, `do-not-use-when`, `if-unsure` |
 | `stage` | 32 | `does`, `says`, `asks`, `call`, `may-call` |
 | `tool` | 17 | `description`, `connect`, `url`, `method`, `says` |
 | `program` | 7 | `description` |

@@ -181,6 +181,7 @@ pub mod report;
 pub mod review;
 pub mod schedules;
 pub mod settings;
+pub mod skillnames;
 pub mod snapshots;
 pub mod stopping;
 pub mod suites;

@@ -3,6 +3,28 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-11 — a skill keeps the Agent Skills keys, and is told when its name would not travel (29 November)
+
+A PACT skill is the Agent Skills layout, a folder holding `SKILL.md`, and a `SKILL.md` written
+for another runtime was refused here for the lines that runtime reads (`license:`,
+`compatibility:`, `metadata:`, `allowed-tools:`), while `pact_adapters.pydantic_ai_skills`
+dropped them on the way in. And a skill named `Refund Policy` loaded clean here and was refused
+the first time it was handed to a runtime that finds skills by name.
+
+### What an author can now write
+
+- **`license:`, `compatibility:`, `metadata:` (a map of named values) and `allowed-tools:`** on
+  a skill, kept as written. `allowed-tools:` is recorded and never a permission: what an agent
+  may call is its `uses:`.
+- `from_skills_directory` keeps the four keys and `skills_directory` writes them back, so they
+  cross both ways (`test_skills_cross_as_a_directory.py`).
+
+### What holds now
+
+- **`loader/not-an-agent-skills-name`** (a warning): a skill whose name — `name:`, else its
+  folder — is not 1 to 64 lowercase letters, digits and single hyphens with no hyphen at either
+  end, with the nearest name that is (`a_skill_another_runtime_can_load.rs`).
+
 ## 2026-11 — what a host keeps of every field a tree writes (29 November)
 
 A host importing PACT into its own records knows what it does with each field, and could not

@@ -3436,6 +3436,44 @@ groups:
         surface: S-GEN
         tier: expert
         help: pictures and other files this procedure refers to, in an `assets/` folder
+      # The four optional keys of an Agent Skills `SKILL.md`, beside `name:` and
+      # `description:`. A PACT skill IS that layout — a folder holding `SKILL.md`
+      # — so a skill written for another runtime was refused here
+      # (`schema/unknown-field`) for lines that runtime reads, and a skill
+      # exported from here had to drop them to load. Kept as written, read by
+      # nothing that runs: they describe the procedure to whatever loads it.
+      license:
+        type: text
+        surface: S-GEN
+        tier: expert
+        help: >
+          the licence this procedure is shared under, as Agent Skills writes it —
+          a name like `Apache-2.0`, or the file beside `SKILL.md` that holds it.
+      compatibility:
+        type: text
+        surface: S-GEN
+        tier: expert
+        help: >
+          what this procedure needs of the place it runs — a product, a package,
+          network access — in a line or two, as Agent Skills writes it.
+      metadata:
+        type: map of text
+        surface: S-GEN
+        tier: expert
+        help: >
+          further facts about this procedure, one named value each (`author:`,
+          `version:`), as Agent Skills writes them. Kept as written.
+      allowed-tools:
+        # S-CAP, although nothing reads it as a capability: it is phrased as one,
+        # and a line that looks like a permission is classed as one, so editing
+        # it is never the unattended kind of change.
+        type: list of text
+        surface: S-CAP
+        tier: expert
+        help: >
+          the tools Agent Skills says this procedure may use, written its way
+          (`Read Grep`). Recorded and never a permission: what an agent may call
+          is its own `uses:`, and nothing here gives it more.
       interface: *an-interface
       chosen-by: *chosen-by
       implements:
