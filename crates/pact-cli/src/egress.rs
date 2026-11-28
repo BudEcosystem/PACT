@@ -305,6 +305,12 @@ impl Boundary {
         }
     }
 
+    /// The boundary as an inventory and `--json` carry it:
+    /// `{"boundary": "open" | "closed" | "listed", "allows": [<role>, …]}`.
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({ "boundary": self.word(), "allows": self.roles() })
+    }
+
     /// The boundary in one sentence, as `pact check` says it.
     pub fn in_words(&self) -> String {
         match self {

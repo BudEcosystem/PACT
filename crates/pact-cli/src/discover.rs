@@ -231,14 +231,7 @@ pub fn inventory(found: &Found) -> J {
     // outside), `closed` for `[]`, `listed` otherwise. A consumer deciding
     // whether to run this tree somewhere reads it here; an absent line and an
     // empty list are opposite answers and were both simply not in the index.
-    let boundary = crate::egress::Boundary::read(doc);
-    let mut egress = Map::new();
-    egress.insert("boundary".into(), J::String(boundary.word().into()));
-    egress.insert(
-        "allows".into(),
-        J::Array(boundary.roles().iter().cloned().map(J::String).collect()),
-    );
-    root_obj.insert("egress".into(), J::Object(egress));
+    root_obj.insert("egress".into(), crate::egress::Boundary::read(doc).to_json());
     root_obj.insert("digest".into(), J::String(pact_doc::digest(doc)));
     // Each workflow's two digests (02W §7.2): what a waiting run is pinned to,
     // so an edit elsewhere in the workspace leaves it free to resume.
@@ -328,7 +321,7 @@ fn observed_path(entry: &Entry, root: &Utf8Path) -> J {
 /// projection name a file PACT was never allowed to read. Lexical `..` removal
 /// differs from the resolved answer only when a shortcut sits in the path — and
 /// inside a workspace the loader has refused every one of those already.
-fn absolutise(p: &Utf8Path) -> Option<Utf8PathBuf> {
+pub(crate) fn absolutise(p: &Utf8Path) -> Option<Utf8PathBuf> {
     let joined = if p.is_absolute() {
         p.to_owned()
     } else {

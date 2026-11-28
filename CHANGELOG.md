@@ -3,6 +3,37 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-11 — the problems a check found, as data (29 November)
+
+A host standing between an author and PACT — a product that shows the problems in its own
+screens, blocks on an error and marks the agent each one is about — could only read what
+`pact check` found by parsing the rendered text, and those sentences are reworded whenever one
+reads badly. No `Diagnostic` could be serialised, and `check` refused any option it did not
+know, so there was no other way in.
+
+### What a host can now read
+
+- **`pact check --json PATH`** prints one object on stdout in place of its report:
+  `{diagnostics: [{severity, rule, message, fix, file, line, column, related, agent}], errors,
+  warnings, notes, egress, root}`. `file` is relative to `root` (the folder checked, or the
+  workspace around an agent checked on its own); `line` and `column` are `null` for a folder;
+  `agent` is the key of the agent the diagnostic is about, from `agents/<key>/…` or the agent's
+  inline block, else `null`; `egress` is the boundary `pact check` states in words, for a
+  workspace with no errors.
+- **`show`, `waits` and `discover` take `--json` too.** Their stdout is byte for byte what it
+  was, and their diagnostics go to stderr as one object of the same shape, every time.
+  `discover` adds `skipped: [{root, because}]` and carries a skipped workspace's diagnostics.
+- **A command that read nothing** (an unknown option, a path that is not there) is the same
+  object with one `cli/…` error. Exit codes do not change.
+- **`pact-import … --json`** reports what did not come across in the same shape:
+  `import/left-out-with-no-note`, `import/cannot-come-across`, `import/not-understood` and
+  `import/still-to-write`, each on the line of the source its key is written on.
+- `Span`, `Severity`, `Related` and `Diagnostic` derive `Serialize`, and
+  `Diagnostics::report` gives the flat form (`crates/pact-diag`).
+
+The contract is in `site-docs/reference/cli.md`, "Diagnostics as data"
+(`a_host_reads_the_problems_as_data.rs`, `test_an_import_reports_its_problems_as_data.py`).
+
 ## 2026-11 — a growing `each` joins by its teamwork, and a `stop` undoes what it stopped (22 November)
 
 An `each` with `keeps-taking: yes` read none of its `teamwork:`: it waited for every item whatever

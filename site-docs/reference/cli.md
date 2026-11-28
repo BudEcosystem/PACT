@@ -175,7 +175,76 @@ it **passes**.
 | Option | Effect |
 |---|---|
 | `--quiet` | only print problems, not the summary |
+| `--json` | the problems as one JSON object, for a program to read: see [Diagnostics as data](#diagnostics-as-data) |
+| `--deny-warnings` | fail on a warning as well as on a problem |
+| `--leave-out-broken-agents` | for `show` and `discover`: serve the agents whose own folders are clean |
 | `--unsafe-spec` | validate against `$PACT_SPEC` instead of the compiled-in specification. Development builds only, and the source is named on every run that uses it |
+
+## Diagnostics as data
+
+A program that stands between an author and PACT — a product that shows the
+problems in its own screens, blocks on an error, and marks the agent each one is
+about — reads them with `--json`, never by parsing the text. The text is written
+for a person and its sentences are reworded whenever one reads badly; the `rule`
+is the stable part, and here it is a field of its own.
+
+`pact check --json PATH` prints one object on stdout, in place of its report:
+
+```json
+{
+  "diagnostics": [
+    {
+      "severity": "error",
+      "rule": "schema/unknown-field",
+      "message": "'descriptoin' is not something an agent can have.",
+      "fix": "Did you mean 'description'? …",
+      "file": "agents/fraud-checker/agent.yaml",
+      "line": 2,
+      "column": 1,
+      "related": [{ "message": "…", "file": "…", "line": 1, "column": 1 }],
+      "agent": "fraud-checker"
+    }
+  ],
+  "errors": 1,
+  "warnings": 0,
+  "notes": 1,
+  "egress": null,
+  "root": "/abs/path/to/the/workspace"
+}
+```
+
+| Key | Means |
+|---|---|
+| `severity` | `error` (nothing will run), `warning` or `note` |
+| `rule` | the stable rule id, the same one the text prints after `rule:` |
+| `message`, `fix` | the same sentences the text prints |
+| `file` | relative to `root` when inside it (`.` for `root` itself); otherwise as read — `the command line` for a mistake in the command |
+| `line`, `column` | 1-based; both `null` when `file` is a folder, which has no lines |
+| `related` | the other places the text prints as `note:` lines, each `{message, file, line, column}` |
+| `agent` | the key under `agents:` of the agent the diagnostic is about — anything in `agents/<key>/` or `agents/<key>.yaml`, or inside an agent written inline — else `null`. A problem in a tool, a policy or a port is about no one agent |
+| `errors`, `warnings`, `notes` | how many of each, as whole numbers |
+| `egress` | the boundary `pact check` states in words, `{"boundary": "open" \| "closed" \| "listed", "allows": [...]}`, for a workspace with no errors; else `null` |
+| `root` | the absolute folder `file` is relative to: the folder checked, or the workspace around an agent checked on its own |
+
+`show`, `waits` and `discover` take `--json` too. Their stdout does not change at
+all — the document, the waits, the inventory — and their diagnostics go to
+stderr as one object of the same shape, every time, empty or not. `egress` is
+`null` there: the document on stdout says it already. `discover` reads several
+workspaces, so its object adds `skipped: [{root, because}]` for each one it
+could not list, carries the diagnostics of a skipped workspace as well (the text
+only counts them), and makes every `file` relative to the folder it was given.
+
+The exit code is the same with `--json` as without: 0, 1 when the tree has
+problems (or warnings, under `--deny-warnings`), 2 when the command was not
+understood or read nothing. With `--json` even that last case is an object, with
+one `cli/…` error in it.
+
+`pact-import --json` (the Python adapters' importer) reports what did not come
+across in the same shape on stdout: `import/left-out-with-no-note` (error),
+`import/cannot-come-across` and `import/not-understood` (warnings) and
+`import/still-to-write` (notes), with the source file and the line each key is
+on, the agent it wrote as `agent`, and `written` (with `--out`) or `imported`
+(without) beside them.
 
 ## `pact write`
 
