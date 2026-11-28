@@ -50,7 +50,11 @@ fn broken(name: &str) -> PathBuf {
     std::fs::write(&agent, text.replacen("description:", "descriptoin:", 1)).unwrap();
     let port = dst.join("ports/slack.yaml");
     let text = std::fs::read_to_string(&port).unwrap();
-    std::fs::write(&port, text.replacen("through:", "throuh:", 1)).unwrap();
+    std::fs::write(
+        &port,
+        text.replacen("who-can-reach-it:", "who-can-reach:", 1),
+    )
+    .unwrap();
     dst
 }
 

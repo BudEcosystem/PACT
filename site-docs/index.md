@@ -9,7 +9,7 @@ cargo run -p pact-cli -- check examples/refund-desk
 ```
 
 ```
-OK — examples/refund-desk loaded cleanly (498 settings).
+OK — examples/refund-desk loaded cleanly (506 settings).
 ```
 
 That example is a supervisor agent, two specialists, MCP tools, a written refund
@@ -51,7 +51,7 @@ so plainly rather than leaving it to be discovered.
 | Schema kinds | **72** |
 | Framework targets | **7**, over 2 runtimes |
 | Eve capabilities accounted for | **101 of 101** |
-| Worked example | 43 files, 498 settings, 1 payload script |
+| Worked example | 43 files, 506 settings, 1 payload script |
 
 !!! note "How to check any claim on this site"
     Every page cites the command or the `file:line` behind it. If a claim has no

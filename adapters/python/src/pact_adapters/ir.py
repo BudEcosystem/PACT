@@ -1662,6 +1662,11 @@ def _as_list(v: Any) -> list[str]:
 # ──────────────────────────────────────────────────────────────── ports
 
 
+#: What sort of system a port's `through:` is (`port.category`), for a runtime choosing one of
+#: its own connectors for it. A word outside these is refused by `pact check` and read as unsaid.
+PORT_CATEGORIES: tuple[str, ...] = ("chat", "email", "tickets", "webhook", "phone", "monitoring")
+
+
 @dataclass(frozen=True)
 class PortSpec:
     """One `ports/<name>.yaml`: how the outside world reaches an agent.
@@ -1687,6 +1692,12 @@ class PortSpec:
     #: port starts another run).
     if_still_running: str = ""
     through: str = ""
+    #: Where in the `through:` system work arrives (`#support`), as that system names it.
+    reached_in: str = ""
+    #: What sort of system `through:` is: chat, email, tickets, webhook, phone or monitoring.
+    category: str = ""
+    #: The `through:` system's own names for what arrives (`ticket.created`).
+    arrives_as: tuple[str, ...] = ()
     #: The agent or the workflow that handles what arrives.
     answers: str = ""
     same_conversation_when: tuple[str, ...] = ()
@@ -1745,6 +1756,9 @@ class PortSpec:
             says=str(raw.get("says") or "").strip(),
             if_still_running=str(raw.get("if-still-running") or "").strip(),
             through=str(raw.get("through") or "").strip(),
+            reached_in=_text(raw.get("reached-in", "")),
+            category=c if (c := _text(raw.get("category", ""))) in PORT_CATEGORIES else "",
+            arrives_as=tuple(str(a).strip() for a in _as_list(raw.get("arrives-as"))),
             answers=str(raw.get("answers") or "").strip(),
             same_conversation_when=tuple(_as_list(raw.get("same-conversation-when"))),
             who_can_reach_it=tuple(_as_list(raw.get("who-can-reach-it"))),

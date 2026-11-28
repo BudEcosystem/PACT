@@ -3,6 +3,34 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-11 — a port says where work arrives, and what makes a conversation in words a runtime can bind (29 November)
+
+`through:` named the system that carries a port and nothing said where in it work arrives,
+what sort of system it is, or what it calls what arrives, so a runtime binding a port to one of
+its own connections read all three out of `description:`. And on a port answering an agent,
+`same-conversation-when:` was any sentence (`they are in the same thread`), which a person can
+read and no runtime can group by.
+
+### What an author can now write
+
+- **`reached-in:`** — where in the `through:` system work arrives, as that system names it
+  (`"#support"`, `support@`). It needs `through:`.
+- **`category:`** — one of `chat`, `email`, `tickets`, `webhook`, `phone`, `monitoring`.
+- **`arrives-as:`** — the system's own names for what arrives (`ticket.created`), on a
+  conversation, an event or an inbound call.
+- **`same-conversation-when:` in four words** on a port that answers an agent: `thread`,
+  `channel`, `sender`, `direct-message`. A port answering a workflow still names fields of what
+  arrives (WF-27).
+
+### What holds now
+
+- **`loader/nothing-arrives-at-a-timer`**: `arrives-as:` on a timer, which the clock starts.
+- **`loader/a-conversation-said-in-words`** (a warning): an entry outside the four words on a
+  port answering an agent, with the word to write when the sentence names one.
+- `ir.PortSpec` carries `reached_in`, `category` and `arrives_as`; the worked example's Slack
+  and email ports write all three and say `thread` (`a_port_says_where_work_arrives.rs`), so
+  `examples/refund-desk`'s digest moves (`tests/conformance/digests.json`).
+
 ## 2026-11 — a skill keeps the Agent Skills keys, and is told when its name would not travel (29 November)
 
 A PACT skill is the Agent Skills layout, a folder holding `SKILL.md`, and a `SKILL.md` written

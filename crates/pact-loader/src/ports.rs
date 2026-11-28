@@ -58,6 +58,11 @@
 use pact_diag::{Diagnostic, Diagnostics, Span};
 use pact_doc::Node;
 
+/// What makes two messages one conversation, in the words a runtime can bind,
+/// on a port that answers an agent: the same thread, the same channel or
+/// mailbox, the same person, one private conversation.
+pub const SAME_CONVERSATION_WORDS: [&str; 4] = ["thread", "channel", "sender", "direct-message"];
+
 /// The settings only a timer can carry, in the order they read in a file and in
 /// the specification.
 ///
@@ -151,8 +156,10 @@ pub fn check(document: &Node, schema: &pact_schema::Schema, diags: &mut Diagnost
         }
         let kind = kind_of(port);
         if kind.is_schedule() {
+            nothing_arrives_at_a_timer(name, port, diags);
             continue;
         }
+        a_conversation_said_in_words(document, name, port, diags);
         // A `kind:` that is not one of the words at all is a misspelling, and
         // `schema/not-one-of` already reports it at the line the author typed
         // with every choice listed. Saying "…and this port says `kind: evnt`"
@@ -265,6 +272,76 @@ pub fn check(document: &Node, schema: &pact_schema::Schema, diags: &mut Diagnost
                 ),
             ),
         });
+    }
+}
+
+/// `arrives-as:` names what the system sends, and a timer is sent nothing: the
+/// clock starts its runs.
+fn nothing_arrives_at_a_timer(name: &str, port: &Node, diags: &mut Diagnostics) {
+    let Some(entry) = port.as_map().and_then(|m| m.get("arrives-as")) else {
+        return;
+    };
+    diags.push(Diagnostic::error(
+        "loader/nothing-arrives-at-a-timer",
+        entry.key_span.clone().merge(&entry.node.span),
+        format!(
+            "'{name}' is a timer, so nothing arrives at it for `arrives-as:` to name: the clock \
+             starts its runs."
+        ),
+        "Delete the `arrives-as:` line, or make the port a conversation, an event or an \
+         inbound call and take `every:` off."
+            .to_string(),
+    ));
+}
+
+/// On a port that answers an agent, a `same-conversation-when:` entry a runtime
+/// cannot bind: anything but [`SAME_CONVERSATION_WORDS`].
+///
+/// A WARNING. The sentence still means something to a person, and every port
+/// written before the words existed said it this way (`they are in the same
+/// thread`); what it does not do is tell a runtime which of its own keys to
+/// group by, so one runtime groups by thread and the next starts every message
+/// over. A port that answers a workflow names fields of what arrives instead
+/// (WF-27, `arrivals.rs`), and is not read here.
+fn a_conversation_said_in_words(document: &Node, name: &str, port: &Node, diags: &mut Diagnostics) {
+    let answers = port.get("answers").and_then(Node::as_str).map(str::trim).unwrap_or("");
+    if crate::workflows::entry_in(document, "workflows", answers).is_some() {
+        return;
+    }
+    for said in port
+        .get("same-conversation-when")
+        .map(crate::workflows::list)
+        .unwrap_or_default()
+    {
+        let Some(words) = said.as_str().map(str::trim) else {
+            continue;
+        };
+        if SAME_CONVERSATION_WORDS.contains(&words) {
+            continue;
+        }
+        let nearest = SAME_CONVERSATION_WORDS
+            .iter()
+            .find(|w| words.to_ascii_lowercase().contains(&w.replace('-', " ")))
+            .copied();
+        diags.push(Diagnostic::warning(
+            "loader/a-conversation-said-in-words",
+            said.span.clone(),
+            format!(
+                "'{name}' says two messages are one conversation when \"{words}\" — words a \
+                 person reads and a runtime cannot group by, so each runtime decides for itself."
+            ),
+            match nearest {
+                Some(w) => format!("Write `{w}` instead."),
+                None => format!(
+                    "Write the one a runtime can bind: {}.",
+                    SAME_CONVERSATION_WORDS
+                        .iter()
+                        .map(|w| format!("`{w}`"))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            },
+        ));
     }
 }
 

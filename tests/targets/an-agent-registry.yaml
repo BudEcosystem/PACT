@@ -94,6 +94,9 @@ fields:
   port.description: {outcome: carried, how: the trigger's description}
   port.kind: {outcome: mapped, how: channel or trigger}
   port.through: {outcome: mapped, how: the provider}
+  port.reached-in: {outcome: mapped, how: the channel}
+  port.category: {outcome: mapped, how: channel or trigger}
+  port.arrives-as: {outcome: mapped, how: the event types}
   port.answers: {outcome: mapped, how: the agent}
   port.every: {outcome: loss, how: no schedules}
   port.says: {outcome: loss, how: no schedules}

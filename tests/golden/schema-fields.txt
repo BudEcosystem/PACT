@@ -266,7 +266,9 @@ policy.ask-a-person	list of group:question-rule | S-EXEC | core | optional
 port.accepts	map of answer-shape | S-CAP | core | optional
 port.answer-within	duration | S-GOV | core | optional
 port.answers	text | S-TOPO | core | required
+port.arrives-as	list of text | S-TOPO | core | optional
 port.bind	map of text | S-EXEC | core | optional
+port.category	one-of | S-TOPO | core | optional
 port.counts-as-the-same-for	duration | S-CTRL | core | optional
 port.description	text | S-GEN | core | required
 port.every	text | S-TOPO | core | optional
@@ -277,6 +279,7 @@ port.kind	one-of | S-TOPO | core | optional
 port.only-when	list of group:when-this | S-EXEC | core | optional
 port.ordered-by	text | S-CTRL | core | optional
 port.per-row-of	text | S-TOPO | core | optional
+port.reached-in	text | S-TOPO | core | optional
 port.remembers	map of group:state | S-GOV | expert | optional
 port.same-conversation-when	list of text | S-TOPO | core | optional
 port.says	text | S-GEN | core | optional
@@ -397,9 +400,11 @@ settings.thinking	one-of | S-CTRL | core | optional
 settings.tool-choice	text | S-CTRL | expert | optional
 settings.top-k	integer | S-CTRL | expert | optional
 settings.top-p	number | S-CTRL | expert | optional
+skill.allowed-tools	list of text | S-CAP | expert | optional
 skill.assets	anything | S-GEN | expert | optional
 skill.available-when	one-of | S-ROUTE | expert | optional
 skill.chosen-by	text | S-ROUTE | expert | optional
+skill.compatibility	text | S-GEN | expert | optional
 skill.content	text | S-GEN | core | optional
 skill.costs-about	size | S-GOV | expert | optional
 skill.description	text | S-ROUTE | core | required
@@ -407,6 +412,8 @@ skill.do-not-use-when	text | S-ROUTE | core | optional
 skill.if-unsure	text | S-ROUTE | core | optional
 skill.implements	text | S-CAP | expert | optional
 skill.interface	yes-no | S-CAP | expert | optional
+skill.license	text | S-GEN | expert | optional
+skill.metadata	map of text | S-GEN | expert | optional
 skill.name	text | S-GEN | core | optional
 skill.references	anything | S-GEN | core | optional
 skill.scripts	anything | S-GEN | expert | optional

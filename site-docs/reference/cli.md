@@ -35,7 +35,7 @@ The one you run constantly.
 
 ```console
 $ pact check examples/refund-desk
-OK — examples/refund-desk loaded cleanly (498 settings).
+OK — examples/refund-desk loaded cleanly (506 settings).
 Egress: `allow-egress: []`, so nothing here may talk to anything outside this box.
 ```
 

@@ -5632,6 +5632,39 @@ groups:
         help: >
           which connected system carries this, by name — the one your runtime
           already has set up. Leave it out for the built-in web endpoint.
+      # The three lines a host needs to BIND a port to one of its own
+      # connections, rather than read the place, the kind of system and the
+      # events out of `description:` prose. `through:` names the system; these
+      # say where in it, what sort of system it is, and what it calls what
+      # arrives. None of them is resolved here: like `through:`, each names
+      # something in the system outside the workspace.
+      reached-in:
+        type: text
+        needs-also: [through]
+        surface: S-TOPO
+        tier: core
+        help: >
+          where in the `through:` system work arrives, the way that system
+          names it — a channel (`"#support"`, quoted because of the `#`), a
+          mailbox (`support@`), a queue or a board.
+      category:
+        type: one-of
+        choices: [chat, email, tickets, webhook, phone, monitoring]
+        surface: S-TOPO
+        tier: core
+        help: >
+          what sort of system `through:` is: `chat`, `email`, `tickets`,
+          `webhook`, `phone` or `monitoring`. A runtime with a connector of its
+          own for each sort reads this to choose one, rather than guessing from
+          the system's name.
+      arrives-as:
+        type: list of text
+        surface: S-TOPO
+        tier: core
+        help: >
+          the names the `through:` system gives what arrives here, written its
+          way — `ticket.created`, `message`. On a conversation, an event or an
+          inbound call; a timer has nothing arriving, and it is refused there.
       answers:
         type: text
         required: yes
@@ -5706,9 +5739,13 @@ groups:
           what makes two messages part of the same conversation — usually the
           thread they are in. Get this wrong and every message starts over, or
           unrelated people share one memory. Meaningful on every kind of port.
-          On a port that answers a workflow each entry names a field of what
-          arrives (WF-27), and a list (`[vendor-tax-id, invoice-number,
-          total]`) is the run key.
+          On a port that answers an agent, write the words a runtime can bind:
+          `thread` (the same thread), `channel` (the same channel or mailbox),
+          `sender` (the same person) and `direct-message` (one private
+          conversation); a list means all of them at once. Anything else is
+          read as words, and `pact check` says so. On a port that answers a
+          workflow each entry names a field of what arrives (WF-27), and a list
+          (`[vendor-tax-id, invoice-number, total]`) is the run key.
       counts-as-the-same-for:
         type: duration
         surface: S-CTRL

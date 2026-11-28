@@ -132,7 +132,8 @@ def test_the_shipped_ports_are_read_as_written() -> None:
     assert review.schedule.line == "0 0 16 * * 5"
     slack = by_name["slack"]
     assert slack.kind == "conversation" and slack.schedule is None
-    assert slack.same_conversation_when == ("they are in the same thread",)
+    assert slack.same_conversation_when == ("thread",)
+    assert (slack.reached_in, slack.category, slack.arrives_as) == ("#support", "chat", ("message",))
     assert slack.who_can_reach_it == ("people in our Slack workspace",)
 
 
