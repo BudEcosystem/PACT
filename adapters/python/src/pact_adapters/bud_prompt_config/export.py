@@ -621,6 +621,8 @@ def _agent_entries(
     else:
         agent.pop("turns", None)
     run_inputs_orig = set(((orig_agent or {}).get("run-inputs") or {}).keys())
+    said = agent["instructions"] + "".join(t["says"] for t in turns)
+    run_inputs_orig |= set(re.findall(r"\{\{\s*run[-_]inputs\.([A-Za-z0-9_-]+)", said))
     lines = _lines(cfg.get("input_schema"), "input", shapes, back)
     accepts = {k: v for k, v in lines.items() if k not in run_inputs_orig}
     run_inputs = {k: v for k, v in lines.items() if k in run_inputs_orig}
