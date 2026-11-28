@@ -43,7 +43,32 @@
 //! a sample would otherwise both end the region and add rules to it.
 
 use pact_diag::{Diagnostic, Diagnostics};
-use pact_doc::Node;
+use pact_doc::{Node, Value};
+
+/// A skill's body as one document: the text itself, or a folder of prose
+/// joined in the order the loader put its files — ordinals first, then by name
+/// — with a blank line between, as `ir._text` joins it on the other side.
+///
+/// `content:` may be a folder (`may-be-a-folder: yes`), and a folder came back
+/// from `as_str()` as nothing, so a skill whose rules were split across files
+/// was said to hold none — the boundary hidden on exactly the skill long enough
+/// to need it.
+fn body_of(content: &Node) -> Option<String> {
+    match &content.value {
+        Value::Str(s) => Some(s.clone()),
+        Value::Map(map) if !map.is_empty() => {
+            let parts: Option<Vec<&str>> = map.values().map(|e| e.node.as_str()).collect();
+            parts.map(|p| {
+                p.iter()
+                    .map(|t| t.trim())
+                    .filter(|t| !t.is_empty())
+                    .collect::<Vec<_>>()
+                    .join("\n\n")
+            })
+        }
+        _ => None,
+    }
+}
 
 /// Whether this heading line is one that makes what follows it a rule.
 ///
@@ -118,10 +143,10 @@ pub fn say_where_the_rules_are(root: &Node, diags: &mut Diagnostics) {
         return;
     };
     for (name, skill) in skills {
-        let Some(body) = skill.node.get("content").and_then(Node::as_str) else {
+        let Some(body) = skill.node.get("content").and_then(body_of) else {
             continue;
         };
-        let Some((how_many, under)) = rules_in(body) else {
+        let Some((how_many, under)) = rules_in(&body) else {
             continue;
         };
         diags.push(Diagnostic::note(

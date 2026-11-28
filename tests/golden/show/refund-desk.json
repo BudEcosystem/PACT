@@ -461,6 +461,7 @@
       "description": "Summarise the week's refund decisions for the team.",
       "kind": "schedule",
       "every": "Friday at 4pm",
+      "in-time-zone": "America/Chicago",
       "answers": "refund-desk",
       "says": "Summarise this week's refund decisions. How many approved, how many\ndeclined, and anything a person had to step in on.",
       "if-still-running": "skip"

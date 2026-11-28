@@ -108,7 +108,8 @@ def test_a_line_no_clock_can_keep_is_refused_by_the_checker_too(tmp_path: Path, 
     root = tmp_path / "w"
     (root / "agents").mkdir(parents=True)
     (root / "ports").mkdir()
-    (root / "workspace.yaml").write_text("name: timers\nallow-egress: []\n")
+    # A time of day is read in a zone, for an agent's timer as for a workflow's.
+    (root / "workspace.yaml").write_text("name: timers\nallow-egress: []\ntime-zone: Europe/London\n")
     (root / "agents" / "desk.yaml").write_text("description: helps\ninstructions: Help.\n")
     port = "description: The weekly look.\nanswers: desk\nsays: Look.\nevery: '{}'\n"
     (root / "ports" / "weekly.yaml").write_text(port.format("Friday at 4pm"))

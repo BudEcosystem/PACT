@@ -99,6 +99,7 @@ fields:
   port.arrives-as: {outcome: mapped, how: the event types}
   port.answers: {outcome: mapped, how: the agent}
   port.every: {outcome: loss, how: no schedules}
+  port.in-time-zone: {outcome: loss, how: no schedules}
   port.says: {outcome: loss, how: no schedules}
   port.if-still-running: {outcome: loss, how: no overlap rule}
   port.same-conversation-when: {outcome: mapped, how: the grouping key}

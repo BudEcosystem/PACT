@@ -14,7 +14,7 @@
 //! | `loader/a-key-that-is-not-a-field` | WF-27 | on a port answering a workflow, a `same-conversation-when:` entry is not a field of what arrives |
 //! | `loader/overlap-with-no-key` | WF-28 | `if-still-running:` other than `start` on a port that is not a timer and has no `same-conversation-when:` |
 //! | `loader/a-port-that-cannot-start-a-run` *(note)* | WF-29 | a port answering a workflow cannot fill its required inputs, so it only joins open runs |
-//! | `loader/a-time-with-no-zone` | WF-30 | a timer answering a workflow names a time of day, and neither `in-time-zone:` nor the workspace says which zone |
+//! | `loader/a-time-with-no-zone` | WF-30 | a timer names a time of day, and neither `in-time-zone:` nor the workspace says which zone — whether it answers a workflow or an agent |
 //! | `loader/a-binding-to-nothing` | WF-4 | a port's `bind:` or `only-when:` reads a field that does not arrive |
 //! | `loader/a-call-that-does-not-fit` | WF-39 | a port's `bind:` fills an input its workflow does not take |
 //! | `loader/a-workflow-only-spelling` | new | a port answering an agent writes what only a workflow's port reads (`accepts:`, `bind:`, `undo:`, `then-run:`), or `if-still-running: join` (an agent's conversation is joined by no other port: R23 stays refused there) |
@@ -84,6 +84,7 @@ pub fn check(document: &Node, schema: &Schema, diags: &mut Diagnostics) {
             Some(flow) => a_workflows_port(document, &shapes, port, answers, flow, diags),
             None => an_agents_port(port, diags),
         }
+        a_time_with_no_zone(document, port, answers, diags);
     }
     for (name, entry) in document
         .get("workflows")
@@ -486,6 +487,15 @@ fn a_workflows_port(
                 .to_string(),
         ));
     }
+}
+
+/// WF-30: a timer that names a time of day, with no zone to read it in.
+///
+/// Held for every timer. It was held only for one that answers a workflow, so
+/// an agent's `every: Friday at 4pm` with no zone loaded clean and fired at 4pm
+/// wherever the runtime happened to be — one Friday afternoon in Chicago, the
+/// next in Frankfurt, for the same tree.
+fn a_time_with_no_zone(document: &Node, port: &Port, answers: &str, diags: &mut Diagnostics) {
     if port.is_a_timer()
         && port.text("in-time-zone").is_none()
         && document

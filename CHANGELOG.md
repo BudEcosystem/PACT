@@ -3,6 +3,28 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-11 — a timer answering an agent names its zone, and the shipped question asks somebody who exists (29 November)
+
+Four corrections that add no field.
+
+### What holds now
+
+- **`loader/a-time-with-no-zone` for every timer.** It was held only for a timer answering a
+  workflow, so an agent's `every: Friday at 4pm` with no zone loaded clean and fired at 4pm
+  wherever the runtime was. `examples/refund-desk/ports/weekly-review.yaml` and
+  `examples/kernel/governed-change/ports/weekly-review.yaml` now say `in-time-zone:`, so both
+  trees' documents and the worked example's digest move.
+- **The redaction says what it does.** `spec/schema.yaml` called `redaction.yaml` what must
+  never leave "inside a promoted case or a report"; it is hidden for every agent, at every
+  moment of a run that carries values, and in those as well.
+- **The shipped question asks `the-requester`.** `spec/questions/is-this-ok.yaml` (and
+  `questions.LIBRARY`, its mirror) said `asked-of: [whoever-is-running-this]`, which is no word
+  `asked-of:` has and was read as a team nobody belongs to. The worked example's own questions
+  keep `support-leads`.
+- **A skill's rules are counted when its body is a folder.** `content:` may be a folder of
+  prose, and `loader/where-the-rules-are` read only a body written as one text, so a skill whose
+  rules were split across files was said to hold none (`corrections_that_add_no_field.rs`).
+
 ## 2026-11 — a port says where work arrives, and what makes a conversation in words a runtime can bind (29 November)
 
 `through:` named the system that carries a port and nothing said where in it work arrives,

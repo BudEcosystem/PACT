@@ -493,10 +493,13 @@ groups:
         help: >
           what must never leave this workspace. Write it in a file called
           `redaction.yaml` next to `workspace.yaml`, and put everything you want
-          kept in inside that one file, one line each. There is one for the
-          whole system, the same way `watch:` is: what may not leave is a fact
-          about the workspace, not about one agent, and letting an agent opt out
-          by deleting a line is not a setting anybody wants.
+          kept in inside that one file, one line each. It is hidden for every
+          agent here, at every moment of a run that carries values — what
+          reaches the model, what is handed to a tool, what a tool answers, and
+          what is written down — and in a promoted case or a report. There is one
+          for the whole system, the same way `watch:` is: what may not leave is a
+          fact about the workspace, not about one agent, and letting an agent opt
+          out by deleting a line is not a setting anybody wants.
       questions:
         type: map of group:question
         surface: S-EXEC
@@ -7333,7 +7336,14 @@ groups:
           moment the run knows which tool is about to be called.
 
   # ── REDACTION ───────────────────────────────────────────────────────────────
-  # What must never leave this workspace inside a promoted case or a report.
+  # What must never leave this workspace. It is hidden for EVERY agent here, at
+  # every moment of a run that carries values — before the customer's words reach
+  # the model (`step.message.before`), before a step's words and the reply are
+  # written down (`step.message.after`, `turn.message.after`), before a value is
+  # handed to a tool (`step.tool.before`) and once a tool has answered
+  # (`step.tool.completed`) — and it is held back from a promoted case and a
+  # report as well. It used to say only the last of those, which is the smallest
+  # part of what it does (`interceptors.from_redaction`, `HIDES_AT`).
   # One per workspace, written as `redaction.yaml` beside `workspace.yaml` —
   # the Expansion Rule makes that file the workspace's `redaction:` field, the
   # same way `learning.yaml` is its `learning:` field. There is no name to bind

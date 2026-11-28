@@ -64,7 +64,7 @@ fn pact_waits_lists_the_gate_written_the_short_way() {
     assert_eq!(w["answer-within"], "30m");
     assert_eq!(w["deadline-ms"], 1_800_000);
     assert_eq!(w["if-nobody-answers"], "stop-and-say-so");
-    assert_eq!(w["asked-of"][0], "whoever-is-running-this");
+    assert_eq!(w["asked-of"][0], "the-requester");
     // And where the author wrote it — the tool's own file, not a policy's.
     let at = w["declared-at"].as_str().unwrap();
     assert!(at.contains("tools/payments.yaml"), "{at}");

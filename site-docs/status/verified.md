@@ -17,7 +17,7 @@ from an earlier document.
 | Total | **5,394** | both of the above |
 | TypeScript type-checks | clean | `cd adapters/typescript && npx tsc --noEmit` |
 | Lints | clean | `cargo clippy --all-targets` |
-| Worked example loads | 506 settings | `cargo run -p pact-cli -- check examples/refund-desk` |
+| Worked example loads | 507 settings | `cargo run -p pact-cli -- check examples/refund-desk` |
 | Schema kinds | **72** | `python3 -c "import yaml;print(len(yaml.safe_load(open('spec/schema.yaml'))['groups']))"` |
 | Fields that resolve a name | **78** | `grep -cE '^\s*names:' spec/schema.yaml` |
 
