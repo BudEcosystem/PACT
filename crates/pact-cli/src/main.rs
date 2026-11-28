@@ -972,6 +972,12 @@ fn nothing_reaches_outside_the_box(
 
     let mut found: Vec<(String, String, pact_diag::Span)> = Vec::new();
     walk_for_outbound(root, "", &outbound, &mut found);
+    // P20: a runtime's own tool that searches or fetches from the web, and a
+    // locked room whose network is not `off`, talk outside with no address
+    // written anywhere for the walk above to find.
+    for (name, span, what) in pact_loader::hosttools::reaching_outside(root) {
+        found.push((format!("`resources/{name}`"), what, span));
+    }
     for (owner, address, span) in found {
         diags.push(pact_diag::Diagnostic::error(
             "loader/reaches-outside-the-box",
@@ -1952,6 +1958,10 @@ fn validate_leaving_out(
         // workspace could carry a program in one language and a locked room that
         // cannot run it, and the first call was the only way to find out.
         pact_loader::programs::check(root, &schema, &mut diags);
+        // P20: the runtime's own tools, and how a locked room is sized and what
+        // it may reach — each line on the kind it belongs to, and a tool that
+        // reaches one writing none of the actions the runtime supplies.
+        pact_loader::hosttools::check(root, &mut diags);
         pact_loader::closed_world::check(root, &schema, &mut diags);
         pact_loader::termination::check(root, &mut diags);
         pact_loader::exactly_once::check(root, &mut diags);

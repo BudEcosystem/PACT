@@ -3,6 +3,38 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-11 — a tool the runtime itself ships, and a locked room that says its size and what it may reach (29 November)
+
+A runtime's own built-in tools — searching the web, fetching a page, keeping a plan, waiting for
+work started elsewhere — had no kind: a tree could only name them in an `x-` key, which another
+runtime reads as nothing. And a `sandbox` said which programs it could host and nothing about
+how big it was, how long it lives or what its programs may reach.
+
+### What an author can now write
+
+- **`resource-kind: host-tool`**, with **`capability:`** (`web-search`, `web-fetch`,
+  `planner`, `await`; required on a host tool) and **`settings:`**, the runtime's own words for
+  how it sets the tool up, kept as written and checked by nothing here. A tool `connect:`s to
+  it and writes no `actions:`.
+- On a **`sandbox`**: **`size: {cpus, memory}`**, **`idle-timeout:`** (a length of time, or
+  `never`) and **`network:`** — `off`, `open`, or `{mode: filtered, allow: [...], block:
+  [...]}`. `text-or-group:` now reads a bare value as its group's first field checked as that
+  field is, so `network: off` is held to `mode:`'s three words.
+
+### What holds now
+
+- `loader/a-line-of-another-kind` (a host tool's lines on another kind, a sandbox's elsewhere),
+  `loader/actions-the-runtime-supplies`, `loader/not-a-length-of-time-or-never`,
+  `loader/not-an-amount-of-memory`, `loader/a-room-with-no-processor`,
+  `loader/a-filter-with-nothing-in-it` and `loader/a-list-only-a-filter-reads`
+  (`crates/pact-loader/src/hosttools.rs`).
+- **The boundary holds them:** under an `allow-egress:` that does not list `tools`, a
+  `web-search` or `web-fetch` host tool and a sandbox whose network is not `off` are
+  `loader/reaches-outside-the-box`, as a tool's outside address is.
+- `ir.ResourceSpec` carries `capability`, `settings`, `size`, `idle_timeout`, `network`,
+  `network_allow` and `network_block` (`a_tool_the_runtime_itself_ships.rs`,
+  `test_a_tool_the_runtime_ships_is_read_as_written.py`).
+
 ## 2026-11 — a host's own name for what each entity stands for (29 November)
 
 A host exporting its agents as a tree had nowhere to say which of its own records each entity

@@ -113,10 +113,11 @@ pub enum Ty {
     /// A named group of fields.
     Group(String),
     /// Some text, or the named group written out (P19): `model: gpt-4o` or
-    /// `model: {id: gpt-4o, alias: prod}`. The text IS the group's first field
-    /// written alone, so the field's own checks — its `names:`, its
-    /// `model-kind:` — hold that field of the longer spelling exactly as they
-    /// hold the shorter, and the group's own lines hold the rest.
+    /// `model: {id: gpt-4o, alias: prod}`, `network: off` or `network: {mode:
+    /// filtered, allow: [...]}`. The text IS the group's first field written
+    /// alone, checked as that field is; and the line's own `names:` — and the
+    /// `model-kind:` beside it — hold that field of the longer spelling exactly
+    /// as they hold the shorter, while the group's own lines hold the rest.
     TextOrGroup(String),
     /// A free-form map from names to values of one type — used where the keys
     /// are author-chosen (agent names, tool names).
@@ -1623,16 +1624,30 @@ impl Schema {
                 self.check_value(node, &Ty::Group("moment".into()), field, diags, at)
             }
             Ty::Moment => self.check_value(node, &Ty::Duration, field, diags, at),
-            // The group, then its first field as the bare text it stands for.
+            // Written long: the group, and its first field held to the line's
+            // own `names:`, which is where the short spelling is held.
             Ty::TextOrGroup(name) if node.as_map().is_some() => {
                 self.check_value(node, &Ty::Group(name.clone()), field, diags, at);
-                if let Some(first) = self.groups.get(name).and_then(|g| g.fields.first())
+                if !field.names.is_empty()
+                    && let Some(first) = self.groups.get(name).and_then(|g| g.fields.first())
                     && let Some(value) = node.get(&first.name)
                 {
                     self.check_value(value, &Ty::Text, field, diags, at);
                 }
             }
-            Ty::TextOrGroup(_) => self.check_value(node, &Ty::Text, field, diags, at),
+            // Written short: the group's first field, under the line's name and
+            // with the line's `names:` where it has them.
+            Ty::TextOrGroup(name) => match self.groups.get(name).and_then(|g| g.fields.first()) {
+                Some(first) => {
+                    let mut line = first.clone();
+                    line.name.clone_from(&field.name);
+                    if !field.names.is_empty() {
+                        line.names.clone_from(&field.names);
+                    }
+                    self.check_value(node, &first.ty, &line, diags, at);
+                }
+                None => self.check_value(node, &Ty::Text, field, diags, at),
+            },
             // Each setting is checked as the `comparand` group's, and exactly one
             // is written: `{value: a, now-plus: 1 day}` compares with two things.
             Ty::Comparand if node.as_map().is_some() => {

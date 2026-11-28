@@ -2932,14 +2932,22 @@ groups:
         # card it may ask, each by the skill's id. What comes back is words a
         # remote agent wrote, so no action of such a tool says `answers-with:`
         # (`crates/pact-loader/src/remote.rs`).
-        choices: [mcp-server, sandbox, a2a-agent]
+        # `host-tool` (P20) is the fourth: one of the tools the runtime itself
+        # ships — searching the web, fetching a page, keeping a plan, waiting
+        # for work started elsewhere — named by `capability:` and set up by
+        # `settings:`. A tool `connect:`s to it with no `actions:`, because the
+        # runtime supplies them; a runtime that has no such tool says so.
+        choices: [mcp-server, sandbox, a2a-agent, host-tool]
+        needed-when:
+          capability: host-tool
         required: yes
         surface: S-CAP
         tier: core
         kernel-op: [actor.tool, actor.remote]
         help: >
           what kind of thing this is: an MCP server, a locked room that runs
-          carried programs, or an agent somewhere else reached over A2A.
+          carried programs, an agent somewhere else reached over A2A, or one of
+          the tools the runtime itself ships (`host-tool`, with `capability:`).
       endpoint:
         # Carries an address that can point outside the workspace. See
         # `tool.url` for why this is data rather than a list in Rust.
@@ -3005,6 +3013,53 @@ groups:
           which kinds of program this locked room can run. A tool that
           `connect:`s here and runs a program written for a kind this room cannot
           host is refused when the file is read, rather than on the first call.
+      capability:
+        type: one-of
+        choices: [web-search, web-fetch, planner, await]
+        surface: S-CAP
+        tier: core
+        kernel-op: actor.tool
+        summary: which of the runtime's own tools this is
+        help: >
+          on a `host-tool`, which of the runtime's own tools this is:
+          `web-search`, `web-fetch`, `planner` (writes a plan and keeps it as the
+          work goes) or `await` (waits for work it started elsewhere to finish).
+          A tool that `connect:`s here writes no `actions:` — the runtime
+          supplies them. `web-search` and `web-fetch` talk to something outside
+          this box, so `allow-egress:` has to list `tools` for them.
+      settings:
+        # The runtime's words, not PACT's: the keys a host's own tool takes are
+        # the host's, so they are read by nothing here and kept as written —
+        # the same division `metric.with:` makes for a score's own settings.
+        type: map of anything
+        surface: S-CAP
+        tier: expert
+        help: >
+          on a `host-tool`, how the runtime sets it up, in its own words
+          (`max-results: 5`). It takes the settings it knows and says which it
+          did not; PACT checks none of them.
+      size:
+        type: group:sandbox-size
+        surface: S-CAP
+        tier: expert
+        help: >
+          on a `sandbox`, how big the room is — `{cpus: 2, memory: 2GB}`.
+      idle-timeout:
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: >
+          on a `sandbox`, how long it may sit unused before it is taken down — a
+          length of time like `20m` — or `never`.
+      network:
+        type: text-or-group:sandbox-network
+        surface: S-CAP
+        tier: expert
+        help: >
+          on a `sandbox`, what the programs in it may reach: `off` (nothing),
+          `open` (anything), or `{mode: filtered, allow: [api.example.com],
+          block: [...]}`. `open` and `filtered` talk to something outside this
+          box, so `allow-egress:` has to list `tools` for them.
       asks-to-run:
         type: text
         names: questions
@@ -3186,6 +3241,46 @@ groups:
   # `passages-at-most: 5` means nobody knows at check time which five. A skill is
   # determinate and this is not, and that is a difference a reviewer has to be
   # told about rather than one PACT can hide by reusing a word.
+  # P20. How big a `sandbox` is.
+  sandbox-size:
+    describe: something a sandbox's size can have
+    fields:
+      cpus:
+        type: number
+        surface: S-CAP
+        tier: expert
+        help: how many processors, as the runtime counts them — `2`, or `0.5` for half of one
+      memory:
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: how much memory, with its unit — `512MB`, `2GB`, `4GiB`
+
+  # P20. What the programs in a `sandbox` may reach. Written short, it is the
+  # `mode:` alone (`network: off`).
+  sandbox-network:
+    describe: something a sandbox's network can have
+    fields:
+      mode:
+        type: one-of
+        choices: ["off", open, filtered]
+        required: yes
+        surface: S-CAP
+        tier: expert
+        help: >
+          `off` (nothing), `open` (anything) or `filtered` (what `allow:` lists,
+          less what `block:` lists).
+      allow:
+        type: list of text
+        surface: S-CAP
+        tier: expert
+        help: with `filtered`, the hosts the programs may reach — `api.example.com`, `*.example.com`
+      block:
+        type: list of text
+        surface: S-CAP
+        tier: expert
+        help: with `filtered`, the hosts they may not reach, even where `allow:` would let them
+
   knowledge:
     describe: set of documents
     fields:

@@ -175,6 +175,17 @@ class ResourceSpec:
     available_when: str = ""
     #: The host's own name for this connection (P19), or "". Resolved by nothing here.
     alias: str = ""
+    #: On a `host-tool` (P20): which of the runtime's own tools, one of `HOST_TOOL_CAPABILITIES`.
+    capability: str = ""
+    #: On a `host-tool`: how the runtime sets it up, in its own words, as written.
+    settings: Mapping[str, Any] = field(default_factory=dict)
+    #: On a `sandbox` (P20): `size:` as written (`cpus`, `memory`), `idle-timeout:`, and
+    #: `network:` read long — its mode (one of `NETWORK_MODES`) and its two lists.
+    size: Mapping[str, Any] = field(default_factory=dict)
+    idle_timeout: str = ""
+    network: str = ""
+    network_allow: tuple[str, ...] = ()
+    network_block: tuple[str, ...] = ()
 
     @staticmethod
     def from_document(doc: Mapping[str, Any], name: str) -> "ResourceSpec":
@@ -1547,6 +1558,23 @@ def _reaches(tool: Any, resources: Any) -> "Reach | None":
     )
 
 
+#: `resource.capability` (P20): the runtime's own tools a `host-tool` names.
+HOST_TOOL_CAPABILITIES: tuple[str, ...] = ("web-search", "web-fetch", "planner", "await")
+#: `sandbox-network.mode` (P20): what a locked room's programs may reach.
+NETWORK_MODES: tuple[str, ...] = ("off", "open", "filtered")
+
+
+def _network(written: Any) -> dict[str, Any]:
+    """A sandbox's `network:` (P20), short (`off`) or long (`{mode, allow, block}`)."""
+    long = written if isinstance(written, Mapping) else {"mode": written}
+    mode = _text(long.get("mode", ""))
+    return {
+        "network": mode if mode in NETWORK_MODES else "",
+        "network_allow": tuple(_as_list(long.get("allow"))),
+        "network_block": tuple(_as_list(long.get("block"))),
+    }
+
+
 def _resource(name: str, entry: Mapping[str, Any]) -> "ResourceSpec":
     """One entry of `resources:`, as the tool that connects to it needs it.
 
@@ -1572,6 +1600,11 @@ def _resource(name: str, entry: Mapping[str, Any]) -> "ResourceSpec":
         ),
         asks_to_connect=_text(entry.get("asks-to-connect", "")),
         alias=_text(entry.get("alias", "")),
+        capability=c if (c := _text(entry.get("capability", ""))) in HOST_TOOL_CAPABILITIES else "",
+        settings=dict(entry.get("settings") or {}) if isinstance(entry.get("settings"), Mapping) else {},
+        size=dict(entry.get("size") or {}) if isinstance(entry.get("size"), Mapping) else {},
+        idle_timeout=_text(entry.get("idle-timeout", "")),
+        **_network(entry.get("network")),
         # AD-71. Read here beside the other four for the reason this function
         # exists at all: a bridge that went back to the document for them would
         # be a second walk over `resources:`, and the pin has to arrive on the

@@ -1,11 +1,11 @@
-# The 73 kinds
+# The 75 kinds
 
 Generated from `spec/schema.yaml`. Every kind, what it is for, and how
 many fields it has. You do not need to learn these — `pact check` names the
 right one when you need it.
 
 
-**73 kinds.** A kind is a *shape a document can take*, not a file you must
+**75 kinds.** A kind is a *shape a document can take*, not a file you must
 write: most workspaces use a dozen.
 
 
@@ -99,7 +99,9 @@ write: most workspaces use a dozen.
 | `bundle` | 5 | `description`, `version`, `from`, `brings` |
 | `plugin` | 7 | `description`, `if-it-cannot-be-loaded` |
 | `port` | 26 | `description`, `kind`, `every`, `says`, `if-still-running` |
-| `resource` | 15 | `resource-kind`, `endpoint`, `auth`, `asks-to-connect`, `description` |
+| `resource` | 20 | `resource-kind`, `endpoint`, `auth`, `capability`, `asks-to-connect` |
+| `sandbox-size` | 2 | — |
+| `sandbox-network` | 3 | — |
 | `published` | 5 | — |
 | `published-tool` | 4 | — |
 | `teamwork` | 9 | `may-start`, `waits-for`, `enough-is`, `gives-up-after`, `starts` |

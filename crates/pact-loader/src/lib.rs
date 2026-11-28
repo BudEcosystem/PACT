@@ -158,6 +158,7 @@ pub mod firstfile;
 pub mod handover;
 pub mod hardware;
 pub mod holes;
+pub mod hosttools;
 pub mod interfaces;
 pub mod jinja;
 pub mod kindfiles;

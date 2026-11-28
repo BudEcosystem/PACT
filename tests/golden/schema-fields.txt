@@ -375,12 +375,17 @@ resource.asks-to-run	text | S-EXEC | expert | optional
 resource.asks-when-it-changes	text | S-EXEC | expert | optional
 resource.auth	group:credential-reference | S-CAP | core | optional
 resource.available-when	one-of | S-ROUTE | expert | optional
+resource.capability	one-of | S-CAP | core | optional
 resource.description	text | S-GEN | core | optional
 resource.endpoint	text | S-CAP | core | optional
 resource.engines	list of one-of | S-CAP | expert | optional
+resource.idle-timeout	text | S-CAP | expert | optional
 resource.if-it-changes	one-of | S-GOV | expert | optional
+resource.network	text-or-group:sandbox-network | S-CAP | expert | optional
 resource.published	group:published | S-CAP | expert | optional
 resource.resource-kind	one-of | S-CAP | core | required
+resource.settings	map of anything | S-CAP | expert | optional
+resource.size	group:sandbox-size | S-CAP | expert | optional
 resource.tool-snapshot-digest	text | S-GOV | expert | optional
 resource.tool-snapshot-max-age	duration | S-GOV | expert | optional
 resource.tool-snapshot-taken-at	text | S-GOV | expert | optional
@@ -392,6 +397,11 @@ rung.asks	text | S-EXEC | core | optional
 rung.if-it-disagrees	one-of | S-GOV | core | optional
 rung.if-unsure-below	percent | S-GOV | core | optional
 rung.rules	list of group:route-rule | S-EXEC | core | optional
+sandbox-network.allow	list of text | S-CAP | expert | optional
+sandbox-network.block	list of text | S-CAP | expert | optional
+sandbox-network.mode	one-of | S-CAP | expert | required
+sandbox-size.cpus	number | S-CAP | expert | optional
+sandbox-size.memory	text | S-CAP | expert | optional
 served-by.endpoint	text | S-CAP | expert | optional
 served-by.region	text | S-CAP | expert | optional
 served-by.runtime	text | S-CAP | expert | required
