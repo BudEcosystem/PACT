@@ -253,3 +253,20 @@ def _errors(root: Path, p) -> list:
     r = subprocess.run([str(pact_binary()), "check", "--json", str(root)], capture_output=True, text=True)
     report = json.loads(r.stdout or "{}")
     return [f"{d['rule']}: {d['message']}" for d in report.get("diagnostics", []) if d["severity"] == "error"]
+
+
+def test_an_exported_catalogue_row_names_the_bud_model_on_the_way_back(tmp_path: Path):
+    """Export writes a row for a model PACT's catalogue lacks; re-import must read its also-known-as."""
+    b = _bundle(deployment={"name": "openai-gpt-4-1", "model_uri": "openai/gpt-4.1"})
+    p = _payload([b], None)
+    assert p["files"]["agents/desk.yaml"]["model"][0] == {"id": "gpt-4-1", "alias": "openai-gpt-4-1"}
+    root = tmp_path / "w"
+    root.mkdir()
+    (root / "workspace.yaml").write_text(yaml.safe_dump(p["workspace"]))
+    for path, data in bud.serialise(p).items():
+        f = root / path
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(data)
+    doc = json.loads(subprocess.run([str(pact_binary()), "show", str(root)], capture_output=True, text=True).stdout)
+    match = bud.facts(doc)["payload"]["agents"]["desk"]["model_match"]["models"][0]
+    assert match["alias"] == "openai-gpt-4-1" and "gpt-4.1" in match["names"], match

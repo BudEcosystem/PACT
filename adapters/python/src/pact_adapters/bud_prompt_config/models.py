@@ -31,6 +31,8 @@ def catalogue(document: "Mapping[str, Any] | None" = None) -> dict[str, Any]:
     which the loader prints under `models`)."""
     rows = dict(_builtin())
     extra = (document or {}).get("models")
+    if isinstance(extra, Mapping) and isinstance(extra.get("models"), Mapping):
+        extra = extra["models"]  # the loader prints the whole file: `{version?, models: {...}}`
     if isinstance(extra, Mapping):
         rows.update({k: v for k, v in extra.items() if isinstance(v, Mapping)})
     return rows
