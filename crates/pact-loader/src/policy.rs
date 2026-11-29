@@ -190,6 +190,35 @@ pub enum FileKind {
 /// Marker file that declares its containing directory to be a payload.
 pub(crate) const PAYLOAD_MARKER: &str = ".pactpayload";
 
+/// P23. The file that makes a folder an Agent Skills bundle.
+pub(crate) const SKILL_SELF_FILE: &str = "SKILL.md";
+/// P23. Where a skill's other files go: everything beside SKILL.md that isn't one of [`SKILL_FIELDS`].
+pub(crate) const SKILL_FILES_FIELD: &str = "files";
+/// P23. The fields of `skill` (spec/schema.yaml), the names an entry of a skill folder may have and still be read as
+/// a field. Held against the schema by `skill_fields_match_the_schema`.
+pub(crate) const SKILL_FIELDS: &[&str] = &[
+    "available-when",
+    "name",
+    "alias",
+    "description",
+    "use-when",
+    "do-not-use-when",
+    "if-unsure",
+    "costs-about",
+    "content",
+    "references",
+    "scripts",
+    "assets",
+    "license",
+    "compatibility",
+    "metadata",
+    "allowed-tools",
+    "implements",
+    "interface",
+    "chosen-by",
+    "files",
+];
+
 #[derive(Debug, Clone)]
 pub struct Policy {
     /// Largest text file that will be read into the document, in bytes.
@@ -1103,5 +1132,23 @@ mod ignore_tests {
         let alone = Ignore::inherited(&base.join("packages"), &base.join("packages/api"));
         assert!(alone.matches("node_modules"), "its own file still counts");
         let _ = std::fs::remove_dir_all(&base);
+    }
+}
+
+
+#[cfg(test)]
+mod p23 {
+    /// P23: the names a skill folder may hold as fields are exactly the `skill` group's fields.
+    #[test]
+    fn skill_fields_match_the_schema() {
+        const SPEC: &str = include_str!("../../../spec/schema.yaml");
+        let mut d = pact_diag::Diagnostics::new();
+        let schema = pact_schema::from_doc::schema_from_yaml(SPEC, &mut d);
+        let group = schema.group("skill").expect("the schema has a skill group");
+        let mut want: Vec<&str> = group.fields.iter().map(|f| f.name.as_str()).collect();
+        let mut have: Vec<&str> = super::SKILL_FIELDS.to_vec();
+        want.sort_unstable();
+        have.sort_unstable();
+        assert_eq!(have, want);
     }
 }

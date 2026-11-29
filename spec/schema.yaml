@@ -3700,6 +3700,19 @@ groups:
         surface: S-GEN
         tier: expert
         help: pictures and other files this procedure refers to, in an `assets/` folder
+      files:
+        # P23. Agent Skills lets a skill carry any files beside SKILL.md: a
+        # `core/` package its scripts import, a `requirements.txt`. Read as
+        # fields they were unknown ones and the folder couldn't load, so every
+        # entry of a skill folder that isn't one of these fields is carried
+        # here, verbatim and by path, the way `scripts/` is. Never opened.
+        type: anything
+        surface: S-GEN
+        tier: expert
+        help: >
+          the other files this procedure carries beside SKILL.md, as Agent
+          Skills allows, kept by their path in the folder. PACT never opens
+          them.
       # The four optional keys of an Agent Skills `SKILL.md`, beside `name:` and
       # `description:`. A PACT skill IS that layout — a folder holding `SKILL.md`
       # — so a skill written for another runtime was refused here

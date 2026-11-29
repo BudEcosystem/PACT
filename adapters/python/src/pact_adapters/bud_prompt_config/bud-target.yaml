@@ -1694,6 +1694,9 @@ fields:
     outcome: carried
   skill.assets:
     outcome: carried
+  skill.files:
+    outcome: carried
+    how: kept in the skill's bundle by path (P23)
   skill.available-when:
     outcome: loss
     review_group: Skills

@@ -281,3 +281,20 @@ def test_an_interceptor_bud_cant_hold_is_named_in_review():
     notes = bud.drafts(doc)["payload"]["agents"]["refund-desk"]["notes"]
     lost = [(n["group"], n["line"]) for n in notes if n.get("kind") == "cant_convert" and n.get("interceptor")]
     assert ("Governance", "Count-based stop") in lost
+
+
+def test_a_skill_with_helper_folders_exports_clean(tmp_path: Path):
+    """P23: an Agent Skills bundle with a `core/` package and a `requirements.txt` loads, so it exports."""
+    b = _bundle(
+        prompt_config={**_bundle()["prompt_config"], "system_prompt": "Answer the ticket."},
+        skills=[{
+            "name": "gif",
+            "files": {
+                "SKILL.md": b"---\nname: gif\ndescription: Makes small GIFs.\n---\nUse core.\n",
+                "core/easing.py": b"x = 1\n",
+                "requirements.txt": b"pillow\n",
+                "scripts/make.py": b"print('gif')\n",
+            },
+        }],
+    )
+    assert _errors(tmp_path / "w", _payload([b], None)) == []
