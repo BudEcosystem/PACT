@@ -9,6 +9,7 @@ files to write over the base tree, the entities to remove, and the fields to set
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Mapping
 from typing import Any
@@ -19,6 +20,7 @@ from ._common import BUD_DRAFT_VERSION, as_list, envelope, x_bud
 from .governance import CALLERS, MODES, PII_THINGS
 from .instructions import LITERAL_OPEN, input_names, unrewrite_holes
 from .models import catalogue_id_for
+from .tools import CODE_INTERPRETER_DEFAULT
 
 #: The inverse of the §5.12 hook table, for interceptors.
 HOOK_MOMENTS = {
@@ -256,6 +258,14 @@ def _model(
     return [entry]
 
 
+#: The SKILL.md frontmatter keys PACT's `skill` has fields for (spec/schema.yaml `skill`); others go into metadata.
+SKILL_FRONTMATTER = frozenset(
+    ("name", "alias", "description", "use-when", "do-not-use-when", "if-unsure", "costs-about", "available-when",
+     "content", "references", "scripts", "assets", "license", "compatibility", "metadata", "allowed-tools",
+     "implements", "interface", "chosen-by")
+)
+
+
 def _skill_bytes(skill: Mapping[str, Any]) -> tuple[dict[str, bytes], "str | None"]:
     """The skill's files with the two frontmatter edits: a top-level `version:` moves to
     `metadata.version`, and `alias:` is added."""
@@ -280,6 +290,14 @@ def _skill_bytes(skill: Mapping[str, Any]) -> tuple[dict[str, bytes], "str | Non
                     note_text = (
                         f"{skill.get('name')}: version moved to metadata.version"
                     )
+                extra = {k: front.pop(k) for k in list(front) if k not in SKILL_FRONTMATTER}
+                if extra:
+                    meta = dict(front.get("metadata") or {})
+                    for k, v in extra.items():
+                        meta[str(k)] = v if isinstance(v, str) else json.dumps(v, ensure_ascii=False)
+                    front["metadata"] = meta
+                    moved = f"{', '.join(map(str, extra))} moved to metadata"
+                    note_text = f"{note_text}; {moved}" if note_text else f"{skill.get('name')}: {moved}"
                 front["alias"] = skill.get("name")
                 body = text[m.end() :]
                 files["SKILL.md"] = (
@@ -407,6 +425,7 @@ def _governance(
     every: set[str],
     keys: Mapping[str, Any],
     tool_names: Mapping[str, str],
+    existing: "set[str] | None" = None,
 ) -> None:
     policy_settings: dict[str, Any] = {}
     xnotes = xb.setdefault("notes", [])
@@ -482,11 +501,17 @@ def _governance(
             xb.setdefault("governance", []).append({"policy": name, "rules": other})
         ps = _policy_settings(binding, xnotes, name)
         if ps:
-            policy_settings[
-                pkey
-                if approval or not hiding
-                else (pkey if not approval else f"{pkey}-hiding")
-            ] = ps
+            written = (
+                f"policies/{pkey}.yaml" in files
+                or f"interceptors/{pkey}.yaml" in files
+                or pkey in (existing or set())
+            )
+            if written:
+                policy_settings[pkey] = ps
+            else:
+                # A preset (no body in Bud) or rules PACT has no words for: no file to name, so the
+                # binding's settings travel with the rules in x-bud.
+                xb.setdefault("governance", []).append({"policy": name, "settings": ps})
     if interceptors:
         agent["interceptors"] = interceptors
     if policy_settings:
@@ -528,7 +553,9 @@ def _native(
             if x in ("python", "javascript")
         ] or ["python"]
         if cfg.get("cpu") is not None or cfg.get("ram_gb") is not None:
-            res["size"] = {"cpus": cfg.get("cpu"), "memory": f"{cfg.get('ram_gb')}GB"}
+            cpus = cfg.get("cpu") if cfg.get("cpu") is not None else CODE_INTERPRETER_DEFAULT["cpu"]
+            ram = cfg.get("ram_gb") if cfg.get("ram_gb") is not None else CODE_INTERPRETER_DEFAULT["ram_gb"]
+            res["size"] = {"cpus": cpus, "memory": f"{ram}GB"}
         exp = cfg.get("container_expiry_seconds", 1200)
         res["idle-timeout"] = "never" if exp is None else f"{int(exp)}s"
         np_ = cfg.get("network_policy") or {}
@@ -610,7 +637,8 @@ def _agent_entries(
             )
         return text
 
-    agent["instructions"] = holes_back(system)
+    if str(system or "").strip():
+        agent["instructions"] = holes_back(system)
     turns = []
     for msg in cfg.get("messages") or []:
         content = msg.get("content")
@@ -631,7 +659,7 @@ def _agent_entries(
     else:
         agent.pop("turns", None)
     run_inputs_orig = set(((orig_agent or {}).get("run-inputs") or {}).keys())
-    said = agent["instructions"] + "".join(t["says"] for t in turns)
+    said = agent.get("instructions", "") + "".join(t["says"] for t in turns)
     run_inputs_orig |= set(re.findall(r"\{\{\s*run[-_]inputs\.([A-Za-z0-9_-]+)", said))
     lines = _lines(cfg.get("input_schema"), "input", shapes, back)
     accepts = {k: v for k, v in lines.items() if k not in run_inputs_orig}
@@ -747,6 +775,9 @@ def _agent_entries(
     for skill in bundle.get("skills") or []:
         skey = str(skill.get("pact_key") or skill.get("name"))
         data, nt = _skill_bytes(skill)
+        if "SKILL.md" not in data and skey not in (doc.get("skills") or {}):
+            notes.append(f"{skill.get('name')}: not exported, because Bud couldn't read its files.")
+            continue
         for rel, b in data.items():
             files[f"skills/{skey}/{rel}"] = b
         if nt:
@@ -787,7 +818,8 @@ def _agent_entries(
     agent["uses"] = list(dict.fromkeys(uses + kept))
     if not agent["uses"]:
         agent.pop("uses")
-    _governance(agent_key, bundle, files, agent, xb, every, keys, tool_names)
+    existing = set(doc.get("policies") or {}) | set(doc.get("interceptors") or {})
+    _governance(agent_key, bundle, files, agent, xb, every, keys, tool_names, existing)
     for port in bundle.get("channels") or []:
         provider = str(port.get("provider") or "slack")
         pk = str(port.get("pact_key") or f"{agent_key}-{provider}")

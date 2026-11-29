@@ -205,3 +205,51 @@ def test_the_entries_write_a_tree_the_loader_reads_clean(tmp_path: Path):
         [str(pact_binary()), "check", str(tmp_path)], capture_output=True, text=True
     )
     assert r.returncode == 0, r.stdout + r.stderr
+
+
+def test_a_bud_agent_as_bud_keeps_it_still_writes_a_tree_the_loader_reads_clean(tmp_path: Path):
+    """What real Bud agents carry: an empty system prompt, Code Interpreter with only a CPU count, a preset
+    policy (no body) with settings, a skill whose files storage lost, and SKILL.md keys PACT has no field for."""
+    preset = {**_bundle()["bindings"][0], "policy_name": "tool-escalation", "policy_id": "p-preset", "config": None}
+    b = _bundle(
+        prompt_config={**_bundle()["prompt_config"], "system_prompt": "  "},
+        native_tools={"code_interpreter": {"cpu": 4, "ram_gb": None, "languages": ["python"]}},
+        bindings=[preset],
+        skills=[
+            {"name": "gone", "files": {}},
+            {
+                "name": "extras",
+                "files": {
+                    "SKILL.md": b"---\nname: extras\ndescription: Has extra keys.\ncore: true\n"
+                    b"requirements:\n  - pdfplumber\n---\nBody\n"
+                },
+            },
+        ],
+    )
+    p = _payload([b], None)
+    agent = p["files"]["agents/desk.yaml"]
+    assert "instructions" not in agent
+    assert "gone" not in agent.get("uses", []) and "extras" in agent["uses"]
+    assert "tool-escalation" not in (agent.get("policy-settings") or {})
+    assert any(g.get("policy") == "tool-escalation" and g.get("settings") for g in agent["x-bud"]["governance"])
+    skill = p["files"]["skills/extras/SKILL.md"].decode()
+    front = yaml.safe_load(skill.split("---")[1])
+    assert "core" not in front and front["metadata"]["core"] == "true"
+    assert front["metadata"]["requirements"] == '["pdfplumber"]'
+    sandbox = next(v for k, v in p["files"].items() if k.startswith("resources/") and v.get("resource-kind") == "sandbox")
+    assert sandbox["size"] == {"cpus": 4, "memory": "2GB"}
+    assert _errors(tmp_path / "empty", p) == ["schema/missing-field: An agent must have 'instructions'."]
+    b["prompt_config"] = {**b["prompt_config"], "system_prompt": "Answer the ticket."}
+    assert _errors(tmp_path / "written", _payload([b], None)) == []
+
+
+def _errors(root: Path, p) -> list:
+    root.mkdir(parents=True)
+    (root / "workspace.yaml").write_text(yaml.safe_dump(p["workspace"]))
+    for path, data in bud.serialise(p).items():
+        f = root / path
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(data)
+    r = subprocess.run([str(pact_binary()), "check", "--json", str(root)], capture_output=True, text=True)
+    report = json.loads(r.stdout or "{}")
+    return [f"{d['rule']}: {d['message']}" for d in report.get("diagnostics", []) if d["severity"] == "error"]
