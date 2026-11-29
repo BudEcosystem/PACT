@@ -270,3 +270,14 @@ def test_an_exported_catalogue_row_names_the_bud_model_on_the_way_back(tmp_path:
     doc = json.loads(subprocess.run([str(pact_binary()), "show", str(root)], capture_output=True, text=True).stdout)
     match = bud.facts(doc)["payload"]["agents"]["desk"]["model_match"]["models"][0]
     assert match["alias"] == "openai-gpt-4-1" and "gpt-4.1" in match["names"], match
+
+
+def test_an_interceptor_bud_cant_hold_is_named_in_review():
+    """refund-desk's stop-runaway-refunds counts refunds and stops the run: Bud has no counter, so it's Can't convert."""
+    doc = json.loads(
+        subprocess.run([str(pact_binary()), "show", str(Path(__file__).resolve().parents[3] / "examples" / "refund-desk")],
+                       capture_output=True, text=True).stdout
+    )
+    notes = bud.drafts(doc)["payload"]["agents"]["refund-desk"]["notes"]
+    lost = [(n["group"], n["line"]) for n in notes if n.get("kind") == "cant_convert" and n.get("interceptor")]
+    assert ("Governance", "Count-based stop") in lost

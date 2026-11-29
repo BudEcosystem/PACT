@@ -209,6 +209,20 @@ def _policy_source(
     }
 
 
+#: A rule that counts calls or turns, PACT's "more than 1 time in one run": Bud has no counter to hold it.
+COUNTING = re.compile(r"\b(?:more than|at most|over)\s+\d+\s+times?\b|\b\d+\s+times?\b", re.I)
+
+
+def _interceptor_loss(name: str, icp: Mapping[str, Any]) -> dict[str, Any]:
+    """An interceptor Bud can't hold (anything but hiding values), as its FRD §8.1 Can't convert line."""
+    rules = " ".join(str(r) for r in as_list(icp.get("rules")))
+    if COUNTING.search(rules):
+        return note("Count-based stop", "Governance", "Count-based stop", kind="cant_convert", field="interceptor.rules",
+                    interceptor=name)
+    return note("Other interceptor actions", "Governance", "Other interceptor actions", kind="cant_convert",
+                field="interceptor.may", interceptor=name)
+
+
 def _interceptor_source(name: str, icp: Mapping[str, Any]) -> "dict[str, Any] | None":
     if "hide-values" not in [str(m) for m in as_list(icp.get("may"))]:
         return None
@@ -388,9 +402,12 @@ def governance_sources(
         and n not in inames
     ]
     for name in inames:
-        src = _interceptor_source(name, interceptors.get(name) or {})
+        icp = interceptors.get(name) or {}
+        src = _interceptor_source(name, icp)
         if src:
             out.append(src)
+        elif isinstance(icp, Mapping):
+            notes.append(_interceptor_loss(name, icp))
     if isinstance(document.get("redaction"), Mapping):
         src = _redaction_source(document["redaction"])
         if src:
