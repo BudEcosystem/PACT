@@ -10,7 +10,8 @@ from typing import Any
 
 import yaml
 
-from ..resolve import BUILTIN_CATALOGUE, _tokens
+from ..resolve import BUILTIN_CATALOGUE, _capabilities, _reasoning, _tokens, _window
+from ..yes_no import said_yes
 from ._common import as_list, model_name
 
 _IMAGES = ("images",)
@@ -48,6 +49,63 @@ def names_of(model_id: str, rows: Mapping[str, Any]) -> list[str]:
     return out
 
 
+def _row_for(model_id: str, rows: Mapping[str, Any]) -> Mapping[str, Any]:
+    """The catalogue row an id names: by its own key, else by one of a row's `also-known-as` names."""
+    row = rows.get(model_id)
+    if isinstance(row, Mapping):
+        return row
+    want = model_name(model_id)
+    for key, candidate in rows.items():
+        if isinstance(candidate, Mapping) and want in names_of(key, rows):
+            return candidate
+    return {}
+
+
+def _served(written: Any) -> "tuple[bool | None, list[str]]":
+    """`(local, runtimes)`: True when every `served-by` entry runs on this machine (`endpoint: local`), False when
+    none does, None when the row says nothing or both."""
+    entries = [e for e in written if isinstance(e, Mapping)] if isinstance(written, list) else []
+    runtimes = [str(e.get("runtime") or "").strip() for e in entries if str(e.get("runtime") or "").strip()]
+    here = [str(e.get("endpoint") or "").strip() == "local" for e in entries]
+    if not here or (any(here) and not all(here)):
+        return None, runtimes
+    return all(here), runtimes
+
+
+def model_facts(model_id: str, rows: Mapping[str, Any]) -> dict[str, Any]:
+    """What a catalogue row says about a model, for Bud's deployment rules (Bud spec 035 FRD §5.5, D-51).
+
+    A fact the row doesn't state is `None`: Bud never holds an unstated fact against a deployment.
+    """
+    row = _row_for(model_id, rows)
+    caps = row.get("capabilities") if isinstance(row.get("capabilities"), Mapping) else {}
+    flags = _capabilities(dict(caps))
+    local, runtimes = _served(row.get("served-by"))
+    calling = str(caps.get("tool-calling") or "").strip().lower()
+    stated_in = isinstance(caps.get("modality-in"), list)
+    window = _window("", [], model_id, caps.get("context-window"))[0] if "context-window" in caps else None
+    family = str(row.get("family") or "").strip().lower()
+    return {
+        "family": family or None,
+        "also_known_as": [str(n) for n in as_list(row.get("also-known-as")) if str(n).strip()],
+        "local": local,
+        "runtimes": runtimes,
+        "tool_calling": calling if calling in ("none", "single", "parallel") else None,
+        "images": ("images" in flags) if stated_in else None,
+        "documents": ("documents" in flags) if stated_in else None,
+        "context_window": window,
+        "reasoning": _reasoning(row.get("reasoning")) or None,
+        "thinks": said_yes(caps.get("thinks-unless-told")) if "thinks-unless-told" in caps else None,
+    }
+
+
+def workspace_default(document: "Mapping[str, Any] | None") -> "str | None":
+    """The workspace catalogue's `default:` (PACT's shipped default is not the workspace's choice)."""
+    models = (document or {}).get("models")
+    value = models.get("default") if isinstance(models, Mapping) else None
+    return str(value).strip() or None if value else None
+
+
 def _shapes_of(lines: Any) -> list[str]:
     out: list[str] = []
     for line in (lines or {}).values() if isinstance(lines, Mapping) else []:
@@ -59,16 +117,23 @@ def _shapes_of(lines: Any) -> list[str]:
 def model_match(
     document: Mapping[str, Any], agent: Mapping[str, Any]
 ) -> dict[str, Any]:
-    """`{models: [{id, names, alias}], needs: {tool_calling, images, files, context_at_least}}`."""
+    """`{models: [{id, names, alias, from_default, ...model_facts}], needs: {tool_calling, images, files,
+    context_at_least}}`. An agent with no `model:` asks for the workspace catalogue's `default:`."""
     rows = catalogue(document)
     models = []
-    for entry in as_list(agent.get("model")):
+    entries, from_default = as_list(agent.get("model")), False
+    if not entries and workspace_default(document):
+        entries, from_default = [workspace_default(document)], True
+    for entry in entries:
         if isinstance(entry, Mapping):
             mid, alias = str(entry.get("id") or ""), entry.get("alias")
         else:
             mid, alias = str(entry), None
         if mid:
-            models.append({"id": mid, "names": names_of(mid, rows), "alias": alias})
+            models.append(
+                {"id": mid, "names": names_of(mid, rows), "alias": alias, "from_default": from_default}
+                | model_facts(mid, rows)
+            )
     needs = agent.get("needs") or {}
     accepted = _shapes_of(agent.get("accepts"))
     tool_calling = str(needs.get("tool-calling") or "no").strip().lower()

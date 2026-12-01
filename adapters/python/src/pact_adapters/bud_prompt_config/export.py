@@ -238,6 +238,77 @@ def _settings(
     return out, policy
 
 
+#: Bud providers whose PACT runtime isn't `<provider>-api`.
+_RUNTIMES = {"gemini": "google-api"}
+
+
+def _runtime_for(provider: Any) -> str:
+    p = str(provider or "").strip().lower()
+    return _RUNTIMES.get(p, f"{p}-api") if p else "openai-compatible"
+
+
+def _number(value: float) -> str:
+    text = f"{float(value):.6f}".rstrip("0").rstrip(".")
+    return text or "0"
+
+
+def _catalogue_row(dep: Mapping[str, Any], uri: str) -> dict[str, Any]:
+    """A full workspace catalogue row from what Bud knows of the deployment's model (Bud spec 035 FRD §5.16, D-52).
+
+    Bud records no reasoning rung, so `reasoning` says `unknown`. `ignores` and `ignores-while-thinking` are never
+    written: Bud can't know them, and PACT would hold the agent's settings against them.
+    """
+    provenance: dict[str, Any] = {"source": f"Bud model registry ({uri})"}
+    if dep.get("as_of"):
+        provenance["as-of"] = str(dep["as_of"])
+    names = [str(uri)]
+    if dep.get("model_name") and str(dep["model_name"]) not in names:
+        names.append(str(dep["model_name"]))
+    row: dict[str, Any] = {"also-known-as": names}
+    cloud = dep.get("cloud")
+    family = dep.get("family") or (str(uri).rsplit("/", 1)[-1] if cloud else None)
+    if family:
+        row["family"] = str(family)
+    size = dep.get("model_size")
+    if cloud is False and isinstance(size, (int, float)) and not isinstance(size, bool) and size > 0:
+        row["tier"] = "small" if size <= 15_000_000_000 else "mid"
+    if cloud:
+        row["served-by"] = [{"runtime": _runtime_for(dep.get("source") or dep.get("provider"))}]
+    elif cloud is False:
+        row["served-by"] = [{"runtime": str(dep.get("engine_type") or "vllm"), "endpoint": "local"}]
+    caps: dict[str, Any] = {}
+    if dep.get("tool_calling") is True:
+        caps["tool-calling"] = "parallel"
+    elif dep.get("tool_calling") is False:
+        caps["tool-calling"] = "none"
+    modality = {str(m) for m in dep.get("modality") or []}
+    modality_in = [m for m in ("text", "image", "audio") if f"{m}_input" in modality]
+    if "/v1/documents" in (dep.get("supported_endpoints") or []):
+        modality_in.append("document")
+    if modality_in:
+        caps["modality-in"] = modality_in
+    modality_out = [m for m in ("text", "image", "audio") if f"{m}_output" in modality]
+    if modality_out:
+        caps["modality-out"] = modality_out
+    window = dep.get("context_length")
+    if isinstance(window, (int, float)) and not isinstance(window, bool) and window > 0:
+        caps["context-window"] = {"value": int(window), "provenance": dict(provenance)}
+    if cloud is False and dep.get("reasoning") is True:
+        caps["thinks-unless-told"] = "yes"
+    if caps:
+        row["capabilities"] = caps
+    row["reasoning"] = {"value": "unknown", "provenance": dict(provenance)}
+    if dep.get("cost_in") is not None and dep.get("cost_out") is not None:
+        row["cost"] = {
+            "input-per-mtok": f"{_number(dep['cost_in'])} USD",
+            "output-per-mtok": f"{_number(dep['cost_out'])} USD",
+        }
+    row["x-bud"] = {"model_uri": str(uri)}
+    if dep.get("provider"):
+        row["x-bud"]["provider"] = dep["provider"]
+    return row
+
+
 def _model(
     bundle: Mapping[str, Any], files: dict[str, Any], original: Mapping[str, Any]
 ) -> "list[Any] | None":
@@ -246,7 +317,11 @@ def _model(
     if not uri:
         return None
     mid = catalogue_id_for(str(uri), original)
-    if mid is None:
+    if "cloud" in dep:
+        # D-52: Bud sent what it knows of the model, so the workspace gets a full row, even over a shipped id.
+        mid = mid or _kebab(str(uri).rsplit("/", 1)[-1])
+        files.setdefault("models/catalog.yaml", {"models": {}})["models"][mid] = _catalogue_row(dep, str(uri))
+    elif mid is None:
         mid = _kebab(str(uri).rsplit("/", 1)[-1])
         row = {"also-known-as": [str(uri)], "x-bud": {"model_uri": str(uri)}}
         if dep.get("provider"):

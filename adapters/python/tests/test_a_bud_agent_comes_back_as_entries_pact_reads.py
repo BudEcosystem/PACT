@@ -298,3 +298,103 @@ def test_a_skill_with_helper_folders_exports_clean(tmp_path: Path):
         }],
     )
     assert _errors(tmp_path / "w", _payload([b], None)) == []
+
+
+# ── D-52: export writes what Bud knows of the model as a full catalogue row; import reads it back (D-51) ──
+
+CLOUD_DEP = {
+    "name": "openai-gpt-4-1", "model_uri": "openai/gpt-4.1", "provider": "openai", "as_of": "2026-12-01",
+    "model_name": "openai-gpt-4-1", "cloud": True, "source": "openai", "family": None,
+    "modality": ["text_input", "image_input", "text_output"], "supported_endpoints": ["/v1/chat/completions"],
+    "tool_calling": True, "reasoning": None, "context_length": 1047576, "model_size": None, "engine_type": None,
+    "cost_in": 2.0, "cost_out": 8.0,
+}
+LOCAL_DEP = {
+    "name": "qwen-prod", "model_uri": "Qwen/Qwen2.5-7B-Instruct", "provider": "local", "as_of": "2026-12-01",
+    "model_name": "qwen-7b", "cloud": False, "source": "local", "family": "qwen2",
+    "modality": ["text_input", "text_output"], "supported_endpoints": ["/v1/chat/completions", "/v1/documents"],
+    "tool_calling": False, "reasoning": True, "context_length": 32768, "model_size": 7_600_000_000,
+    "engine_type": "vllm", "cost_in": 0.12, "cost_out": 0.12,
+}
+
+
+def _write(root: Path, p) -> dict:
+    root.mkdir(parents=True)
+    (root / "workspace.yaml").write_text(yaml.safe_dump(p["workspace"]))
+    for path, data in bud.serialise(p).items():
+        f = root / path
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_bytes(data)
+    return json.loads(subprocess.run([str(pact_binary()), "show", str(root)], capture_output=True, text=True).stdout)
+
+
+def test_a_cloud_models_full_row_says_what_bud_knows(tmp_path: Path):
+    p = _payload([_bundle(deployment=CLOUD_DEP)], None)
+    assert p["files"]["agents/desk.yaml"]["model"][0] == {"id": "gpt-4-1", "alias": "openai-gpt-4-1"}
+    row = p["files"]["models/catalog.yaml"]["models"]["gpt-4-1"]
+    assert row["also-known-as"] == ["openai/gpt-4.1", "openai-gpt-4-1"]
+    assert row["family"] == "gpt-4.1" and row["served-by"] == [{"runtime": "openai-api"}] and "tier" not in row
+    caps = row["capabilities"]
+    assert caps["tool-calling"] == "parallel" and caps["modality-in"] == ["text", "image"] and caps["modality-out"] == ["text"]
+    assert caps["context-window"] == {"value": 1047576, "provenance": {"source": "Bud model registry (openai/gpt-4.1)", "as-of": "2026-12-01"}}
+    assert "ignores" not in caps and "ignores-while-thinking" not in caps and "thinks-unless-told" not in caps
+    assert row["reasoning"]["value"] == "unknown"
+    assert row["cost"] == {"input-per-mtok": "2 USD", "output-per-mtok": "8 USD"}
+    assert _errors(tmp_path / "checked", p) == []
+    match = bud.facts(_write(tmp_path / "shown", p))["payload"]["agents"]["desk"]["model_match"]["models"][0]
+    assert (match["alias"], match["family"], match["local"], match["runtimes"]) == ("openai-gpt-4-1", "gpt-4.1", False, ["openai-api"])
+    assert (match["tool_calling"], match["images"], match["documents"], match["context_window"]) == ("parallel", True, False, 1047576)
+    assert "gpt-4.1" in match["names"]
+
+
+def test_a_local_models_full_row_says_where_it_runs_and_that_it_thinks(tmp_path: Path):
+    p = _payload([_bundle(deployment=LOCAL_DEP)], None)
+    mid = p["files"]["agents/desk.yaml"]["model"][0]["id"]
+    row = p["files"]["models/catalog.yaml"]["models"][mid]
+    assert row["served-by"] == [{"runtime": "vllm", "endpoint": "local"}] and row["family"] == "qwen2" and row["tier"] == "small"
+    caps = row["capabilities"]
+    assert caps["tool-calling"] == "none" and caps["modality-in"] == ["text", "document"] and caps["thinks-unless-told"] == "yes"
+    assert row["cost"] == {"input-per-mtok": "0.12 USD", "output-per-mtok": "0.12 USD"}
+    assert _errors(tmp_path / "checked", p) == []
+    match = bud.facts(_write(tmp_path / "shown", p))["payload"]["agents"]["desk"]["model_match"]["models"][0]
+    assert (match["local"], match["thinks"], match["documents"], match["tool_calling"]) == (True, True, True, "none")
+    assert "qwen/qwen2.5-7b-instruct" not in match["also_known_as"] and "Qwen/Qwen2.5-7B-Instruct" in match["also_known_as"]
+
+
+def test_a_full_row_is_written_over_a_shipped_id():
+    dep = {**CLOUD_DEP, "name": "ds", "model_uri": "deepseek/deepseek-flash", "source": "deepseek", "model_name": "deepseek-flash"}
+    p = _payload([_bundle(deployment=dep)], None)
+    assert p["files"]["agents/desk.yaml"]["model"][0] == {"id": "deepseek-flash", "alias": "ds"}
+    assert p["files"]["models/catalog.yaml"]["models"]["deepseek-flash"]["served-by"] == [{"runtime": "deepseek-api"}]
+
+
+def test_gemini_is_served_by_google_api():
+    p = _payload([_bundle(deployment={**CLOUD_DEP, "model_uri": "gemini/gem-x", "source": "gemini"})], None)
+    assert p["files"]["models/catalog.yaml"]["models"]["gem-x"]["served-by"] == [{"runtime": "google-api"}]
+
+
+def test_model_match_carries_the_rows_facts_and_an_agent_with_none_asks_for_the_default():
+    doc = {
+        "name": "w", "workspace-id": "w-1",
+        "agents": {"pinned": {"description": "d", "model": "mine"}, "free": {"description": "d"}},
+        "models": {"default": "mine", "models": {"mine": {
+            "family": "gpt-4.1", "also-known-as": ["openai/gpt-4.1"], "served-by": [{"runtime": "openai-api"}],
+            "capabilities": {"tool-calling": "single", "modality-in": ["text", "image"],
+                             "context-window": {"value": 128000, "provenance": {"source": "t"}}},
+            "reasoning": {"value": "careful", "provenance": {"source": "t"}},
+        }}},
+    }
+    agents = bud.facts(doc)["payload"]["agents"]
+    pinned = agents["pinned"]["model_match"]["models"][0]
+    assert pinned["from_default"] is False and pinned["family"] == "gpt-4.1" and pinned["local"] is False
+    assert (pinned["tool_calling"], pinned["images"], pinned["context_window"], pinned["reasoning"]) == ("single", True, 128000, "careful")
+    assert pinned["thinks"] is None and pinned["also_known_as"] == ["openai/gpt-4.1"]
+    free = agents["free"]["model_match"]["models"][0]
+    assert free["id"] == "mine" and free["from_default"] is True
+
+
+def test_an_unstated_fact_stays_unknown():
+    doc = {"name": "w", "workspace-id": "w-1", "agents": {"a": {"description": "d", "model": "bare"}},
+           "models": {"models": {"bare": {"description": "nothing else"}}}}
+    m = bud.facts(doc)["payload"]["agents"]["a"]["model_match"]["models"][0]
+    assert all(m[k] is None for k in ("family", "local", "tool_calling", "images", "documents", "context_window", "reasoning", "thinks"))
