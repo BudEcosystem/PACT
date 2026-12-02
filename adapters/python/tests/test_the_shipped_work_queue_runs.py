@@ -3,9 +3,11 @@
 The one kernel workspace with no agent: a workflow over a queue tool. The golden
 set runs agents, so this file is where the tree is run rather than only loaded.
 It is read through `pact show`, the door every adapter reads through, and run on
-the reference workflow runtime with a fake queue: a task that turns up while the
-queue is being worked is taken (`keeps-taking: yes`), and the watcher started
-without waiting is stopped once the work is done (`does: stop`).
+the reference workflow runtime with a fake queue: a task that a request joining
+the run brings while the queue is being worked is taken (`keeps-taking: yes`
+over `latest-update.tasks`, fed by the `tasks` port's `if-still-running: join`),
+and the watcher started without waiting is stopped once the work is done
+(`does: stop`).
 """
 
 from __future__ import annotations
@@ -36,7 +38,7 @@ def test_the_shipped_queue_takes_a_late_task_and_stops_its_watcher() -> None:
         subprocess.run([str(PACT_BIN), "show", str(TREE)], capture_output=True, text=True, check=True).stdout
     )
     spec = WorkflowSpec.from_workflow(doc, "work")
-    tasks: list[dict[str, Any]] = [{"id": "t1"}, {"id": "t2"}]
+    joined: list[dict[str, Any]] = []
     done: list[str] = []
     watcher: dict[str, bool] = {"cancelled": False}
 
@@ -51,11 +53,15 @@ def test_the_shipped_queue_takes_a_late_task_and_stops_its_watcher() -> None:
             return {}
         done.append(inputs["task"])
         if inputs["task"] == "t1":
-            tasks.append({"id": "t3"})  # arrives while the queue is being worked
+            # A request joins the run while the queue is being worked.
+            joined.append({"tasks": [{"id": "t3"}, {"id": "t2"}]})
         return {}
 
     out = asyncio.run(
-        run_workflow(spec, {"queue": "q", "tasks": tasks}, Callers(tool=tool), document=doc)
+        run_workflow(
+            spec, {"queue": "q", "tasks": [{"id": "t1"}, {"id": "t2"}]}, Callers(tool=tool), document=doc,
+            heard=lambda: joined,
+        )
     )
     assert out.halted == "final", out
     assert done == ["t1", "t2", "t3"], done

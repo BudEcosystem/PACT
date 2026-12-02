@@ -2,6 +2,21 @@
   "name": "Work queue",
   "description": "Work a growing queue, each task claimed across the team with a lease.",
   "durability": "checkpoint",
+  "ports": {
+    "tasks": {
+      "description": "More tasks for a queue that is already being worked.",
+      "kind": "event",
+      "through": "queue",
+      "answers": "work",
+      "same-conversation-when": [
+        "queue"
+      ],
+      "if-still-running": "join",
+      "who-can-reach-it": [
+        "queue"
+      ]
+    }
+  },
   "resources": {
     "queue-server": {
       "resource-kind": "mcp-server",
@@ -69,7 +84,7 @@
         },
         "work": {
           "does": "each",
-          "over": "input.tasks",
+          "over": "latest-update.tasks",
           "keeps-taking": "yes",
           "identified-by": [
             "id"
