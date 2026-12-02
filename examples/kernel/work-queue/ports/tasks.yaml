@@ -1,0 +1,9 @@
+description: More tasks for a queue that is already being worked.
+kind: event
+through: queue
+answers: work
+same-conversation-when: [queue]
+# The tasks join the open run as its latest update instead of starting another run.
+if-still-running: join
+who-can-reach-it:
+  - queue
