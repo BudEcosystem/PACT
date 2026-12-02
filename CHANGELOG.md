@@ -3,6 +3,20 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-12 — an `each` starts no queued item once its join has its answer (3 December)
+
+An `each` with `at-once-at-most:` queued its items on a gate. When an item ended, the gate let the
+next one in as soon as the ended item released it, before the join had read the end and seen its
+`waits-for:` met, so items past the answer still ran (all three of a three-item `each` under
+`the-first-good-answer` and `at-once-at-most: 1`).
+
+### What holds now
+
+- **The join starts the items.** `_Run.branches` takes the work as callables and an `at_once`
+  bound, starts that many, and starts the next only after it took the one that ended and its rule
+  is not met (`tests/test_forks_stops_and_a_growing_each.py`). `together` goes through the same
+  join with no bound.
+
 ## 2026-11 — a growing `each` joins by its teamwork, and a `stop` undoes what it stopped (22 November)
 
 An `each` with `keeps-taking: yes` read none of its `teamwork:`: it waited for every item whatever

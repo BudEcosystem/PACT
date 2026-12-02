@@ -1114,7 +1114,12 @@ class _Run:
                 return await go()
 
         if not stage.keeps_taking:
-            answers = await self.branches(stage, [one(it) for it in items])
+            # The join starts the items itself, `at-once-at-most:` at a time, so none starts once its rule is met.
+            async def run(it: Any) -> dict[str, Any]:
+                child = scope.child(item=it)
+                return await self.block(stage.steps, stage.starts_at, child, inner_where) or {}
+
+            answers = await self.branches(stage, [lambda it=it: run(it) for it in items], at_once)
             return self.combined(stage, answers)
         return self.combined(stage, await self.taking(stage, scope, items, one, ceiling))
 
@@ -1184,27 +1189,52 @@ class _Run:
             out = await self.block((s,), s.name, child, inner_where)
             return out if out is not None else _as_answer(child.steps.get(s.name, {}))
 
-        answers = await self.branches(stage, [branch(s) for s in stage.steps])
+        answers = await self.branches(stage, [lambda s=s: branch(s) for s in stage.steps])
         return self.combined(stage, answers)
 
-    async def branches(self, stage: StageSpec, work: list[Awaitable[dict[str, Any]]]) -> list[Any]:
-        """Run branches side by side and join them by `teamwork.waits-for`."""
+    async def branches(
+        self,
+        stage: StageSpec,
+        work: list[Callable[[], Awaitable[dict[str, Any]]]],
+        at_once: int | None = None,
+    ) -> list[Any]:
+        """Run branches side by side and join them by `teamwork.waits-for`.
+
+        At most `at_once` run at a time; the join starts the next one only
+        after it has taken the one that ended and its rule is not met, so no
+        branch starts once the join has its answer. A gate the branches waited
+        on let the next one in as the last one released it, before the join
+        could stop it."""
         rule = _JoinRule.of(stage)
-        tasks = [asyncio.ensure_future(w) for w in work]
-        got: list[Any] = [ABSENT] * len(tasks)
+        limit = at_once or len(work)
+        got: list[Any] = [ABSENT] * len(work)
+        index: dict["asyncio.Future[Any]", int] = {}
+        pending: set["asyncio.Future[Any]"] = set()
         good = 0
-        pending = set(tasks)
+
+        def start() -> None:
+            n = len(index)
+            t = asyncio.ensure_future(work[n]())
+            index[t] = n
+            pending.add(t)
+
+        while len(index) < min(limit, len(work)):
+            start()
         try:
             while pending:
-                done, pending = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+                done, still = await asyncio.wait(pending, return_when=asyncio.FIRST_COMPLETED)
+                pending.clear()
+                pending.update(still)
                 for t in done:
                     joined = self.joined(stage, t, rule)
                     if joined is None:
                         continue
-                    answered, got[tasks.index(t)] = joined
+                    answered, got[index[t]] = joined
                     good += answered
                 if rule.met(good):
                     break
+                while len(index) < len(work) and len(pending) < limit:
+                    start()
         finally:
             for t in pending:
                 t.cancel()

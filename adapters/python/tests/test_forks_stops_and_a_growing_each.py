@@ -274,3 +274,34 @@ def test_a_stop_undoes_what_the_stopped_run_did() -> None:
     assert out.halted == "final", out.said
     assert out.steps["halt"] == {"stopped": True}
     assert calls[-1] == ("cancel", {"doc": "a"}), calls
+
+
+def test_an_each_starts_no_queued_item_once_its_join_has_its_answer() -> None:
+    """`at-once-at-most: 1` with `waits-for: the-first-good-answer`: the first
+    item answers, so the join is met and the items queued behind it never start.
+    A gate the items waited on let the second one in as the first released it,
+    before the join could stop it."""
+    started: list[str] = []
+
+    async def tool(tool: str, action: str, inputs: dict) -> dict:
+        started.append(inputs["task"])
+        return {"did": inputs["task"]}
+
+    spec = _flow(
+        {
+            "work": {
+                "does": "each",
+                "over": "input.tasks",
+                "teamwork": {"waits-for": "the-first-good-answer"},
+                "limits": {"items-at-most": 5, "at-once-at-most": 1},
+                "starts-at": "do",
+                "steps": {"do": {"does": "call", "call": "q/run", "bind": {"task": "item"}}},
+            },
+        },
+        "work",
+    )
+    for _ in range(20):
+        started.clear()
+        out = asyncio.run(run_workflow(spec, {"tasks": ["t1", "t2", "t3"]}, Callers(tool=tool)))
+        assert out.halted == "final", out.said
+        assert started == ["t1"], started
