@@ -51,7 +51,7 @@ import inspect
 import json
 import uuid
 from dataclasses import dataclass, field
-from typing import Any, Awaitable, Callable, Mapping
+from typing import Any, Awaitable, Callable, Mapping, Sequence
 
 from .combine import Combine
 from .conditions import ABSENT, all_hold, choose
@@ -75,6 +75,12 @@ StartRun = Callable[[str, dict[str, Any]], Any]
 #: document (`undo:`, `then-run:`); a host that ends a run itself answers
 #: `{"by": <who, in words>, "undo": <bool>}`.
 EndedBy = Callable[[str], "Mapping[str, Any] | None"]
+
+#: How the host hands a run the requests that joined it while it runs: a port
+#: whose `if-still-running: join` hands an event to the open run instead of
+#: starting another. Each call answers every request that joined so far, oldest
+#: first; each lays its fields over the run's `latest-update`.
+Heard = Callable[[], Sequence[Mapping[str, Any]]]
 
 DONE = "done"
 STOP = "stop-and-say-so"
@@ -275,6 +281,9 @@ class _Scope:
     item: Any = ABSENT
     remembers: dict[str, Any] = field(default_factory=dict)
     values: Mapping[str, Any] = field(default_factory=dict)
+    #: The input with each request that joined the run laid over it, once a
+    #: stage read them; `latest-update.` reads the input itself until then.
+    latest_update: Any = ABSENT
     #: What every stage has besides its answer (`steps.<stage>.outcome`, and a
     #: repeat's `.rounds` and `.ended`), by stage. Kept apart from the answer:
     #: a body hands its last stage's answer on, and these are not part of it.
@@ -285,6 +294,8 @@ class _Scope:
         head, _, rest = binding.partition(".")
         if head == "input":
             root: Any = self.input
+        elif head == "latest-update":
+            root = self.input if self.latest_update is ABSENT else self.latest_update
         elif head == "steps":
             stage, _, rest = rest.partition(".")
             if stage not in self.steps:
@@ -321,6 +332,7 @@ class _Scope:
             item=changes.get("item", self.item),
             remembers=dict(changes.get("remembers", self.remembers)),
             values=self.values,
+            latest_update=self.latest_update,
         )
 
 
@@ -356,10 +368,12 @@ class _Run:
         document: Mapping[str, Any] | None,
         result: WorkflowResult,
         ended: EndedBy | None = None,
+        heard: Heard | None = None,
     ) -> None:
         self.spec = spec
         self.callers = callers
         self.ended = ended
+        self.heard = heard
         #: What ended the run, from the first moment the host said so.
         self.ended_already: Mapping[str, Any] | None = None
         self.document = document or {}
@@ -1080,9 +1094,40 @@ class _Run:
             )
         return "answered", fields
 
+    def listening(self, stage: StageSpec, scope: _Scope) -> "Callable[[], list[Any]] | None":
+        """For an `each` whose `over:` reads `latest-update.`, a look at the
+        requests that joined the run: each one not yet seen is laid over the
+        latest update in turn, field by field, and the items of every list it
+        leaves are handed back, so two requests that joined between looks both
+        bring theirs. A request that brings no fields keeps the latest update.
+        `None` for any other `each`."""
+        head = str(stage.over or "").strip().partition(".")[0]
+        if head != "latest-update":
+            return None
+        seen = 0
+
+        def look() -> list[Any]:
+            nonlocal seen
+            joined = list(self.heard()) if self.heard is not None else []
+            brought: list[Any] = []
+            for request in joined[seen:]:
+                seen += 1
+                if not isinstance(request, Mapping):
+                    continue
+                held = scope.input if scope.latest_update is ABSENT else scope.latest_update
+                scope.latest_update = {**(held if isinstance(held, Mapping) else {}), **request}
+                now = scope.read(stage.over)
+                brought.extend(now if isinstance(now, (list, tuple)) else ())
+            return brought
+
+        return look
+
     async def each(self, stage: StageSpec, scope: _Scope, where: str) -> dict[str, Any]:
         items = (scope.read(stage.over))
         items = list(items) if isinstance(items, (list, tuple)) else []
+        look = self.listening(stage, scope)
+        if look is not None:
+            items.extend(it for it in look() if it not in items)
         ceiling = stage.items_at_most
         if ceiling is not None and len(items) > ceiling:
             raise Stopped(
@@ -1121,7 +1166,7 @@ class _Run:
 
             answers = await self.branches(stage, [lambda it=it: run(it) for it in items], at_once)
             return self.combined(stage, answers)
-        return self.combined(stage, await self.taking(stage, scope, items, one, ceiling))
+        return self.combined(stage, await self.taking(stage, scope, items, one, ceiling, look))
 
     async def taking(
         self,
@@ -1130,6 +1175,7 @@ class _Run:
         items: list[Any],
         one: Callable[[Any], Awaitable[dict[str, Any]]],
         ceiling: int | None,
+        look: "Callable[[], list[Any]] | None" = None,
     ) -> list[Any]:
         """`keeps-taking: yes`: an `each` over a list that grows while it runs.
 
@@ -1140,7 +1186,9 @@ class _Run:
         items are joined by the stage's `teamwork:` as `branches` joins them: a
         failed item is handled as `if-someone-fails:` says, and once
         `waits-for:` is met the items still running are stopped and nothing
-        more is taken."""
+        more is taken. Over `latest-update.` the list grows by the requests
+        that joined the run (`listening`); over anything else, by what the
+        `over:` value holds when it is read again."""
         def key(it: Any) -> Any:
             if stage.identified_by and isinstance(it, Mapping):
                 return tuple(str(it.get(f)) for f in stage.identified_by)
@@ -1163,7 +1211,7 @@ class _Run:
                     good += answered
                 if rule.met(good):
                     break
-                now = scope.read(stage.over)
+                now = look() if look is not None else scope.read(stage.over)
                 for it in now if isinstance(now, (list, tuple)) else ():
                     if key(it) in taken:
                         continue
@@ -1345,6 +1393,7 @@ async def run_workflow(
     document: Mapping[str, Any] | None = None,
     remembered: Mapping[str, Any] | None = None,
     ended: EndedBy | None = None,
+    heard: Heard | None = None,
 ) -> WorkflowResult:
     """Run `spec` with `inputs`, reaching what it calls through `callers`.
 
@@ -1354,13 +1403,16 @@ async def run_workflow(
 
     `ended` is how the host says something outside the run has ended it
     (`EndedBy`): a port's arrival, or a person at a console. The run is then
-    `cancelled` (`_Run.cancelled`)."""
+    `cancelled` (`_Run.cancelled`).
+
+    `heard` is how the host hands the run the requests that joined it while it
+    runs (`Heard`): an `each` over `latest-update.` reads them."""
     result = WorkflowResult()
     values = {name: v.value for name, v in spec.values.items()}
     scope = _Scope(
         input=dict(inputs), steps={}, remembers=dict(remembered or {}), values=values
     )
-    run = _Run(spec, callers, document, result, ended)
+    run = _Run(spec, callers, document, result, ended, heard)
     # The workspace's own `detectors:`, for `looks-like:` (docs/98 WP-12).
     held = DECLARED.set(declared_in(document or {}))
     try:

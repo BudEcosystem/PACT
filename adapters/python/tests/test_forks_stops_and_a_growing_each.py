@@ -12,7 +12,7 @@ from __future__ import annotations
 import asyncio
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
@@ -185,16 +185,20 @@ def test_a_growing_each_still_stops_at_its_ceiling() -> None:
     assert out.halted == "stopped" and "items-at-most" in out.said, out
 
 
-def _growing(teamwork: dict[str, Any], fails: tuple[str, ...] = ()) -> tuple[list[dict[str, str]], list[str], WorkflowSpec, Callers]:
-    """t1 and t2 to start with; working t1 adds t3. `fails` names tasks whose call raises."""
+def _growing(
+    teamwork: dict[str, Any], fails: tuple[str, ...] = ()
+) -> tuple[list[dict[str, str]], list[str], WorkflowSpec, Callers, Callable[[], list[dict[str, Any]]]]:
+    """t1 and t2 to start with; working t1 joins a request bringing t3. `fails`
+    names tasks whose call raises."""
     tasks = [{"id": "t1"}, {"id": "t2"}]
     done: list[str] = []
+    joined: list[dict[str, Any]] = []
 
     async def tool(tool: str, action: str, inputs: dict) -> dict:
         task = inputs["task"]
         done.append(task)
         if task == "t1":
-            tasks.append({"id": "t3"})
+            joined.append({"tasks": [{"id": "t3"}]})
         await asyncio.sleep(0)
         if task in fails:
             raise RuntimeError(f"{task} broke")
@@ -204,7 +208,7 @@ def _growing(teamwork: dict[str, Any], fails: tuple[str, ...] = ()) -> tuple[lis
         {
             "work": {
                 "does": "each",
-                "over": "input.tasks",
+                "over": "latest-update.tasks",
                 "keeps-taking": "yes",
                 "identified-by": ["id"],
                 "teamwork": teamwork,
@@ -217,22 +221,22 @@ def _growing(teamwork: dict[str, Any], fails: tuple[str, ...] = ()) -> tuple[lis
         },
         "work",
     )
-    return tasks, done, spec, Callers(tool=tool)
+    return tasks, done, spec, Callers(tool=tool), lambda: joined
 
 
 def test_a_growing_each_stops_taking_once_its_teamwork_rule_is_met() -> None:
-    tasks, done, spec, callers = _growing({"waits-for": "anyone"})
-    out = asyncio.run(run_workflow(spec, {"tasks": tasks}, callers))
+    tasks, done, spec, callers, heard = _growing({"waits-for": "anyone"})
+    out = asyncio.run(run_workflow(spec, {"tasks": tasks}, callers, heard=heard))
     assert out.halted == "final", out.said
     # t1 and t2 run side by side under the gate, so both may have answered when the join reads the first; t3, which
-    # t1 added, is never taken.
+    # the request t1 joined brings, is never taken.
     assert out.steps["work"]["items"] and all(item.get("did") in ("t1", "t2") for item in out.steps["work"]["items"]), out.steps["work"]
     assert "t3" not in done, "nothing is taken once the rule is met"
 
 
 def test_a_growing_each_carries_on_past_a_failed_item_when_its_teamwork_says_so() -> None:
-    tasks, done, spec, callers = _growing({"if-someone-fails": "carry-on"}, fails=("t2",))
-    out = asyncio.run(run_workflow(spec, {"tasks": tasks}, callers))
+    tasks, done, spec, callers, heard = _growing({"if-someone-fails": "carry-on"}, fails=("t2",))
+    out = asyncio.run(run_workflow(spec, {"tasks": tasks}, callers, heard=heard))
     assert out.halted == "final", out.said
     assert sorted(done) == ["t1", "t2", "t3"], done
     assert [item for item in out.steps["work"]["items"] if "failed" in item] != [], out.steps["work"]
@@ -240,8 +244,8 @@ def test_a_growing_each_carries_on_past_a_failed_item_when_its_teamwork_says_so(
 
 
 def test_a_growing_each_stops_at_a_failed_item_by_default() -> None:
-    tasks, done, spec, callers = _growing({}, fails=("t1",))
-    out = asyncio.run(run_workflow(spec, {"tasks": tasks}, callers))
+    tasks, done, spec, callers, heard = _growing({}, fails=("t1",))
+    out = asyncio.run(run_workflow(spec, {"tasks": tasks}, callers, heard=heard))
     # t2 may answer, and t3 be taken, before t1's failure ends the join; the run stops either way.
     assert out.halted == "stopped" and "t1 broke" in out.said, out
 
@@ -274,6 +278,41 @@ def test_a_stop_undoes_what_the_stopped_run_did() -> None:
     assert out.halted == "final", out.said
     assert out.steps["halt"] == {"stopped": True}
     assert calls[-1] == ("cancel", {"doc": "a"}), calls
+
+
+def test_a_growing_each_takes_what_every_request_that_joined_between_looks_brings() -> None:
+    """Each joined request is laid over the latest update in turn: two that joined
+    before the next look both bring their tasks, a task named again is taken
+    once, and a request that brings no fields changes nothing."""
+    done: list[str] = []
+    joined: list[Any] = []
+
+    async def tool(tool: str, action: str, inputs: dict) -> dict:
+        done.append(inputs["task"])
+        if inputs["task"] == "t1":
+            joined.extend([{"tasks": [{"id": "t3"}, {"id": "t2"}]}, "no fields", {"tasks": [{"id": "t4"}]}, {"note": "none"}])
+        return {"did": inputs["task"]}
+
+    spec = _flow(
+        {
+            "work": {
+                "does": "each",
+                "over": "latest-update.tasks",
+                "keeps-taking": "yes",
+                "identified-by": ["id"],
+                "limits": {"items-at-most": 10, "at-once-at-most": 1, "when-it-runs-out": "stop-and-say-so"},
+                "starts-at": "do",
+                "steps": {"do": {"does": "call", "call": "q/run", "bind": {"task": "item.id"}}},
+            },
+        },
+        "work",
+    )
+    early = [{"tasks": [{"id": "t2"}, {"id": "t0"}]}]
+    out = asyncio.run(
+        run_workflow(spec, {"tasks": [{"id": "t1"}, {"id": "t2"}]}, Callers(tool=tool), heard=lambda: early + joined)
+    )
+    assert out.halted == "final", out.said
+    assert done == ["t1", "t2", "t0", "t3", "t4"], done
 
 
 def test_an_each_starts_no_queued_item_once_its_join_has_its_answer() -> None:

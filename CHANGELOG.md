@@ -16,6 +16,26 @@ next one in as soon as the ended item released it, before the join had read the 
   bound, starts that many, and starts the next only after it took the one that ended and its rule
   is not met (`tests/test_forks_stops_and_a_growing_each.py`). `together` goes through the same
   join with no bound.
+## 2026-12 — a growing `each` takes what the requests that joined the run bring (2 December)
+
+A port's `if-still-running: join` "hands it to the open run (… or it becomes the latest update)",
+and the loader reads `latest-update.` as what an event changes, but the reference runtime had no
+`latest-update` and no way for a host to hand a run the requests that joined it. A growing `each`
+grew only when the host mutated the very list it had passed as the input, which no other runtime
+can do and which does not survive a restart.
+
+### What holds now
+
+- **`latest-update.` reads the requests that joined the run.** `run_workflow(..., heard=)` takes
+  the host's `Heard` callback, which answers every request that joined so far, oldest first. An
+  `each` whose `over:` reads `latest-update.` lays each request it has not seen over the input in
+  turn, field by field, and takes the new items of every list that leaves, so two requests that
+  joined between looks both bring theirs; a request that brings no fields changes nothing. It looks
+  when it starts and, with `keeps-taking: yes`, each time an item ends
+  (`tests/test_forks_stops_and_a_growing_each.py`).
+- **`examples/kernel/work-queue` grows through a port.** Its `each` reads `latest-update.tasks`, and
+  a `tasks` port with `if-still-running: join` hands more tasks to the open run
+  (`tests/test_the_shipped_work_queue_runs.py`).
 
 ## 2026-11 — a growing `each` joins by its teamwork, and a `stop` undoes what it stopped (22 November)
 
