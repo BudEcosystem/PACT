@@ -8,6 +8,9 @@ The rewrite rules, one way and back:
 * `{{remembers.<name>}}` is kept as text, escaped, so it renders as written;
 * `\\{{` (the author's own braces) becomes `{{ '{{' }}`, which Jinja renders as `{{`.
 
+A judged rule `about:` one line (P24) is that variable's validation prompt: `checked-by:` on the
+Output side, `checks-what-it-is-sent:` on the Input side. Any other rule doesn't come across.
+
 Shapes are read with PACT's own `Shape.parse`, and written in Bud's form: a one-of is a
 string with a `pattern`, and a named shape an object under `$defs`.
 """
@@ -197,6 +200,8 @@ def _variables(
     *,
     media: "dict[str, Any] | None",
     from_run_inputs: Iterable[str] = (),
+    validations: "dict[str, str] | None" = None,
+    validated: "set[str] | None" = None,
 ) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     defs: dict[str, Any] = {}
@@ -292,16 +297,58 @@ def _variables(
                     field=bud,
                 )
             )
+        prompt = (validations or {}).get(field)
+        if prompt is not None and validated is not None:
+            validated.add(field)
         out.append(
             {
                 "name": bud,
                 "description": "",
                 "required": not shape.optional,
-                "validation": None,
+                "validation": prompt,
                 "schema": _field_schema(shape, defs, named),
             }
         )
     return out
+
+
+def _judged_by_line(rules: Any) -> dict[str, str]:
+    """A rule list's judged rules about one line (P24 `about:`), as that line's validation prompt; two
+    about the same line are joined."""
+    out: dict[str, str] = {}
+    for rule in rules if isinstance(rules, list) else []:
+        if not isinstance(rule, Mapping) or not rule.get("judged") or not rule.get("about"):
+            continue
+        line = str(rule["about"]).strip()
+        if "." in line:
+            continue
+        out[line] = f"{out[line]}\n{rule['judged']}" if line in out else str(rule["judged"])
+    return out
+
+
+def _checks_note(agent: Mapping[str, Any], field: str, validated: set[str], key: str) -> "dict[str, Any] | None":
+    """The rules of `checked-by:` or `checks-what-it-is-sent:` that aren't a field's validation."""
+    rules = agent.get(field)
+    left = [
+        r
+        for r in (rules if isinstance(rules, list) else [])
+        if not (
+            isinstance(r, Mapping)
+            and r.get("judged")
+            and str(r.get("about") or "").strip() in validated
+        )
+    ]
+    if not left:
+        return None
+    return note(
+        "checks-not-kept",
+        _GROUP,
+        f"{field}: {len(left)} rule(s) don't come across. Bud checks one field at a time, by a prompt.",
+        kind="cant_convert",
+        agent=key,
+        field=field,
+        count=len(left),
+    )
 
 
 def schema_payload(
@@ -453,6 +500,10 @@ def instructions_draft(
     if to_system:
         system = "\n\n".join([s for s in [system] if s] + to_system)
     media: dict[str, Any] = {}
+    sent = _judged_by_line(agent.get("checks-what-it-is-sent"))
+    checked = _judged_by_line(agent.get("checked-by"))
+    sent_used: set[str] = set()
+    checked_used: set[str] = set()
     inputs = _variables(
         agent.get("accepts") or {},
         names,
@@ -462,6 +513,8 @@ def instructions_draft(
         "input",
         notes,
         media=media,
+        validations=sent,
+        validated=sent_used,
     )
     inputs += _variables(
         agent.get("run-inputs") or {},
@@ -473,6 +526,8 @@ def instructions_draft(
         notes,
         media=media,
         from_run_inputs=(agent.get("run-inputs") or {}).keys(),
+        validations=sent,
+        validated=sent_used,
     )
     outputs = _variables(
         agent.get("answers-with") or {},
@@ -483,7 +538,13 @@ def instructions_draft(
         "output",
         notes,
         media=None,
+        validations=checked,
+        validated=checked_used,
     )
+    for field, used in (("checked-by", checked_used), ("checks-what-it-is-sent", sent_used)):
+        lost = _checks_note(agent, field, used, key)
+        if lost:
+            notes.append(lost)
     draft = {
         "system_prompt": system,
         "messages": messages,
@@ -502,6 +563,47 @@ def a2a_description(
     return rewrite_holes(
         str(agent.get("description") or ""), input_names(agent, reserved), jinja=jinja
     )
+
+
+def card_draft(
+    document: Mapping[str, Any], agent: Mapping[str, Any], reserved: Iterable[str] = ()
+) -> dict[str, Any]:
+    """The A2A card as Bud's `A2ACardConfigData`: the agent's description, and `card:`'s skills (each
+    `{id, name, description, tags, examples, input_modes, output_modes}`), provider, documentation and
+    icon. With no `card:`, an earlier export's `x-bud.a2a-card` gives them."""
+    out: dict[str, Any] = {"description": a2a_description(document, agent, reserved)}
+    card = agent.get("card")
+    if not isinstance(card, Mapping):
+        earlier = agent.get("x-bud") if isinstance(agent.get("x-bud"), Mapping) else {}
+        old = earlier.get("a2a-card") if isinstance(earlier.get("a2a-card"), Mapping) else {}
+        out.update({k: old[k] for k in ("skills", "provider", "documentation_url", "icon_url") if old.get(k)})
+        return out
+    skills = []
+    for sid, skill in (card.get("skills") or {}).items():
+        skill = skill if isinstance(skill, Mapping) else {}
+        skills.append(
+            {
+                "id": str(sid),
+                "name": str(skill.get("name") or sid),
+                "description": skill.get("description"),
+                "tags": [str(x) for x in skill.get("tags") or []],
+                "examples": [str(x) for x in skill.get("examples") or []],
+                "input_modes": [str(x) for x in skill.get("takes") or []],
+                "output_modes": [str(x) for x in skill.get("gives") or []],
+            }
+        )
+    if skills:
+        out["skills"] = skills
+    made = card.get("made-by")
+    if isinstance(made, Mapping) and made.get("organisation"):
+        out["provider"] = {"organization": str(made["organisation"])}
+        if made.get("website"):
+            out["provider"]["url"] = str(made["website"])
+    if card.get("documentation"):
+        out["documentation_url"] = str(card["documentation"])
+    if card.get("icon"):
+        out["icon_url"] = str(card["icon"])
+    return out
 
 
 def all_inputs(

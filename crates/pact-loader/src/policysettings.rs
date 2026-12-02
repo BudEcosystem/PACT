@@ -8,13 +8,13 @@
 //!
 //! `key-names: [policies, interceptors]` holds each key to a file that exists.
 //! What it cannot hold is whether that file covers THIS agent, which is a fact
-//! about three other lines: the agent's `policy:`, its `interceptors:`, and the
+//! about three other lines: the agent's `policy:` (one name or several), its `interceptors:`, and the
 //! file's own `applies-to:`. A setting for a rule that does not cover the agent
 //! is read by nothing — the rule never runs for it — so it is refused here.
 //!
 //! | Rule | Fires when |
 //! |---|---|
-//! | `loader/a-setting-for-a-rule-that-does-not-cover-it` | a `policy-settings:` key names a policy or an interceptor that is not the agent's `policy:`, not in its `interceptors:`, and does not say `applies-to: every-agent` |
+//! | `loader/a-setting-for-a-rule-that-does-not-cover-it` | a `policy-settings:` key names a policy or an interceptor that is not on the agent's `policy:`, not in its `interceptors:`, and does not say `applies-to: every-agent` |
 
 use pact_diag::{Diagnostic, Diagnostics};
 use pact_doc::Node;
@@ -35,12 +35,23 @@ fn exists(document: &Node, kind: &str, name: &str) -> bool {
     document.get(kind).and_then(|m| m.get(name)).is_some()
 }
 
+/// The policies an agent's `policy:` line names, in the order written. A bare
+/// name is the one-element list it means (P24).
+pub fn named_policies(agent: &Node) -> Vec<String> {
+    agent
+        .get("policy")
+        .map(crate::workflows::list)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(Node::as_str)
+        .map(|p| p.trim().to_string())
+        .filter(|p| !p.is_empty())
+        .collect()
+}
+
 /// The policies and interceptors that cover `agent`, by name.
 pub fn covering(document: &Node, agent: &Node) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    if let Some(p) = agent.get("policy").and_then(Node::as_str) {
-        out.push(p.trim().to_string());
-    }
+    let mut out: Vec<String> = named_policies(agent);
     for i in agent
         .get("interceptors")
         .map(crate::workflows::list)
@@ -94,7 +105,7 @@ pub fn check(document: &Node, diags: &mut Diagnostics) {
             };
             let fix = if kind == "policy" {
                 format!(
-                    "Point the agent at it — `policy: {name}` — or say `applies-to: every-agent` in \
+                    "Add it to the agent's `policy:` line — `policy: [{name}]` — or say `applies-to: every-agent` in \
                      `policies/{name}.yaml`, or delete the `{name}:` setting."
                 )
             } else {

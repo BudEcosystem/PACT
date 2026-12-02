@@ -133,10 +133,22 @@ const BROKEN: &[Broken] = &[
         to: "languages: [en-GB, fr]",
         rule: "loader/a-language-it-cannot-handle",
     },
+    // P24: `transcribe-think-speak` hears and speaks for an agent that answers
+    // in words, so the pipeline goes back to PACT's choice as well.
     Broken {
         file: "agents/front-desk/agent.yaml",
-        from: "accepts:\n  message: audio\nanswers-with:\n  reply: audio",
-        to: "accepts:\n  message: text\nanswers-with:\n  reply: text",
+        from: "accepts:\n  message: audio\nanswers-with:\n  reply: audio\nuses: [email, \
+               shop-policies, refund-policy]\nneeds:\n  documents: yes\n  prefer: fastest\n  \
+               accept-when:\n    - mmmu.score > 50\n    - refund-tone.score >= 0.8\n    - \
+               pass-rate >= 90%\n    - cost < 0.05 USD\n  because: callers read their receipt \
+               out or send a photo of it, and a phone call cannot wait\nvoice:\n  pipeline: \
+               transcribe-think-speak",
+        to: "accepts:\n  message: text\nanswers-with:\n  reply: text\nuses: [email, \
+             shop-policies, refund-policy]\nneeds:\n  documents: yes\n  prefer: fastest\n  \
+             accept-when:\n    - mmmu.score > 50\n    - refund-tone.score >= 0.8\n    - \
+             pass-rate >= 90%\n    - cost < 0.05 USD\n  because: callers read their receipt \
+             out or send a photo of it, and a phone call cannot wait\nvoice:\n  pipeline: \
+             pact-picks",
         rule: "loader/a-voice-nobody-hears",
     },
     // 96 §A7: a hosted embedder is a binding, held to `allow-egress:` like any.

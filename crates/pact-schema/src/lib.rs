@@ -574,6 +574,9 @@ pub struct SentenceName {
     pub said: String,
     /// The field the sentence was written in — `rules`, `hide`.
     pub field: String,
+    /// The power the sentence's form needs — `ask-a-person` for one that puts a
+    /// question and waits, `tell-a-person` for one that puts it and carries on.
+    pub needs: String,
     pub at: Span,
 }
 
@@ -669,7 +672,7 @@ impl Schema {
                 };
                 for item in items {
                     let Some(said) = item.as_str() else { continue };
-                    let Some((_, holes)) = forms.capture(said) else {
+                    let Some((form, holes)) = forms.capture(said) else {
                         continue;
                     };
                     for (hole, written) in holes {
@@ -683,6 +686,7 @@ impl Schema {
                             name: written,
                             said: said.to_string(),
                             field: field.name.clone(),
+                            needs: form.needs.clone(),
                             at: item.span.clone(),
                         });
                     }

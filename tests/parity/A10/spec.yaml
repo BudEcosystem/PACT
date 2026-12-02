@@ -1,4 +1,4 @@
-# 02P A10: transport settings (timeout, headers, body, logit bias) are named.
+# 02P A10: transport settings (headers, body, logit bias) are named; a timeout is how long one call may take (P24).
 name: desk
 description: Answers order questions.
 instructions: Answer briefly.

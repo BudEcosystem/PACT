@@ -146,6 +146,24 @@ $ pact card refund-desk examples/refund-desk
 }
 ```
 
+An agent's `card:` (P24) is published in the card's own shape: its `skills:` in
+place of the ones read off `uses:` and `team:` (`takes:` and `gives:` as
+`inputModes` and `outputModes`), `made-by:` as `provider` (`organization`,
+`url`), and `documentation:` and `icon:` as `documentationUrl` and `iconUrl`.
+
+```console
+$ pact card desk path/to/workspace
+{
+  "protocolVersion": "1.0",
+  "name": "desk",
+  "skills": [ { "id": "triage", "name": "Triage a ticket", "tags": ["support"],
+                "inputModes": ["text/plain"], "outputModes": ["application/json"], … } ],
+  "provider": { "organization": "Example Support", "url": "https://support.example.com" },
+  "documentationUrl": "https://support.example.com/desk",
+  …
+}
+```
+
 ---
 
 ## Scoring an eval suite

@@ -102,6 +102,16 @@ fields:
     outcome: mapped
     rows: [A14, O7]
     spec-file: "no field for how many tries an answer gets"
+  agent.checks-what-it-is-sent:
+    construct: "nothing: Pydantic AI checks nothing a run is sent before it starts; the PACT harness refuses a request that breaks a rule before the first model call (harness._refused_at_the_door)"
+    outcome: loss
+    rows: [O7]
+    spec-file: "no field for what a request must satisfy before the work starts"
+  agent.tool-tries-at-most:
+    construct: "nothing: Agent(retries=) re-asks after a tool's ModelRetry and ends the run once spent, where this hands the last failure back as the tool's answer and goes on; the host that runs the tools holds it"
+    outcome: loss
+    rows: [A14]
+    spec-file: "no field for how often a failing tool is tried; `retries` ends the run when spent"
   agent.run-inputs:
     construct: "deps (the run's inputs); deps_schema in an AgentSpec file"
     outcome: mapped
@@ -195,6 +205,17 @@ fields:
     outcome: loss
     rows: [X11, T10]
     spec-file: "no field for a package the runtime has to load, nor for the versions that will do"
+
+  agent.serving:
+    construct: "nothing: how many runs go at once, how many are kept ready and how fast they start is the serving host's, for every caller together; one Agent object says none of it"
+    outcome: loss
+    rows: [A17]
+    spec-file: "no field for how the agent is served to everybody at once"
+  agent.card:
+    construct: "nothing: Pydantic AI publishes no A2A card for an agent; `pact card` publishes this one"
+    outcome: loss
+    rows: [A2]
+    spec-file: "no field for what other agents read about this one"
 
   agent.reactions:
     construct: "nothing: Pydantic AI has no moment-and-handler shape; the PACT harness stops at six moments of its own loop and carries each reaction out there (reactions.Reactor)"
@@ -925,8 +946,10 @@ names:
     rows: [A14]
     why: &retries >-
       how many times Pydantic AI re-asks the model after a tool or output validation
-      failure. PACT has no retry budget: a failure is a `limits:` question
-      (`when-it-runs-out:`), decided per ceiling and not per category
+      failure, one figure for both, and the run ends once it is spent. PACT counts the
+      two apart and goes on: `tool-tries-at-most:` for a tool that keeps failing, whose
+      last failure becomes its answer, and `checks-at-most:` for an answer. Write
+      whichever one the figure was for
     left: "how often to re-ask after a tool or output failure — a Pydantic AI budget"
   spec.tool_timeout:
     outcome: loss
@@ -1031,9 +1054,10 @@ names:
       its runs may go at once (`max_concurrency`), a fallback model's own test for when
       to fall back (`fallback_on`), and any instruction function that writes nothing for
       the deps the importer built. So this import cannot tell whether the agent has any.
-      If it does, write `checked-by:` with `checks-at-most:` for a validator,
-      `if-it-fails:` with `at-most:` for a retry budget, a Rule for how many at once, and
-      the instruction as text with a `{{run-inputs.<name>}}` blank
+      If it does, write `checked-by:` with `checks-at-most:` for a validator or an
+      answer's retry budget, `tool-tries-at-most:` for a tool's, `serving:` with
+      `runs-at-once-at-most:` for how many at once, and the instruction as text with a
+      `{{run-inputs.<name>}}` blank
   agent.event_stream_handler:
     outcome: loss
     rows: [S3]
@@ -1061,12 +1085,6 @@ names:
     why: >-
       Pydantic AI middleware around `_agent_graph`. See `interceptors:` — the shapes do
       not correspond, so nothing is claimed
-  settings.timeout:
-    outcome: loss
-    rows: [A10]
-    why: >-
-      the HTTP timeout for one request. A transport-level knob the surrounding system
-      owns; PACT's `finishes-within:` is a promise about the RUN
   settings.logit_bias:
     outcome: loss
     rows: [A10]
@@ -1074,7 +1092,9 @@ names:
       per-token probability nudges, keyed by the tokeniser's own token ids. Those ids
       differ per model, so the setting is not portable by construction — the same block
       means something else on the next model
-  # Pydantic AI 2.59: two more of one request's transport, the host's as `timeout` is.
+  # Pydantic AI 2.59: two more of one request's transport. `timeout` is not one of them:
+  # it is how long one call may take, `settings.call-times-out-after:` (P24), and so it is
+  # in the transport's table with the other keys that cross.
   settings.request_timeout:
     outcome: loss
     rows: [A10]

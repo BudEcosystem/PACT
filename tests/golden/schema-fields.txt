@@ -25,8 +25,10 @@ agent.alias	text | S-GEN | expert | optional
 agent.answers-with	map of answer-shape | S-CAP | core | optional
 agent.answers-with-mode	one-of | S-CAP | expert | optional
 agent.base	yes-no | S-GOV | expert | optional
+agent.card	group:card | S-GEN | expert | optional
 agent.checked-by	list of group:eval-rule | S-GOV | core | optional
 agent.checks-at-most	integer | S-GOV | core | optional
+agent.checks-what-it-is-sent	list of group:eval-rule | S-GOV | expert | optional
 agent.context-policy	text | S-CTRL | core | optional
 agent.description	text | S-GEN | core | required
 agent.evals	text | S-GOV | core | optional
@@ -40,14 +42,16 @@ agent.model-for-checking	text | S-CAP | expert | optional
 agent.name	text | S-GEN | core | optional
 agent.needs	group:needs | S-CAP | core | optional
 agent.plugins	list of text | S-EXEC | expert | optional
-agent.policy	text | S-EXEC | core | optional
+agent.policy	list of text | S-EXEC | core | optional
 agent.policy-settings	map of group:policy-setting | S-EXEC | expert | optional
 agent.reactions	list of text | S-EXEC | core | optional
 agent.remembers	map of group:state | S-GOV | core | optional
 agent.run-inputs	map of answer-shape | S-CAP | core | optional
+agent.serving	group:serving | S-GOV | expert | optional
 agent.settings	group:settings | S-CTRL | core | optional
 agent.team	map of text | S-TOPO | core | optional
 agent.teamwork	group:teamwork | S-TOPO | core | optional
+agent.tool-tries-at-most	integer | S-GOV | expert | optional
 agent.turns	list of group:turn | S-GEN | expert | optional
 agent.uses	list of text | S-ROUTE | core | optional
 agent.variants	map of group:variant | S-CTRL | expert | optional
@@ -64,6 +68,18 @@ bundle.from	text | S-CAP | core | required
 bundle.version	text | S-META | core | optional
 call-order.call	text | S-GOV | core | required
 call-order.first	text | S-GOV | core | required
+card-maker.organisation	text | S-GEN | expert | required
+card-maker.website	text | S-GEN | expert | optional
+card-skill.description	text | S-GEN | expert | required
+card-skill.examples	list of text | S-GEN | expert | optional
+card-skill.gives	list of text | S-GEN | expert | optional
+card-skill.name	text | S-GEN | expert | optional
+card-skill.tags	list of text | S-GEN | expert | optional
+card-skill.takes	list of text | S-GEN | expert | optional
+card.documentation	text | S-GEN | expert | optional
+card.icon	text | S-GEN | expert | optional
+card.made-by	group:card-maker | S-GEN | expert | optional
+card.skills	map of group:card-skill | S-GEN | expert | optional
 case.because	text | S-GOV | core | optional
 case.expect	anything | S-GOV | core | optional
 case.from-these-passages	list of text | S-GOV | expert | optional
@@ -86,15 +102,19 @@ context-policy.if-it-still-does-not-fit	one-of | S-GOV | core | optional
 context-policy.summarised-by	text | S-CAP | expert | optional
 context-policy.then	list of group:tidy-step | S-CTRL | expert | optional
 context-policy.when-full	percent | S-CTRL | core | optional
+context-policy.when-longer-than	size | S-CTRL | expert | optional
 copied-from.digest	text | S-GOV | expert | required
 credential-reference.by-reference	text | S-CAP | core | required
 cycle-limits.evals	integer | S-GOV | core | optional
 cycle-limits.per-cycle	integer | S-GOV | core | optional
 cycle-limits.per-month	money | S-GOV | core | optional
+detector.alias	text | S-GOV | expert | optional
 detector.description	text | S-GEN | core | required
 detector.examples	list of text | S-GEN | expert | optional
-detector.looks-like	list of text | S-GOV | expert | required
+detector.looks-like	list of text | S-GOV | expert | optional
+detector.provided-by	one-of | S-GOV | expert | optional
 drift.at-most	percent | S-GOV | core | optional
+eval-rule.about	text | S-GOV | expert | optional
 eval-rule.because	text | S-GEN | core | optional
 eval-rule.judged	text | S-GOV | core | optional
 eval-rule.library	one-of | S-GOV | core | optional
@@ -126,6 +146,9 @@ figure-interval.level	number | S-GOV | expert | required
 figure-interval.low	number | S-GOV | expert | required
 figure.provenance	group:provenance | S-GOV | expert | optional
 figure.value	text | S-CAP | expert | required
+gathering.arrivals	list of text | S-TOPO | expert | required
+gathering.if-some-never-come	one-of | S-TOPO | expert | required
+gathering.within	duration | S-TOPO | expert | required
 if-it-fails.after-that	one-of | S-EXEC | core | required
 if-it-fails.asks	text | S-EXEC | core | optional
 if-it-fails.backup	text | S-TOPO | core | optional
@@ -136,6 +159,7 @@ if-it-fails.undo	text | S-EXEC | core | optional
 if-it-fails.undo-where	list of group:when-this | S-EXEC | core | optional
 interceptor.alias	text | S-EXEC | expert | optional
 interceptor.applies-to	one-of | S-EXEC | core | optional
+interceptor.applies-when	list of group:run-condition | S-EXEC | expert | optional
 interceptor.description	text | S-GEN | core | required
 interceptor.may	list of one-of | S-EXEC | core | required
 interceptor.rules	list of text | S-EXEC | core | optional
@@ -273,6 +297,11 @@ policy-setting.when	list of group:run-condition | S-EXEC | expert | optional
 policy.alias	text | S-EXEC | expert | optional
 policy.applies-to	one-of | S-EXEC | core | optional
 policy.ask-a-person	list of group:question-rule | S-EXEC | core | optional
+policy.asks	text | S-EXEC | expert | optional
+policy.description	text | S-GEN | core | optional
+policy.provided-by	one-of | S-EXEC | expert | optional
+policy.refuse	list of group:refusal-rule | S-EXEC | core | optional
+policy.tell-a-person	list of group:question-rule | S-EXEC | core | optional
 port.accepts	map of answer-shape | S-CAP | core | optional
 port.alias	text | S-CAP | expert | optional
 port.answer-within	duration | S-GOV | core | optional
@@ -280,9 +309,11 @@ port.answers	text | S-TOPO | core | required
 port.arrives-as	list of text | S-TOPO | core | optional
 port.bind	map of text | S-EXEC | core | optional
 port.category	one-of | S-TOPO | core | optional
+port.conversation-ends-after	duration | S-CTRL | expert | optional
 port.counts-as-the-same-for	duration | S-CTRL | core | optional
 port.description	text | S-GEN | core | required
 port.every	text | S-TOPO | core | optional
+port.gathers	group:gathering | S-TOPO | expert | optional
 port.if-missed	one-of | S-CTRL | core | optional
 port.if-still-running	one-of | S-CTRL | core | optional
 port.in-time-zone	text | S-GOV | core | optional
@@ -328,6 +359,8 @@ published.instructions	text | S-GEN | expert | optional
 published.server-version	text | S-GEN | expert | optional
 published.taken-at	text | S-GOV | expert | required
 published.tools	map of group:published-tool | S-CAP | expert | required
+question-rule.about	one-of | S-EXEC | expert | optional
+question-rule.applies-when	list of group:run-condition | S-EXEC | expert | optional
 question-rule.because	text | S-GEN | core | required
 question-rule.first-times	integer | S-EXEC | core | optional
 question-rule.question	text | S-EXEC | core | required
@@ -368,6 +401,10 @@ reaction.topic	text | S-EXEC | core | optional
 reaction.when-this	list of group:when-this | S-EXEC | core | optional
 redaction.description	text | S-GEN | core | optional
 redaction.hide	list of text | S-EXEC | core | required
+refusal-rule.about	one-of | S-EXEC | expert | optional
+refusal-rule.applies-when	list of group:run-condition | S-EXEC | expert | optional
+refusal-rule.because	text | S-GEN | core | required
+refusal-rule.when	list of group:when-this | S-EXEC | core | required
 release.asks	text | S-GOV | core | optional
 reminder.at	moment | S-GOV | core | required
 reminder.hands-over-to	list of text | S-EXEC | core | optional
@@ -414,7 +451,14 @@ sandbox-size.memory	text | S-CAP | expert | optional
 served-by.endpoint	text | S-CAP | expert | optional
 served-by.region	text | S-CAP | expert | optional
 served-by.runtime	text | S-CAP | expert | required
+serving.grows-with-demand	yes-no | S-GOV | expert | optional
+serving.kept-ready-for	integer | S-GOV | expert | optional
+serving.runs-at-once-at-most	integer | S-GOV | expert | optional
+serving.runs-per-minute-at-most	integer | S-GOV | expert | optional
+serving.streams-the-answer	yes-no | S-GOV | expert | optional
+settings.call-times-out-after	duration | S-CTRL | expert | optional
 settings.frequency-penalty	number | S-CTRL | expert | optional
+settings.logprobs	yes-no | S-CTRL | expert | optional
 settings.max-tokens	integer | S-CTRL | core | optional
 settings.parallel-tool-calls	yes-no | S-CTRL | expert | optional
 settings.presence-penalty	number | S-CTRL | expert | optional
@@ -423,6 +467,7 @@ settings.service-tier	text | S-CTRL | expert | optional
 settings.stop-sequences	list of text | S-CTRL | expert | optional
 settings.temperature	number | S-CTRL | expert | optional
 settings.thinking	one-of | S-CTRL | core | optional
+settings.thinking-at-most	size | S-CTRL | expert | optional
 settings.tool-choice	text | S-CTRL | expert | optional
 settings.top-k	integer | S-CTRL | expert | optional
 settings.top-p	number | S-CTRL | expert | optional
@@ -436,6 +481,7 @@ skill.content	text | S-GEN | core | optional
 skill.costs-about	size | S-GOV | expert | optional
 skill.description	text | S-ROUTE | core | required
 skill.do-not-use-when	text | S-ROUTE | core | optional
+skill.files	anything | S-GEN | expert | optional
 skill.if-unsure	text | S-ROUTE | core | optional
 skill.implements	text | S-CAP | expert | optional
 skill.interface	yes-no | S-CAP | expert | optional
@@ -506,6 +552,7 @@ teamwork.starts	one-of | S-CTRL | core | optional
 teamwork.waits-for	one-of | S-TOPO | core | optional
 tidy-step.applies-to	text | S-CTRL | expert | optional
 tidy-step.down-to	text | S-CTRL | expert | optional
+tidy-step.folds-into	one-of | S-CTRL | expert | optional
 tidy-step.what	one-of | S-CTRL | expert | required
 tool.actions	map of group:action | S-CAP | core | optional
 tool.available-when	one-of | S-ROUTE | expert | optional
@@ -542,13 +589,20 @@ variant.says	text | S-GEN | expert | optional
 variant.steps-at-most	integer | S-CTRL | expert | optional
 variant.turns	list of group:turn | S-GEN | expert | optional
 variant.when	text | S-GEN | expert | optional
-voice.hears-with	text | S-CAP | expert | optional
+voice.calls-last-at-most	duration | S-GOV | expert | optional
+voice.hangs-up-after	duration | S-CAP | expert | optional
+voice.hears-with	text-or-group:model-pin | S-CAP | expert | optional
 voice.keeps-the-audio	one-of | S-GOV | expert | optional
 voice.languages	list of text | S-CAP | expert | optional
 voice.may-be-interrupted	yes-no | S-CAP | expert | optional
+voice.opens-with	text | S-GEN | expert | optional
 voice.pipeline	one-of | S-CAP | expert | optional
+voice.settings	map of anything | S-CAP | expert | optional
+voice.speaking-style	text | S-GEN | expert | optional
 voice.speaks-as	text | S-CAP | expert | optional
-voice.speaks-with	text | S-CAP | expert | optional
+voice.speaks-at	number | S-CAP | expert | optional
+voice.speaks-field	text | S-CAP | expert | optional
+voice.speaks-with	text-or-group:model-pin | S-CAP | expert | optional
 voice.talking	one-of | S-CAP | expert | optional
 voice.turn-ends-after	duration | S-CAP | expert | optional
 watch.description	text | S-GEN | core | required

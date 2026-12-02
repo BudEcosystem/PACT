@@ -4,11 +4,13 @@ PACT tool and action names, and the binding fields from P21 `policy-settings`
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Mapping
 from typing import Any
 
 from ._common import as_list, note, said_yes, seconds
+from .tools import HOST_TOOLS, is_native, resources
 
 _GROUP = "Governance"
 
@@ -18,7 +20,7 @@ MOMENT_HOOKS = {
     "step.tool.after": "post_tool",
     "step.tool.completed": "post_tool",
     "step.message.after": "post_request",
-    "turn.message.after": "post_request",
+    "turn.message.after": "after_agent",
 }
 ALL_VALUE_HOOKS = ["pre_request", "pre_tool", "post_tool", "post_request"]
 INVOKER_WORDS = ("the-requester", "whoever-is-running-this")
@@ -170,6 +172,38 @@ def _config(rules: list[dict[str, Any]]) -> dict[str, Any]:
     }
 
 
+def _conditions(applies_when: Any) -> list[dict[str, Any]]:
+    """P24 `applies-when:` as a Bud rule's `conditions`, each fact `bud.`-prefixed."""
+    out = []
+    for w in as_list(applies_when):
+        if not isinstance(w, Mapping) or not w.get("fact"):
+            continue
+        fact = str(w["fact"])
+        clause: dict[str, Any] = {"key": fact if fact.startswith("bud.") else f"bud.{fact}", "op": w.get("op")}
+        if "value" in w:
+            clause["value"] = w["value"]
+        out.append(clause)
+    return out
+
+
+#: A policy's rule lists, and the Bud verdict each holds (P24 adds `refuse` and `tell-a-person`).
+_RULE_LISTS = (("ask-a-person", "require_approval", "ask"), ("refuse", "deny", "refuse"), ("tell-a-person", "notify", "tell"))
+
+
+def _slug(text: str) -> str:
+    return re.sub(r"[^0-9a-z]+", "-", text.lower()).strip("-")
+
+
+def _bud_tool(tool: str, document: Mapping[str, Any]) -> str:
+    """A rule's tool as Bud guards it: a whole host tool by its native name (`web` → `web_search`, P24),
+    any other tool as written."""
+    entry = (document.get("tools") or {}).get(tool)
+    if "/" in tool or not isinstance(entry, Mapping) or not is_native(document, entry):
+        return tool
+    cap = str((resources(document).get(str(entry.get("connect"))) or {}).get("capability") or "")
+    return HOST_TOOLS.get(cap, tool)
+
+
 def _policy_source(
     name: str,
     policy: Mapping[str, Any],
@@ -177,26 +211,69 @@ def _policy_source(
     agent: str,
     notes: list[dict[str, Any]],
 ) -> "dict[str, Any] | None":
-    by_action: dict[str, list[str]] = {}
-    for ask in as_list(policy.get("ask-a-person")):
-        if not isinstance(ask, Mapping):
-            continue
-        for when in as_list(ask.get("when")):
-            tool = when.get("tool") if isinstance(when, Mapping) else None
-            if tool:
-                qs = by_action.setdefault(str(tool), [])
-                if ask.get("question") and ask["question"] not in qs:
-                    qs.append(str(ask["question"]))
-    if not by_action:
+    if policy.get("provided-by") == "the-runtime":
+        # Kept by the runtime under its alias: no rules here; the host finds it by name (P24).
+        merged = _merge_questions([str(policy["asks"])] if policy.get("asks") else [], document, name, agent, notes)
+        return {
+            "file": f"policies/{name}",
+            "key": name,
+            "kind": "policy",
+            "rules": [],
+            "config": _config([]),
+            "every_agent": policy.get("applies-to") == "every-agent",
+            "alias": policy.get("alias"),
+            "provided_by": "the-runtime",
+            "description": policy.get("description"),
+            **merged,
+        }
+    groups: dict[tuple[str, str, str, str, str], dict[str, Any]] = {}
+    for field, verdict, word in _RULE_LISTS:
+        for rule in as_list(policy.get(field)):
+            if not isinstance(rule, Mapping):
+                continue
+            about = str(rule.get("about") or "the-call")
+            conds = _conditions(rule.get("applies-when"))
+            for when in as_list(rule.get("when")):
+                tool = when.get("tool") if isinstance(when, Mapping) else None
+                if not tool:
+                    continue
+                tool = _bud_tool(str(tool), document)
+                g = groups.setdefault(
+                    (word, verdict, str(tool), about, json.dumps(conds, sort_keys=True)),
+                    {"questions": [], "because": rule.get("because"), "conditions": conds},
+                )
+                if rule.get("question") and rule["question"] not in g["questions"]:
+                    g["questions"].append(str(rule["question"]))
+    if not groups:
         return None
-    questions = sorted({q for qs in by_action.values() for q in qs})
+    questions = sorted({q for (_, verdict, _, _, _), g in groups.items() if verdict == "require_approval"
+                        for q in g["questions"]})
     merged = _merge_questions(questions, document, name, agent, notes)
-    rules = [
-        _approval_rule(
-            f"ask-{re.sub(r'[^0-9a-z]+', '-', a.lower()).strip('-')}", [a], merged
-        )
-        for a in by_action
-    ]
+    rules = []
+    seen: dict[str, int] = {}
+    for (word, verdict, tool, about, _), g in groups.items():
+        rname = f"{word}-{_slug(tool)}" + ("-answer" if about == "what-it-answered" else "")
+        seen[rname] = seen.get(rname, 0) + 1
+        if seen[rname] > 1:
+            rname = f"{rname}-{seen[rname]}"
+        if verdict == "require_approval":
+            rule = _approval_rule(rname, [tool], merged)
+        else:
+            rule = {
+                "name": rname,
+                "enabled": True,
+                "verdict": verdict,
+                "guard_types": ["pre_tool"],
+                "checks": [{"kind": "action", "patterns": [tool]}],
+                "priority": 0,
+            }
+        if g.get("because"):
+            rule["guidance"] = str(g["because"])
+        if about == "what-it-answered":
+            rule["guard_types"] = ["post_tool"]
+        if g["conditions"]:
+            rule["conditions"] = g["conditions"]
+        rules.append(rule)
     return {
         "file": f"policies/{name}",
         "key": name,
@@ -205,6 +282,7 @@ def _policy_source(
         "config": _config(rules),
         "every_agent": policy.get("applies-to") == "every-agent",
         "alias": policy.get("alias"),
+        "description": policy.get("description"),
         **merged,
     }
 
@@ -223,27 +301,71 @@ def _interceptor_loss(name: str, icp: Mapping[str, Any]) -> dict[str, Any]:
                 field="interceptor.may", interceptor=name)
 
 
-def _interceptor_source(name: str, icp: Mapping[str, Any]) -> "dict[str, Any] | None":
-    if "hide-values" not in [str(m) for m in as_list(icp.get("may"))]:
-        return None
+#: P24's content sentences: the thing, then what the rule does about it.
+_CONTENT = (
+    (re.compile(r'^if anything looks like (?P<thing>.+?), stop and say "(?P<why>.*)"$'), "deny"),
+    (re.compile(r'^if anything looks like (?P<thing>.+?), refuse the call and tell the model "(?P<why>.*)"$'), "deny"),
+    (re.compile(r"^if anything looks like (?P<thing>.+?), put (?P<q>\S+) to a person and wait$"), "require_approval"),
+    (re.compile(r"^if anything looks like (?P<thing>.+?), put (?P<q>\S+) to a person and carry on$"), "notify"),
+)
+
+
+def _content_check(thing: str, document: Mapping[str, Any]) -> "dict[str, Any] | None":
+    """A sentence's thing as a Bud detector check: a PII entity, or a detector the runtime keeps
+    named by its alias (P24). A detector written out as patterns has no Bud form."""
+    found = _things([thing])
+    if found:
+        return {"kind": "detector", "ref": None, "pii_entity": found[0]}
+    det = (document.get("detectors") or {}).get(thing.strip())
+    if isinstance(det, Mapping) and det.get("provided-by") == "the-runtime" and det.get("alias"):
+        return {"kind": "detector", "ref": None, "detector_alias": str(det["alias"])}
+    return None
+
+
+def _interceptor_source(
+    name: str, icp: Mapping[str, Any], document: "Mapping[str, Any] | None" = None, agent: str = "",
+    notes: "list[dict[str, Any]] | None" = None,
+) -> "dict[str, Any] | None":
+    document = document or {}
+    may = [str(m) for m in as_list(icp.get("may"))]
     hooks = []
     for moment in as_list(icp.get("when")):
         hook = MOMENT_HOOKS.get(str(moment))
         if hook and hook not in hooks:
             hooks.append(hook)
-    things = _things(icp.get("rules"))
-    if not hooks or not things:
+    if not hooks:
         return None
-    rules = [
-        {
-            "name": f"hide-{name}",
-            "enabled": True,
-            "verdict": "transform",
-            "guard_types": hooks,
-            "checks": _detector_checks(things),
-            "priority": 0,
-        }
-    ]
+    conds = _conditions(icp.get("applies-when"))
+    rules: list[dict[str, Any]] = []
+    things = _things(icp.get("rules")) if "hide-values" in may else []
+    if things:
+        rules.append({"name": f"hide-{name}", "enabled": True, "verdict": "transform", "guard_types": hooks,
+                      "checks": _detector_checks(things), "priority": 0})
+    questions: list[str] = []
+    for sentence in as_list(icp.get("rules")):
+        for pattern, verdict in _CONTENT:
+            m = pattern.match(str(sentence).strip())
+            if not m:
+                continue
+            check = _content_check(m.group("thing"), document)
+            if check is None:
+                break
+            rule: dict[str, Any] = {"name": f"{verdict.replace('_', '-')}-{name}-{len(rules) + 1}", "enabled": True,
+                                    "verdict": verdict, "guard_types": hooks, "checks": [check], "priority": 0}
+            if "why" in m.groupdict() and m.group("why"):
+                rule["guidance"] = m.group("why")
+            if verdict == "require_approval":
+                questions.append(m.group("q"))
+                rule["approval_policy"] = {"on_expiry": "deny"}
+            rules.append(rule)
+            break
+    if not rules:
+        return None
+    for rule in rules:
+        if conds:
+            rule["conditions"] = conds
+    merged = (_merge_questions(sorted(set(questions)), document, name, agent, notes if notes is not None else [])
+              if questions else {"recipients": None, "answer_within": None, "if_nobody_answers": None, "quorum": None})
     return {
         "file": f"interceptors/{name}",
         "key": name,
@@ -252,10 +374,8 @@ def _interceptor_source(name: str, icp: Mapping[str, Any]) -> "dict[str, Any] | 
         "config": _config(rules),
         "every_agent": icp.get("applies-to") == "every-agent",
         "alias": icp.get("alias"),
-        "recipients": None,
-        "answer_within": None,
-        "if_nobody_answers": None,
-        "quorum": None,
+        "description": icp.get("description"),
+        **merged,
     }
 
 
@@ -378,9 +498,7 @@ def governance_sources(
     """Every rule file covering the agent, with its rules, recipients and binding settings."""
     out: list[dict[str, Any]] = []
     policies = document.get("policies") or {}
-    names = []
-    if agent.get("policy"):
-        names.append(str(agent["policy"]))
+    names = [str(p) for p in as_list(agent.get("policy"))]
     names += [
         n
         for n, p in policies.items()
@@ -403,7 +521,7 @@ def governance_sources(
     ]
     for name in inames:
         icp = interceptors.get(name) or {}
-        src = _interceptor_source(name, icp)
+        src = _interceptor_source(name, icp, document, key, notes)
         if src:
             out.append(src)
         elif isinstance(icp, Mapping):

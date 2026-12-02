@@ -160,7 +160,11 @@ def test_policy_settings_leave_out_conditions_on_bud_ids():
         "when": [{"fact": "channel", "op": "eq", "value": "slack"}],
         "remember-approval": "yes",
     }
-    assert any("project_id" in n for n in agent["x-bud"]["notes"])
+    assert "x-bud" not in agent
+    assert any(
+        line["row"] == "bud-id-condition" and line["kind"] == "left_out" and "project_id" in line["what"]
+        for line in p["not_carried"]
+    )
     assert p["files"]["policies/approvals.yaml"]["ask-a-person"][0]["when"] == [
         {"tool": "zendesk/reply"}
     ]
@@ -230,8 +234,16 @@ def test_a_bud_agent_as_bud_keeps_it_still_writes_a_tree_the_loader_reads_clean(
     agent = p["files"]["agents/desk.yaml"]
     assert "instructions" not in agent
     assert "gone" not in agent.get("uses", []) and "extras" in agent["uses"]
-    assert "tool-escalation" not in (agent.get("policy-settings") or {})
-    assert any(g.get("policy") == "tool-escalation" and g.get("settings") for g in agent["x-bud"]["governance"])
+    # P24: a preset is a policy the runtime keeps, by name, and its settings name it.
+    assert agent["policy-settings"]["tool-escalation"]["mode"] == "observe"
+    assert p["files"]["policies/tool-escalation.yaml"] == {
+        "description": "tool-escalation, kept by the runtime.",
+        "alias": "tool-escalation",
+        "provided-by": "the-runtime",
+        "asks": "tool-escalation-approval",
+    }
+    assert "tool-escalation" in agent["policy"] and "x-bud" not in agent
+    assert any(line["row"] == "skill-unreadable" and line["entity"] == "skills/gone" for line in p["not_carried"])
     skill = p["files"]["skills/extras/SKILL.md"].decode()
     front = yaml.safe_load(skill.split("---")[1])
     assert "core" not in front and front["metadata"]["core"] == "true"

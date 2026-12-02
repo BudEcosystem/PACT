@@ -578,9 +578,14 @@ fn ids<'a>(node: &'a Node, ty: &pact_schema::Ty) -> Vec<&'a Node> {
             _ => Vec::new(),
         };
     }
-    if matches!(ty, pact_schema::Ty::ListOf(inner) if matches!(**inner, pact_schema::Ty::TextOrGroup(_)))
-        && node.as_map().is_some()
-    {
+    // A single `{id, alias}` binds its `id:` too, written alone or as a lone
+    // entry of a list (`voice.hears-with`, P24).
+    let pinned = match ty {
+        pact_schema::Ty::TextOrGroup(_) => true,
+        pact_schema::Ty::ListOf(inner) => matches!(**inner, pact_schema::Ty::TextOrGroup(_)),
+        _ => false,
+    };
+    if pinned && node.as_map().is_some() {
         return pact_loader::pins::id_of(node).into_iter().collect();
     }
     if node.as_str().is_some() {

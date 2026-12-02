@@ -107,15 +107,25 @@ fields:
   agent.base:
     outcome: carried
     how: a base agent never runs; its fields reach the agents built on it
-  agent.checked-by:
-    outcome: loss
+  agent.card:
+    outcome: mapped
+    how: 'the A2A card: its skills, provider, documentation and icon, and the agent''s description'
     review_group: Instructions
-    review_line: Answer mode and checks
+  agent.checked-by:
+    outcome: mapped
+    how: a judged rule about one line is that Output variable's validation prompt; any other rule is a note
+    review_group: Instructions
+    review_line: checks-not-kept
   agent.checks-at-most:
     outcome: mapped
     how: LLM Retry Limit = N - 1, clamped to 3-10
     review_group: Settings
     review_line: out-of-range
+  agent.checks-what-it-is-sent:
+    outcome: mapped
+    how: a judged rule about one line is that Input variable's validation prompt; any other rule is a note
+    review_group: Instructions
+    review_line: checks-not-kept
   agent.context-policy:
     outcome: mapped
     how: Compaction on, Compact at P%
@@ -133,9 +143,9 @@ fields:
     how: a synthesized policy; a covering deployed one is attached
     review_group: Governance
   agent.limits:
-    outcome: loss
+    outcome: mapped
+    how: steps-at-most 1 turns Allow multiple calls off; every other limit is listed on its own
     review_group: Governance
-    review_line: Limits
   agent.listens-for:
     outcome: loss
     review_group: Instructions
@@ -183,6 +193,10 @@ fields:
     how: the caller sends it and the model sees it
     review_group: Instructions
     review_line: run-inputs
+  agent.serving:
+    outcome: mapped
+    how: Concurrency, Auto-scale, the Rate limit and Stream
+    review_group: Deployment
   agent.settings:
     outcome: carried
   agent.team:
@@ -194,6 +208,10 @@ fields:
     outcome: loss
     review_group: Agents
     review_line: Teamwork
+  agent.tool-tries-at-most:
+    outcome: mapped
+    how: Tool Retry Limit = N - 1, clamped to 1-10
+    review_group: Settings
   agent.turns:
     outcome: mapped
     how: Prompt Message
@@ -205,9 +223,10 @@ fields:
     review_group: Instructions
     review_line: Prompt variants
   agent.voice:
-    outcome: loss
+    outcome: mapped
+    how: the voice block; each speech deployment is found by its pin's alias, and without both it's a note
     review_group: Settings
-    review_line: Voice
+    review_line: voice-without-deployments
   benchmark.also-known-as:
     outcome: loss
     review_group: Whole workspace
@@ -256,6 +275,48 @@ fields:
     outcome: loss
     review_group: Whole workspace
     review_line: Tests
+  card-maker.organisation:
+    outcome: mapped
+    how: the card provider's organization
+    review_group: Instructions
+  card-maker.website:
+    outcome: mapped
+    how: the card provider's URL
+    review_group: Instructions
+  card-skill.description:
+    outcome: carried
+  card-skill.examples:
+    outcome: carried
+  card-skill.gives:
+    outcome: mapped
+    how: the skill's output modes
+    review_group: Instructions
+  card-skill.name:
+    outcome: mapped
+    how: the skill's name; the id when it's left out
+    review_group: Instructions
+  card-skill.tags:
+    outcome: carried
+  card-skill.takes:
+    outcome: mapped
+    how: the skill's input modes
+    review_group: Instructions
+  card.documentation:
+    outcome: mapped
+    how: the card's Documentation URL
+    review_group: Instructions
+  card.icon:
+    outcome: mapped
+    how: the card's Icon URL
+    review_group: Instructions
+  card.made-by:
+    outcome: mapped
+    how: the card's provider
+    review_group: Instructions
+  card.skills:
+    outcome: mapped
+    how: the card's skills, each with its id
+    review_group: Instructions
   case.because:
     outcome: loss
     review_group: Whole workspace
@@ -337,12 +398,17 @@ fields:
     review_group: Settings
     review_line: Context policy details
   context-policy.then:
-    outcome: loss
+    outcome: mapped
+    how: 'the summary style: summarise-older is Briefing, or Gist with folds-into a-summary-each-time; quote-older is Extractive; any other step is a note'
     review_group: Settings
-    review_line: Context policy details
+    review_line: tidy-steps
   context-policy.when-full:
     outcome: mapped
     how: Compaction on, Compact at P%
+    review_group: Settings
+  context-policy.when-longer-than:
+    outcome: mapped
+    how: Compact at N tokens
     review_group: Settings
   copied-from.digest:
     outcome: loss
@@ -362,6 +428,10 @@ fields:
     outcome: loss
     review_group: Whole workspace
     review_line: Learning proposals
+  detector.alias:
+    outcome: mapped
+    how: a detector the runtime keeps is found by this catalogue name (P24)
+    review_group: Governance
   detector.description:
     outcome: loss
     review_group: Governance
@@ -374,18 +444,28 @@ fields:
     outcome: loss
     review_group: Governance
     review_line: Your own detectors
+  detector.provided-by:
+    outcome: mapped
+    how: a detector the runtime keeps becomes a detector check by its alias (P24)
+    review_group: Governance
   drift.at-most:
     outcome: loss
     review_group: Whole workspace
     review_line: Learning proposals
+  eval-rule.about:
+    outcome: mapped
+    how: which Input or Output variable a judged rule's prompt validates; a part of a named shape is a note
+    review_group: Instructions
+    review_line: checks-not-kept
   eval-rule.because:
     outcome: loss
     review_group: Whole workspace
     review_line: Tests
   eval-rule.judged:
-    outcome: loss
-    review_group: Whole workspace
-    review_line: Tests
+    outcome: mapped
+    how: a variable's validation prompt, when the rule is about one line of an agent's checked-by or checks-what-it-is-sent; otherwise a note
+    review_group: Instructions
+    review_line: checks-not-kept
   eval-rule.library:
     outcome: loss
     review_group: Whole workspace
@@ -502,6 +582,18 @@ fields:
     outcome: loss
     review_group: Whole workspace
     review_line: Model catalogue rows
+  gathering.arrivals:
+    outcome: mapped
+    how: the trigger join's event types, each matched as arrives-as is
+    review_group: Tools
+  gathering.if-some-never-come:
+    outcome: mapped
+    how: 'the join''s On timeout: start-with-what-came is partial, start-nothing cancel'
+    review_group: Tools
+  gathering.within:
+    outcome: mapped
+    how: the join's timeout, in seconds
+    review_group: Tools
   if-it-fails.after-that:
     outcome: loss
     review_group: Whole workspace
@@ -542,6 +634,10 @@ fields:
     outcome: loss
     review_group: Governance
     review_line: Rules for every agent
+  interceptor.applies-when:
+    outcome: mapped
+    how: each content rule's conditions (P24)
+    review_group: Governance
   interceptor.description:
     outcome: loss
     how: kept for export
@@ -739,9 +835,10 @@ fields:
     review_group: Governance
     review_line: Limits
   limits.steps-at-most:
-    outcome: loss
-    review_group: Governance
-    review_line: Limits
+    outcome: mapped
+    how: 1 turns Allow multiple calls off; any other count is a note
+    review_group: Settings
+    review_line: steps-at-most
   limits.tokens-at-most:
     outcome: loss
     review_group: Governance
@@ -755,9 +852,10 @@ fields:
     review_group: Governance
     review_line: Limits
   limits.when-it-runs-out:
-    outcome: loss
-    review_group: Governance
-    review_line: Limits
+    outcome: mapped
+    how: answer-with-what-it-has is what Bud does after its one call; any other choice is a note
+    review_group: Settings
+    review_line: when-it-runs-out
   loop.based-on:
     outcome: loss
     review_group: Tools
@@ -1092,6 +1190,27 @@ fields:
     outcome: mapped
     how: a synthesized policy; a covering deployed one is attached
     review_group: Governance
+  policy.asks:
+    outcome: mapped
+    how: the approvers of a policy the runtime keeps (P24)
+    review_group: Governance
+  policy.description:
+    outcome: loss
+    how: "P24: the Bud module doesn't write this yet"
+    review_group: Governance
+    review_line: Policy description
+  policy.provided-by:
+    outcome: mapped
+    how: a policy the runtime keeps is matched by its alias (P24)
+    review_group: Governance
+  policy.refuse:
+    outcome: mapped
+    how: deny rules on the call or its answer (P24)
+    review_group: Governance
+  policy.tell-a-person:
+    outcome: mapped
+    how: notify rules on the call or its answer (P24)
+    review_group: Governance
   port.accepts:
     outcome: loss
     review_group: Tools
@@ -1118,6 +1237,10 @@ fields:
     outcome: mapped
     how: ranks event connections and channels
     review_group: Tools
+  port.conversation-ends-after:
+    outcome: mapped
+    how: the trigger grouping's TTL, in seconds
+    review_group: Tools
   port.counts-as-the-same-for:
     outcome: loss
     review_group: Tools
@@ -1128,6 +1251,10 @@ fields:
     outcome: loss
     review_group: Tools
     review_line: Schedules
+  port.gathers:
+    outcome: mapped
+    how: the trigger's join
+    review_group: Tools
   port.if-missed:
     outcome: loss
     review_group: Tools
@@ -1307,6 +1434,14 @@ fields:
     outcome: loss
     review_group: Tools
     review_line: Tool snapshots and drift
+  question-rule.about:
+    outcome: mapped
+    how: Tool result (what-it-answered) or the call (P24)
+    review_group: Governance
+  question-rule.applies-when:
+    outcome: mapped
+    how: the rule's conditions (P24)
+    review_group: Governance
   question-rule.because:
     outcome: loss
     how: kept for export
@@ -1471,6 +1606,22 @@ fields:
   redaction.hide:
     outcome: mapped
     how: a synthesized policy; a covering deployed one is attached
+    review_group: Governance
+  refusal-rule.about:
+    outcome: mapped
+    how: Tool result (what-it-answered) or the call (P24)
+    review_group: Governance
+  refusal-rule.applies-when:
+    outcome: mapped
+    how: the rule's conditions (P24)
+    review_group: Governance
+  refusal-rule.because:
+    outcome: mapped
+    how: the deny rule's guidance (P24)
+    review_group: Governance
+  refusal-rule.when:
+    outcome: mapped
+    how: the deny rule's action checks (P24)
     review_group: Governance
   release.asks:
     outcome: loss
@@ -1650,8 +1801,36 @@ fields:
     outcome: loss
     review_group: Whole workspace
     review_line: Model catalogue rows
+  serving.grows-with-demand:
+    outcome: mapped
+    how: Auto-scale
+    review_group: Deployment
+  serving.kept-ready-for:
+    outcome: mapped
+    how: Concurrency's minimum
+    review_group: Deployment
+  serving.runs-at-once-at-most:
+    outcome: mapped
+    how: Concurrency's maximum
+    review_group: Deployment
+  serving.runs-per-minute-at-most:
+    outcome: mapped
+    how: Rate limit on, at this many per minute
+    review_group: Deployment
+  serving.streams-the-answer:
+    outcome: mapped
+    how: Stream
+    review_group: Settings
+  settings.call-times-out-after:
+    outcome: mapped
+    how: Timeout, in seconds
+    review_group: Settings
   settings.frequency-penalty:
     outcome: carried
+  settings.logprobs:
+    outcome: mapped
+    how: Logprobs
+    review_group: Settings
   settings.max-tokens:
     outcome: carried
   settings.parallel-tool-calls:
@@ -1673,7 +1852,11 @@ fields:
     outcome: carried
   settings.thinking:
     outcome: mapped
-    how: Reasoning on or off, with its effort
+    how: Reasoning on or off, with its effort; very-high is xhigh and the-model-picks Auto
+    review_group: Settings
+  settings.thinking-at-most:
+    outcome: mapped
+    how: Thinking budget, in tokens
     review_group: Settings
   settings.tool-choice:
     outcome: mapped
@@ -1995,10 +2178,15 @@ fields:
     outcome: loss
     review_group: Settings
     review_line: Context policy details
-  tidy-step.what:
-    outcome: loss
+  tidy-step.folds-into:
+    outcome: mapped
+    how: a-summary-each-time is Gist; one-summary Briefing
     review_group: Settings
-    review_line: Context policy details
+  tidy-step.what:
+    outcome: mapped
+    how: summarise-older is Briefing or Gist, quote-older Extractive; any other move is a note
+    review_group: Settings
+    review_line: tidy-steps
   tool.actions:
     outcome: carried
   tool.available-when:
@@ -2129,42 +2317,72 @@ fields:
     outcome: loss
     review_group: Instructions
     review_line: Prompt variants
-  voice.hears-with:
-    outcome: loss
+  voice.calls-last-at-most:
+    outcome: mapped
+    how: the longest session, in seconds
     review_group: Settings
-    review_line: Voice
+  voice.hangs-up-after:
+    outcome: mapped
+    how: the idle silence that ends the call
+    review_group: Settings
+  voice.hears-with:
+    outcome: mapped
+    how: the speech-to-text deployment, found by the pin's alias
+    review_group: Settings
   voice.keeps-the-audio:
     outcome: loss
     review_group: Settings
     review_line: Voice
   voice.languages:
-    outcome: loss
+    outcome: mapped
+    how: the speech-to-text and text-to-speech language; Bud takes one, and more is a note
     review_group: Settings
-    review_line: Voice
+    review_line: voice-languages
   voice.may-be-interrupted:
-    outcome: loss
+    outcome: mapped
+    how: Interruption on or off
     review_group: Settings
-    review_line: Voice
+  voice.opens-with:
+    outcome: mapped
+    how: a static greeting
+    review_group: Settings
   voice.pipeline:
-    outcome: loss
+    outcome: mapped
+    how: Bud's voice hears, thinks and speaks with three models
     review_group: Settings
-    review_line: Voice
+  voice.settings:
+    outcome: mapped
+    how: the rest of Bud's voice block, by its Bud names; another runtime's word is a note
+    review_group: Settings
+    review_line: voice-setting
+  voice.speaking-style:
+    outcome: mapped
+    how: the voice instructions
+    review_group: Settings
   voice.speaks-as:
-    outcome: loss
+    outcome: mapped
+    how: the text-to-speech voice
     review_group: Settings
-    review_line: Voice
+  voice.speaks-at:
+    outcome: mapped
+    how: the text-to-speech speed
+    review_group: Settings
+  voice.speaks-field:
+    outcome: mapped
+    how: the field of a structured answer that is spoken
+    review_group: Settings
   voice.speaks-with:
-    outcome: loss
+    outcome: mapped
+    how: the text-to-speech deployment, found by the pin's alias
     review_group: Settings
-    review_line: Voice
   voice.talking:
     outcome: loss
     review_group: Settings
     review_line: Voice
   voice.turn-ends-after:
-    outcome: loss
+    outcome: mapped
+    how: the silence that ends a turn
     review_group: Settings
-    review_line: Voice
   watch.description:
     outcome: loss
     review_group: Governance

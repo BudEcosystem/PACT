@@ -3,6 +3,98 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-12 — P24: how an agent is called, served, published and talked to (1 December)
+
+A host that runs agents for many callers keeps per agent how hard its model thinks and for how
+long, how long one call may take, how many runs go at once, what its A2A card says, how a voice
+call opens and ends, which arrivals start one run, when a conversation is over, and what a
+request must satisfy before any work starts. None of it had a line in a tree, so each was lost
+on the way out of such a host and back. The same host keeps governance PACT had no words for:
+policies that refuse or tell rather than ask, rules held by the runtime under a name, and rules
+that act on what a message or an answer carries.
+
+### What an author can now write
+
+- **`settings:`**: `thinking:` takes **`minimal`**, **`very-high`** and **`the-model-picks`**
+  beside `none`, `low`, `medium` and `high` (every word but `none` thinks); **`thinking-at-most:`**
+  (a size, out of `max-tokens:`), **`call-times-out-after:`** (one call; a failed call goes to
+  the next model in `model:`) and **`logprobs:`**. A catalogue row's `ignores:` and
+  `ignores-while-thinking:` take the three new keys.
+- **`tool-tries-at-most:`** on an agent: how many times in a row a failing tool is tried,
+  counting the first, before its failure is its answer (2 when unwritten).
+- **`serving:`** on an agent — `runs-at-once-at-most`, `kept-ready-for`, `grows-with-demand`,
+  `runs-per-minute-at-most`, `streams-the-answer` — how the runtime serves it to every caller
+  together. Nothing in it changes one run.
+- **`card:`** on an agent — `skills:` keyed by id (`name`, `description`, `tags`, `examples`,
+  `takes`, `gives`), `made-by: {organisation, website}`, `documentation`, `icon` — which
+  `pact card` publishes as the A2A card's skills, `provider`, `documentationUrl` and
+  `iconUrl`. No line on it is an address `allow-egress:` holds.
+- **`checks-what-it-is-sent:`** on an agent (the rule shapes of `checked-by:`), and
+  **`about:`** on a rule: the one line of the answer, or of what is sent, the rule reads.
+- On a **port**: `same-conversation-when:` takes **`event.<path>`**; **`conversation-ends-after:`**;
+  and, on a port that answers an agent, **`gathers: {arrivals, within, if-some-never-come}`**.
+- On a **context policy**: **`when-longer-than:`** (a size, the same on every model; with
+  `when-full:` whichever comes first); a step **`what: quote-older`**; and **`folds-into:`**
+  (`one-summary`, `a-summary-each-time`) on `summarise-older`.
+- On **`voice:`**: `hears-with:` and `speaks-with:` may be **`{id, alias}`**; **`speaks-at`**,
+  **`opens-with`**, **`speaking-style`** (both with the agent's holes), **`speaks-field`**,
+  **`hangs-up-after`**, **`calls-last-at-most`** and **`settings`** (the speaking runtime's own
+  words).
+- **`description:`** on a policy, and an address on `resource.endpoint:` as well as a name.
+- **Governance.** `policy:` on an agent is a **list** (a bare name still loads). A policy may
+  **`refuse:`** a call (`when`, `because`: the model is told why and the run goes on) or
+  **`tell-a-person:`** about one (a question nobody waits for); each rule, and each
+  `ask-a-person:` rule, takes **`about: the-call | what-it-answered`** and **`applies-when:`**
+  (conditions on the run, as `policy-settings` writes them). A policy or a detector may be
+  **`provided-by: the-runtime`** under its `alias:` — a policy then writes no rules and may say
+  what it **`asks:`**; a detector then has no `looks-like:`. An interceptor **`may:`**
+  `refuse-the-call`, `ask-a-person` and `tell-a-person`, with the sentences `if anything looks
+  like <thing>, stop and say "…"` / `refuse the call and tell the model "…"` / `put <question>
+  to a person and wait` / `… and carry on`, and takes **`applies-when:`**. A tool whose server is
+  a `host-tool` is guarded whole by `tool: <name>`.
+
+### What holds now
+
+- `loader/rules-the-runtime-keeps`, `loader/a-line-only-the-runtime-reads`,
+  `loader/patterns-the-runtime-keeps` and `loader/a-detector-that-recognises-nothing`;
+  `loader/no-such-action-to-guard` on a host tool named with an action; the warning
+  `loader/nobody-waits-for-this` on a question only told; every approval and condition check on
+  `refuse:` and `tell-a-person:` as on `ask-a-person:`; a refused way out counts as guarded for
+  the leak check. The Python runtime carries out a refusal at `step.tool.before` (the call is not
+  made) and at `step.tool.completed` (the answer is not shown), and says an interceptor's ask or
+  tell in `unenforced` rather than skipping it. The language reader takes `…: tell <question>,
+  because …` and `…: refuse, because …`.
+- `loader/a-thinking-budget-with-no-thinking`, and the warnings
+  `loader/thinking-that-leaves-no-room-to-answer` and `loader/a-call-allowed-longer-than-its-run`
+  (`settings.rs`).
+- `loader/ready-for-more-than-it-may-run`, and the warnings
+  `loader/room-to-grow-that-is-not-there` and `loader/a-streamed-answer-read-before-it-is-checked`
+  (`serving.rs`); `limits.at-once-at-most:` on an agent is refused with a fix naming
+  `serving.runs-at-once-at-most:` (`waits.rs`).
+- `loader/a-rule-about-a-line-it-does-not-have`, `loader/about-a-line-nothing-names` and
+  `loader/an-input-rule-about-what-has-not-happened` (`fieldrules.rs`).
+- `loader/gathers-what-never-arrives`, `loader/a-gathering-on-a-workflows-port`, and the warnings
+  `loader/a-gathering-that-outlasts-its-conversation` and
+  `loader/a-repeat-ignored-after-its-conversation-ended` (`arrivals.rs`);
+  `loader/nothing-arrives-at-a-timer` holds `gathers:`, `conversation-ends-after:` and an
+  `event.` key too, and `loader/a-conversation-said-in-words` reads no `event.` key (`ports.rs`).
+- `loader/a-fold-on-a-step-that-folds-nothing` (`tidying.rs`).
+- `loader/speaks-a-line-it-does-not-answer-with`; `loader/a-voice-nobody-hears` is quiet under
+  `pipeline: transcribe-think-speak`; `{id, alias}` on `hears-with:`/`speaks-with:` is held to
+  the model's kind, its voices and `allow-egress:` as the id alone is (`voice.rs`, `egress.rs`).
+- The harness refuses a request that breaks a `checks-what-it-is-sent:` rule before the first
+  model call (`halted: refused-at-the-door`, the rule's `because:` as the output), and a rule's
+  `about:` reads one line (`evals.first_broken`). `ir.AgentSpec` carries `serving`, `card`,
+  `tool_tries_at_most` and `checks_what_it_is_sent`; `ir.PortSpec` `conversation_ends_after` and
+  `gathers`; `VoicePlan` the voice lines; `ContextPolicy` `when_longer_than` and each step's
+  `folds_into`. Pydantic AI takes `call-times-out-after` as `timeout` and `very-high` and
+  `the-model-picks` as `xhigh` and `True`, and its thinking levels come back exactly; OpenAI
+  Agents takes `very-high` as `xhigh` and reports `the-model-picks`. Bud's table has a row for
+  every new field (`an_agent_says_how_its_model_is_called_and_how_it_is_served.rs`,
+  `a_port_gathers_and_a_conversation_ends.rs`, `a_rule_reads_one_line_and_what_is_sent_is_checked.rs`,
+  `tidying_says_how_long_and_what_it_folds_into.rs`, `a_voice_agent_says_how_a_call_goes.rs`,
+  `test_an_agent_says_how_it_is_served.py`, `test_a_tidy_quotes_or_folds.py`).
+
 ## 2026-11 — an agent says how each rule that covers it is applied to it (29 November)
 
 A policy and an interceptor say what they hold; how hard, for whose runs and under which

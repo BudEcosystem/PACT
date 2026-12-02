@@ -237,44 +237,36 @@ _SPEC_NOT_PORTABLE: dict[str, str] = {
 
 #: The `ModelSettings` keys `pydantic_ai_transport._SETTINGS` does NOT name, and
 #: why PACT has no home for each. The transport's table is the authority on the
-#: twelve that DO map; a key in neither (a thirteenth added by an SDK upgrade)
-#: lands in the report as unmapped rather than in silence.
+#: thirteen that DO map; a key in neither (one added by an SDK upgrade) lands in
+#: the report as unmapped rather than in silence.
 _SETTINGS_NOT_PORTABLE: dict[str, str] = {
     k: r.why for k, r in _REGISTRY.through("settings").items() if r.why
 }
 
 #: `Thinking(effort=...)` and PACT's `thinking:`. Pydantic AI's `ThinkingLevel`
-#: is `bool | 'minimal'|'low'|'medium'|'high'|'xhigh'`; PACT's is four words.
-#: `_translated` already goes one way; this is the inverse, and the two spellings
-#: that have no PACT word come back reported rather than rounded.
+#: is `bool | 'minimal'|'low'|'medium'|'high'|'xhigh'`, and every one of them has a
+#: PACT word (P24): `True` is `the-model-picks` and `xhigh` is `very-high`.
+#: `_translated` already goes one way; this is the inverse.
 _THINKING_BACK: dict[Any, str] = {
-    True: "medium",
+    True: "the-model-picks",
     False: "none",
+    "minimal": "minimal",
     "low": "low",
     "medium": "medium",
     "high": "high",
+    "xhigh": "very-high",
 }
 
 
-#: 02P A11: the two Pydantic AI thinking levels PACT has no word for, as the nearest it has.
-_ROUNDED: dict[str, str] = {"minimal": "low", "xhigh": "high"}
-
-
 def _thinking(effort: Any, where: str, report: ImportReport) -> "str | None":
-    """One Pydantic AI thinking level as PACT's `thinking:` word; `minimal` and `xhigh` are
-    rounded to the nearest and the rounding is named, anything else unknown is unmapped."""
+    """One Pydantic AI thinking level as PACT's `thinking:` word, exactly; one this SDK
+    did not have when the table was written is unmapped."""
     key = effort if isinstance(effort, bool) else str(effort)
-    if key in _ROUNDED:
-        report.not_portable[f"{where}.rounded"] = (
-            f"`{key}` is a thinking level PACT has no word for, so it is `{_ROUNDED[key]}`, the nearest "
-            "of PACT's `none`, `low`, `medium`, `high`"
-        )
-        return _ROUNDED[key]
     said = _THINKING_BACK.get(key)
     if said is None:
         report.unmapped[where] = (
             f"`{effort}` is a Pydantic AI thinking level PACT has no word for — its `thinking:` is "
-            "`none`, `low`, `medium`, `high`"
+            "`none`, `minimal`, `low`, `medium`, `high`, `very-high` or `the-model-picks`"
         )
     return said
 
@@ -286,7 +278,7 @@ def _settings_to_pact(
 
     The inverse of `pydantic_ai_transport._SETTINGS`, built by inverting that
     table rather than by writing a second one — so the two can never disagree
-    about which twelve keys cross, which is the whole reason the transport's
+    about which keys cross, which is the whole reason the transport's
     table is a module constant instead of a literal inside a method.
     """
     back = {v: k for k, v in _SETTINGS.items()}
@@ -308,6 +300,14 @@ def _settings_to_pact(
             if said is None:
                 continue
             out["thinking"] = said
+        elif authored == "call-times-out-after":
+            if isinstance(value, bool) or not isinstance(value, (int, float)):
+                report.not_portable[f"{where}.timeout"] = (
+                    "an `httpx.Timeout`: a deadline per phase of one request. PACT's "
+                    "`call-times-out-after:` is one length of time for the whole call"
+                )
+                continue
+            out["call-times-out-after"] = f"{value:g}s"
         elif authored == "tool-choice":
             said = _tool_choice_to_pact(value)
             if said is None:
@@ -1128,7 +1128,7 @@ def _pact_settings_to_model_settings(
             # a named loss for a document that `pact check` printed OK for.
             #
             # This is the sharpest illustration of why decision 5 exists.
-            # `transports/pydantic_ai_transport.py` carries all twelve settings
+            # `transports/pydantic_ai_transport.py` carries every setting it has a key for,
             # including these two, because `direct.model_request` makes ONE call
             # and has no loop to strand — PACT's harness is what comes back for
             # the next step. Hand the loop to the framework and two of the
@@ -1546,6 +1546,7 @@ def _answer_checks(spec: PactAgentSpec, judge: Any = None) -> Any:
     from pydantic_ai.exceptions import UnexpectedModelBehavior
     from pydantic_ai.messages import ModelRequest, ModelResponse, RetryPromptPart, ToolCallPart
 
+    from .answers_fit import fields_of
     from .evals import first_broken
     from .harness import RunResult, Step, ToolCall
 
@@ -1564,7 +1565,13 @@ def _answer_checks(spec: PactAgentSpec, judge: Any = None) -> Any:
             for i, m in enumerate(ctx.messages)
             if isinstance(m, ModelResponse)
         ]
-        answered = RunResult(output=said, steps=steps)
+        # A rule's `about:` (P24) reads one line of the answer: the structured
+        # output's own field, or the line of a reply written in words.
+        plain = None if isinstance(output, str) else _plain(output)
+        answer = plain if isinstance(plain, Mapping) else (
+            fields_of(said, spec.answers_with) if spec.answers_with else {}
+        )
+        answered = RunResult(output=said, steps=steps, answer=dict(answer))
         if judge is None:
             broken = first_broken(spec.checked_by, answered)
         else:

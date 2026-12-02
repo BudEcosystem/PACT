@@ -9,9 +9,12 @@ grammar it follows, so a change to PACT's fields changes the translation in the 
   governance rule files, the settings the workspace sets, and every `alias`.
 * `drafts(document)`: per agent, the Bud-shaped values the workspace alone decides — the
   Instructions, the Settings, native tools, trigger and channel drafts, `GovernanceConfig`
-  drafts, an OpenAPI document per HTTP tool, the A2A card's description, the Knowledge
-  tool's config — and `notes`, one per value left out or changed.
-* `entries(bundles, original)`: the reverse, for export.
+  drafts, an OpenAPI document per HTTP tool, the A2A card, how the agent is served, its voice
+  block, the Knowledge tool's config — and `notes`, one per value left out or changed.
+* `entries(bundles, original)`: the reverse, for export. It writes no `x-bud` (P24's fields
+  hold what it carried), and returns `not_carried`, one line per value the export moved,
+  left out or couldn't carry. Import still reads an earlier export's `x-bud` where a field
+  is absent.
 
 Like every adapter it reads only the loaded document (`pact show`), never an author's files
 (docs/00-THESIS.md, P-1): skill bytes are handed to `entries`. It imports nothing from Bud,
@@ -35,10 +38,10 @@ from ._common import (
 )
 from .export import entries, serialise
 from .governance import governance_sources
-from .instructions import a2a_description, instructions_draft, schema_payload
+from .instructions import card_draft, instructions_draft, schema_payload
 from .models import model_match
 from .ports import channel_drafts, port_facts, trigger_drafts
-from .settings import settings_draft
+from .settings import serving_draft, settings_draft, voice_draft
 from .tools import (
     bind_notes,
     knowledge_tool,
@@ -187,6 +190,7 @@ def drafts(document: Mapping[str, Any], reserved: Iterable[str] = ()) -> dict[st
         settings = settings_draft(document, key, agent)
         notes += settings["notes"]
         native = native_tools_draft(document, key, agent, notes)
+        voice = voice_draft(agent, key, notes)
         openapi = openapi_drafts(document, key, agent, notes)
         notes += bind_notes(document, key, agent)
         gov = governance_sources(document, key, agent, notes)
@@ -201,7 +205,9 @@ def drafts(document: Mapping[str, Any], reserved: Iterable[str] = ()) -> dict[st
             "settings": settings["values"],
             "native_tools": native,
             "knowledge_tool": knowledge_tool(document, agent),
-            "a2a_card": {"description": a2a_description(document, agent, reserved)},
+            "a2a_card": card_draft(document, agent, reserved),
+            "serving": serving_draft(agent),
+            "voice": voice,
             "triggers": trigger_drafts(document, key),
             "channels": channel_drafts(document, key),
             "governance": [

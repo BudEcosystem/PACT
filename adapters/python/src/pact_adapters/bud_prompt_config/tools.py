@@ -360,7 +360,9 @@ def knowledge_tool(
     document: Mapping[str, Any], agent: Mapping[str, Any]
 ) -> "dict[str, Any] | None":
     """The Knowledge tool's config: on for an agent with a knowledge set, Max Passages the
-    largest `passages-at-most`; or an earlier export's `x-bud.knowledge-tool`."""
+    largest `passages-at-most`; or an earlier export's `x-bud.knowledge-tool`. Export no longer
+    writes that block (a knowledge tool with no set is a `not_carried` line), so only a tree
+    exported before P24 carries it."""
     earlier = x_bud(agent).get("knowledge-tool")
     if isinstance(earlier, Mapping):
         return dict(earlier)

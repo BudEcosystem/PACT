@@ -28,7 +28,7 @@ from .moments import FailurePlan, Moment, RegionLimits
 from .detectors import declared_in
 from .rests import rules_of as rests_of
 from .reactions import Reactions
-from .questions import Gate, Rejected, Shape, questions_for
+from .questions import Gate, Rejected, Shape, policies_named, questions_for
 from .suspension import PauseRule
 from .watches import Watches
 from .yes_no import said_yes
@@ -72,7 +72,7 @@ UNBOUNDED_STEPS = 2**31 - 1
 #: key is added there without being added here — the same drift guard the
 #: vocabulary itself has, because a one-entry table is exactly the kind that
 #: goes stale unnoticed.
-TICKS_IN_SETTINGS = frozenset({"parallel-tool-calls"})
+TICKS_IN_SETTINGS = frozenset({"parallel-tool-calls", "logprobs"})
 
 #: The three lines that say where a tool reaches, in the order the schema writes
 #: them — the same order, and the same three names, as `WAYS` in
@@ -598,6 +598,83 @@ class PolicySetting:
         )
 
 
+def _whole_or_none(v: Any) -> "int | None":
+    n = whole(v)
+    return n if n is not None and n >= 1 else None
+
+
+@dataclass(frozen=True)
+class Serving:
+    """How the system that runs an agent serves it to every caller at once (`serving:`,
+    P24). Nothing here changes what one run does; a figure left out is the runtime's."""
+
+    runs_at_once_at_most: "int | None" = None
+    kept_ready_for: "int | None" = None
+    grows_with_demand: bool = False
+    runs_per_minute_at_most: "int | None" = None
+    streams_the_answer: bool = False
+
+    @staticmethod
+    def read(raw: Mapping[str, Any]) -> "Serving":
+        return Serving(
+            runs_at_once_at_most=_whole_or_none(raw.get("runs-at-once-at-most")),
+            kept_ready_for=_whole_or_none(raw.get("kept-ready-for")),
+            grows_with_demand=said_yes(raw.get("grows-with-demand")),
+            runs_per_minute_at_most=_whole_or_none(raw.get("runs-per-minute-at-most")),
+            streams_the_answer=said_yes(raw.get("streams-the-answer")),
+        )
+
+
+@dataclass(frozen=True)
+class CardSkill:
+    """One thing an agent's A2A card says it can be asked to do (`card.skills:`, P24)."""
+
+    #: The key it is written under: the id a caller asks for it by.
+    id: str
+    description: str
+    name: str = ""
+    tags: tuple[str, ...] = ()
+    examples: tuple[str, ...] = ()
+    #: Media types it can be sent, and hands back.
+    takes: tuple[str, ...] = ()
+    gives: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Card:
+    """What an agent's A2A card says beyond its name and description (`card:`, P24). The
+    addresses are published as written and fetched by nothing."""
+
+    skills: tuple[CardSkill, ...] = ()
+    organisation: str = ""
+    website: str = ""
+    documentation: str = ""
+    icon: str = ""
+
+    @staticmethod
+    def read(raw: Mapping[str, Any]) -> "Card":
+        maker = raw.get("made-by") or {}
+        return Card(
+            skills=tuple(
+                CardSkill(
+                    id=str(k),
+                    description=_text(v.get("description", "")),
+                    name=_text(v.get("name", "")) or str(k),
+                    tags=tuple(_as_list(v.get("tags"))),
+                    examples=tuple(_as_list(v.get("examples"))),
+                    takes=tuple(_as_list(v.get("takes"))),
+                    gives=tuple(_as_list(v.get("gives"))),
+                )
+                for k, v in (raw.get("skills") or {}).items()
+                if isinstance(v, Mapping)
+            ),
+            organisation=_text(maker.get("organisation", "")) if isinstance(maker, Mapping) else "",
+            website=_text(maker.get("website", "")) if isinstance(maker, Mapping) else "",
+            documentation=_text(raw.get("documentation", "")),
+            icon=_text(raw.get("icon", "")),
+        )
+
+
 @dataclass(frozen=True)
 class AgentSpec:
     """One agent, reduced to what a transport needs to execute it."""
@@ -677,6 +754,19 @@ class AgentSpec:
     #: How many attempts an answer gets in all — `checks-at-most:`, 2 when the
     #: author wrote `checked-by:` and left this out (the schema's own help).
     checks_at_most: int = 2
+    #: What it is sent must satisfy before any work starts — `checks-what-it-is-sent:`
+    #: (P24), read by the door `checked_by` is, each rule's `about:` one line of what it
+    #: is sent. A request that breaks one is refused and no run starts.
+    checks_what_it_is_sent: tuple[Any, ...] = ()
+    checks_what_it_is_sent_unenforced: tuple[str, ...] = ()
+    #: How many times in a row the model may call a tool that keeps failing, counting
+    #: the first, before the failure is handed back as that tool's answer and the run
+    #: goes on — `tool-tries-at-most:` (P24), 2 when unwritten.
+    tool_tries_at_most: int = 2
+    #: `serving:` (P24), or `None` when the runtime decides.
+    serving: "Serving | None" = None
+    #: `card:` (P24), or `None` when the card lists what the agent uses and its team.
+    card: "Card | None" = None
     #: What the agent can be sent — the author's `accepts:` lines, `{name:
     #: shape}`, the vocabulary `questions.Shape.parse` reads. `{}` when the author
     #: wrote none, which the schema reads as `message: text`. Carried so a runtime
@@ -1052,6 +1142,10 @@ class AgentSpec:
         checked_by, checked_by_unenforced = _read_rules(
             a.get("checked-by"), f"agents/{agent_key}/agent.yaml (checked-by)"
         )
+        sent_rules, sent_unenforced = _read_rules(
+            a.get("checks-what-it-is-sent"),
+            f"agents/{agent_key}/agent.yaml (checks-what-it-is-sent)",
+        )
         knowledge = tuple(
             KnowledgeSpec(
                 name=n,
@@ -1115,6 +1209,11 @@ class AgentSpec:
             checked_by=checked_by,
             checked_by_unenforced=checked_by_unenforced,
             checks_at_most=int(a.get("checks-at-most") or 2),
+            checks_what_it_is_sent=sent_rules,
+            checks_what_it_is_sent_unenforced=sent_unenforced,
+            tool_tries_at_most=_whole_or_none(a.get("tool-tries-at-most")) or 2,
+            serving=Serving.read(a["serving"]) if isinstance(a.get("serving"), Mapping) else None,
+            card=Card.read(a["card"]) if isinstance(a.get("card"), Mapping) else None,
             accepts={str(k): str(v) for k, v in (a.get("accepts") or {}).items()},
             model_for_checking=str(a.get("model-for-checking") or "").strip(),
             pauses=PauseRule.from_document(doc, agent_key),
@@ -1256,7 +1355,8 @@ def _questions_this_agent_puts(doc: dict[str, Any], agent: dict[str, Any]) -> se
     walk(agent)
     for named in _as_list(agent.get("uses")):
         walk((doc.get("tools") or {}).get(named))
-    walk((doc.get("policies") or {}).get(str(agent.get("policy") or "")))
+    for named in policies_named(agent):
+        walk((doc.get("policies") or {}).get(named))
     return out
 
 
@@ -1785,6 +1885,30 @@ def _as_list(v: Any) -> list[str]:
 PORT_CATEGORIES: tuple[str, ...] = ("chat", "email", "tickets", "webhook", "phone", "monitoring")
 
 
+#: `gathering.if-some-never-come` (P24): start with what came, or let it all go. A word
+#: outside these is refused by `pact check` and read as unsaid.
+IF_SOME_NEVER_COME: tuple[str, ...] = ("start-with-what-came", "start-nothing")
+
+
+@dataclass(frozen=True)
+class Gathering:
+    """`port.gathers:` (P24): one run starts only once all of `arrivals` have arrived for the
+    same conversation, the rest `within` the first; `if_some_never_come` is
+    `start-with-what-came` or `start-nothing`."""
+
+    arrivals: tuple[str, ...] = ()
+    within: str = ""
+    if_some_never_come: str = ""
+
+    @staticmethod
+    def read(raw: Mapping[str, Any]) -> "Gathering":
+        return Gathering(
+            arrivals=tuple(_as_list(raw.get("arrivals"))),
+            within=_text(raw.get("within", "")),
+            if_some_never_come=w if (w := _text(raw.get("if-some-never-come", ""))) in IF_SOME_NEVER_COME else "",
+        )
+
+
 @dataclass(frozen=True)
 class PortSpec:
     """One `ports/<name>.yaml`: how the outside world reaches an agent.
@@ -1820,7 +1944,14 @@ class PortSpec:
     arrives_as: tuple[str, ...] = ()
     #: The agent or the workflow that handles what arrives.
     answers: str = ""
+    #: What makes two arrivals one conversation: the words a runtime binds (`thread`), or
+    #: `event.<path>`, a field of what arrives written the `through:` system's way (P24).
     same_conversation_when: tuple[str, ...] = ()
+    #: How long a conversation may go with nothing arriving before the next arrival with
+    #: the same key starts a new one (P24), as written.
+    conversation_ends_after: str = ""
+    #: On a port answering an agent, what has to have arrived before one run starts (P24).
+    gathers: "Gathering | None" = None
     #: What arrives, when it differs from the workflow's own `accepts:`.
     accepts: Mapping[str, str] = field(default_factory=dict)
     #: Workflow inputs filled from what arrived — input to `input.<field>`.
@@ -1882,6 +2013,8 @@ class PortSpec:
             arrives_as=tuple(str(a).strip() for a in _as_list(raw.get("arrives-as"))),
             answers=str(raw.get("answers") or "").strip(),
             same_conversation_when=tuple(_as_list(raw.get("same-conversation-when"))),
+            conversation_ends_after=_text(raw.get("conversation-ends-after", "")),
+            gathers=Gathering.read(raw["gathers"]) if isinstance(raw.get("gathers"), Mapping) else None,
             who_can_reach_it=tuple(_as_list(raw.get("who-can-reach-it"))),
             remembers=Facts.of(raw.get("remembers")),
             accepts=_shapes(raw.get("accepts")),

@@ -35,7 +35,11 @@ pub fn check(root: &Node, diags: &mut Diagnostics) {
     walk(root, &declared, diags);
     if let Some(detectors) = root.get("detectors").and_then(Node::as_map) {
         for (name, entry) in detectors {
-            patterns_of(name, &entry.node, diags);
+            // A detector the runtime keeps has no patterns here to hold; one
+            // that writes some anyway is `runtimekept.rs`'s to say.
+            if !crate::runtimekept::kept_by_the_runtime(&entry.node) {
+                patterns_of(name, &entry.node, diags);
+            }
         }
     }
 }

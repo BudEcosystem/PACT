@@ -1182,6 +1182,13 @@ class Wait:
     asked_as: str = ""
 
 
+#: `policy.provided-by` / `detector.provided-by` (P24): the runtime keeps it.
+THE_RUNTIME = "the-runtime"
+#: `about:` on a policy rule (P24): before the call, or on what it answered.
+THE_CALL = "the-call"
+WHAT_IT_ANSWERED = "what-it-answered"
+
+
 @dataclass(frozen=True)
 class Gate(MappingABC):
     """Which question to put about which thing — one entry per RULE, not per tool.
@@ -1225,6 +1232,16 @@ class Gate(MappingABC):
     #: carries with no offset is read in, so it can be held against a date
     #: (`conditions.holds`). `None`: such an argument cannot be told, and stops.
     zone: str | None = None
+    #: `refuse:` rules (P24), by the tool each is about: calls never made, or
+    #: answers never shown to the model.
+    refusals: Mapping[str, tuple["Rule", ...]] = field(default_factory=dict)
+    #: `tell-a-person:` rules (P24), by tool: a person is put the question and
+    #: nothing waits.
+    tells: Mapping[str, tuple["Rule", ...]] = field(default_factory=dict)
+    #: `ask-a-person:` rules with `about: what-it-answered` (P24), by tool: the
+    #: call runs and what came back waits for a yes. Kept out of `rules`, which
+    #: stop a call before it is made.
+    held_after: Mapping[str, tuple["Rule", ...]] = field(default_factory=dict)
 
     # -- the mapping face, for the things that have one rule ----------------
 
@@ -1418,6 +1435,47 @@ class Gate(MappingABC):
             )
         )
 
+    def _firing(
+        self, rules: "Mapping[str, tuple[Rule, ...]]", name: str, args: Mapping[str, Any],
+        about: str,
+    ) -> tuple["Rule", ...]:
+        """The rules of one kind about this call that hold for it, by `about:`.
+
+        Read through the predicate an approval rule is decided by
+        ([`Rule.stops_on`]), so a line means the same thing whether it asks,
+        refuses or tells. A rule naming one action is left alone by a call
+        that says no action, as [`_stops`] leaves it."""
+        return tuple(
+            r for r in rules.get(name) or ()
+            if r.about == about and r.decidable(args) and r.stops_on(args, zone=self.zone)
+        )
+
+    def refused(self, name: str, args: Mapping[str, Any], about: str = THE_CALL) -> str | None:
+        """What the model is told in place of this call (or of what it answered),
+        when a `refuse:` rule holds for it; `None` when none does (P24)."""
+        fired = self._firing(self.refusals, name, args, about)
+        return fired[0].refusal if fired else None
+
+    def told(
+        self, name: str, args: Mapping[str, Any], about: str = THE_CALL
+    ) -> tuple["Rule", ...]:
+        """The `tell-a-person:` rules that hold for this call (P24)."""
+        return self._firing(self.tells, name, args, about)
+
+    def holds_answer(self, name: str, args: Mapping[str, Any]) -> "Rule | None":
+        """The `ask-a-person` rule about what this call answered that holds for
+        it (P24) — the narrowest, as [`for_call`] chooses — or `None`."""
+        fired = self._firing(self.held_after, name, args, WHAT_IT_ANSWERED)
+        return max(fired, key=lambda r: r.narrowness) if fired else None
+
+    def told_questions(self) -> tuple["Question", ...]:
+        """Every question a `tell-a-person:` rule puts, once each."""
+        seen: dict[str, Question] = {}
+        for rules in self.tells.values():
+            for r in rules:
+                seen.setdefault(r.question.name, r.question)
+        return tuple(seen.values())
+
     def only_for(self, reason: str) -> "Gate":
         """The same gate, holding only the rules written for ONE kind of wait.
 
@@ -1493,7 +1551,9 @@ class Gate(MappingABC):
         for a connection nobody had granted (§7.14 gap (1), measured).
         """
         return replace(
-            self, rules={k: tuple(replace(r, gates=False) for r in v) for k, v in self.rules.items()}
+            self,
+            rules={k: tuple(replace(r, gates=False) for r in v) for k, v in self.rules.items()},
+            held_after={},
         )
 
 
@@ -1561,6 +1621,15 @@ class Rule:
     #: per workspace. The count is the runtime's to keep (a store across runs);
     #: a runtime that keeps none asks every time, which asks more, never less.
     first_times: int | None = None
+    #: `about:` (P24): `the-call`, acted on before it is made, or
+    #: `what-it-answered`, acted on what came back.
+    about: str = THE_CALL
+    #: A `refuse:` rule's `because:` (P24) — what the model is told in place of
+    #: an answer. Empty on a rule that asks or tells.
+    refusal: str = ""
+    #: `applies-when:` (P24), `[{fact, op, value, presence}]` in the runtime's
+    #: own words, carried as written; nothing here evaluates them.
+    applies_when: tuple[Mapping[str, Any], ...] = ()
 
     def decidable(self, args: Mapping[str, Any]) -> bool:
         """Can PACT tell, from THIS call, whether this rule applies?
@@ -1807,15 +1876,28 @@ def policies_over(
 
     Name order, so two runs of two ports gate in the same sequence.
     """
-    named = str(agent.get("policy") or "").strip()
+    named = set(policies_named(agent))
     out: list[tuple[str, Mapping[str, Any]]] = []
     for key, policy in sorted((doc.get("policies") or {}).items()):
         if not isinstance(policy, Mapping):
             continue
         covers = str(policy.get("applies-to") or "the-agents-that-name-it").strip()
-        if key == named or covers == "every-agent":
+        if key in named or covers == "every-agent":
             out.append((key, policy))
     return out
+
+
+def policies_named(agent: Mapping[str, Any]) -> list[str]:
+    """The policies an agent's `policy:` line names (P24): one or several, and a
+    bare name is the one-element list it means."""
+    written = agent.get("policy")
+    items = written if isinstance(written, (list, tuple)) else [written]
+    return [str(n).strip() for n in items if n is not None and str(n).strip()]
+
+
+def kept_by_the_runtime(policy: Mapping[str, Any]) -> bool:
+    """Whether a policy's rules are the runtime's own (`provided-by: the-runtime`)."""
+    return str(policy.get("provided-by") or "").strip() == THE_RUNTIME
 
 
 @dataclass(frozen=True)
@@ -1954,6 +2036,12 @@ def questions_for(
     """
     agent = (doc.get("agents") or {}).get(agent_key) or {}
     out: dict[str, list[Rule]] = {}
+    held_after: dict[str, list[Rule]] = {}
+    refusals: dict[str, list[Rule]] = {}
+    tells: dict[str, list[Rule]] = {}
+    #: What this runtime cannot hold of what the policies say (P24), each a
+    #: sentence for `RunResult.unenforced`.
+    unsaid: list[str] = []
     problems: list[str] = []
 
     def named(name: str, where: str) -> Question | None:
@@ -2001,8 +2089,65 @@ def questions_for(
               effects=effects_of(doc),
               first_times=raw.get("first-times") if isinstance(raw.get("first-times"), int) else None,
           )
+          rule = replace(
+              rule, about=_about_of(raw), applies_when=_applies_when(raw),
+          )
+          if rule.applies_when:
+              unsaid.append(_applied_always(policy_name, "ask-a-person", source, raw))
+          # A rule about what a call ANSWERED does not stop the call: it holds
+          # what came back, so it is kept apart from the rules that gate.
+          into = held_after if rule.about == WHAT_IT_ANSWERED else out
           for about in dict.fromkeys(_things_named(raw.get("when"))):
-              add(about, rule)
+              into.setdefault(about, []).append(rule)
+
+        # P24. Calls that are never made, and calls a person hears about while
+        # the run goes on — read beside the asks, through the same `Rule` and so
+        # the same predicate, so a `when:` means one thing in all three lists.
+        for raw in policy.get("refuse") or []:
+            if not isinstance(raw, Mapping):
+                continue
+            atoms = tuple(a for a in (raw.get("when") or []) if isinstance(a, Mapping))
+            refusal = Rule(
+                Question(name="", asks="", answer={}), atoms,
+                may_read=_inspects_of(doc), effects=effects_of(doc),
+                about=_about_of(raw), applies_when=_applies_when(raw),
+                refusal=str(raw.get("because") or "").strip(),
+            )
+            if refusal.applies_when:
+                unsaid.append(_applied_always(policy_name, "refuse", source, raw))
+            for about in dict.fromkeys(_things_named(raw.get("when"))):
+                refusals.setdefault(about, []).append(refusal)
+        for raw in policy.get("tell-a-person") or []:
+            if not isinstance(raw, Mapping):
+                continue
+            q = named(str(raw.get("question") or ""), f"the {agent_key} rules that tell a person")
+            if q is None:
+                continue
+            atoms = tuple(a for a in (raw.get("when") or []) if isinstance(a, Mapping))
+            tell = Rule(
+                replace(q, because=str(raw.get("because") or "").strip()), atoms,
+                may_read=_inspects_of(doc), effects=effects_of(doc),
+                about=_about_of(raw), applies_when=_applies_when(raw),
+            )
+            if tell.applies_when:
+                unsaid.append(_applied_always(policy_name, "tell-a-person", source, raw))
+            for about in dict.fromkeys(_things_named(raw.get("when"))):
+                tells.setdefault(about, []).append(tell)
+
+    # A policy the RUNTIME keeps (P24) covers this agent and writes no rules:
+    # this harness keeps no policies of its own, so nothing it would hold is
+    # held, and the run says so before the first model call.
+    for policy_name, policy in policies_over(doc, agent):
+        if kept_by_the_runtime(policy):
+            alias = str(policy.get("alias") or "").strip()
+            file, line = locate(source, "policies", "policy", policy_name, "provided-by")
+            unsaid.append(
+                f"{file}:{line}: the policy '{policy_name}' is kept by the runtime that runs "
+                f"this, under the name '{alias}', and this run keeps no policy by that name — "
+                f"nothing it holds was held here. fix: run this agent where '{alias}' is "
+                f"kept, or write its rules in `policies/{policy_name}.yaml` and take "
+                f"`provided-by: the-runtime` off."
+            )
 
     # `needs-a-person: yes` on an action — the same rule, written in one line
     # (F17). It is built HERE, beside the long form and out of the same `Rule`,
@@ -2116,7 +2261,50 @@ def questions_for(
     # that assembles a gate itself may still have something to report before a
     # run starts, and because the run reads both through one channel.
     zone = str(doc.get("time-zone") or "").strip() or None
-    return Gate({k: tuple(v) for k, v in out.items()}, (), _actions_of(doc), zone)
+    return Gate(
+        {k: tuple(v) for k, v in out.items()},
+        tuple(dict.fromkeys(unsaid)),
+        _actions_of(doc),
+        zone,
+        refusals={k: tuple(v) for k, v in refusals.items()},
+        tells={k: tuple(v) for k, v in tells.items()},
+        held_after={k: tuple(v) for k, v in held_after.items()},
+    )
+
+
+def _about_of(raw: Mapping[str, Any]) -> str:
+    """A rule's `about:` (P24): `what-it-answered`, or `the-call` when unwritten."""
+    said = str(raw.get("about") or "").strip()
+    return WHAT_IT_ANSWERED if said == WHAT_IT_ANSWERED else THE_CALL
+
+
+def _applies_when(raw: Mapping[str, Any]) -> tuple[Mapping[str, Any], ...]:
+    """A rule's `applies-when:` (P24), each condition as written."""
+    return tuple(
+        {k: w[k] for k in ("fact", "op", "value", "presence") if k in w}
+        for w in raw.get("applies-when") or ()
+        if isinstance(w, Mapping)
+    )
+
+
+def _applied_always(
+    policy_name: str, kind: str, source: "Path | None", raw: Mapping[str, Any]
+) -> str:
+    """The sentence for a rule whose `applies-when:` this run cannot read (P24).
+
+    The facts are the runtime's own words, and nothing here knows a run's
+    channel or a user's role — so the rule is applied to every run, which holds
+    more than was written rather than less, and the run says so."""
+    file, line = locate(source, "policies", "policy", policy_name, "applies-when")
+    facts = ", ".join(
+        f"`{w.get('fact')}`" for w in _applies_when(raw) if w.get("fact")
+    ) or "the run"
+    return (
+        f"{file}:{line}: a `{kind}` rule in '{policy_name}' applies only when {facts} "
+        f"says so, in the runtime's own words, and this run cannot read them — it was "
+        f"applied to every run. fix: nothing to type; the runtime that knows those facts "
+        f"applies it as written."
+    )
 
 
 def _actions_of(doc: Mapping[str, Any]) -> dict[str, tuple[str, ...]]:

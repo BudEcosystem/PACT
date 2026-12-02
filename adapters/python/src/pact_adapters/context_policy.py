@@ -573,6 +573,11 @@ def parse_amount(
 # ─────────────────────────────────────────────────────────────── the policy
 
 
+#: `tidy-step.folds-into`, word by word; the first is the default.
+ONE_SUMMARY = "one-summary"
+A_SUMMARY_EACH_TIME = "a-summary-each-time"
+
+
 @dataclass(frozen=True)
 class Step:
     what: str
@@ -580,6 +585,10 @@ class Step:
     amount: Amount | None = None
     #: For `drop-parts`: which kind of content, read out of `applies-to`.
     part: PartKind | None = None
+    #: For `summarise-older` (P24): `one-summary`, rewritten each time with the last
+    #: carried in, or `a-summary-each-time`, one more per tidy with the oldest
+    #: shortened to a line.
+    folds_into: str = ONE_SUMMARY
 
 
 #: What `drop-parts` can be told to remove, in the author's own words. Derived
@@ -592,6 +601,9 @@ class ContextPolicy:
     name: str
     description: str = ""
     when_full: float = 0.9
+    #: `when-longer-than:` (P24), in tokens: a length the same on every model. With
+    #: `when_full` beside it, tidying starts at whichever comes first.
+    when_longer_than: int | None = None
     pins: Pins = field(default_factory=Pins)
     steps: tuple[Step, ...] = ()
     summarised_by: str = ""
@@ -680,12 +692,22 @@ class ContextPolicy:
                         ),
                     )
                 )
-            steps.append(Step(what=what, applies_to=applies_to, amount=amount, part=part))
+            folds = str(entry.get("folds-into") or "").strip()
+            steps.append(
+                Step(
+                    what=what,
+                    applies_to=applies_to,
+                    amount=amount,
+                    part=part,
+                    folds_into=folds if folds == A_SUMMARY_EACH_TIME else ONE_SUMMARY,
+                )
+            )
 
         return ContextPolicy(
             name=name,
             description=str(raw.get("description") or ""),
             when_full=_share(raw.get("when-full"), default=0.9),
+            when_longer_than=_size(raw.get("when-longer-than")),
             pins=Pins(tuple(pins)),
             steps=tuple(steps),
             summarised_by=str(raw.get("summarised-by") or ""),
@@ -694,6 +716,19 @@ class ContextPolicy:
             ),
             problems=tuple(problems),
         )
+
+
+def _size(raw: Any) -> int | None:
+    """`24k`, `1m` or `24000`, in tokens; `None` for anything the schema would refuse."""
+    if raw is None or isinstance(raw, bool):
+        return None
+    text = str(raw).strip().lower().replace(",", "").replace("_", "")
+    scale = {"k": 1_000, "m": 1_000_000}.get(text[-1:], 1)
+    try:
+        size = int(round(float(text[:-1] if scale > 1 else text) * scale))
+    except ValueError:
+        return None
+    return size if size > 0 else None
 
 
 def _part_of(phrase: str) -> PartKind | None:
@@ -805,7 +840,9 @@ class Tidier:
 
     @property
     def threshold(self) -> int:
-        return max(1, int(self.budget * self.policy.when_full))
+        full = max(1, int(self.budget * self.policy.when_full))
+        longest = self.policy.when_longer_than
+        return min(full, longest) if longest else full
 
     def needed(self, messages: Sequence[Message]) -> bool:
         return bool(messages) and self.measure(messages) > self.threshold
@@ -971,6 +1008,8 @@ class Tidier:
             return self._drop(step, messages)
         if step.what == "summarise-older":
             return self._summarise(step, messages)
+        if step.what == "quote-older":
+            return self._quote(step, messages)
         if step.what == "keep-recent-only":
             return self._keep_recent(step, messages)
         return messages, f"`{step.what}` is not a tidying move PACT knows; skipped"
@@ -1041,7 +1080,17 @@ class Tidier:
             return messages, f"could not summarise: no summariser was supplied{named}"
 
         older, recent = split_forward(messages, self._tail_size(step, messages))
-        previous, older = _take_checkpoint(older)
+        earlier: list[Message] = []
+        if step.folds_into == A_SUMMARY_EACH_TIME:
+            # Each tidy writes a summary of its own, so none carries the last in:
+            # the earlier ones stay where they are, the oldest cut to a line.
+            while older and older[0].checkpoint:
+                earlier.append(older.pop(0))
+            if earlier:
+                earlier[0] = _to_a_line(earlier[0])
+            previous = ""
+        else:
+            previous, older = _take_checkpoint(older)
         pinned = self.policy.pins.select(older)
         # A pinned message is not summarised away — it moves to the tail
         # verbatim, ahead of the recent window.
@@ -1077,7 +1126,49 @@ class Tidier:
                 f"cannot read — add a `drop-parts` step naming `pictures` or "
                 f"`audio` if they should go"
             )
-        return [head, *held, *recent], note
+        return [*earlier, head, *held, *recent], note
+
+    def _quote(self, step: Step, messages: list[Message]) -> tuple[list[Message], str]:
+        """Keep, word for word, the passages of older messages that bear on the
+        latest ones, and let the rest go (P24). No model is called: a passage
+        bears on the latest messages when it shares a word with them that is
+        not one of the commonest.
+
+        What is kept becomes one checkpoint at the head, quoted, so no later
+        step summarises it back. Pictures and voice messages ride along, for the
+        reason `_summarise` gives, and a pin outranks the step as always.
+        """
+        older, recent = split_forward(messages, self._tail_size(step, messages))
+        lead: list[Message] = []
+        if older and older[0].checkpoint:
+            lead.append(older.pop(0))
+        pinned = self.policy.pins.select(older)
+        held = [m for i, m in enumerate(older) if i in pinned]
+        letting_go = [m for i, m in enumerate(older) if i not in pinned]
+        if not letting_go:
+            return messages, ""
+        wanted = _words_of(" ".join(m.text() for m in recent))
+        quoted = [
+            passage
+            for m in letting_go
+            for passage in _passages(m.text())
+            if wanted & _words_of(passage)
+        ]
+        carried = tuple(
+            p for m in letting_go for p in m.parts if p.kind in (PartKind.IMAGE, PartKind.AUDIO)
+        )
+        if not quoted and not carried:
+            return [*lead, *held, *recent], f"quoted nothing from {len(letting_go)} older message(s)"
+        head = Message(
+            role="assistant",
+            parts=(
+                Part(PartKind.TEXT, "\n".join(f"> {q}" for q in quoted)),
+                *carried,
+            ),
+            checkpoint=True,
+        )
+        note = f"quoted {len(quoted)} passage(s) from {len(letting_go)} older message(s)"
+        return [*lead, head, *held, *recent], note
 
     def _keep_recent(self, step: Step, messages: list[Message]) -> tuple[list[Message], str]:
         """Keep the tail, by size, count, or landmark — and keep every pin.
@@ -1211,6 +1302,30 @@ def _repair_pairing(messages: list[Message], pins: Pins, notes: list[str]) -> li
             f"{orphan_calls} call(s) with no result"
         )
     return out
+
+
+def _to_a_line(summary: Message) -> Message:
+    """A summary cut to its first line, still a checkpoint."""
+    first = next((line.strip() for line in summary.text().splitlines() if line.strip()), "")
+    return replace(summary, parts=(Part(PartKind.TEXT, first),))
+
+
+#: Words too common to say two passages are about the same thing.
+_COMMON = frozenset(
+    "about after again also been before being could does doing done from have having "
+    "here into just like more most much only other over said same should some such "
+    "than that their them then there these they this those very want were what when "
+    "where which while will with would your yours".split()
+)
+
+
+def _words_of(text: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9][a-z0-9'-]{3,}", text.casefold()) if w not in _COMMON}
+
+
+def _passages(text: str) -> list[str]:
+    """A message's text as sentences and lines, each as written."""
+    return [p.strip() for p in re.split(r"(?<=[.!?])\s+|\n+", text) if p.strip()]
 
 
 def _take_checkpoint(messages: list[Message]) -> tuple[str, list[Message]]:

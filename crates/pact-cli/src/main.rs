@@ -1965,6 +1965,15 @@ fn validate_leaving_out(
         // P21: an agent's settings for a rule file, held to the files that
         // really cover it.
         pact_loader::policysettings::check(root, &mut diags);
+        // P24: a policy or a detector the runtime keeps writes nothing the
+        // runtime keeps, and one in this file writes nothing only it reads.
+        pact_loader::runtimekept::check(root, &mut diags);
+        // P24: how an agent is served, held line against line; a tidying step
+        // that folds nothing; and a rule about one line, held to the lines an
+        // agent says it answers with or is sent.
+        pact_loader::serving::check(root, &mut diags);
+        pact_loader::tidying::check(root, &mut diags);
+        pact_loader::fieldrules::check(root, &mut diags);
         pact_loader::closed_world::check(root, &schema, &mut diags);
         pact_loader::termination::check(root, &mut diags);
         pact_loader::exactly_once::check(root, &mut diags);
@@ -2126,7 +2135,7 @@ fn validate_leaving_out(
         // an event or the clock, with reminders, deadlines and the zone a time
         // is read in — and, the other way round, what only a workflow reads
         // written where an agent reads it.
-        pact_loader::waits::check(root, &mut diags);
+        pact_loader::waits::check(root, &schema, &mut diags);
         // And what arrives at a port and which run it reaches (02W §2.9, R23
         // and R44 reopened): the key of a case, a wait that hears an event,
         // the inputs an arrival fills.

@@ -19,23 +19,31 @@ _FILES = ("documents", "file")
 
 
 @lru_cache(maxsize=1)
-def _builtin() -> dict[str, Any]:
+def _shipped() -> dict[str, Any]:
+    """PACT's shipped catalogue file, read once."""
     try:
         data = yaml.safe_load(Path(BUILTIN_CATALOGUE).read_text(encoding="utf-8")) or {}
     except OSError:
         return {}
-    return dict(data.get("models") or {})
+    return dict(data) if isinstance(data, Mapping) else {}
+
+
+def _builtin() -> dict[str, Any]:
+    return dict(_shipped().get("models") or {})
+
+
+def _rows_of(document: "Mapping[str, Any] | None") -> dict[str, Any]:
+    extra = (document or {}).get("models")
+    if isinstance(extra, Mapping) and isinstance(extra.get("models"), Mapping):
+        extra = extra["models"]
+    return {k: v for k, v in extra.items() if isinstance(v, Mapping)} if isinstance(extra, Mapping) else {}
 
 
 def catalogue(document: "Mapping[str, Any] | None" = None) -> dict[str, Any]:
     """PACT's shipped catalogue, plus the rows a workspace added (`models/catalog.yaml`,
     which the loader prints under `models`)."""
     rows = dict(_builtin())
-    extra = (document or {}).get("models")
-    if isinstance(extra, Mapping) and isinstance(extra.get("models"), Mapping):
-        extra = extra["models"]  # the loader prints the whole file: `{version?, models: {...}}`
-    if isinstance(extra, Mapping):
-        rows.update({k: v for k, v in extra.items() if isinstance(v, Mapping)})
+    rows.update(_rows_of(document))  # the loader prints the whole file: `{version?, models: {...}}`
     return rows
 
 
@@ -162,3 +170,23 @@ def catalogue_id_for(
         if want in names_of(mid, catalogue(document)):
             return mid
     return None
+
+
+def rows_by_name(document: "Mapping[str, Any] | None" = None) -> dict[str, Mapping[str, Any]]:
+    """Every catalogue row by its id and each of its `also-known-as` names, the shipped rows first and the
+    workspace's over them: the lookup the loader's settings, voice and model-kind checks make
+    (`crates/pact-loader/src/modelkinds.rs`, `catalogue`)."""
+    out: dict[str, Mapping[str, Any]] = {}
+    for rows in (_builtin(), _rows_of(document)):
+        for name, row in rows.items():
+            if not isinstance(row, Mapping):
+                continue
+            for n in [name, *as_list(row.get("also-known-as"))]:
+                if str(n).strip():
+                    out[str(n).strip()] = row
+    return out
+
+
+def default_model(document: "Mapping[str, Any] | None" = None) -> "str | None":
+    """The model an agent that pins none runs on: the workspace catalogue's `default:`, else PACT's shipped one."""
+    return workspace_default(document) or (str(_shipped().get("default") or "").strip() or None)

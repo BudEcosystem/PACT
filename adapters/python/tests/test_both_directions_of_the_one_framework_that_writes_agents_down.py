@@ -204,17 +204,19 @@ def test_what_a_spec_file_actually_carries() -> None:
     assert agent["uses"] == ["web-search"]
 
 
-def test_the_four_model_settings_pact_has_no_key_for_are_named() -> None:
+def test_the_model_settings_pact_has_no_key_for_are_named() -> None:
     """`ModelSettings` is wider than PACT's closed `settings:` group.
 
-    The transport's `_SETTINGS` names twelve; this SDK's `ModelSettings` carries
-    sixteen. The other four are reported by name, and `logit_bias` carries the
+    The transport's `_SETTINGS` names thirteen; this SDK's `ModelSettings` carries
+    sixteen. The other three are reported by name, and `logit_bias` carries the
     reason that makes the refusal a decision rather than a gap: its keys are
     tokeniser ids, so the same block means something different on the next model
-    — it is not portable by construction.
+    — it is not portable by construction. `timeout` crosses (P24): it is how long
+    one call may take, `call-times-out-after:`.
     """
-    _, report = from_pydantic_ai_spec(SPEC_FIXTURE)
-    assert "model_settings.timeout" in report.not_portable
+    agent, report = from_pydantic_ai_spec(SPEC_FIXTURE)
+    assert agent["settings"]["call-times-out-after"] == "30s"
+    assert "model_settings.timeout" not in report.not_portable
     assert "model_settings.logit_bias" in report.not_portable
     assert "tokeniser" in report.not_portable["model_settings.logit_bias"]
 

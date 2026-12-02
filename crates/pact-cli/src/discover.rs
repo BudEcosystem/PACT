@@ -353,7 +353,11 @@ pub(crate) fn absolutise(p: &Utf8Path) -> Option<Utf8PathBuf> {
 /// it needs HERE is enough to decide, and enough to fetch the rest by.
 fn governance(a: &Node) -> J {
     let mut o = Map::new();
-    o.insert("policy".into(), text(a, "policy").unwrap_or(J::Null));
+    // One name stays a name and several a list, as written (P24).
+    o.insert(
+        "policy".into(),
+        a.get("policy").map(Node::to_json).unwrap_or(J::Null),
+    );
     o.insert(
         "context-policy".into(),
         text(a, "context-policy").unwrap_or(J::Null),
@@ -442,9 +446,16 @@ pub fn agent_card(found: &Found, agent_key: &str, base_url: &str) -> Option<J> {
         return None;
     }
     let name = a.get("name").and_then(Node::as_str).unwrap_or(agent_key);
+    let written = a.get("card");
 
     let mut skills = Vec::new();
-    if let Some(J::Array(items)) = Some(uses(a)) {
+    // P24: skills written on `card:` are the card's skills; the ones read off
+    // `uses:` and `team:` stand in only where none are written.
+    if let Some(own) = written.and_then(|c| c.get("skills")).and_then(Node::as_map) {
+        for (id, entry) in own {
+            skills.push(card_skill(id, &entry.node));
+        }
+    } else if let Some(J::Array(items)) = Some(uses(a)) {
         for u in items {
             if let J::String(s) = u {
                 let mut sk = Map::new();
@@ -456,7 +467,11 @@ pub fn agent_card(found: &Found, agent_key: &str, base_url: &str) -> Option<J> {
             }
         }
     }
-    for member in team(a) {
+    let derived = written
+        .and_then(|c| c.get("skills"))
+        .and_then(Node::as_map)
+        .is_none();
+    for member in team(a).into_iter().filter(|_| derived) {
         if let J::String(m) = member {
             let mut sk = Map::new();
             sk.insert("id".into(), J::String(format!("handoff:{m}")));
@@ -479,11 +494,59 @@ pub fn agent_card(found: &Found, agent_key: &str, base_url: &str) -> Option<J> {
         J::String(format!("{base_url}/pact/{agent_key}")),
     );
     card.insert("skills".into(), J::Array(skills));
+    if let Some(maker) = written.and_then(|c| c.get("made-by")) {
+        let mut provider = Map::new();
+        if let Some(organisation) = text(maker, "organisation") {
+            provider.insert("organization".into(), organisation);
+        }
+        if let Some(website) = text(maker, "website") {
+            provider.insert("url".into(), website);
+        }
+        card.insert("provider".into(), J::Object(provider));
+    }
+    for (line, key) in [("documentation", "documentationUrl"), ("icon", "iconUrl")] {
+        if let Some(address) = written.and_then(|c| text(c, line)) {
+            card.insert(key.into(), address);
+        }
+    }
     let mut meta = Map::new();
     meta.insert("source".into(), J::String("pact".into()));
     meta.insert("capabilities".into(), capabilities(a));
     card.insert("metadata".into(), J::Object(meta));
     Some(J::Object(card))
+}
+
+/// One skill written on `card.skills:`, in the shape an A2A card gives it:
+/// `takes:` and `gives:` are its `inputModes` and `outputModes`.
+fn card_skill(id: &str, written: &Node) -> J {
+    let words = |line: &str| -> Vec<J> {
+        match written.get(line).map(|n| &n.value) {
+            Some(Value::List(items)) => items
+                .iter()
+                .filter_map(|w| w.as_str().map(|s| J::String(s.trim().to_string())))
+                .collect(),
+            Some(Value::Str(s)) => vec![J::String(s.trim().to_string())],
+            _ => Vec::new(),
+        }
+    };
+    let mut sk = Map::new();
+    sk.insert("id".into(), J::String(id.to_string()));
+    sk.insert(
+        "name".into(),
+        text(written, "name").unwrap_or_else(|| J::String(id.to_string())),
+    );
+    sk.insert(
+        "description".into(),
+        text(written, "description").unwrap_or(J::String(String::new())),
+    );
+    sk.insert("tags".into(), J::Array(words("tags")));
+    for (line, key) in [("examples", "examples"), ("takes", "inputModes"), ("gives", "outputModes")] {
+        let said = words(line);
+        if !said.is_empty() {
+            sk.insert(key.into(), J::Array(said));
+        }
+    }
+    J::Object(sk)
 }
 
 /// The agent's `model:` as ids, in order: one id, a fallback list, or nothing.

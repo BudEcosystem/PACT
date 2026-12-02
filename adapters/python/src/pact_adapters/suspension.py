@@ -683,6 +683,13 @@ class Suspension:
     #: it has to be the one that stopped the run, not one worked out later.
     #: Empty for every other wait.
     reached: dict[str, Any] = field(default_factory=dict)
+    #: For a run parked because a content rule held what a moment carried for a
+    #: person (P24): `moment`, the words as they stood (`content`), the
+    #: `question` put, the `key` it is answered under and, at
+    #: `step.message.after`, the stage the words were going on to (`next`). A
+    #: yes lets exactly those words on; the model is not asked again. Empty for
+    #: every other wait.
+    held: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         check_reason(self.reason)
@@ -766,6 +773,7 @@ class Suspension:
             from_members={k: list(v) for k, v in self.from_members.items()},
             budget=dict(self.budget),
             reached=dict(self.reached),
+            held=dict(self.held),
         )
 
     # -- crossing a process boundary ---------------------------------------
@@ -819,6 +827,8 @@ class Suspension:
                 "from-members": self.from_members,
                 "budget": self.budget,
                 "reached": self.reached,
+                # Only on a held wait, so every other record reads as it did.
+                **({"held": self.held} if self.held else {}),
             },
             sort_keys=True,
         )
@@ -872,6 +882,7 @@ class Suspension:
             from_members={str(k): list(v) for k, v in (d.get("from-members") or {}).items()},
             budget={str(k): float(v) for k, v in (d.get("budget") or {}).items()},
             reached=dict(d.get("reached") or {}),
+            held={str(k): str(v) for k, v in (d.get("held") or {}).items()},
         )
 
 

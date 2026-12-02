@@ -116,12 +116,21 @@ def test_the_powers_a_rule_may_take_are_a_closed_list_with_no_general_escape() -
     # carried program — declared, fingerprinted, and refused unless it is `pure`
     # — so what it does is as readable as the instructions beside it. None of the
     # five is "run this code", which is the cascade this test exists to keep out.
+    #
+    # EIGHT with P24. `refuse-the-call` keeps a call from being made, or its
+    # answer from being shown, and tells the model a sentence the author wrote;
+    # `ask-a-person` and `tell-a-person` put a named question from `questions:`.
+    # Each is a named effect on what the moment carries, with its words in the
+    # file — none of them runs anything the author did not write down.
     assert set(may["choices"]) == {
         "hide-values",
         "stop-the-run",
         "send-elsewhere",
         "change-the-answer",
         "change-the-request",
+        "refuse-the-call",
+        "ask-a-person",
+        "tell-a-person",
     }, "a new power here needs its own argument, not a passing test"
     for choice in may["choices"]:
         assert not any(w in choice for w in ("code", "script", "run-", "eval", "exec")), (

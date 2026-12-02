@@ -9,7 +9,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 #: The draft format's version. budapp accepts only versions it knows, so a change to any
 #: payload's shape is a new number, never an edit in place.
-BUD_DRAFT_VERSION = 1
+BUD_DRAFT_VERSION = 2
 
 
 def envelope(kind: str, payload: Any) -> dict[str, Any]:
@@ -102,6 +102,44 @@ def seconds(value: Any) -> "int | None":
         total += int(float(number) * mult)
         found = True
     return total if found else None
+
+
+_MILLIS = {"ms": 0.001, "msec": 0.001, "msecs": 0.001, "millisecond": 0.001, "milliseconds": 0.001}
+
+
+def duration_seconds(value: Any) -> "float | None":
+    """A PACT duration as seconds, a fraction kept: `2500ms`, `30s`, `1h 30m`, `2 hours`, or a bare
+    number of seconds. `None` for anything else."""
+    if value is None or isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        return float(value)
+    s = str(value).strip().lower()
+    total = 0.0
+    found = False
+    for number, unit in re.findall(r"(\d+(?:\.\d+)?)\s*([a-z]*)", s):
+        mult = _MILLIS.get(unit) or _UNITS.get(unit or "s")
+        if mult is None:
+            return None
+        total += float(number) * mult
+        found = True
+    return total if found else None
+
+
+def duration_text(secs: Any) -> "str | None":
+    """Seconds as a PACT duration: `30s`, or `2500ms` when there's a fraction of a second. `None` for nothing,
+    zero or less."""
+    if secs is None or isinstance(secs, bool):
+        return None
+    try:
+        value = float(secs)
+    except (TypeError, ValueError):
+        return None
+    if value <= 0:
+        return None
+    if value.is_integer():
+        return f"{int(value)}s"
+    return f"{max(1, round(value * 1000))}ms"
 
 
 def as_list(value: Any) -> list[Any]:

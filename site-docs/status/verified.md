@@ -12,14 +12,14 @@ from an earlier document.
 
 | Claim | Value | How to check |
 |---|---|---|
-| Rust tests | **1770** | `cargo test --workspace` |
-| Adapter tests | **3678** | `cd adapters/python && uv run pytest tests/ -q` |
-| Total | **5,448** | both of the above |
+| Rust tests | **1811** | `cargo test --workspace` |
+| Adapter tests | **3780** | `cd adapters/python && uv run pytest tests/ -q` |
+| Total | **5,591** | both of the above |
 | TypeScript type-checks | clean | `cd adapters/typescript && npx tsc --noEmit` |
 | Lints | clean | `cargo clippy --all-targets` |
 | Worked example loads | 541 settings | `cargo run -p pact-cli -- check examples/refund-desk` |
-| Schema kinds | **77** | `python3 -c "import yaml;print(len(yaml.safe_load(open('spec/schema.yaml'))['groups']))"` |
-| Fields that resolve a name | **78** | `grep -cE '^\s*names:' spec/schema.yaml` |
+| Schema kinds | **83** | `python3 -c "import yaml;print(len(yaml.safe_load(open('spec/schema.yaml'))['groups']))"` |
+| Fields that resolve a name | **79** | `grep -cE '^\s*names:' spec/schema.yaml` |
 
 ## What is proven, and what "proven" means
 

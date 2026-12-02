@@ -63,6 +63,9 @@ use pact_doc::Node;
 /// mailbox, the same person, one private conversation.
 pub const SAME_CONVERSATION_WORDS: [&str; 4] = ["thread", "channel", "sender", "direct-message"];
 
+/// How a `same-conversation-when:` entry names a field of what arrives (P24).
+pub const EVENT: &str = "event.";
+
 /// The settings only a timer can carry, in the order they read in a file and in
 /// the specification.
 ///
@@ -276,26 +279,57 @@ pub fn check(document: &Node, schema: &pact_schema::Schema, diags: &mut Diagnost
 }
 
 /// `arrives-as:` names what the system sends, and a timer is sent nothing: the
-/// clock starts its runs.
+/// clock starts its runs. So nothing arrives for `gathers:` to wait for, no
+/// arrival keeps a conversation going for `conversation-ends-after:` to end,
+/// and no `event.<path>` of `same-conversation-when:` has an event to read (P24).
 fn nothing_arrives_at_a_timer(name: &str, port: &Node, diags: &mut Diagnostics) {
-    let Some(entry) = port.as_map().and_then(|m| m.get("arrives-as")) else {
-        return;
-    };
-    diags.push(Diagnostic::error(
-        "loader/nothing-arrives-at-a-timer",
-        entry.key_span.clone().merge(&entry.node.span),
-        format!(
-            "'{name}' is a timer, so nothing arrives at it for `arrives-as:` to name: the clock \
-             starts its runs."
+    for (line, says) in [
+        ("arrives-as", "for `arrives-as:` to name"),
+        ("gathers", "for `gathers:` to wait for"),
+        (
+            "conversation-ends-after",
+            "to keep a conversation going, so `conversation-ends-after:` ends nothing",
         ),
-        "Delete the `arrives-as:` line, or make the port a conversation, an event or an \
-         inbound call and take `every:` off."
-            .to_string(),
-    ));
+    ] {
+        let Some(entry) = port.as_map().and_then(|m| m.get(line)) else {
+            continue;
+        };
+        diags.push(Diagnostic::error(
+            "loader/nothing-arrives-at-a-timer",
+            entry.key_span.clone().merge(&entry.node.span),
+            format!("'{name}' is a timer, so nothing arrives at it {says}: the clock starts its runs."),
+            format!(
+                "Delete the `{line}:` line, or make the port a conversation, an event or an \
+                 inbound call and take `every:` off."
+            ),
+        ));
+    }
+    for said in port
+        .get("same-conversation-when")
+        .map(crate::workflows::list)
+        .unwrap_or_default()
+    {
+        let Some(path) = said.as_str().map(str::trim).filter(|s| s.starts_with(EVENT)) else {
+            continue;
+        };
+        diags.push(Diagnostic::error(
+            "loader/nothing-arrives-at-a-timer",
+            said.span.clone(),
+            format!(
+                "'{name}' is a timer, so no event arrives at it for `{path}` to read: the clock \
+                 starts its runs."
+            ),
+            format!(
+                "Delete `{path}` from `same-conversation-when:`, or make the port a conversation, \
+                 an event or an inbound call and take `every:` off."
+            ),
+        ));
+    }
 }
 
 /// On a port that answers an agent, a `same-conversation-when:` entry a runtime
-/// cannot bind: anything but [`SAME_CONVERSATION_WORDS`].
+/// cannot bind: anything but [`SAME_CONVERSATION_WORDS`] and an `event.<path>`,
+/// a field of what arrives written the `through:` system's way (P24).
 ///
 /// A WARNING. The sentence still means something to a person, and every port
 /// written before the words existed said it this way (`they are in the same
@@ -316,7 +350,7 @@ fn a_conversation_said_in_words(document: &Node, name: &str, port: &Node, diags:
         let Some(words) = said.as_str().map(str::trim) else {
             continue;
         };
-        if SAME_CONVERSATION_WORDS.contains(&words) {
+        if SAME_CONVERSATION_WORDS.contains(&words) || words.starts_with(EVENT) {
             continue;
         }
         let nearest = SAME_CONVERSATION_WORDS

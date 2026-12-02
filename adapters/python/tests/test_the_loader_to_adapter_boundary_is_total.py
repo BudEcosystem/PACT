@@ -48,14 +48,14 @@ IR = REPO / "adapters/python/src/pact_adapters/ir.py"
 #: `test_every_field_has_a_reader.py` where the only-shrinks rule applies.
 CONSUMED_ELSEWHERE: dict[str, str] = {
     "needs": "`resolve.needs_of` — model admissibility, at resolve time, not "
-             "run time. An adapter that filtered the catalogue would need the "
-             "workspace, which invariant P-1 says it never sees",
+    "run time. An adapter that filtered the catalogue would need the "
+    "workspace, which invariant P-1 says it never sees",
     "variants": "`resolve.strategies_of` — the portability strategies, read by "
-                "the resolver for the same reason as `needs:`",
+    "the resolver for the same reason as `needs:`",
     "evals": "`evals.Case.from_document` and `evals.bar_of` — the suite grades "
-             "a run; it is not something a run carries",
+    "a run; it is not something a run carries",
     "accepts": "`egress.py` — the input shapes decide whether binding an `stt` "
-               "role leaves the workspace, which is a check and not a run",
+    "role leaves the workspace, which is a check and not a run",
 }
 
 #: Workspace-level keys. `AgentSpec` is ONE AGENT, so most of these are read by
@@ -80,8 +80,8 @@ WORKSPACE_KEYS: dict[str, str] = {
     "learning": "`learning.Permissions.from_document` — the improvement gate",
     "evals": "`evals.py` — the suite",
     "ports": "DELEGATED to the host: a port is a way IN to a run (a schedule, an "
-             "inbound call), so nothing inside a run reads one. `pact waits` "
-             "publishes the schedule for whatever drives it",
+    "inbound call), so nothing inside a run reads one. `pact waits` "
+    "publishes the schedule for whatever drives it",
 }
 
 
@@ -90,7 +90,10 @@ def document() -> dict[str, Any]:
     if not PACT_BIN.exists():
         pytest.skip("build the CLI first: cargo build -p pact-cli")
     out = subprocess.run(
-        [str(PACT_BIN), "show", str(EXAMPLE)], capture_output=True, text=True, check=True
+        [str(PACT_BIN), "show", str(EXAMPLE)],
+        capture_output=True,
+        text=True,
+        check=True,
     )
     return json.loads(out.stdout)
 
@@ -129,7 +132,7 @@ class _Watched(dict):
 def _keys_a_load_reads(document: dict, agent: str) -> set[str]:
     """Which of the agent's own keys a real `from_document` touches."""
     seen: set[str] = set()
-    doc = json.loads(json.dumps(document))          # a copy, so nothing is shared
+    doc = json.loads(json.dumps(document))  # a copy, so nothing is shared
     doc["agents"][agent] = _Watched(doc["agents"][agent], seen)
     AgentSpec.from_document(doc, agent, source=EXAMPLE)
     return seen
@@ -195,7 +198,9 @@ def test_nothing_is_excused_that_the_loader_no_longer_emits(document: dict) -> N
     ghost_agents = sorted(set(CONSUMED_ELSEWHERE) - agent_keys)
     assert not ghost_agents, f"excused but not emitted on any agent: {ghost_agents}"
 
-    ghost_workspace = sorted(set(WORKSPACE_KEYS) - set(document) - {"name", "description"})
+    ghost_workspace = sorted(
+        set(WORKSPACE_KEYS) - set(document) - {"name", "description"}
+    )
     assert not ghost_workspace, f"excused but not emitted at the top: {ghost_workspace}"
 
 
@@ -213,22 +218,22 @@ def test_every_spec_field_that_holds_authored_state_is_filled_from_the_document(
     spec = AgentSpec.from_document(document, "refund-desk", source=EXAMPLE)
     #: Fields no document fills, each because the host or the run supplies it.
     from_the_host = {
-        "workspace",        # where the tree was loaded from
-        "skills",           # built from `uses:` against the workspace's `skills:`
-        "tools",            # same, against `tools:`
-        "request_keys",     # derived from the tools' `same-request-key:`
-        "chain",            # built from the workspace's `interceptors:`
-        "asking",           # built from the workspace's `policies:`
-        "model_for_checking",   # authored, and empty in this example
-        "answers_with_mode",    # authored, and empty in this example
+        "workspace",  # where the tree was loaded from
+        "skills",  # built from `uses:` against the workspace's `skills:`
+        "tools",  # same, against `tools:`
+        "request_keys",  # derived from the tools' `same-request-key:`
+        "chain",  # built from the workspace's `interceptors:`
+        "asking",  # built from the workspace's `policies:`
+        "model_for_checking",  # authored, and empty in this example
+        "answers_with_mode",  # authored, and empty in this example
         # Authored, and this example writes none: its answer is read back by
         # the `careful` loop's `re-read` stage and by a person, not by rules.
         "checked_by",
         # What `checked-by:` wrote that no runtime can carry out: empty when
         # every rule reads, and the example writes no rule at all.
         "checked_by_unenforced",
-        "settings",         # authored, and this example writes none
-        "pauses",           # authored, and this example writes none
+        "settings",  # authored, and this example writes none
+        "pauses",  # authored, and this example writes none
         # Authored, and this example writes none — deliberately. The D14 core is
         # at its bound of 26 files and `knowledge/` is counted by neither that
         # ceiling nor the showcase one, so putting a corpus here would be growth
@@ -320,9 +325,9 @@ def test_every_spec_field_that_holds_authored_state_is_filled_from_the_document(
         # read is `test_a_shape_is_built_on_by_list_name_and_optional.py`.
         "shapes",
         "time_zone",
-        "unbounded",        # an owner's, and this example keeps its step limit
-        "detectors",        # authored, and this example declares none
-        "rests",            # authored, and this example rests no tool
+        "unbounded",  # an owner's, and this example keeps its step limit
+        "detectors",  # authored, and this example declares none
+        "rests",  # authored, and this example rests no tool
         # Authored (docs/98 WP-11), and no member of this example's team uses an
         # action that gets hidden values. What proves the line reaches the spec
         # and keeps a lead's placeholders for its member is
@@ -334,6 +339,16 @@ def test_every_spec_field_that_holds_authored_state_is_filled_from_the_document(
         # is `test_a_plugin_the_agent_can_do_without_is_named_on_unenforced.py`
         # over `examples/plugin-desk/`, the example that exists for it.
         "plugins",
+        # Authored (P24), and this example writes none: how a host serves the agent
+        # to every caller at once and what its A2A card says beyond `uses:` and
+        # `team:` are lines a host exporting its own agents writes, and the example
+        # was written by hand for no host; it checks nothing it is sent, and holds
+        # its answer with the `careful` loop instead. What proves each reaches the
+        # spec is `test_an_agent_says_how_it_is_served.py`.
+        "serving",
+        "card",
+        "checks_what_it_is_sent",
+        "checks_what_it_is_sent_unenforced",
     }
     empty: list[str] = []
     for f in dataclass_fields(spec):

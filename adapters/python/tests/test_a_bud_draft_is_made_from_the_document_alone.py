@@ -36,7 +36,7 @@ def test_every_result_is_an_envelope_with_the_draft_version():
     doc = _doc(instructions="Hi")
     for env in (bud.facts(doc), bud.drafts(doc)):
         assert set(env) == {"bud_draft_version", "kind", "payload"}
-        assert env["bud_draft_version"] == 1
+        assert env["bud_draft_version"] == 2
 
 
 def test_holes_become_jinja_and_a_reserved_name_takes_the_suffix():

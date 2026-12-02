@@ -334,12 +334,13 @@ def test_the_tools_a_capability_brings_are_not_the_authors() -> None:
 
 
 @pytest.mark.parametrize(
-    ("effort", "word"), [("minimal", "low"), ("xhigh", "high")]
+    ("effort", "word"),
+    [("minimal", "minimal"), ("xhigh", "very-high"), (True, "the-model-picks"), (False, "none")],
 )
-def test_a_thinking_level_pact_has_no_word_for_is_rounded_and_said(effort: str, word: str) -> None:
+def test_every_thinking_level_comes_across_as_it_was_set(effort: "str | bool", word: str) -> None:
     block, report = from_pydantic_ai_spec({"name": "desk", "capabilities": [{"Thinking": effort}]})
     assert block["settings"] == {"thinking": word}
-    assert f"`{effort}`" in report.not_portable["capabilities.Thinking.rounded"]
+    assert not any("Thinking" in k for k in report.not_portable)
     assert report.unmapped == {}
 
 
