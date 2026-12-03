@@ -16,7 +16,7 @@ steps:
       answered: work
   work:
     does: each
-    over: input.tasks
+    over: latest-update.tasks
     keeps-taking: yes
     identified-by: [id]
     limits:
