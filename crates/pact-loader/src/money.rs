@@ -781,7 +781,11 @@ struct Ungated {
     who: BTreeSet<String>,
 }
 
-/// Every `<tool>` and `<tool>/<action>` this agent's approval policy names.
+/// Every `<tool>` and `<tool>/<action>` this agent's approval policies stand in
+/// front of: an `ask-a-person` rule, or a `refuse` rule — a call that is never
+/// made moves no money and sends nothing out (P24). Only a rule about the call
+/// itself: one `about: what-it-answered` acts once the call has been made, and a
+/// `tell-a-person` rule lets it through.
 ///
 /// `None` means *say nothing about this agent*: its `policy:` line points at a
 /// policy this workspace has not got, which `names: policies` reports where the
@@ -789,28 +793,24 @@ struct Ungated {
 /// answer and a real one — an empty set, because nothing guards anything.
 pub(crate) fn guarded_by(agent: &Node, policies: Option<&Map>) -> Option<BTreeSet<String>> {
     let mut guarded = BTreeSet::new();
-    let named = agent
-        .get("policy")
-        .and_then(Node::as_str)
-        .map(str::trim)
-        .unwrap_or("");
+    let named = crate::policysettings::named_policies(agent);
     let Some(all) = policies else {
         return Some(guarded);
     };
-    if !named.is_empty() && all.get(named).is_none() {
+    if named.iter().any(|n| all.get(n).is_none()) {
         // The `policy:` line points at nothing. `names: policies` reports that
         // where the author typed it; saying anything about money here as well
         // would be a second message about one mistake.
         return None;
     }
     for (key, entry) in all {
-        if !covers(&entry.node, key, named) {
+        if !covers(&entry.node, key, &named) {
             continue;
         }
-        let Some(rules) = entry.node.get("ask-a-person").and_then(Node::as_list) else {
-            continue;
-        };
-        for rule in rules {
+        for (list, rule) in crate::approvals::call_rules(&entry.node) {
+            if list == crate::approvals::TELL || !crate::approvals::about_the_call(rule) {
+                continue;
+            }
             let Some(whens) = rule.get("when").and_then(Node::as_list) else {
                 continue;
             };
@@ -826,12 +826,12 @@ pub(crate) fn guarded_by(agent: &Node, policies: Option<&Map>) -> Option<BTreeSe
 
 /// Whether one policy covers one agent.
 ///
-/// Two ways, and the second was missing everywhere: the policy the agent NAMES,
+/// Two ways, and the second was missing everywhere: a policy the agent NAMES,
 /// and any policy saying `applies-to: every-agent`. Approval was bound per-agent
 /// and opt-in, which is the polarity `interceptor.applies-to` exists to correct
 /// — and here the surface is money, not a leaked card number.
-pub(crate) fn covers(policy: &Node, key: &str, named_by_the_agent: &str) -> bool {
-    if key == named_by_the_agent {
+pub(crate) fn covers(policy: &Node, key: &str, named_by_the_agent: &[String]) -> bool {
+    if named_by_the_agent.iter().any(|n| n == key) {
         return true;
     }
     policy

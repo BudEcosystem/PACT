@@ -9,7 +9,7 @@ cargo run -p pact-cli -- check examples/refund-desk
 ```
 
 ```
-OK — examples/refund-desk loaded cleanly (498 settings).
+OK — examples/refund-desk loaded cleanly (541 settings).
 ```
 
 That example is a supervisor agent, two specialists, MCP tools, a written refund
@@ -33,7 +33,7 @@ requires it, and deleting it leaves a working agent.
 
 - **[What do you write?](concepts/what.md)**
   Files. One rule — *a directory is a field; a field may be a directory* —
-  and 72 kinds you never have to memorise.
+  and 83 kinds you never have to memorise.
 
 </div>
 
@@ -47,11 +47,11 @@ so plainly rather than leaving it to be discovered.
 
 | | |
 |---|---|
-| Tests | **5,394** — 1733 Rust, 3661 adapter |
-| Schema kinds | **72** |
+| Tests | **5,606** — 1817 Rust, 3789 adapter |
+| Schema kinds | **83** |
 | Framework targets | **7**, over 2 runtimes |
 | Eve capabilities accounted for | **101 of 101** |
-| Worked example | 43 files, 498 settings, 1 payload script |
+| Worked example | 43 files, 541 settings, 1 payload script |
 
 !!! note "How to check any claim on this site"
     Every page cites the command or the `file:line` behind it. If a claim has no
@@ -68,7 +68,7 @@ so plainly rather than leaving it to be discovered.
   [Gaps and blockers](status/gaps.md), in that order
 - **Comparing with Vercel Eve?** [Compared to Eve](status/eve.md) — a measured
   comparison, including where Eve is better
-- **Building on it?** [The 72 kinds](reference/kinds.md) and
+- **Building on it?** [The 83 kinds](reference/kinds.md) and
   [Adapters](reference/adapters.md)
 
 ---

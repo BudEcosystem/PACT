@@ -27,7 +27,7 @@ says so in `why` with `pipeline` empty, rather than quietly taking turns.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Mapping
 
 from .limits import seconds
@@ -65,6 +65,23 @@ class VoicePlan:
     keeps_the_audio: str = "no"
     #: How the pipeline was decided, in one sentence, for the run's report.
     why: str = ""
+    #: The host's own names for what serves `hears_with` and `speaks_with`, when the
+    #: line was written `{id, alias}` (P24).
+    hears_with_alias: str = ""
+    speaks_with_alias: str = ""
+    #: How fast it speaks, as a share of the speaking model's own pace; `None` for its own.
+    speaks_at: "float | None" = None
+    #: What it says first, and how it should sound on every spoken turn, unfilled: their
+    #: holes are the agent's own and are filled as its instructions are.
+    opens_with: str = ""
+    speaking_style: str = ""
+    #: The line of `answers-with:` that is spoken; `""` speaks the whole answer.
+    speaks_field: str = ""
+    #: `hangs-up-after:` and `calls-last-at-most:` in seconds, or `None` for the runtime's.
+    hangs_up_after: "float | None" = None
+    calls_last_at_most: "float | None" = None
+    #: The speaking runtime's own settings, as written; PACT reads none of them.
+    settings: Mapping[str, Any] = field(default_factory=dict)
 
 
 def _hears_and_speaks(row: "ModelEntry | None") -> bool:
@@ -104,8 +121,10 @@ def plan_for(
     if said not in PIPELINES:
         said = "pact-picks"
     duplex = TALKING.get(str(voice.get("talking") or "takes-turns").strip(), False)
-    models = agent.get("model")
-    own = (models[0] if isinstance(models, list) and models else models) or catalogue.default
+    from .ir import model_ids
+
+    pinned = model_ids(agent.get("model"))
+    own = (pinned[0] if pinned else "") or catalogue.default
     own = str(own or "")
 
     def first(kind: str) -> str:
@@ -125,7 +144,30 @@ def plan_for(
                 return e.name
         return ""
 
+    def pinned_by(line: str) -> tuple[str, str]:
+        written = voice.get(line)
+        if isinstance(written, Mapping):
+            return str(written.get("id") or ""), str(written.get("alias") or "")
+        return str(written or ""), ""
+
+    def number(line: str) -> "float | None":
+        try:
+            return float(voice[line]) if voice.get(line) is not None else None
+        except (TypeError, ValueError):
+            return None
+
+    hears_alias = pinned_by("hears-with")[1]
+    speaks_alias = pinned_by("speaks-with")[1]
     common = dict(
+        speaks_at=number("speaks-at"),
+        opens_with=str(voice.get("opens-with") or ""),
+        speaking_style=str(voice.get("speaking-style") or ""),
+        speaks_field=str(voice.get("speaks-field") or "").strip(),
+        hangs_up_after=seconds(voice.get("hangs-up-after")) if voice.get("hangs-up-after") else None,
+        calls_last_at_most=(
+            seconds(voice.get("calls-last-at-most")) if voice.get("calls-last-at-most") else None
+        ),
+        settings=dict(voice.get("settings") or {}) if isinstance(voice.get("settings"), Mapping) else {},
         speaks_as=str(voice.get("speaks-as") or ""),
         languages=tuple(str(x) for x in (voice.get("languages") or [])),
         duplex=duplex,
@@ -158,13 +200,15 @@ def plan_for(
             ),
             **common,
         )
-    hears = str(voice.get("hears-with") or "") or first("transcription")
-    speaks = str(voice.get("speaks-with") or "") or first("speech")
+    hears = pinned_by("hears-with")[0] or first("transcription")
+    speaks = pinned_by("speaks-with")[0] or first("speech")
     return VoicePlan(
         pipeline="transcribe-think-speak",
         hears_with=hears,
+        hears_with_alias=hears_alias,
         thinks_with=own,
         speaks_with=speaks,
+        speaks_with_alias=speaks_alias,
         why=(
             f"`{hears}` turns speech into words, `{own}` answers, and `{speaks}` speaks it"
             + ("" if said == "transcribe-think-speak" else "; PACT picked them")

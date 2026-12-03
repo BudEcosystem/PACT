@@ -153,11 +153,13 @@ pub mod dialect;
 pub mod effects;
 pub mod exactly_once;
 pub mod failures;
+pub mod fieldrules;
 pub mod fill;
 pub mod firstfile;
 pub mod handover;
 pub mod hardware;
 pub mod holes;
+pub mod hosttools;
 pub mod interfaces;
 pub mod jinja;
 pub mod kindfiles;
@@ -167,8 +169,10 @@ pub mod money;
 pub mod origins;
 pub mod phrases;
 pub mod picked;
+pub mod pins;
 pub mod plugins;
 pub mod policy;
+pub mod policysettings;
 pub mod ports;
 pub mod pots;
 pub mod programs;
@@ -179,8 +183,11 @@ pub mod redaction;
 pub mod remote;
 pub mod report;
 pub mod review;
+pub mod runtimekept;
 pub mod schedules;
+pub mod serving;
 pub mod settings;
+pub mod skillnames;
 pub mod snapshots;
 pub mod stopping;
 pub mod suites;
@@ -188,6 +195,7 @@ pub mod teams;
 pub mod teamwork;
 pub mod templates;
 pub mod termination;
+pub mod tidying;
 pub mod turns;
 pub mod unnamed;
 pub mod values;
@@ -803,6 +811,45 @@ impl Loader {
             ),
         };
 
+        // P23. A skill folder is an Agent Skills bundle, and Agent Skills lets a skill carry any other files beside
+        // SKILL.md (a `core/` package its scripts import, a `requirements.txt`). Read as fields, each became an
+        // unknown one (`'core' is not something a skill can have`) and the folder couldn't load. Entries whose name
+        // is no field of `skill` are carried instead as the skill's `files`, verbatim and by path, the way an
+        // attachment folder is: named, typed, sized and fingerprinted, never opened.
+        let is_skill = self_file
+            .as_ref()
+            .is_some_and(|sf| sf.path.file_name() == Some(policy::SKILL_SELF_FILE));
+        let mut extras = std::collections::BTreeSet::new();
+        let candidates: Vec<Candidate> = if is_skill {
+            candidates
+                .into_iter()
+                .filter(|c| {
+                    if policy::SKILL_FIELDS.contains(&c.key.as_str()) {
+                        return true;
+                    }
+                    if let Some(n) = c.path.file_name() {
+                        extras.insert(n.to_string());
+                    }
+                    false
+                })
+                .collect()
+        } else {
+            candidates
+        };
+        if !extras.is_empty() {
+            let mut files = Vec::new();
+            self.walk_payload_only(dir, dir, &mut files, diags, 0, Some(&extras));
+            files.sort_by(|a, b| a.path.cmp(&b.path));
+            let node = Node::new(
+                Value::Payload(Payload {
+                    root: self.relative(dir),
+                    files,
+                }),
+                Span::whole_file(dir),
+            );
+            base.insert(policy::SKILL_FILES_FIELD.to_string(), Span::whole_file(dir), node);
+        }
+
         for cand in candidates {
             // A field defined by the self file AND by a sibling entry is
             // ambiguous. Refuse rather than pick (T7).
@@ -1034,6 +1081,20 @@ impl Loader {
         diags: &mut Diagnostics,
         depth: usize,
     ) {
+        self.walk_payload_only(root, dir, out, diags, depth, None);
+    }
+
+    /// [`Loader::walk_payload`], keeping only the top-level entries named in `only` (P23: a skill folder's other
+    /// files are carried with every check the attachment walk makes, and nothing else of the folder is).
+    fn walk_payload_only(
+        &self,
+        root: &Utf8Path,
+        dir: &Utf8Path,
+        out: &mut Vec<FileRef>,
+        diags: &mut Diagnostics,
+        depth: usize,
+        only: Option<&std::collections::BTreeSet<String>>,
+    ) {
         if depth >= MAX_DIR_DEPTH {
             diags.push(Diagnostic::error(
                 "loader/too-deep",
@@ -1084,6 +1145,9 @@ impl Loader {
             let Ok(name) = entry.file_name().into_string() else {
                 continue;
             };
+            if only.is_some_and(|keep| !keep.contains(&name)) {
+                continue;
+            }
             let path = dir.join(&name);
 
             // Asked FIRST, and answering on its own — the order

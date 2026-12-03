@@ -5,9 +5,10 @@ import:
   mapped:
   - refund-policy
   - refund-policy.description
+  - refund-policy.license
   - refund-policy.name
   - refund-policy/references
   not-portable:
-  - refund-policy.license
+  - refund-policy.version
 held-elsewhere:
   carried as a Skills directory, both ways: adapters/python/tests/test_skills_cross_as_a_directory.py::test_a_trees_skills_go_out_as_a_directory_and_come_back_the_same

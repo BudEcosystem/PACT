@@ -231,14 +231,7 @@ pub fn inventory(found: &Found) -> J {
     // outside), `closed` for `[]`, `listed` otherwise. A consumer deciding
     // whether to run this tree somewhere reads it here; an absent line and an
     // empty list are opposite answers and were both simply not in the index.
-    let boundary = crate::egress::Boundary::read(doc);
-    let mut egress = Map::new();
-    egress.insert("boundary".into(), J::String(boundary.word().into()));
-    egress.insert(
-        "allows".into(),
-        J::Array(boundary.roles().iter().cloned().map(J::String).collect()),
-    );
-    root_obj.insert("egress".into(), J::Object(egress));
+    root_obj.insert("egress".into(), crate::egress::Boundary::read(doc).to_json());
     root_obj.insert("digest".into(), J::String(pact_doc::digest(doc)));
     // Each workflow's two digests (02W §7.2): what a waiting run is pinned to,
     // so an edit elsewhere in the workspace leaves it free to resume.
@@ -328,7 +321,7 @@ fn observed_path(entry: &Entry, root: &Utf8Path) -> J {
 /// projection name a file PACT was never allowed to read. Lexical `..` removal
 /// differs from the resolved answer only when a shortcut sits in the path — and
 /// inside a workspace the loader has refused every one of those already.
-fn absolutise(p: &Utf8Path) -> Option<Utf8PathBuf> {
+pub(crate) fn absolutise(p: &Utf8Path) -> Option<Utf8PathBuf> {
     let joined = if p.is_absolute() {
         p.to_owned()
     } else {
@@ -360,7 +353,11 @@ fn absolutise(p: &Utf8Path) -> Option<Utf8PathBuf> {
 /// it needs HERE is enough to decide, and enough to fetch the rest by.
 fn governance(a: &Node) -> J {
     let mut o = Map::new();
-    o.insert("policy".into(), text(a, "policy").unwrap_or(J::Null));
+    // One name stays a name and several a list, as written (P24).
+    o.insert(
+        "policy".into(),
+        a.get("policy").map(Node::to_json).unwrap_or(J::Null),
+    );
     o.insert(
         "context-policy".into(),
         text(a, "context-policy").unwrap_or(J::Null),
@@ -449,9 +446,16 @@ pub fn agent_card(found: &Found, agent_key: &str, base_url: &str) -> Option<J> {
         return None;
     }
     let name = a.get("name").and_then(Node::as_str).unwrap_or(agent_key);
+    let written = a.get("card");
 
     let mut skills = Vec::new();
-    if let Some(J::Array(items)) = Some(uses(a)) {
+    // P24: skills written on `card:` are the card's skills; the ones read off
+    // `uses:` and `team:` stand in only where none are written.
+    if let Some(own) = written.and_then(|c| c.get("skills")).and_then(Node::as_map) {
+        for (id, entry) in own {
+            skills.push(card_skill(id, &entry.node));
+        }
+    } else if let Some(J::Array(items)) = Some(uses(a)) {
         for u in items {
             if let J::String(s) = u {
                 let mut sk = Map::new();
@@ -463,7 +467,11 @@ pub fn agent_card(found: &Found, agent_key: &str, base_url: &str) -> Option<J> {
             }
         }
     }
-    for member in team(a) {
+    let derived = written
+        .and_then(|c| c.get("skills"))
+        .and_then(Node::as_map)
+        .is_none();
+    for member in team(a).into_iter().filter(|_| derived) {
         if let J::String(m) = member {
             let mut sk = Map::new();
             sk.insert("id".into(), J::String(format!("handoff:{m}")));
@@ -486,6 +494,21 @@ pub fn agent_card(found: &Found, agent_key: &str, base_url: &str) -> Option<J> {
         J::String(format!("{base_url}/pact/{agent_key}")),
     );
     card.insert("skills".into(), J::Array(skills));
+    if let Some(maker) = written.and_then(|c| c.get("made-by")) {
+        let mut provider = Map::new();
+        if let Some(organisation) = text(maker, "organisation") {
+            provider.insert("organization".into(), organisation);
+        }
+        if let Some(website) = text(maker, "website") {
+            provider.insert("url".into(), website);
+        }
+        card.insert("provider".into(), J::Object(provider));
+    }
+    for (line, key) in [("documentation", "documentationUrl"), ("icon", "iconUrl")] {
+        if let Some(address) = written.and_then(|c| text(c, line)) {
+            card.insert(key.into(), address);
+        }
+    }
     let mut meta = Map::new();
     meta.insert("source".into(), J::String("pact".into()));
     meta.insert("capabilities".into(), capabilities(a));
@@ -493,16 +516,47 @@ pub fn agent_card(found: &Found, agent_key: &str, base_url: &str) -> Option<J> {
     Some(J::Object(card))
 }
 
+/// One skill written on `card.skills:`, in the shape an A2A card gives it:
+/// `takes:` and `gives:` are its `inputModes` and `outputModes`.
+fn card_skill(id: &str, written: &Node) -> J {
+    let words = |line: &str| -> Vec<J> {
+        match written.get(line).map(|n| &n.value) {
+            Some(Value::List(items)) => items
+                .iter()
+                .filter_map(|w| w.as_str().map(|s| J::String(s.trim().to_string())))
+                .collect(),
+            Some(Value::Str(s)) => vec![J::String(s.trim().to_string())],
+            _ => Vec::new(),
+        }
+    };
+    let mut sk = Map::new();
+    sk.insert("id".into(), J::String(id.to_string()));
+    sk.insert(
+        "name".into(),
+        text(written, "name").unwrap_or_else(|| J::String(id.to_string())),
+    );
+    sk.insert(
+        "description".into(),
+        text(written, "description").unwrap_or(J::String(String::new())),
+    );
+    sk.insert("tags".into(), J::Array(words("tags")));
+    for (line, key) in [("examples", "examples"), ("takes", "inputModes"), ("gives", "outputModes")] {
+        let said = words(line);
+        if !said.is_empty() {
+            sk.insert(key.into(), J::Array(said));
+        }
+    }
+    J::Object(sk)
+}
+
 /// The agent's `model:` as ids, in order: one id, a fallback list, or nothing.
 fn model_ids(a: &Node) -> Vec<String> {
-    match a.get("model").map(|m| &m.value) {
-        Some(Value::List(items)) => items
-            .iter()
-            .filter_map(|n| n.as_str().map(str::to_string))
-            .collect(),
-        Some(Value::Str(s)) => vec![s.clone()],
-        _ => Vec::new(),
-    }
+    a.get("model")
+        .map(pact_loader::pins::id_words)
+        .unwrap_or_default()
+        .into_iter()
+        .map(str::to_string)
+        .collect()
 }
 
 fn text(n: &Node, key: &str) -> Option<J> {

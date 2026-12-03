@@ -98,3 +98,18 @@ variants:
     when: the model is smaller and skips steps
     says: Always look the order up with the ticket tool before deciding anything.
     steps-at-most: 6
+
+# How each rule file that covers this agent is applied to it. `approvals` and
+# `redact-card-numbers` cover every agent here from their own files; this line
+# says nothing about WHAT they hold, only how hard, for whom and when.
+policy-settings:
+  approvals:
+    mode: enforce
+    callers: [end-users, events]
+    remember-approval: no
+  redact-card-numbers:
+    mode: enforce
+  stop-runaway-refunds:
+    mode: enforce
+    when:
+      - { fact: channel, op: eq, value: slack }

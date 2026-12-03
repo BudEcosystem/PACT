@@ -80,6 +80,35 @@ is one line the author wrote.
     becoming a pass inflates every score downstream; becoming a fail deflates
     them. The third state is the honest one.
 
+## A rule about one line, and what an agent is sent
+
+An agent's own `checked-by:` rules may each read one line of its answer, by the
+name `answers-with:` gives it — `about: email`, or `about: address.postcode` for
+a part of a named shape. `checks-what-it-is-sent:` holds what the agent is sent
+to the same rule shapes before any work starts, each `about:` one line of
+`accepts:` or `run-inputs:`:
+
+```yaml title="agents/desk/agent.yaml — checked on the way in and on the way out"
+accepts: {message: text, email: text}
+answers-with: {decision: "one of approved, declined", note: "text, optional"}
+checks-what-it-is-sent:
+  - must-contain: ["@"]
+    about: email
+    because: we answer by email, so we need an address that can take one
+checked-by:
+  - must-say-one-of: [approved, declined]
+    about: decision
+```
+
+A request that breaks a rule is refused with that rule's `because:`, and no run
+starts. A line the agent does not have is refused
+(`loader/a-rule-about-a-line-it-does-not-have`), as is `about:` in the suite's
+`rules:`, a case's `must-also:` or a stage's `checked-by:`, where nothing names
+lines (`loader/about-a-line-nothing-names`). A rule on what is sent that reads
+what the work did — `must-call-before:`, `library:` — has nothing to read yet
+(`loader/an-input-rule-about-what-has-not-happened`). A `judged:` one is said
+on the run's report where nothing can grade it, as `checked-by:`'s is.
+
 ## Running it
 
 Not a `pact` verb, because it runs models:

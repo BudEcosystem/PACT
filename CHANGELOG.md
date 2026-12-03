@@ -37,6 +37,339 @@ can do and which does not survive a restart.
   a `tasks` port with `if-still-running: join` hands more tasks to the open run
   (`tests/test_the_shipped_work_queue_runs.py`).
 
+## 2026-12 — P25: what a typical call looks like (2 December)
+
+Whatever serves a model sizes it for a typical call: how much goes in, how much comes back, how
+many are going at once. An agent said only what may happen (`runs-at-once-at-most:`,
+`max-tokens:`), never what usually does, so a host that sizes its deployments had to guess, and
+whatever it was sized for was lost on the way out.
+
+### What an author can now write
+
+- **`serving:`** takes **`typical-input:`** and **`typical-output:`** (sizes, counted the way the
+  model counts them) and **`typical-at-once:`** (how many calls usually go at once). They are what
+  the model is sized for, not limits.
+
+### What now holds
+
+- `loader/usually-more-at-once-than-it-may-run` *(warning)*: `typical-at-once:` above
+  `runs-at-once-at-most:`.
+- `loader/a-typical-answer-longer-than-it-may-be` *(warning)*: `typical-output:` above
+  `settings.max-tokens:`.
+- `loader/a-typical-call-bigger-than-the-model-holds` *(warning)*: `typical-input:` above the
+  `context-window` of the model the agent runs on. A window nobody published holds nothing against it.
+
+## 2026-12 — P24: how an agent is called, served, published and talked to (1 December)
+
+A host that runs agents for many callers keeps per agent how hard its model thinks and for how
+long, how long one call may take, how many runs go at once, what its A2A card says, how a voice
+call opens and ends, which arrivals start one run, when a conversation is over, and what a
+request must satisfy before any work starts. None of it had a line in a tree, so each was lost
+on the way out of such a host and back. The same host keeps governance PACT had no words for:
+policies that refuse or tell rather than ask, rules held by the runtime under a name, and rules
+that act on what a message or an answer carries.
+
+### What an author can now write
+
+- **`settings:`**: `thinking:` takes **`minimal`**, **`very-high`** and **`the-model-picks`**
+  beside `none`, `low`, `medium` and `high` (every word but `none` thinks); **`thinking-at-most:`**
+  (a size, out of `max-tokens:`), **`call-times-out-after:`** (one call; a failed call goes to
+  the next model in `model:`) and **`logprobs:`**. A catalogue row's `ignores:` and
+  `ignores-while-thinking:` take the three new keys.
+- **`tool-tries-at-most:`** on an agent: how many times in a row a failing tool is tried,
+  counting the first, before its failure is its answer (2 when unwritten).
+- **`serving:`** on an agent — `runs-at-once-at-most`, `kept-ready-for`, `grows-with-demand`,
+  `runs-per-minute-at-most`, `streams-the-answer` — how the runtime serves it to every caller
+  together. Nothing in it changes one run.
+- **`card:`** on an agent — `skills:` keyed by id (`name`, `description`, `tags`, `examples`,
+  `takes`, `gives`), `made-by: {organisation, website}`, `documentation`, `icon` — which
+  `pact card` publishes as the A2A card's skills, `provider`, `documentationUrl` and
+  `iconUrl`. No line on it is an address `allow-egress:` holds.
+- **`checks-what-it-is-sent:`** on an agent (the rule shapes of `checked-by:`), and
+  **`about:`** on a rule: the one line of the answer, or of what is sent, the rule reads.
+- On a **port**: `same-conversation-when:` takes **`event.<path>`**; **`conversation-ends-after:`**;
+  and, on a port that answers an agent, **`gathers: {arrivals, within, if-some-never-come}`**.
+- On a **context policy**: **`when-longer-than:`** (a size, the same on every model; with
+  `when-full:` whichever comes first); a step **`what: quote-older`**; and **`folds-into:`**
+  (`one-summary`, `a-summary-each-time`) on `summarise-older`.
+- On **`voice:`**: `hears-with:` and `speaks-with:` may be **`{id, alias}`**; **`speaks-at`**,
+  **`opens-with`**, **`speaking-style`** (both with the agent's holes), **`speaks-field`**,
+  **`hangs-up-after`**, **`calls-last-at-most`** and **`settings`** (the speaking runtime's own
+  words).
+- **`description:`** on a policy, and an address on `resource.endpoint:` as well as a name.
+- **Governance.** `policy:` on an agent is a **list** (a bare name still loads). A policy may
+  **`refuse:`** a call (`when`, `because`: the model is told why and the run goes on) or
+  **`tell-a-person:`** about one (a question nobody waits for); each rule, and each
+  `ask-a-person:` rule, takes **`about: the-call | what-it-answered`** and **`applies-when:`**
+  (conditions on the run, as `policy-settings` writes them). A policy or a detector may be
+  **`provided-by: the-runtime`** under its `alias:` — a policy then writes no rules and may say
+  what it **`asks:`**; a detector then has no `looks-like:`. An interceptor **`may:`**
+  `refuse-the-call`, `ask-a-person` and `tell-a-person`, with the sentences `if anything looks
+  like <thing>, stop and say "…"` / `refuse the call and tell the model "…"` / `put <question>
+  to a person and wait` / `… and carry on`, and takes **`applies-when:`**. A tool whose server is
+  a `host-tool` is guarded whole by `tool: <name>`.
+
+### What holds now
+
+- `loader/rules-the-runtime-keeps`, `loader/a-line-only-the-runtime-reads`,
+  `loader/patterns-the-runtime-keeps` and `loader/a-detector-that-recognises-nothing`;
+  `loader/no-such-action-to-guard` on a host tool named with an action; the warning
+  `loader/nobody-waits-for-this` on a question only told; every approval and condition check on
+  `refuse:` and `tell-a-person:` as on `ask-a-person:`; a refused way out counts as guarded for
+  the leak check. The Python runtime carries out a refusal at `step.tool.before` (the call is not
+  made) and at `step.tool.completed` (the answer is not shown), and says an interceptor's ask or
+  tell in `unenforced` rather than skipping it. The language reader takes `…: tell <question>,
+  because …` and `…: refuse, because …`.
+- `loader/a-thinking-budget-with-no-thinking`, and the warnings
+  `loader/thinking-that-leaves-no-room-to-answer` and `loader/a-call-allowed-longer-than-its-run`
+  (`settings.rs`).
+- `loader/ready-for-more-than-it-may-run`, and the warnings
+  `loader/room-to-grow-that-is-not-there` and `loader/a-streamed-answer-read-before-it-is-checked`
+  (`serving.rs`); `limits.at-once-at-most:` on an agent is refused with a fix naming
+  `serving.runs-at-once-at-most:` (`waits.rs`).
+- `loader/a-rule-about-a-line-it-does-not-have`, `loader/about-a-line-nothing-names` and
+  `loader/an-input-rule-about-what-has-not-happened` (`fieldrules.rs`).
+- `loader/gathers-what-never-arrives`, `loader/a-gathering-on-a-workflows-port`, and the warnings
+  `loader/a-gathering-that-outlasts-its-conversation` and
+  `loader/a-repeat-ignored-after-its-conversation-ended` (`arrivals.rs`);
+  `loader/nothing-arrives-at-a-timer` holds `gathers:`, `conversation-ends-after:` and an
+  `event.` key too, and `loader/a-conversation-said-in-words` reads no `event.` key (`ports.rs`).
+- `loader/a-fold-on-a-step-that-folds-nothing` (`tidying.rs`).
+- `loader/speaks-a-line-it-does-not-answer-with`; `loader/a-voice-nobody-hears` is quiet under
+  `pipeline: transcribe-think-speak`; `{id, alias}` on `hears-with:`/`speaks-with:` is held to
+  the model's kind, its voices and `allow-egress:` as the id alone is (`voice.rs`, `egress.rs`).
+- The harness refuses a request that breaks a `checks-what-it-is-sent:` rule before the first
+  model call (`halted: refused-at-the-door`, the rule's `because:` as the output), and a rule's
+  `about:` reads one line (`evals.first_broken`). `ir.AgentSpec` carries `serving`, `card`,
+  `tool_tries_at_most` and `checks_what_it_is_sent`; `ir.PortSpec` `conversation_ends_after` and
+  `gathers`; `VoicePlan` the voice lines; `ContextPolicy` `when_longer_than` and each step's
+  `folds_into`. Pydantic AI takes `call-times-out-after` as `timeout` and `very-high` and
+  `the-model-picks` as `xhigh` and `True`, and its thinking levels come back exactly; OpenAI
+  Agents takes `very-high` as `xhigh` and reports `the-model-picks`. Bud's table has a row for
+  every new field (`an_agent_says_how_its_model_is_called_and_how_it_is_served.rs`,
+  `a_port_gathers_and_a_conversation_ends.rs`, `a_rule_reads_one_line_and_what_is_sent_is_checked.rs`,
+  `tidying_says_how_long_and_what_it_folds_into.rs`, `a_voice_agent_says_how_a_call_goes.rs`,
+  `test_an_agent_says_how_it_is_served.py`, `test_a_tidy_quotes_or_folds.py`).
+
+## 2026-11 — an agent says how each rule that covers it is applied to it (29 November)
+
+A policy and an interceptor say what they hold; how hard, for whose runs and under which
+conditions they hold for one agent had nowhere to be written, so a runtime that binds a rule
+per agent — enforcing for one, only watching for another, only for people and not for other
+agents — lost all of it on the way out and back.
+
+### What an author can now write
+
+- **`policy-settings:`** on an agent, keyed by the name of a policy or interceptor that covers
+  it (the one `policy:` names, one in `interceptors:`, or one that `applies-to: every-agent`),
+  each with **`mode:`** (`enforce`, `observe`, `off`), **`callers:`** (`end-users`, `agents`,
+  `events`), **`when:`** (a list of `{fact, op, value, presence}` conditions on the run, in the
+  runtime's own words, which it takes where it knows them and reports where it does not) and
+  **`remember-approval:`**.
+
+### What holds now
+
+- **`loader/a-setting-for-a-rule-that-does-not-cover-it`**: a key naming a policy or interceptor
+  that does not cover the agent, with the files that do (`policysettings.rs`). A key naming
+  nothing is `schema/no-such-name`.
+- The worked example writes an entry on every agent — `approvals` and `redact-card-numbers`
+  through `every-agent`, `stop-runaway-refunds` on refund-desk — so its document and digest
+  move. `ir.AgentSpec.policy_settings` reads them as `PolicySetting`s
+  (`an_agent_says_how_each_rule_applies_to_it.rs`,
+  `test_an_agent_says_how_each_rule_applies_to_it.py`).
+
+## 2026-11 — a tool the runtime itself ships, and a locked room that says its size and what it may reach (29 November)
+
+A runtime's own built-in tools — searching the web, fetching a page, keeping a plan, waiting for
+work started elsewhere — had no kind: a tree could only name them in an `x-` key, which another
+runtime reads as nothing. And a `sandbox` said which programs it could host and nothing about
+how big it was, how long it lives or what its programs may reach.
+
+### What an author can now write
+
+- **`resource-kind: host-tool`**, with **`capability:`** (`web-search`, `web-fetch`,
+  `planner`, `await`; required on a host tool) and **`settings:`**, the runtime's own words for
+  how it sets the tool up, kept as written and checked by nothing here. A tool `connect:`s to
+  it and writes no `actions:`.
+- On a **`sandbox`**: **`size: {cpus, memory}`**, **`idle-timeout:`** (a length of time, or
+  `never`) and **`network:`** — `off`, `open`, or `{mode: filtered, allow: [...], block:
+  [...]}`. `text-or-group:` now reads a bare value as its group's first field checked as that
+  field is, so `network: off` is held to `mode:`'s three words.
+
+### What holds now
+
+- `loader/a-line-of-another-kind` (a host tool's lines on another kind, a sandbox's elsewhere),
+  `loader/actions-the-runtime-supplies`, `loader/not-a-length-of-time-or-never`,
+  `loader/not-an-amount-of-memory`, `loader/a-room-with-no-processor`,
+  `loader/a-filter-with-nothing-in-it` and `loader/a-list-only-a-filter-reads`
+  (`crates/pact-loader/src/hosttools.rs`).
+- **The boundary holds them:** under an `allow-egress:` that does not list `tools`, a
+  `web-search` or `web-fetch` host tool and a sandbox whose network is not `off` are
+  `loader/reaches-outside-the-box`, as a tool's outside address is.
+- `ir.ResourceSpec` carries `capability`, `settings`, `size`, `idle_timeout`, `network`,
+  `network_allow` and `network_block` (`a_tool_the_runtime_itself_ships.rs`,
+  `test_a_tool_the_runtime_ships_is_read_as_written.py`).
+
+## 2026-11 — a host's own name for what each entity stands for (29 November)
+
+A host exporting its agents as a tree had nowhere to say which of its own records each entity
+stood for — the deployment behind a model, the connection behind a resource, the policy behind
+a policy file — so reading the tree back meant matching by guesswork, and any key it added was
+refused as `schema/unknown-field`.
+
+### What an author can now write
+
+- **`alias:`** on an agent, a resource, a skill (in `SKILL.md`, beside `name:`), a policy, an
+  interceptor and a port: the name the system that runs the tree gives what it stands for. Kept
+  as written; PACT resolves nothing by it.
+- **A `model:` entry written `{id, alias}`**: the same model as `id` alone, with the host's name
+  for what serves it. A plain `model: <id>` means exactly what it meant. The new type
+  `text-or-group:<group>` reads a bare entry as the group's first field (`model-pin.id`), so
+  `names: pact:models` and `model-kind:` hold the long entry's id exactly as they hold a short
+  one, and every reader of `model:` — the egress boundary, the catalogue's kinds, the settings a
+  model drops, the grader check, `pact discover` — reads both through `pact_loader::pins`.
+  `agent.model`'s declared type is now `list of text-or-group:model-pin`; every value it
+  accepted it still accepts, to the same document and digest.
+
+### What a runtime reads
+
+- `pact show` keeps each entry as written: `agents.<key>.model[i]` is an id, or
+  `{"id": …, "alias": …}`; `agents.<key>.alias`, `resources.<key>.alias`,
+  `skills.<key>.alias`, `policies.<key>.alias`, `interceptors.<key>.alias`,
+  `ports.<key>.alias`.
+- `ir.AgentSpec.models` is the ids in order and `model_aliases` the `{id: alias}` map;
+  `AgentSpec.alias`, `ResourceSpec.alias`, `SkillSpec.alias` and `PortSpec.alias` carry the
+  rest. `pydantic_ai_skills` keeps a skill's `alias:` both ways
+  (`a_host_names_what_each_entity_stands_for.rs`, `test_a_host_finds_its_own_names_again.py`).
+
+## 2026-11 — a timer answering an agent names its zone, and the shipped question asks somebody who exists (29 November)
+
+Four corrections that add no field.
+
+### What holds now
+
+- **`loader/a-time-with-no-zone` for every timer.** It was held only for a timer answering a
+  workflow, so an agent's `every: Friday at 4pm` with no zone loaded clean and fired at 4pm
+  wherever the runtime was. `examples/refund-desk/ports/weekly-review.yaml` and
+  `examples/kernel/governed-change/ports/weekly-review.yaml` now say `in-time-zone:`, so both
+  trees' documents and the worked example's digest move.
+- **The redaction says what it does.** `spec/schema.yaml` called `redaction.yaml` what must
+  never leave "inside a promoted case or a report"; it is hidden for every agent, at every
+  moment of a run that carries values, and in those as well.
+- **The shipped question asks `the-requester`.** `spec/questions/is-this-ok.yaml` (and
+  `questions.LIBRARY`, its mirror) said `asked-of: [whoever-is-running-this]`, which is no word
+  `asked-of:` has and was read as a team nobody belongs to. The worked example's own questions
+  keep `support-leads`.
+- **A skill's rules are counted when its body is a folder.** `content:` may be a folder of
+  prose, and `loader/where-the-rules-are` read only a body written as one text, so a skill whose
+  rules were split across files was said to hold none (`corrections_that_add_no_field.rs`).
+
+## 2026-11 — a port says where work arrives, and what makes a conversation in words a runtime can bind (29 November)
+
+`through:` named the system that carries a port and nothing said where in it work arrives,
+what sort of system it is, or what it calls what arrives, so a runtime binding a port to one of
+its own connections read all three out of `description:`. And on a port answering an agent,
+`same-conversation-when:` was any sentence (`they are in the same thread`), which a person can
+read and no runtime can group by.
+
+### What an author can now write
+
+- **`reached-in:`** — where in the `through:` system work arrives, as that system names it
+  (`"#support"`, `support@`). It needs `through:`.
+- **`category:`** — one of `chat`, `email`, `tickets`, `webhook`, `phone`, `monitoring`.
+- **`arrives-as:`** — the system's own names for what arrives (`ticket.created`), on a
+  conversation, an event or an inbound call.
+- **`same-conversation-when:` in four words** on a port that answers an agent: `thread`,
+  `channel`, `sender`, `direct-message`. A port answering a workflow still names fields of what
+  arrives (WF-27).
+
+### What holds now
+
+- **`loader/nothing-arrives-at-a-timer`**: `arrives-as:` on a timer, which the clock starts.
+- **`loader/a-conversation-said-in-words`** (a warning): an entry outside the four words on a
+  port answering an agent, with the word to write when the sentence names one.
+- `ir.PortSpec` carries `reached_in`, `category` and `arrives_as`; the worked example's Slack
+  and email ports write all three and say `thread` (`a_port_says_where_work_arrives.rs`), so
+  `examples/refund-desk`'s digest moves (`tests/conformance/digests.json`).
+
+## 2026-11 — a skill keeps the Agent Skills keys, and is told when its name would not travel (29 November)
+
+A PACT skill is the Agent Skills layout, a folder holding `SKILL.md`, and a `SKILL.md` written
+for another runtime was refused here for the lines that runtime reads (`license:`,
+`compatibility:`, `metadata:`, `allowed-tools:`), while `pact_adapters.pydantic_ai_skills`
+dropped them on the way in. And a skill named `Refund Policy` loaded clean here and was refused
+the first time it was handed to a runtime that finds skills by name.
+
+### What an author can now write
+
+- **`license:`, `compatibility:`, `metadata:` (a map of named values) and `allowed-tools:`** on
+  a skill, kept as written. `allowed-tools:` is recorded and never a permission: what an agent
+  may call is its `uses:`.
+- `from_skills_directory` keeps the four keys and `skills_directory` writes them back, so they
+  cross both ways (`test_skills_cross_as_a_directory.py`).
+
+### What holds now
+
+- **`loader/not-an-agent-skills-name`** (a warning): a skill whose name — `name:`, else its
+  folder — is not 1 to 64 lowercase letters, digits and single hyphens with no hyphen at either
+  end, with the nearest name that is (`a_skill_another_runtime_can_load.rs`).
+
+## 2026-11 — what a host keeps of every field a tree writes (29 November)
+
+A host importing PACT into its own records knows what it does with each field, and could not
+know which fields a particular tree wrote — so the day PACT gained a field the host had never
+heard of, a tree writing it lost it with nothing said.
+
+### What a host can now ask
+
+- **`pact check --target <table.yaml> [--json]`.** The table is the shape of
+  `pydantic_ai_registry.yaml`: rows `<group>.<field>: {outcome: carried | mapped | loss, how}`
+  under `fields:` (or at the top), anything else at the top the host's own. The check walks the
+  loaded document through the specification and lists every field written — `{field, path,
+  file, line, column, how, row}`, `row` holding the row's other keys as written — as carried,
+  mapped or lost, per agent (the agent it is written in, or every agent that reaches its entry
+  by name, by `applies-to: every-agent` or as the agent a port answers) and for the workspace.
+  The walk goes into a field only when its row keeps it.
+- **`silent_losses`**: every written field the table does not mention, with where it is and the
+  agents it is about. A host's contract test asserts it is empty, so a new field fails the test.
+- A row with no usable `outcome:` is refused (`target/not-an-outcome`); one naming no field is
+  said once (`target/a-row-for-nothing`, a note). A silent loss changes no exit code.
+
+`tests/targets/an-agent-registry.yaml` is such a table for `examples/refund-desk`
+(`a_host_says_what_it_keeps_of_every_field.rs`); the contract is in
+`site-docs/reference/cli.md`, "What a host keeps".
+
+## 2026-11 — the problems a check found, as data (29 November)
+
+A host standing between an author and PACT — a product that shows the problems in its own
+screens, blocks on an error and marks the agent each one is about — could only read what
+`pact check` found by parsing the rendered text, and those sentences are reworded whenever one
+reads badly. No `Diagnostic` could be serialised, and `check` refused any option it did not
+know, so there was no other way in.
+
+### What a host can now read
+
+- **`pact check --json PATH`** prints one object on stdout in place of its report:
+  `{diagnostics: [{severity, rule, message, fix, file, line, column, related, agent}], errors,
+  warnings, notes, egress, root}`. `file` is relative to `root` (the folder checked, or the
+  workspace around an agent checked on its own); `line` and `column` are `null` for a folder;
+  `agent` is the key of the agent the diagnostic is about, from `agents/<key>/…` or the agent's
+  inline block, else `null`; `egress` is the boundary `pact check` states in words, for a
+  workspace with no errors.
+- **`show`, `waits` and `discover` take `--json` too.** Their stdout is byte for byte what it
+  was, and their diagnostics go to stderr as one object of the same shape, every time.
+  `discover` adds `skipped: [{root, because}]` and carries a skipped workspace's diagnostics.
+- **A command that read nothing** (an unknown option, a path that is not there) is the same
+  object with one `cli/…` error. Exit codes do not change.
+- **`pact-import … --json`** reports what did not come across in the same shape:
+  `import/left-out-with-no-note`, `import/cannot-come-across`, `import/not-understood` and
+  `import/still-to-write`, each on the line of the source its key is written on.
+- `Span`, `Severity`, `Related` and `Diagnostic` derive `Serialize`, and
+  `Diagnostics::report` gives the flat form (`crates/pact-diag`).
+
+The contract is in `site-docs/reference/cli.md`, "Diagnostics as data"
+(`a_host_reads_the_problems_as_data.rs`, `test_an_import_reports_its_problems_as_data.py`).
+
 ## 2026-11 — a growing `each` joins by its teamwork, and a `stop` undoes what it stopped (22 November)
 
 An `each` with `keeps-taking: yes` read none of its `teamwork:`: it waited for every item whatever

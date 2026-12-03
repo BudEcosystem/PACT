@@ -16,7 +16,8 @@
 //! | `loader/a-workflow-only-spelling` | new | what only a workflow reads, written where an agent reads it: a question an agent or a policy asks and no workflow does, asked of the clock or a port or with an `answer-within:` that is a moment; an agent's `finishes-within:` written as a moment, or a `when-it-runs-out:` choice only a workflow has |
 //! | `loader/a-line-this-stage-never-reads` | WF-3 | an `ask-someone` stage's `then.answered`/`declined` when only the clock or events answer it, or `then.heard` when no port does; an agent's `limits:` line only a workflow reads |
 //! | `loader/an-agent-only-spelling`, `loader/a-workflow-only-spelling` | N58 | a workspace question both an agent and a workflow ask, whichever way it is written: once, at `if-nobody-answers:` when written, else at the question |
-//! | `schema/missing-field` | shipped | `if-nobody-answers:` missing on a question some line names and no workflow's `asks:` does — an agent's, a policy's `ask-a-person` rule, a resource's `asks-to-connect:`/`asks-to-run:` (the schema's `required: yes`, moved here); a question nothing names is held to neither reader's lines |
+//! | `schema/missing-field` | shipped | `if-nobody-answers:` missing on a question some line names and no workflow's `asks:` does — an agent's, a policy's `ask-a-person` rule, a resource's `asks-to-connect:`/`asks-to-run:` (the schema's `required: yes`, moved here); a question nothing names is held to neither reader's lines, and one named only by a `tell-a-person` rule or a content rule that carries on needs none |
+//! | `loader/nobody-waits-for-this` *(warning)* | P24 | a question put only by lines that wait for nobody (a policy's `tell-a-person` rule, a content rule that carries on) writes `answer-within:`, `if-nobody-answers:`, `escalates-to:` or `reminds-at:` |
 //!
 //! **Who answers** is told by spelling alone, since people are the host's to
 //! bind (`asked-of:` has no `names:`): `the-clock`; a port of this workspace;
@@ -32,11 +33,17 @@
 //! `asks-to-run:`, which ask it whoever's call they gate) keeps the lines an
 //! agent's runtime reads; one nothing names is held to neither.
 
+use crate::approvals::TELL;
 use crate::bindings::is_binding;
 use crate::workflows;
 use pact_diag::{Diagnostic, Diagnostics, Span};
 use pact_doc::{Map, Node, Value};
-use std::collections::BTreeMap;
+use pact_schema::Schema;
+use std::collections::{BTreeMap, BTreeSet};
+
+/// A question's lines about waiting for its answer, read by nothing when
+/// nothing waits (P24).
+const WAITING_LINES: [&str; 4] = ["answer-within", "if-nobody-answers", "escalates-to", "reminds-at"];
 
 /// The answerer that is the clock: a time-only wait (02W §2.8).
 pub(crate) const THE_CLOCK: &str = "the-clock";
@@ -131,10 +138,10 @@ pub(crate) fn a_person_answers(document: &Node, workflow: &Node, node: &Node) ->
 }
 
 /// Every check on waits and time, over the loaded document.
-pub fn check(document: &Node, diags: &mut Diagnostics) {
+pub fn check(document: &Node, schema: &Schema, diags: &mut Diagnostics) {
     let asked = asked_by_workflows(document);
     let agents_ask = asked_by_agents(document);
-    let named = crate::unnamed::mentioned(document);
+    let (named, told) = who_puts_each_question(document, schema);
     let workflows_map = document.get("workflows").and_then(Node::as_map);
     for (flow, entry) in workflows_map.into_iter().flatten() {
         for (name, q) in entry
@@ -168,6 +175,10 @@ pub fn check(document: &Node, diags: &mut Diagnostics) {
             (None, _) if named.contains(name.as_str()) => {
                 an_agents_question(document, name, &q.node, diags);
             }
+            // Put only by lines that tell a person and wait for nobody (P24).
+            (None, _) if told.contains(name.as_str()) => {
+                a_told_question(name, &q.node, diags);
+            }
             // Named by nothing (a tree begun from a template, before the `decide` that asks
             // it is written): no runtime reads it, so neither reader's lines are held to it —
             // `loader/nothing-points-at-it`, reading the same names, says it takes no effect,
@@ -194,6 +205,67 @@ pub fn check(document: &Node, diags: &mut Diagnostics) {
         .is_none_or(|z| z.trim().is_empty())
     {
         no_zone(document, &asked, diags);
+    }
+}
+
+/// Which questions some line puts and waits for, and which are put only by a
+/// line that waits for nobody (P24): a policy's `tell-a-person` rule, or a
+/// content rule that puts a question and carries on. Every other naming line —
+/// whatever `unnamed.rs` counts, and a content rule that waits — is in the first.
+fn who_puts_each_question(document: &Node, schema: &Schema) -> (BTreeSet<String>, BTreeSet<String>) {
+    let mut named: BTreeSet<String> = crate::unnamed::mentioned_outside(document, TELL)
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+    let mut told: BTreeSet<String> = BTreeSet::new();
+    for (_, policy) in document
+        .get("policies")
+        .and_then(Node::as_map)
+        .into_iter()
+        .flatten()
+    {
+        for rule in policy.node.get(TELL).and_then(Node::as_list).into_iter().flatten() {
+            if let Some(q) = rule.get("question").and_then(Node::as_str) {
+                told.insert(q.trim().to_string());
+            }
+        }
+    }
+    for found in schema.names_in_sentences(document) {
+        if found.collection != "questions" {
+            continue;
+        }
+        if found.needs == TELL {
+            told.insert(found.name.trim().to_string());
+        } else {
+            named.insert(found.name.trim().to_string());
+        }
+    }
+    (named, told)
+}
+
+/// A question only ever put with nothing waiting for the answer: nobody is
+/// timed, so `if-nobody-answers:` is not needed, and a line about waiting is
+/// read by nothing.
+fn a_told_question(name: &str, q: &Node, diags: &mut Diagnostics) {
+    if unloaded(q) {
+        return;
+    }
+    for line in WAITING_LINES {
+        let Some(at) = key_span(q, line) else {
+            continue;
+        };
+        diags.push(Diagnostic::warning(
+            "loader/nobody-waits-for-this",
+            at,
+            format!(
+                "'{name}' is only ever put to a person by a line that tells them and carries on, \
+                 so nothing waits for the answer and `{line}:` is read by nothing."
+            ),
+            format!(
+                "Delete `{line}:` — or put '{name}' with `ask-a-person:` (or a rule that puts it \
+                 and waits) if somebody should decide first."
+            ),
+        ));
     }
 }
 
@@ -778,7 +850,15 @@ fn limits_of_an_agent(agent: &str, node: &Node, diags: &mut Diagnostics) {
                     "The agent '{agent}' writes `limits.{line}:`, which only a workflow reads, so \
                      it holds nothing here."
                 ),
-                "Delete it, or put it on the workflow that calls the agent.".to_string(),
+                // P24: how many of an agent's runs may go at once, for every
+                // caller together, is how it is served.
+                if line == "at-once-at-most" {
+                    "Delete it, or say how many of its runs may go at once as `serving: \
+                     {runs-at-once-at-most: N}`, or put it on the workflow that calls the agent."
+                        .to_string()
+                } else {
+                    "Delete it, or put it on the workflow that calls the agent.".to_string()
+                },
             ));
         }
     }
@@ -912,10 +992,18 @@ mod tests {
     use super::*;
     use pact_doc::parse_yaml;
 
+    /// The shipped specification, so a sentence in a test reads the same
+    /// vocabulary an author's file does.
+    fn spec() -> Schema {
+        const SPEC: &str = include_str!("../../../spec/schema.yaml");
+        let mut d = Diagnostics::new();
+        pact_schema::from_doc::schema_from_yaml(SPEC, &mut d)
+    }
+
     fn rules(text: &str) -> Vec<(&'static str, String)> {
         let node = parse_yaml(text, camino::Utf8Path::new("workspace.yaml")).expect("parses");
         let mut d = Diagnostics::new();
-        check(&node, &mut d);
+        check(&node, &spec(), &mut d);
         d.items()
             .iter()
             .map(|x| (x.rule, x.message.clone()))
@@ -1048,7 +1136,7 @@ workflows:
         ] {
             let node = parse_yaml(&text, camino::Utf8Path::new("workspace.yaml")).unwrap();
             let mut d = Diagnostics::new();
-            check(&node, &mut d);
+            check(&node, &spec(), &mut d);
             assert_eq!(d.items().len(), 1, "{:?}", d.items());
             let one = &d.items()[0];
             assert_eq!(one.rule, rule);

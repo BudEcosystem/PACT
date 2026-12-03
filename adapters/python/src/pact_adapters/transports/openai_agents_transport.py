@@ -264,7 +264,9 @@ class OpenAIAgentsTransport:
         return tuple(
             k
             for k in settings
-            if (k not in _FIELDS and k not in _TRANSLATED) or k in _ONLY_ON_CHAT_COMPLETIONS
+            if (k not in _FIELDS and k not in _TRANSLATED)
+            or k in _ONLY_ON_CHAT_COMPLETIONS
+            or (k == "thinking" and _effort(settings[k]) is None)
         )
 
     def settings_for(self, offered: tuple[str, ...] = ()) -> ModelSettings:
@@ -302,14 +304,14 @@ class OpenAIAgentsTransport:
             if wire is not None
             and (k != "tool-choice" or can_choose(v, offered))
         }
-        if "thinking" in settings:
+        if "thinking" in settings and (effort := _effort(settings["thinking"])) is not None:
             # The one key that needs an object rather than a copy. The SDK
             # carries it as `openai.types.shared.Reasoning`, whose `effort`
-            # literal contains all four of PACT's `thinking:` words, so the value
-            # itself goes through unchanged inside the shape the field is typed
-            # for. `openai_chatcompletions.py` reads `.effort` back off it for
-            # the Chat Completions surface, so the one field serves both.
-            made["reasoning"] = Reasoning(effort=str(settings["thinking"]))
+            # literal holds `none`, `minimal`, `low`, `medium` and `high` as PACT
+            # writes them and `very-high` as `xhigh`, inside the shape the field
+            # is typed for. `openai_chatcompletions.py` reads `.effort` back off
+            # it for the Chat Completions surface, so the one field serves both.
+            made["reasoning"] = Reasoning(effort=effort)
         return ModelSettings(**made)
 
     async def model_call(
@@ -430,6 +432,16 @@ _ALL_FIELDS: dict[str, str] = {**_FIELDS, **_ONLY_ON_CHAT_COMPLETIONS}
 #: The keys `settings_for` builds an object for rather than copying a value.
 #: Named so `apply_settings` can answer without repeating the list.
 _TRANSLATED = ("thinking",)
+
+
+def _effort(thinking: Any) -> "str | None":
+    """`thinking:` as `Reasoning.effort`, or `None` for `the-model-picks`: the effort
+    literal has no word for "as much as the model judges", so nothing is sent, the
+    model thinks at its own default, and `apply_settings` reports the line."""
+    said = str(thinking).strip()
+    if said == "the-model-picks":
+        return None
+    return "xhigh" if said == "very-high" else said
 
 
 def _tool(tool: dict[str, Any]) -> FunctionTool:

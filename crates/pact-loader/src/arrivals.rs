@@ -14,11 +14,15 @@
 //! | `loader/a-key-that-is-not-a-field` | WF-27 | on a port answering a workflow, a `same-conversation-when:` entry is not a field of what arrives |
 //! | `loader/overlap-with-no-key` | WF-28 | `if-still-running:` other than `start` on a port that is not a timer and has no `same-conversation-when:` |
 //! | `loader/a-port-that-cannot-start-a-run` *(note)* | WF-29 | a port answering a workflow cannot fill its required inputs, so it only joins open runs |
-//! | `loader/a-time-with-no-zone` | WF-30 | a timer answering a workflow names a time of day, and neither `in-time-zone:` nor the workspace says which zone |
+//! | `loader/a-time-with-no-zone` | WF-30 | a timer names a time of day, and neither `in-time-zone:` nor the workspace says which zone — whether it answers a workflow or an agent |
 //! | `loader/a-binding-to-nothing` | WF-4 | a port's `bind:` or `only-when:` reads a field that does not arrive |
 //! | `loader/a-call-that-does-not-fit` | WF-39 | a port's `bind:` fills an input its workflow does not take |
 //! | `loader/a-workflow-only-spelling` | new | a port answering an agent writes what only a workflow's port reads (`accepts:`, `bind:`, `undo:`, `then-run:`), or `if-still-running: join` (an agent's conversation is joined by no other port: R23 stays refused there) |
 //! | `loader/a-line-this-stage-never-reads` | WF-3 (extended, N193) | a question's `only-when:` when it is asked of no port, so it hears no event |
+//! | `loader/a-gathering-on-a-workflows-port` | P24 | a port answering a workflow writes `gathers:` — a workflow waits for the rest in a stage |
+//! | `loader/gathers-what-never-arrives` | P24 | an entry of `gathers.arrivals:` is not one of the port's `arrives-as:` |
+//! | `loader/a-gathering-that-outlasts-its-conversation` *(warning)* | P24 | `gathers.within:` is longer than `conversation-ends-after:` |
+//! | `loader/a-repeat-ignored-after-its-conversation-ended` *(warning)* | P24 | `counts-as-the-same-for:` is longer than `conversation-ends-after:` |
 //! | `loader/compared-in-the-wrong-shape` | WF-18 (extended, N193) | a line of a question's `only-when:` looks at something other than the event, `event.<field>` |
 //! | `loader/a-binding-to-nothing` | WF-4 (extended, N193) | a question's `only-when:` reads `event.<field>`, and nothing that arrives at a port it is asked of has that field |
 //!
@@ -80,9 +84,15 @@ pub fn check(document: &Node, schema: &Schema, diags: &mut Diagnostics) {
     for port in &ports {
         overlap_with_no_key(port, diags);
         let answers = port.text("answers").unwrap_or("");
-        match workflows::entry_in(document, "workflows", answers) {
+        let flow = workflows::entry_in(document, "workflows", answers);
+        match flow {
             Some(flow) => a_workflows_port(document, &shapes, port, answers, flow, diags),
             None => an_agents_port(port, diags),
+        }
+        a_time_with_no_zone(document, port, answers, diags);
+        if !port.is_a_timer() {
+            gathering(port, flow.is_some().then_some(answers), diags);
+            how_long_a_conversation_lasts(port, diags);
         }
     }
     for (name, entry) in document
@@ -241,6 +251,113 @@ fn overlap_with_no_key(port: &Port, diags: &mut Diagnostics) {
         "Say which field makes two arrivals the same case — `same-conversation-when: \
          [invitee-uri]`."
             .to_string(),
+    ));
+}
+
+fn duration(node: &Node, line: &str) -> Option<u64> {
+    match pact_schema::coerce::check(node.get(line)?, &pact_schema::Ty::Duration)? {
+        pact_schema::coerce::Coerced::Duration(ms) => Some(ms),
+        _ => None,
+    }
+}
+
+/// P24: `gathers:` waits for what this port is sent, on a port that answers an
+/// agent; and it waits no longer than the conversation it gathers for lasts.
+fn gathering(port: &Port, answers_a_workflow: Option<&str>, diags: &mut Diagnostics) {
+    let Some(gathers) = port.node.get("gathers") else {
+        return;
+    };
+    let at = key_span(port.node, "gathers").unwrap_or_else(|| gathers.span.clone());
+    if let Some(flow) = answers_a_workflow {
+        diags.push(Diagnostic::error(
+            "loader/a-gathering-on-a-workflows-port",
+            at,
+            format!(
+                "'{}' answers the workflow '{flow}', and `gathers:` holds back one run of an \
+                 agent until several things have come — a workflow waits in a stage instead.",
+                port.name
+            ),
+            "Take `gathers:` out: start the workflow on the first of them, and have a stage wait \
+             for the rest — a question asked of this port, which writes `if-still-running: \
+             join` so what arrives next reaches the open run."
+                .to_string(),
+        ));
+        return;
+    }
+    let arrives: BTreeSet<String> = port
+        .node
+        .get("arrives-as")
+        .map(workflows::list)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|n| n.as_str().map(|s| s.trim().to_string()))
+        .collect();
+    if !arrives.is_empty() {
+        for wanted in gathers.get("arrivals").map(workflows::list).unwrap_or_default() {
+            let Some(word) = wanted.as_str().map(str::trim) else {
+                continue;
+            };
+            if arrives.contains(word) {
+                continue;
+            }
+            diags.push(Diagnostic::error(
+                "loader/gathers-what-never-arrives",
+                wanted.span.clone(),
+                format!(
+                    "'{}' waits for '{word}' before it starts a run, and nothing arrives here as \
+                     '{word}', so the run it waits for never starts.",
+                    port.name
+                ),
+                format!(
+                    "Name what `arrives-as:` lists — {} — or add '{word}' to it.",
+                    listed(&arrives)
+                ),
+            ));
+        }
+    }
+    if let (Some(within), Some(ends)) = (
+        duration(gathers, "within"),
+        duration(port.node, "conversation-ends-after"),
+    ) && within > ends
+    {
+        diags.push(Diagnostic::warning(
+            "loader/a-gathering-that-outlasts-its-conversation",
+            key_span(gathers, "within").unwrap_or(at),
+            format!(
+                "'{}' waits longer for the rest of what it gathers than a conversation lasts with \
+                 nothing arriving, so what comes late starts a new conversation instead of \
+                 completing this one.",
+                port.name
+            ),
+            "Make `within:` shorter than `conversation-ends-after:`, or `conversation-ends-after:` \
+             longer."
+                .to_string(),
+        ));
+    }
+}
+
+/// P24: a repeat ignored for longer than its conversation lasts is ignored in
+/// the next conversation, which never saw the first.
+fn how_long_a_conversation_lasts(port: &Port, diags: &mut Diagnostics) {
+    let (Some(same), Some(ends)) = (
+        duration(port.node, "counts-as-the-same-for"),
+        duration(port.node, "conversation-ends-after"),
+    ) else {
+        return;
+    };
+    if same <= ends {
+        return;
+    }
+    diags.push(Diagnostic::warning(
+        "loader/a-repeat-ignored-after-its-conversation-ended",
+        key_span(port.node, "counts-as-the-same-for")
+            .unwrap_or_else(|| port.node.span.start_of_block()),
+        format!(
+            "'{}' ignores a repeat for longer than a conversation lasts with nothing arriving, so \
+             a repeat that starts a new conversation is still ignored as the old one's.",
+            port.name
+        ),
+        "Make `counts-as-the-same-for:` shorter than `conversation-ends-after:`.".to_string(),
     ));
 }
 
@@ -486,6 +603,15 @@ fn a_workflows_port(
                 .to_string(),
         ));
     }
+}
+
+/// WF-30: a timer that names a time of day, with no zone to read it in.
+///
+/// Held for every timer. It was held only for one that answers a workflow, so
+/// an agent's `every: Friday at 4pm` with no zone loaded clean and fired at 4pm
+/// wherever the runtime happened to be — one Friday afternoon in Chicago, the
+/// next in Frankfurt, for the same tree.
+fn a_time_with_no_zone(document: &Node, port: &Port, answers: &str, diags: &mut Diagnostics) {
     if port.is_a_timer()
         && port.text("in-time-zone").is_none()
         && document
