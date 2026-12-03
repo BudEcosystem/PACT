@@ -12,6 +12,9 @@
 //! | `loader/ready-for-more-than-it-may-run` | `kept-ready-for:` is more than `runs-at-once-at-most:` |
 //! | `loader/room-to-grow-that-is-not-there` *(warning)* | `grows-with-demand: yes` with no `runs-at-once-at-most:` to grow to, or with `kept-ready-for:` already at it |
 //! | `loader/a-streamed-answer-read-before-it-is-checked` *(warning)* | `streams-the-answer: yes` on an agent that `answers-with:` a shape or is `checked-by:` rules |
+//! | `loader/usually-more-at-once-than-it-may-run` *(warning)* | `typical-at-once:` is more than `runs-at-once-at-most:` (P25) |
+//! | `loader/a-typical-answer-longer-than-it-may-be` *(warning)* | `typical-output:` is more than `settings.max-tokens:` (P25) |
+//! | `loader/a-typical-call-bigger-than-the-model-holds` *(warning)* | `typical-input:` is more than the `context-window` of the model the agent runs on (P25) |
 
 use pact_diag::{Diagnostic, Diagnostics, Span};
 use pact_doc::{Map, Node};
@@ -22,10 +25,20 @@ const MOST: &str = "runs-at-once-at-most";
 const READY: &str = "kept-ready-for";
 const GROWS: &str = "grows-with-demand";
 const STREAMS: &str = "streams-the-answer";
+const TYPICAL_AT_ONCE: &str = "typical-at-once";
+const TYPICAL_IN: &str = "typical-input";
+const TYPICAL_OUT: &str = "typical-output";
 
 fn whole(serving: &Map, line: &str) -> Option<i64> {
     match coerce::check(&serving.get(line)?.node, &Ty::Integer)? {
         Coerced::Integer(n) => Some(n),
+        _ => None,
+    }
+}
+
+fn tokens(serving: &Map, line: &str) -> Option<u64> {
+    match coerce::check(&serving.get(line)?.node, &Ty::Size)? {
+        Coerced::Size(n) => Some(n),
         _ => None,
     }
 }
@@ -45,7 +58,13 @@ fn at(serving: &Map, line: &str) -> Option<Span> {
         .map(|e| e.key_span.clone().merge(&e.node.span))
 }
 
-pub fn check(document: &Node, diags: &mut Diagnostics) {
+pub fn check(document: &Node, builtin: &str, diags: &mut Diagnostics) {
+    let rows = crate::modelkinds::catalogue(builtin, document);
+    let default = document
+        .get("models")
+        .and_then(|m| m.get("default"))
+        .and_then(Node::as_str)
+        .map(str::to_string);
     for (agent, entry) in document
         .get("agents")
         .and_then(Node::as_map)
@@ -95,6 +114,69 @@ pub fn check(document: &Node, diags: &mut Diagnostics) {
                 )),
                 _ => {}
             }
+        }
+        if let (Some(most), Some(typical), Some(span)) = (
+            most,
+            whole(serving, TYPICAL_AT_ONCE),
+            at(serving, TYPICAL_AT_ONCE),
+        ) && typical > most
+        {
+            diags.push(Diagnostic::warning(
+                "loader/usually-more-at-once-than-it-may-run",
+                span,
+                format!(
+                    "`{agent}` usually has {typical} calls going at once, and may run {most} at \
+                     once at most — so a typical moment already has calls waiting their turn."
+                ),
+                format!("Make `{TYPICAL_AT_ONCE}:` {most} or less, or raise `{MOST}:`."),
+            ));
+        }
+        let answer = entry
+            .node
+            .get("settings")
+            .and_then(|s| s.get("max-tokens"))
+            .and_then(|n| match coerce::check(n, &Ty::Integer) {
+                Some(Coerced::Integer(n)) => u64::try_from(n).ok(),
+                _ => None,
+            });
+        if let (Some(answer), Some(typical), Some(span)) = (
+            answer,
+            tokens(serving, TYPICAL_OUT),
+            at(serving, TYPICAL_OUT),
+        ) && typical > answer
+        {
+            diags.push(Diagnostic::warning(
+                "loader/a-typical-answer-longer-than-it-may-be",
+                span,
+                format!(
+                    "`{agent}` usually gets {typical} back from a call, and `max-tokens:` stops \
+                     every answer at {answer} — so a typical answer is cut short."
+                ),
+                format!("Make `{TYPICAL_OUT}:` {answer} or less, or raise `max-tokens:`."),
+            ));
+        }
+        let runs_on = entry
+            .node
+            .get("model")
+            .map(crate::pins::id_words)
+            .and_then(|ids| ids.first().map(|id| id.trim().to_string()))
+            .or_else(|| default.clone());
+        if let (Some(model), Some(typical), Some(span)) = (
+            runs_on,
+            tokens(serving, TYPICAL_IN),
+            at(serving, TYPICAL_IN),
+        ) && let Some(window) = rows.get(&model).and_then(|row| row.context_window)
+            && typical > window
+        {
+            diags.push(Diagnostic::warning(
+                "loader/a-typical-call-bigger-than-the-model-holds",
+                span,
+                format!(
+                    "`{agent}` usually sends {typical} in a call, and `{model}` holds {window} \
+                     at once — so a typical call does not fit the model it runs on."
+                ),
+                format!("Make `{TYPICAL_IN}:` {window} or less, or pin a model that holds more."),
+            ));
         }
         if yes(serving, STREAMS)
             && let Some(span) = at(serving, STREAMS)

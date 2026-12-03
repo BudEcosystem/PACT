@@ -1292,6 +1292,31 @@ groups:
           rather than once it is done. An answer held to `answers-with:` or
           `checked-by:` is not final until it has been checked, so what was
           read before then may change. Leave it out for no.
+      # P25. What a typical call looks like, so whatever serves the model can be
+      # sized for it. A ceiling is not a typical: `runs-at-once-at-most:` and
+      # `max-tokens:` say what may happen, these say what usually does.
+      typical-input:
+        type: size
+        surface: S-GOV
+        tier: expert
+        help: >
+          how much a typical call to the model sends it, counted the way the
+          model counts it — `2k`. What the model is sized for, not a limit.
+      typical-output:
+        type: size
+        surface: S-GOV
+        tier: expert
+        help: >
+          how much a typical call gets back, counted the way the model counts
+          it — `300`. What the model is sized for, not a limit.
+      typical-at-once:
+        type: integer
+        at-least: 1
+        surface: S-GOV
+        tier: expert
+        help: >
+          how many calls to the model are usually going at the same time. What
+          it is sized for; `runs-at-once-at-most:` is the ceiling.
 
   # P24. What an agent's A2A card says beyond its name and description.
   card:

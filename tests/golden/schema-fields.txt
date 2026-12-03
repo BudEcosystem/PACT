@@ -456,6 +456,9 @@ serving.kept-ready-for	integer | S-GOV | expert | optional
 serving.runs-at-once-at-most	integer | S-GOV | expert | optional
 serving.runs-per-minute-at-most	integer | S-GOV | expert | optional
 serving.streams-the-answer	yes-no | S-GOV | expert | optional
+serving.typical-at-once	integer | S-GOV | expert | optional
+serving.typical-input	size | S-GOV | expert | optional
+serving.typical-output	size | S-GOV | expert | optional
 settings.call-times-out-after	duration | S-CTRL | expert | optional
 settings.frequency-penalty	number | S-CTRL | expert | optional
 settings.logprobs	yes-no | S-CTRL | expert | optional

@@ -24,7 +24,7 @@ import yaml
 from ._common import BUD_DRAFT_VERSION, as_list, duration_text, envelope, normalise_url, said_yes
 from .governance import CALLERS, MODES, PII_THINGS
 from .instructions import LITERAL_OPEN, input_names, unrewrite_holes
-from .models import catalogue_id_for, default_model, rows_by_name
+from .models import WORDS_PER_TOKEN, catalogue_id_for, default_model, rows_by_name
 from .tools import CODE_INTERPRETER_DEFAULT
 
 #: The inverse of the §5.12 hook table, for interceptors.
@@ -966,6 +966,49 @@ def _serving(bundle: Mapping[str, Any], cfg: Mapping[str, Any], say: Say) -> dic
     return out
 
 
+def _range_end(value: Any, slower: str) -> "float | None":
+    """A Deploy figure `[low, high]` (or one number) at its slower end: `high` for a wait, `low` for a rate."""
+    ends = [v for v in (value if isinstance(value, (list, tuple)) else [value]) if _positive(v)]
+    if not ends:
+        return None
+    return max(ends) if slower == "high" else min(ends)
+
+
+#: P25's typical figures: the Deploy form field each comes from, and the `serving:` line it is written as.
+_TYPICAL = (
+    ("avg_context_length", "typical-input"),
+    ("avg_sequence_length", "typical-output"),
+    ("concurrent_requests", "typical-at-once"),
+)
+
+
+def _sized_for(agent: dict[str, Any], bundle: Mapping[str, Any]) -> None:
+    """The deployment's Deploy figures back into the agent: P25's typical call under `serving:`, and the targets
+    PACT already has (first reply, words per second, one call's timeout). A line the agent already states wins. A
+    typical figure is written as the deployment has it, even above the agent's own ceiling, where PACT warns."""
+    dc = (bundle.get("deployment") or {}).get("deploy_config")
+    if not isinstance(dc, Mapping):
+        return
+    serving = dict(agent.get("serving") or {})
+    for field, line in _TYPICAL:
+        if _positive(dc.get(field)) and line not in serving:
+            serving[line] = int(dc[field])
+    if serving:
+        agent["serving"] = serving
+    limits = dict(agent.get("limits") or {})
+    ttft = _range_end(dc.get("ttft"), "high")
+    if ttft:
+        limits.setdefault("first-reply-within", f"{int(ttft)}ms")
+    rate = _range_end(dc.get("per_session_tokens_per_sec"), "low")
+    if rate:
+        limits.setdefault("per-word-under", f"{round(1000 / (rate * WORDS_PER_TOKEN))}ms")
+    if limits:
+        agent["limits"] = limits
+    e2e = _range_end(dc.get("e2e_latency"), "high")
+    if e2e:
+        agent["settings"] = {"call-times-out-after": f"{int(e2e)}s", **dict(agent.get("settings") or {})}
+
+
 def _card(cfg: Mapping[str, Any], agent: Mapping[str, Any], bundle: Mapping[str, Any], say: Say) -> dict[str, Any]:
     """The A2A card's skills, provider, documentation and icon as `card:`. The card's own name and
     description are the agent's, so an override that differs is a line."""
@@ -1420,6 +1463,7 @@ def _agent_entries(
         agent["serving"] = serving
     else:
         agent.pop("serving", None)
+    _sized_for(agent, bundle)
     card = _card(cfg, agent, bundle, say)
     if card:
         agent["card"] = card

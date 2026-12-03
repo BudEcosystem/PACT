@@ -42,6 +42,8 @@ pub struct Row {
     pub ignores: Vec<String>,
     pub ignores_while_thinking: Vec<String>,
     pub thinks_unless_told: bool,
+    /// How much it holds at once, in tokens, when the row gives a number (P25).
+    pub context_window: Option<u64>,
 }
 
 /// Every model in the distribution's catalogue and the workspace's own, by id
@@ -80,6 +82,15 @@ pub fn catalogue(builtin: &str, document: &Node) -> BTreeMap<String, Row> {
                 thinks_unless_told: can
                     .and_then(|c| c.get("thinks-unless-told"))
                     .is_some_and(crate::workflows::said_yes),
+                context_window: can
+                    .and_then(|c| c.get("context-window"))
+                    .and_then(|w| w.get("value"))
+                    .and_then(
+                        |v| match pact_schema::coerce::check(v, &pact_schema::Ty::Size) {
+                            Some(pact_schema::coerce::Coerced::Size(n)) => Some(n),
+                            _ => None,
+                        },
+                    ),
             };
             for id in std::iter::once(name.clone()).chain(words(row.get("also-known-as"))) {
                 out.insert(id.trim().to_string(), found.clone());

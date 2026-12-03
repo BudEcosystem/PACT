@@ -3,6 +3,28 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-12 — P25: what a typical call looks like (2 December)
+
+Whatever serves a model sizes it for a typical call: how much goes in, how much comes back, how
+many are going at once. An agent said only what may happen (`runs-at-once-at-most:`,
+`max-tokens:`), never what usually does, so a host that sizes its deployments had to guess, and
+whatever it was sized for was lost on the way out.
+
+### What an author can now write
+
+- **`serving:`** takes **`typical-input:`** and **`typical-output:`** (sizes, counted the way the
+  model counts them) and **`typical-at-once:`** (how many calls usually go at once). They are what
+  the model is sized for, not limits.
+
+### What now holds
+
+- `loader/usually-more-at-once-than-it-may-run` *(warning)*: `typical-at-once:` above
+  `runs-at-once-at-most:`.
+- `loader/a-typical-answer-longer-than-it-may-be` *(warning)*: `typical-output:` above
+  `settings.max-tokens:`.
+- `loader/a-typical-call-bigger-than-the-model-holds` *(warning)*: `typical-input:` above the
+  `context-window` of the model the agent runs on. A window nobody published holds nothing against it.
+
 ## 2026-12 — P24: how an agent is called, served, published and talked to (1 December)
 
 A host that runs agents for many callers keeps per agent how hard its model thinks and for how

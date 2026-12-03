@@ -15,7 +15,7 @@ write: most workspaces use a dozen.
 |---|---:|---|
 | `action` | 22 | `description`, `topics`, `takes`, `reads-only`, `needs-a-person` |
 | `agent` | 36 | `name`, `description`, `instructions`, `team`, `teamwork` |
-| `serving` | 5 | — |
+| `serving` | 8 | — |
 | `card` | 4 | — |
 | `card-skill` | 6 | — |
 | `card-maker` | 2 | — |

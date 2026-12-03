@@ -172,6 +172,20 @@ def test_settings_come_out_under_the_builders_names():
     assert facts["settings_from_workspace"][0] == "retries"
 
 
+def test_parallel_tool_calls_is_read_as_a_tick_not_passed_on_as_the_word():
+    for written, expected in (
+        ("no", False),
+        ("No", False),
+        (False, False),
+        ("yes", True),
+        ("enabled", True),
+        (True, True),
+    ):
+        s = _draft(_doc(settings={"parallel-tool-calls": written}))["settings"]
+        assert s["parallel_tool_calls"] is expected, written
+    assert "parallel_tool_calls" not in _draft(_doc(settings={"seed": 1}))["settings"]
+
+
 def test_no_context_policy_writes_compaction_off_and_careful_needs_turn_reasoning_on():
     d = _draft(_doc(needs={"reasoning": "careful"}))
     assert d["settings"]["compaction"] is False

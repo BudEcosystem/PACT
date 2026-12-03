@@ -1971,7 +1971,7 @@ fn validate_leaving_out(
         // P24: how an agent is served, held line against line; a tidying step
         // that folds nothing; and a rule about one line, held to the lines an
         // agent says it answers with or is sent.
-        pact_loader::serving::check(root, &mut diags);
+        pact_loader::serving::check(root, BUILTIN_CATALOGUE, &mut diags);
         pact_loader::tidying::check(root, &mut diags);
         pact_loader::fieldrules::check(root, &mut diags);
         pact_loader::closed_world::check(root, &schema, &mut diags);

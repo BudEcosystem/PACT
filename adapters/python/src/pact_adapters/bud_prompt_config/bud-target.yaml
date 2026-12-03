@@ -791,9 +791,9 @@ fields:
     review_group: Governance
     review_line: Limits
   limits.first-reply-within:
-    outcome: loss
-    review_group: Governance
-    review_line: Limits
+    outcome: mapped
+    how: The Deploy form's Time To First Token, in milliseconds
+    review_group: Deployment
   limits.items-at-most:
     outcome: loss
     review_group: Governance
@@ -815,9 +815,9 @@ fields:
     review_group: Governance
     review_line: Limits
   limits.per-word-under:
-    outcome: loss
-    review_group: Governance
-    review_line: Limits
+    outcome: mapped
+    how: The Deploy form's per-session tokens per second (one token is about 0.75 words)
+    review_group: Deployment
   limits.resets-every:
     outcome: loss
     review_group: Governance
@@ -1821,6 +1821,18 @@ fields:
     outcome: mapped
     how: Stream
     review_group: Settings
+  serving.typical-at-once:
+    outcome: mapped
+    how: The Deploy form's Concurrent Request
+    review_group: Deployment
+  serving.typical-input:
+    outcome: mapped
+    how: The Deploy form's average input tokens
+    review_group: Deployment
+  serving.typical-output:
+    outcome: mapped
+    how: The Deploy form's average output tokens
+    review_group: Deployment
   settings.call-times-out-after:
     outcome: mapped
     how: Timeout, in seconds

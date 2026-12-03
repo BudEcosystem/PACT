@@ -12,7 +12,7 @@ import yaml
 
 from ..resolve import BUILTIN_CATALOGUE, _capabilities, _reasoning, _tokens, _window
 from ..yes_no import said_yes
-from ._common import as_list, model_name
+from ._common import as_list, duration_seconds, model_name
 
 _IMAGES = ("images",)
 _FILES = ("documents", "file")
@@ -122,6 +122,47 @@ def _shapes_of(lines: Any) -> list[str]:
     return out
 
 
+#: How many words a token of English is, about: `limits.per-word-under` counts words, Bud counts tokens.
+WORDS_PER_TOKEN = 0.75
+
+
+def deploy_figures(agent: Mapping[str, Any]) -> dict[str, Any]:
+    """What the agent states that Bud's Deploy form sizes a deployment by (P25 and the targets already in PACT),
+    each as `{value, from}` under the form's own name. A figure the agent doesn't state is left out."""
+    serving = agent.get("serving") if isinstance(agent.get("serving"), Mapping) else {}
+    limits = agent.get("limits") if isinstance(agent.get("limits"), Mapping) else {}
+    settings = agent.get("settings") if isinstance(agent.get("settings"), Mapping) else {}
+    out: dict[str, Any] = {}
+
+    def put(field: str, value: Any, source: str) -> None:
+        if value is not None:
+            out[field] = {"value": value, "from": source}
+
+    at_once = serving.get("typical-at-once")
+    if isinstance(at_once, int) and not isinstance(at_once, bool) and at_once > 0:
+        put("concurrent_requests", at_once, "serving.typical-at-once")
+    else:
+        most = serving.get("runs-at-once-at-most")
+        if isinstance(most, int) and not isinstance(most, bool) and most > 0:
+            put("concurrent_requests", most, "serving.runs-at-once-at-most")
+    put("avg_context_length", _tokens(serving.get("typical-input")), "serving.typical-input")
+    put("avg_sequence_length", _tokens(serving.get("typical-output")), "serving.typical-output")
+    first = duration_seconds(limits.get("first-reply-within"))
+    if first:
+        put("ttft", round(first * 1000), f"limits.first-reply-within: {limits['first-reply-within']}")
+    call = duration_seconds(settings.get("call-times-out-after"))
+    if call:
+        put("e2e_latency", max(1, round(call)), f"settings.call-times-out-after: {settings['call-times-out-after']}")
+    word = duration_seconds(limits.get("per-word-under"))
+    if word:
+        put(
+            "per_session_tokens_per_sec",
+            max(1, round(1 / word / WORDS_PER_TOKEN)),
+            f"limits.per-word-under: {limits['per-word-under']}",
+        )
+    return out
+
+
 def model_match(
     document: Mapping[str, Any], agent: Mapping[str, Any]
 ) -> dict[str, Any]:
@@ -157,6 +198,7 @@ def model_match(
             or any(s in _FILES for s in accepted),
             "context_at_least": _tokens(needs.get("context-at-least")),
         },
+        "deploy_figures": deploy_figures(agent),
     }
 
 

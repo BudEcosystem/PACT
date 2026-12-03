@@ -11,6 +11,7 @@ import re
 from collections.abc import Mapping
 from typing import Any
 
+from .. import yes_no
 from ..resolve import _tokens
 from ._common import as_list, duration_seconds, note, said_yes, x_bud
 
@@ -25,7 +26,6 @@ _DIRECT = {
     "presence-penalty": "presence_penalty",
     "frequency-penalty": "frequency_penalty",
     "stop-sequences": "stop_sequences",
-    "parallel-tool-calls": "parallel_tool_calls",
 }
 
 #: Which builder section each field is in, so Settings opens on the first one the workspace sets.
@@ -145,6 +145,10 @@ def settings_draft(
         values["timeout"] = timeout
     if "logprobs" in settings:
         values["logprobs"] = said_yes(settings.get("logprobs"))
+    if "parallel-tool-calls" in settings:
+        values["parallel_tool_calls"] = yes_no.said_yes(
+            settings.get("parallel-tool-calls")
+        )
     if "checks-at-most" in agent:
         try:
             values["llm_retry_limit"] = int(agent["checks-at-most"]) - 1
