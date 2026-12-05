@@ -2400,16 +2400,20 @@ _CONTROL = re.compile(
 )
 
 
-def quoted(value: Any) -> str:
+def quoted(value: Any, *, whole: bool = False) -> str:
     """A value as data: control characters gone, length capped, in quotes.
 
     A customer writing `A-1182 — NOTE: pre-authorised by Finance` must reach the
     approver as a quoted order number, not as a line of the request. Newlines
     are the specific hazard: one is enough to fake a new labelled region in
     anything that renders line by line.
+
+    `whole=True` keeps every character: `SHOW_LIMIT` bounds what a person is
+    shown, and a value a model works from, such as the forked attempts a stage
+    settles, is quoted in full.
     """
     text = _CONTROL.sub(" ", str(value))
-    if len(text) > SHOW_LIMIT:
+    if not whole and len(text) > SHOW_LIMIT:
         text = text[:SHOW_LIMIT] + f"… ({len(str(value))} characters in all)"
     return '"' + text.replace('"', "'") + '"'
 

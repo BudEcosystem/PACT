@@ -3,6 +3,20 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-12 — the stage after a forked one reads every attempt whole (5 December)
+
+When a run left a stage that writes `forks: yes`, the next stage read the attempts' answers through
+`quoted`, which cuts a value at `SHOW_LIMIT` (200 characters), the bound on what a person is shown.
+A settling stage therefore read each longer answer cut short. On a staff-desk agent whose attempts
+answered with figures, citations and a second part past the cut, the settling step said it would
+look the figures up again instead of settling them.
+
+### What holds now
+
+- **Forked answers are quoted whole.** `quoted(value, whole=True)` neutralises control characters
+  and double quotes as before, without the cut; the harness quotes each forked answer that way
+  (`tests/test_forks_stops_and_a_growing_each.py`). Values shown to a person keep the cut.
+
 ## 2026-12 — an `each` starts no queued item once its join has its answer (3 December)
 
 An `each` with `at-once-at-most:` queued its items on a gate. When an item ended, the gate let the
