@@ -78,6 +78,19 @@ def test_forked_attempts_never_read_each_other_and_the_next_stage_reads_them_all
         assert a in settle, settle
 
 
+def test_the_stage_that_settles_reads_every_attempt_whole() -> None:
+    # An answer past the 200 characters a person is shown still reaches the settling stage in full.
+    long = [f"ATTEMPT-{n}: " + "carry over 6 days, lose 3 on 31 March. " * 8 + f"END-{n}" for n in (1, 2, 3)]
+    t = Counting([*long, "settled"])
+    spec = AgentSpec.from_document(_doc(forks=True), "a")
+    out = asyncio.run(run(spec, t, "how many days carry over?"))
+    assert out.halted == "final", (out.halted, out.output)
+    settle = _said(t.seen[3])
+    for a in long:
+        assert a in settle, settle
+    assert "characters in all" not in settle, settle
+
+
 def test_without_forks_the_attempts_share_a_conversation() -> None:
     t = Counting(["ANSWER-ONE", "ANSWER-TWO", "ANSWER-THREE", "settled"])
     spec = AgentSpec.from_document(_doc(forks=False), "a")
