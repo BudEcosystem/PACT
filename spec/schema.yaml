@@ -2211,6 +2211,22 @@ groups:
         surface: S-GOV
         tier: expert
         help: what a million tokens back from it costs
+      cache-read-per-mtok:
+        type: text
+        surface: S-GOV
+        tier: expert
+        help: >
+          what a million prompt tokens served from the provider's prompt cache
+          cost, e.g. `0.10 USD`. Leave it out when the provider bills them at
+          the input price, and cached tokens are charged at `input-per-mtok`.
+      cache-write-per-mtok:
+        type: text
+        surface: S-GOV
+        tier: expert
+        help: >
+          what a million prompt tokens written into the provider's prompt cache
+          cost, at the cache lifetime the provider uses when none is asked for.
+          Leave it out when writing the cache costs the input price.
 
   # Capability requirements. These are a cheap PRE-FILTER over the model
   # catalogue; the evals are the actual proof. Never the other way round.

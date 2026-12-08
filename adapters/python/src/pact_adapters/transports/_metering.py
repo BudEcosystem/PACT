@@ -112,7 +112,12 @@ def tokens_sent(system: str, history: Iterable[Mapping[str, Any]]) -> int:
 
 
 def priced(
-    model: str, input_tokens: int, output_tokens: int, workspace: str = ""
+    model: str,
+    input_tokens: int,
+    output_tokens: int,
+    workspace: str = "",
+    cache_read_tokens: int = 0,
+    cache_write_tokens: int = 0,
 ) -> tuple[int, "float | None"]:
     """One call as `usage()` reports it: total tokens, and what they cost.
 
@@ -128,10 +133,21 @@ def priced(
     `RunResult.unmetered` — two ceilings, two facts, one tuple. Answering `0.0`
     here instead would be the `at 0.0/1k tokens` defect `ModelEntry.cost`
     records, spending real money.
+
+    `cache_read_tokens` and `cache_write_tokens` are prompt tokens the provider
+    counted apart from `input_tokens`. They are in the token total, because the
+    request carried them, and each is priced at its own catalogue rate.
     """
     return (
-        int(input_tokens) + int(output_tokens),
-        price_of(model, input_tokens, output_tokens, workspace=workspace or None),
+        int(input_tokens) + int(output_tokens) + int(cache_read_tokens) + int(cache_write_tokens),
+        price_of(
+            model,
+            input_tokens,
+            output_tokens,
+            workspace=workspace or None,
+            cache_read_tokens=cache_read_tokens,
+            cache_write_tokens=cache_write_tokens,
+        ),
     )
 
 
