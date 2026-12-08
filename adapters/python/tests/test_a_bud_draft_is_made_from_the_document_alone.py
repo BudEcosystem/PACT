@@ -310,6 +310,28 @@ def test_an_http_tool_becomes_an_openapi_document():
         "amount": {"type": "string"}
     }
     assert "http-repeat-key" in _rows(d)
+    assert "servers" not in api
+
+
+def test_an_http_tool_at_an_address_keeps_its_path_and_names_its_server():
+    doc = {
+        **_doc(uses=["github"]),
+        "tools": {
+            "github": {
+                "url": "https://api.github.com/repos/{owner}/{repo}",
+                "method": "get",
+                "actions": {"get-repo": {"takes": {"owner": "text", "repo": "text"}}},
+            }
+        },
+    }
+    api = _draft(doc)["openapi"]["github"]
+    assert api["servers"] == [{"url": "https://api.github.com"}]
+    assert list(api["paths"]) == ["/repos/{owner}/{repo}"]
+    op = api["paths"]["/repos/{owner}/{repo}"]["get"]
+    assert {p["name"]: p["in"] for p in op["parameters"]} == {
+        "owner": "path",
+        "repo": "path",
+    }
 
 
 def test_governance_sources_and_policy_settings():

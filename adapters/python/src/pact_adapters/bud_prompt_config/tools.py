@@ -423,13 +423,11 @@ def openapi_for(
     """One operation per action at the tool's address, each `operationId` the action's
     wire name, so the generated tools tick by default."""
     url = str(tool.get("url") or "")
-    path_part = (
-        url[len("host/") :]
-        if url.startswith("host/")
-        else re.sub(r"^[a-z]+://[^/]+", "", url)
-    )
+    server = re.match(r"^[a-z][a-z0-9+.-]*://[^/?#]+", url, re.IGNORECASE)
+    path_part = url[server.end() :] if server else url.removeprefix("host/")
     segments = [s for s in path_part.split("?")[0].split("/") if s]
-    base_path = "/" + "/".join(segments[1:]) if len(segments) > 1 else "/"
+    kept = segments if server else segments[1:]
+    base_path = "/" + "/".join(kept)
     query_tpl = (
         re.findall(r"\{([^}]+)\}", path_part.split("?", 1)[1])
         if "?" in path_part
@@ -520,15 +518,18 @@ def openapi_for(
             }
         op["responses"] = {"200": response}
         paths.setdefault(path, {})[method] = op
-    return {
+    out: dict[str, Any] = {
         "openapi": "3.1.0",
         "info": {
             "title": title or key,
             "version": "1.0.0",
             "description": str(tool.get("description") or ""),
         },
-        "paths": paths,
     }
+    if server:
+        out["servers"] = [{"url": server.group(0)}]
+    out["paths"] = paths
+    return out
 
 
 def openapi_drafts(
