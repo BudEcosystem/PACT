@@ -3,6 +3,31 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-12 — a long prompt is billed at its own price (8 December)
+
+Some providers charge more for a long prompt: Anthropic bills Claude Haiku 5.5 at 0.10 USD per
+million input tokens up to a 100,000-token prompt and 0.50 USD above it, and OpenAI bills gpt-5.4 at
+2.50 USD up to 272,000 tokens and 5.00 USD above. `cost:` held one price per direction, so such a
+row under-billed every long call or over-billed every short one.
+
+### What an author can write now
+
+- **`cost: { long-prompt: { above-tokens: 100000, input-per-mtok: 0.50 USD, output-per-mtok: 2.50 USD } }`**
+  beside the base prices, with optional `cache-read-per-mtok` and `cache-write-per-mtok`. A call
+  whose prompt (plain input plus cache reads and writes) is longer than `above-tokens` is billed
+  wholly at the tier's prices; a tier's cache price left out is the tier's input price.
+
+### What holds now
+
+- **A long call is billed at the tier.** `ModelEntry.long_prompt` carries a `PriceTier`, and
+  `Catalogue.price_of` picks it by the call's prompt length; an `unknown` tier price leaves a long
+  call unpriced (`tests/test_a_long_prompt_is_billed_at_its_tier.py`).
+- **One currency per row, tier included** (`currency.rs`).
+- **Catalogue rows** for `claude-opus-5-5`, `claude-sonnet-5-5` and `claude-haiku-5-5` with their
+  cache prices and Haiku's tier. `gpt-5.4` stays unpriced: the adapter tests that need a shipped
+  hosted row nobody priced bind it. The Anthropic transport binds the cheapest row it serves when the
+  author pins none, which is now `claude-haiku-5-5`.
+
 ## 2026-12 — a cached prompt is billed at the cache price (8 December)
 
 A provider that serves part of a prompt from its prompt cache bills those tokens at its own cache
