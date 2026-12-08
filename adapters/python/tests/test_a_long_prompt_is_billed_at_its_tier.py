@@ -148,7 +148,3 @@ def test_the_shipped_claude_haiku_5_5_row_carries_its_long_prompt_tier() -> None
     assert price_of("claude-haiku-5-5", 1_000_000, 0) == pytest.approx(0.50)
     assert price_of("claude-haiku-5-5", 100_000, 0) == pytest.approx(0.01)
 
-
-def test_the_shipped_gpt_5_4_row_is_priced_at_both_lengths() -> None:
-    assert price_of("gpt-5.4", 272_000, 0) == pytest.approx(272_000 * 2.50 / 1e6)
-    assert price_of("gpt-5.4", 272_001, 1_000_000) == pytest.approx(272_001 * 5.00 / 1e6 + 22.50)

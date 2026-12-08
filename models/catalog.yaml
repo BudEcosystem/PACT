@@ -658,12 +658,24 @@ models:
         cache-read-per-mtok: 0.05 USD
         cache-write-per-mtok: 0.625 USD
 
-  # A tiered price, written as one. `genai-prices` publishes this model's price as
-  # two: 2.50 USD per million input tokens for a prompt up to 272,000 tokens and
-  # 5.00 USD above it, 15.00 and 22.50 out, 0.25 and 0.50 for a cache read. A
-  # single number per direction would under-bill every long request by half or
-  # over-bill every short one, so the row was `unknown` until `cost:` could hold a
-  # `long-prompt:` tier; it now carries both prices.
+  # A row that says out loud what it does not know — and now says it about ONE
+  # figure instead of two. The window was `unknown` because nothing in the tree
+  # carried one; `genai-prices` does, so it is written down and this model's
+  # context policy is measured rather than reported as unmeasurable.
+  #
+  # The PRICE stays `unknown`, and the reason changed rather than went away.
+  # `genai-prices` publishes it as a TIERED figure — 2.50 USD per million input
+  # tokens up to a 272,000-token request and 5.00 USD above it, 15.00 and 22.50
+  # out — and `cost:` below holds one number per direction. Writing the base rate
+  # would under-bill every long request by half, which is the undercount
+  # `resolve.price_of` refuses on its own doorstep ("the input bill wearing the
+  # whole bill's name"), and writing the high rate would over-bill every short
+  # one and stop runs the author's cap never meant to stop. So the honest answer
+  # is the one this file already has a word for. An author who needs a spend cap
+  # on this family binds `gpt-5.4-mini` or `gpt-5.5` below, both of which
+  # publish a single flat price. `cost.long-prompt` can now hold this tier (see
+  # `claude-haiku-5-5`); pricing this row is its own change, because the adapter
+  # tests that need a shipped hosted row nobody priced bind this one.
   gpt-5.4:
     family: gpt-5
     tier: frontier
@@ -712,33 +724,27 @@ models:
         harness: none
         as-of: 2026-07-28
         recorded-by: jithinvg@bud.studio
-    # `genai-prices` 0.1.9 as pinned in `adapters/python/uv.lock`, the `openai`
-    # provider's `gpt-5.4` entry: "Prompts over 272,000 tokens are billed at the
-    # long-context rates." OpenAI bills no cache write, so none is written.
-    cost:
-      input-per-mtok: 2.50 USD
-      output-per-mtok: 15.00 USD
-      cache-read-per-mtok: 0.25 USD
-      long-prompt:
-        above-tokens: 272000
-        input-per-mtok: 5.00 USD
-        output-per-mtok: 22.50 USD
-        cache-read-per-mtok: 0.50 USD
+    # Deliberately unpriced, for the reason written above the row: the published
+    # figure is tiered and this block holds one number per direction. `unknown`
+    # is not zero — `resolve._cost` reads it as "nobody published one", the row
+    # ranks last instead of ranking cheapest, and a transport bound to it reports
+    # `cost-per-request-under` as unenforced rather than metering it at 0.00 USD.
+    cost: { input-per-mtok: unknown, output-per-mtok: unknown }
 
   # The first row outside Anthropic whose price can make a spend cap fire. The
   # OpenAI Agents transport could already count the tokens a call carried — it
   # reads them off `agents.usage.Usage`, the object the SDK's own response
   # carries — and still reported `cost-per-request-under` as unenforced, because
   # the only id it could bind on its own vendor was `gpt-5.4` and that row
-  # published no price then. The OpenAI-compatible transport was one step worse off
+  # publishes no price. The OpenAI-compatible transport was one step worse off
   # in a way that looks better: it binds locally-served rows priced at a sourced
   # 0 USD, so its cap metered perfectly and read zero forever. Neither of them
   # could refuse anything. This row is the difference.
   #
   # Chosen over its siblings for one reason: its price is FLAT. `gpt-5.4` and
-  # `gpt-5.4-pro` are tiered at 272,000 tokens, which `cost:` could not hold
-  # until `long-prompt:`; this one is 0.75 in and 4.50 out at every request
-  # size, so the figure below is the figure an author is billed.
+  # `gpt-5.4-pro` are tiered at 272,000 tokens and are not written here; this
+  # one is 0.75 in and 4.50 out at every request size, so the figure below is
+  # the figure an author is billed.
   #
   # `modality-in: [text]` is the conservative half of this row and it is a claim,
   # so it says where it stands: no image-input statement for this model could be

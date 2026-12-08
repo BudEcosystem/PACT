@@ -8,7 +8,7 @@ holds that did not; the commits are listed under it for whoever wants the detail
 Some providers charge more for a long prompt: Anthropic bills Claude Haiku 5.5 at 0.10 USD per
 million input tokens up to a 100,000-token prompt and 0.50 USD above it, and OpenAI bills gpt-5.4 at
 2.50 USD up to 272,000 tokens and 5.00 USD above. `cost:` held one price per direction, so such a
-row under-billed every long call or over-billed every short one, and `gpt-5.4` stayed `unknown`.
+row under-billed every long call or over-billed every short one.
 
 ### What an author can write now
 
@@ -24,7 +24,9 @@ row under-billed every long call or over-billed every short one, and `gpt-5.4` s
   call unpriced (`tests/test_a_long_prompt_is_billed_at_its_tier.py`).
 - **One currency per row, tier included** (`currency.rs`).
 - **Catalogue rows** for `claude-opus-5-5`, `claude-sonnet-5-5` and `claude-haiku-5-5` with their
-  cache prices and Haiku's tier, and `gpt-5.4` is priced at both of its lengths.
+  cache prices and Haiku's tier. `gpt-5.4` stays unpriced: the adapter tests that need a shipped
+  hosted row nobody priced bind it. The Anthropic transport binds the cheapest row it serves when the
+  author pins none, which is now `claude-haiku-5-5`.
 
 ## 2026-12 — a cached prompt is billed at the cache price (8 December)
 
