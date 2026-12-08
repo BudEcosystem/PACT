@@ -126,6 +126,9 @@ fn priced_in(price_list: &str, document: &Node) -> BTreeSet<String> {
 /// row with a `cache-read-per-mtok` in another currency than its input would
 /// sum two currencies into one bill. Absent, they are the input price, and
 /// `unknown` names no currency, so neither can disagree.
+///
+/// A `long-prompt:` tier is held to it too: a long call is billed wholly at the
+/// tier's prices, so a tier in another currency is the same two-currency bill.
 fn rows_of(catalogue: &Node, into: &mut BTreeSet<String>) {
     let Some(rows) = catalogue.get("models").and_then(Node::as_map) else {
         return;
@@ -140,11 +143,24 @@ fn rows_of(catalogue: &Node, into: &mut BTreeSet<String>) {
         ) else {
             continue;
         };
-        let cache_agrees = ["cache-read-per-mtok", "cache-write-per-mtok"]
+        let tier = cost.get("long-prompt");
+        let halves = ["cache-read-per-mtok", "cache-write-per-mtok"]
             .into_iter()
-            .filter_map(|half| currency_of(cost.get(half)))
+            .map(|half| cost.get(half))
+            .chain(
+                [
+                    "input-per-mtok",
+                    "output-per-mtok",
+                    "cache-read-per-mtok",
+                    "cache-write-per-mtok",
+                ]
+                .into_iter()
+                .map(|half| tier.and_then(|t| t.get(half))),
+            );
+        let agrees = halves
+            .filter_map(currency_of)
             .all(|currency| currency == went_in);
-        if went_in == came_out && cache_agrees {
+        if went_in == came_out && agrees {
             into.insert(went_in);
         }
     }
@@ -505,6 +521,36 @@ policies:
         for agrees in [
             "cache-read-per-mtok: 0.1 JPY, cache-write-per-mtok: 1.25 JPY",
             "cache-read-per-mtok: unknown",
+        ] {
+            let d = check_text(&row(agrees));
+            assert!(d.is_empty(), "'{agrees}' was refused:\n{}", d.render());
+        }
+    }
+
+    #[test]
+    fn a_row_whose_long_prompt_price_is_in_another_currency_makes_no_currency_spendable() {
+        // A long call is billed wholly at the tier, so a JPY row whose tier
+        // prices in EUR sums two currencies into one bill.
+        let row = |tier: &str| {
+            WORKSPACE.replace("0.05 USD", "500 JPY")
+                + "models:\n  models:\n    tiered:\n      cost: { input-per-mtok: 1 JPY, output-per-mtok: 3 JPY, long-prompt: { above-tokens: 100000, "
+                + tier
+                + " } }\n"
+        };
+        for disagrees in [
+            "input-per-mtok: 2 EUR, output-per-mtok: 6 JPY",
+            "input-per-mtok: 2 JPY, output-per-mtok: 6 EUR",
+            "input-per-mtok: 2 JPY, output-per-mtok: 6 JPY, cache-read-per-mtok: 0.2 EUR",
+            "input-per-mtok: 2 JPY, output-per-mtok: 6 JPY, cache-write-per-mtok: 2.5 EUR",
+        ] {
+            assert!(
+                !check_text(&row(disagrees)).is_empty(),
+                "'{disagrees}' priced a JPY row"
+            );
+        }
+        for agrees in [
+            "input-per-mtok: 2 JPY, output-per-mtok: 6 JPY, cache-read-per-mtok: 0.2 JPY, cache-write-per-mtok: 2.5 JPY",
+            "input-per-mtok: unknown, output-per-mtok: unknown",
         ] {
             let d = check_text(&row(agrees));
             assert!(d.is_empty(), "'{agrees}' was refused:\n{}", d.render());

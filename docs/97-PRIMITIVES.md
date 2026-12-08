@@ -1783,6 +1783,12 @@ words for a person, with no behaviour.
 | `model-cost.output-per-mtok` | Store |
 | `model-cost.cache-read-per-mtok` | Store |
 | `model-cost.cache-write-per-mtok` | Store |
+| `model-cost.long-prompt` | Store |
+| `model-cost-tier.above-tokens` | Store |
+| `model-cost-tier.input-per-mtok` | Store |
+| `model-cost-tier.output-per-mtok` | Store |
+| `model-cost-tier.cache-read-per-mtok` | Store |
+| `model-cost-tier.cache-write-per-mtok` | Store |
 | `needs.reasoning` | Check |
 | `needs.tool-calling` | Check |
 | `needs.images` | Check |

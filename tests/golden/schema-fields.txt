@@ -207,9 +207,15 @@ model-can.sessions	list of one-of | S-CAP | expert | optional
 model-can.thinks-unless-told	yes-no | S-CAP | expert | optional
 model-can.tool-calling	one-of | S-CAP | expert | optional
 model-can.voices	list of text | S-CAP | expert | optional
+model-cost-tier.above-tokens	integer | S-GOV | expert | required
+model-cost-tier.cache-read-per-mtok	text | S-GOV | expert | optional
+model-cost-tier.cache-write-per-mtok	text | S-GOV | expert | optional
+model-cost-tier.input-per-mtok	text | S-GOV | expert | required
+model-cost-tier.output-per-mtok	text | S-GOV | expert | required
 model-cost.cache-read-per-mtok	text | S-GOV | expert | optional
 model-cost.cache-write-per-mtok	text | S-GOV | expert | optional
 model-cost.input-per-mtok	text | S-GOV | expert | optional
+model-cost.long-prompt	group:model-cost-tier | S-GOV | expert | optional
 model-cost.output-per-mtok	text | S-GOV | expert | optional
 model-requires.accelerator	one-of | S-CAP | expert | optional
 model-requires.memory	group:figure | S-CAP | expert | optional

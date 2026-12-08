@@ -1,11 +1,11 @@
-# The 72 kinds
+# The 73 kinds
 
 Generated from `spec/schema.yaml`. Every kind, what it is for, and how
 many fields it has. You do not need to learn these — `pact check` names the
 right one when you need it.
 
 
-**72 kinds.** A kind is a *shape a document can take*, not a file you must
+**73 kinds.** A kind is a *shape a document can take*, not a file you must
 write: most workspaces use a dozen.
 
 
@@ -75,7 +75,8 @@ write: most workspaces use a dozen.
 | `limits` | 24 | `feel`, `finishes-within`, `starts-from`, `paused-during`, `milestones` |
 | `model` | 14 | — |
 | `model-can` | 12 | — |
-| `model-cost` | 4 | — |
+| `model-cost` | 5 | — |
+| `model-cost-tier` | 5 | — |
 | `model-requires` | 2 | — |
 | `model-speed` | 1 | — |
 | `needs` | 12 | `reasoning`, `tool-calling`, `images`, `audio`, `computer-use` |
