@@ -1486,14 +1486,32 @@ def _agent_entries(
         tkey = str(mapped_tool or slug)
         actions: dict[str, Any] = {}
         orig_tool = (doc.get("tools") or {}).get(tkey) if mapped_tool else None
+        http = bool(orig_tool and orig_tool.get("url") and not orig_tool.get("connect"))
         for t in conn.get("tools") or []:
             akey = str(t.get("pact_action") or _kebab(t.get("name") or "call"))
-            base = dict(((orig_tool or {}).get("actions") or {}).get(akey) or {})
+            orig_action = ((orig_tool or {}).get("actions") or {}).get(akey)
+            if http and orig_action is None:
+                say(
+                    "left_out",
+                    "http-tool-action",
+                    f"{tkey}: {t.get('name') or akey}",
+                    f"{tkey} is an HTTP tool in the workspace, and this tool has no action there to write it as.",
+                )
+                continue
+            base = dict(orig_action or {})
             base.setdefault("description", t.get("description") or akey)
             if not t.get("pact_action") and akey != t.get("name"):
                 base["calls"] = t.get("name")
             actions[akey] = base
             tool_names[str(t.get("bud_tool_name") or t.get("name"))] = f"{tkey}/{akey}"
+        if http:
+            files[f"tools/{tkey}.yaml"] = {
+                **{k: v for k, v in orig_tool.items() if k != "actions"},
+                "description": orig_tool.get("description") or conn.get("description") or slug,
+                "actions": actions,
+            }
+            uses.append(tkey)
+            continue
         rkey = str((orig_tool or {}).get("connect") or f"{slug}-server")
         tool = {
             **{k: v for k, v in (orig_tool or {}).items() if k not in ("actions",)},

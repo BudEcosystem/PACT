@@ -410,3 +410,58 @@ def test_an_unstated_fact_stays_unknown():
            "models": {"models": {"bare": {"description": "nothing else"}}}}
     m = bud.facts(doc)["payload"]["agents"]["a"]["model_match"]["models"][0]
     assert all(m[k] is None for k in ("family", "local", "tool_calling", "images", "documents", "context_window", "reasoning", "thinks"))
+
+
+GITHUB_TOOL = {
+    "description": "GitHub's REST API, for a public repository's facts.",
+    "url": "https://api.github.com/repos/{owner}/{repo}",
+    "method": "get",
+    "actions": {
+        "get-repo": {
+            "description": "Read one public repository's details.",
+            "takes": {"owner": "text", "repo": "text"},
+            "reads-only": True,
+        },
+        "get-readme": {
+            "description": "Read the repository's README.",
+            "takes": {"owner": "text", "repo": "text"},
+            "reads-only": True,
+        },
+    },
+}
+
+
+def test_an_http_tool_bud_generated_tools_for_comes_back_as_the_http_tool(tmp_path: Path):
+    """Import turns an HTTP tool into generated tools on a Bud connection; export writes the HTTP tool back,
+    never a `connect:` beside its `url:` (which PACT refuses as a tool that reaches two places)."""
+    doc = {
+        **ORIGINAL,
+        "agents": {"desk": {**ORIGINAL["agents"]["desk"], "uses": ["github-api"]}},
+        "tools": {"github-api": GITHUB_TOOL},
+    }
+    conn = {
+        "slug": "github-api",
+        "name": "github-api",
+        "description": "GitHub&#x27;s REST API",
+        "url": None,
+        "pact_tool": "github-api",
+        "tools": [
+            {"name": "get-repo", "bud_tool_name": "get-repo", "pact_action": "get-repo"},
+            {"name": "list-forks", "bud_tool_name": "list-forks", "pact_action": None},
+        ],
+    }
+    p = _payload([_bundle(connections=[conn], bindings=[])], {"document": doc, "keys": {}})
+    tool = p["files"]["tools/github-api.yaml"]
+    assert "connect" not in tool and "schemas-from" not in tool
+    assert (tool["url"], tool["method"], tool["description"]) == (
+        GITHUB_TOOL["url"],
+        "get",
+        GITHUB_TOOL["description"],
+    )
+    assert tool["actions"] == {"get-repo": GITHUB_TOOL["actions"]["get-repo"]}, "an unticked action is dropped"
+    assert not any(k.startswith("resources/github-api") for k in p["files"])
+    assert "github-api" in p["files"]["agents/desk.yaml"]["uses"]
+    left = [line for line in p["not_carried"] if line["row"] == "http-tool-action"]
+    assert [line["what"] for line in left] == ["github-api: list-forks"]
+    bare = _payload([_bundle(connections=[], bindings=[])], {"document": ORIGINAL, "keys": {}})
+    assert _errors(tmp_path / "written", p) == _errors(tmp_path / "bare", bare), "the HTTP tool adds no error"
