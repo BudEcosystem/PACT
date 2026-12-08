@@ -135,9 +135,24 @@ class OpenAIAgentsTransport:
         Read off `agents.usage.Usage`, the object the SDK's own `ModelResponse`
         already carries. The fullest statement of why the price comes from the
         catalogue rather than from here is on `AnthropicTransport.usage`.
+
+        OpenAI counts prompt-cache reads and writes INSIDE `input_tokens`
+        (`input_tokens_details`), unlike Anthropic, so they are taken out of the
+        input count and passed on apart: the total stays what OpenAI reported,
+        and each part is priced at its own catalogue rate.
         """
         used = self._model.usage
-        return priced(self.model, used.input_tokens, used.output_tokens, self.workspace)
+        details = used.input_tokens_details
+        read = details.cached_tokens or 0
+        written = getattr(details, "cache_write_tokens", 0) or 0
+        return priced(
+            self.model,
+            max(0, used.input_tokens - read - written),
+            used.output_tokens,
+            self.workspace,
+            cache_read_tokens=read,
+            cache_write_tokens=written,
+        )
 
     def summary_usage(self) -> "tuple[int, float] | None":
         """What the last summarising call cost, on the model that made it.

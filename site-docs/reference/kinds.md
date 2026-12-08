@@ -75,7 +75,7 @@ write: most workspaces use a dozen.
 | `limits` | 24 | `feel`, `finishes-within`, `starts-from`, `paused-during`, `milestones` |
 | `model` | 14 | — |
 | `model-can` | 12 | — |
-| `model-cost` | 2 | — |
+| `model-cost` | 4 | — |
 | `model-requires` | 2 | — |
 | `model-speed` | 1 | — |
 | `needs` | 12 | `reasoning`, `tool-calling`, `images`, `audio`, `computer-use` |

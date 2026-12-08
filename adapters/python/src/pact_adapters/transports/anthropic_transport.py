@@ -87,12 +87,19 @@ class AnthropicTransport:
         nowhere to write the fact down when the match is wrong. `None` for the
         money half means the catalogue publishes no price for this row; the
         token count beside it is still real.
+
+        Anthropic counts prompt-cache reads and writes apart from
+        `input_tokens` (`cache_read_input_tokens`, `cache_creation_input_tokens`,
+        `None` when the call used no cache), so both are passed on and priced at
+        the row's cache rates instead of being dropped from the bill.
         """
         return priced(
             self.model,
             self._counted.input_tokens,
             self._counted.output_tokens,
             self.workspace,
+            cache_read_tokens=self._counted.cache_read_input_tokens or 0,
+            cache_write_tokens=self._counted.cache_creation_input_tokens or 0,
         )
 
     def summary_usage(self) -> "tuple[int, float] | None":

@@ -3,6 +3,29 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-12 — a cached prompt is billed at the cache price (8 December)
+
+A provider that serves part of a prompt from its prompt cache bills those tokens at its own cache
+prices: Anthropic charges a cache read at a tenth of the input price and a cache write at a quarter
+more. `cost:` held one input price, so the Anthropic transport, which priced `input_tokens` alone,
+dropped every cached token from the bill (Anthropic counts them apart), and the OpenAI Agents
+transport charged a cache read at the full input price (OpenAI counts them inside `input_tokens`).
+
+### What an author can write now
+
+- **`cost: { cache-read-per-mtok: 0.10 USD, cache-write-per-mtok: 1.25 USD }`** beside the input and
+  output prices. Left out, cached tokens are billed at `input-per-mtok`; written `unknown`, a call
+  that used that kind of cache token has no price, as a row with an `unknown` output has none.
+
+### What holds now
+
+- **Each kind of prompt token is billed at its own price.** `Catalogue.price_of` and
+  `resolve.price_of` take `cache_read_tokens` and `cache_write_tokens`, `ModelEntry` carries
+  `cache_read_cost` and `cache_write_cost`, and the Anthropic and OpenAI Agents transports pass the
+  counts their SDKs report (`tests/test_a_cached_prompt_is_billed_at_the_cache_price.py`).
+- **One currency per row.** A row whose cache price names another currency than its input and
+  output makes no currency spendable in the currency check (`currency.rs`).
+
 ## 2026-12 — the stage after a forked one reads every attempt whole (5 December)
 
 When a run left a stage that writes `forks: yes`, the next stage read the attempts' answers through
