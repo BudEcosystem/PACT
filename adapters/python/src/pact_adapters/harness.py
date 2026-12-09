@@ -4398,7 +4398,7 @@ def _fork(
         got = answers.pop(prev, [])
         del base[prev]
         if got:
-            listed = "\n".join(f"{n}. {quoted(a)}" for n, a in enumerate(got, 1))
+            listed = "\n".join(f"{n}. {quoted(a, whole=True)}" for n, a in enumerate(got, 1))
             history.append(
                 {
                     "role": "user",

@@ -2637,6 +2637,73 @@ groups:
         surface: S-GOV
         tier: expert
         help: what a million tokens back from it costs
+      cache-read-per-mtok:
+        type: text
+        surface: S-GOV
+        tier: expert
+        help: >
+          what a million prompt tokens served from the provider's prompt cache
+          cost, e.g. `0.10 USD`. Leave it out when the provider bills them at
+          the input price, and cached tokens are charged at `input-per-mtok`.
+      cache-write-per-mtok:
+        type: text
+        surface: S-GOV
+        tier: expert
+        help: >
+          what a million prompt tokens written into the provider's prompt cache
+          cost, at the cache lifetime the provider uses when none is asked for.
+          Leave it out when writing the cache costs the input price.
+      long-prompt:
+        type: group:model-cost-tier
+        surface: S-GOV
+        tier: expert
+        help: >
+          the prices a provider charges instead once a prompt is longer than a
+          length it names, e.g. `above-tokens: 100000`. The whole call is billed
+          at these prices, never only the tokens past the length. Leave it out
+          for a model with one price at every length.
+
+  model-cost-tier:
+    describe: something a long-prompt price can have
+    fields:
+      above-tokens:
+        type: integer
+        at-least: 1
+        required: yes
+        surface: S-GOV
+        tier: expert
+        help: >
+          the prompt length these prices start after, in tokens. The prompt
+          counts every token sent: plain input and the tokens read from or
+          written into the prompt cache.
+      input-per-mtok:
+        type: text
+        required: yes
+        surface: S-GOV
+        tier: expert
+        help: >
+          what a million tokens sent costs once the prompt is longer, e.g.
+          `0.50 USD`, or `unknown`
+      output-per-mtok:
+        type: text
+        required: yes
+        surface: S-GOV
+        tier: expert
+        help: what a million tokens back costs once the prompt is longer
+      cache-read-per-mtok:
+        type: text
+        surface: S-GOV
+        tier: expert
+        help: >
+          what a million prompt tokens served from the prompt cache cost once
+          the prompt is longer. Left out, they cost this tier's input price.
+      cache-write-per-mtok:
+        type: text
+        surface: S-GOV
+        tier: expert
+        help: >
+          what a million prompt tokens written into the prompt cache cost once
+          the prompt is longer. Left out, they cost this tier's input price.
 
   # Capability requirements. These are a cheap PRE-FILTER over the model
   # catalogue; the evals are the actual proof. Never the other way round.

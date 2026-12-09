@@ -138,6 +138,23 @@ def _tokens(written: Any) -> "int | None":
 
 
 @dataclass(frozen=True)
+class PriceTier:
+    """The prices a row charges instead once a prompt is longer than `above_tokens`.
+
+    Per 1k tokens, read like the row's own halves: `None` is a price nobody
+    published, never zero. The whole call is billed here once its prompt (plain
+    input plus cache reads and writes) is longer than `above_tokens`, which is
+    how the providers that publish such a tier bill it.
+    """
+
+    above_tokens: int
+    cost: "float | None"
+    output_cost: "float | None"
+    cache_read_cost: "float | None"
+    cache_write_cost: "float | None"
+
+
+@dataclass(frozen=True)
 class ModelEntry:
     """A catalogue row. `cost` is per-1k-tokens; `tier` gates variant selection."""
 
@@ -159,6 +176,20 @@ class ModelEntry:
     #: ranks on and what `price()` prints, and moving that would change a
     #: recommendation while nobody was looking.
     output_cost: "float | None" = None
+    #: Per 1k prompt tokens served from the provider's prompt cache. The
+    #: catalogue reader fills a row that writes no `cache-read-per-mtok` with
+    #: `cost`, because leaving it out says the provider bills them at the input
+    #: price; `unknown` stays `None`. `None` is NOT the input price: a call
+    #: that read the cache cannot be priced off a row that does not know what
+    #: reading it costs, for the reason `cost` gives.
+    cache_read_cost: "float | None" = None
+    #: Per 1k prompt tokens written into the prompt cache, filled and read the
+    #: same way from `cache-write-per-mtok`.
+    cache_write_cost: "float | None" = None
+    #: `cost.long-prompt`: the prices a call whose prompt is longer than the
+    #: tier's length is billed at, or `None` for a row with one price at every
+    #: length.
+    long_prompt: "PriceTier | None" = None
     capabilities: frozenset[str] = frozenset()
     scores: dict[str, float] = None  # type: ignore[assignment]
     #: How each benchmark figure in `scores` was measured, keyed like `scores`;
@@ -440,7 +471,12 @@ class Catalogue:
         return entry.context_window if entry is not None else None
 
     def price_of(
-        self, model: str, input_tokens: int, output_tokens: int
+        self,
+        model: str,
+        input_tokens: int,
+        output_tokens: int,
+        cache_read_tokens: int = 0,
+        cache_write_tokens: int = 0,
     ) -> "float | None":
         """What one call on `model` cost in USD, or `None` if nobody published a price.
 
@@ -455,13 +491,39 @@ class Catalogue:
         the one row this catalogue deliberately publishes as unpriced would
         otherwise meter every ceiling at 0.0 USD, and a spend cap that can never
         be reached is the silent non-enforcement T7 exists to name.
+
+        `cache_read_tokens` and `cache_write_tokens` are prompt tokens the
+        provider counted apart from `input_tokens` because they were served
+        from, or written into, its prompt cache. Each is billed at its own
+        price (`cache_read_cost`, `cache_write_cost`), and a call that used a
+        kind of cache token the row does not price is `None` for the same
+        reason a half-priced row is.
+
+        A row with a `long-prompt:` tier bills a call whose prompt (plain input
+        plus cache reads and writes) is longer than the tier's length wholly at
+        the tier's prices, and an `unknown` price there leaves that call
+        unpriced the same way.
         """
         entry = self.get(model)
-        if entry is None or entry.cost is None or entry.output_cost is None:
+        if entry is None:
             return None
         went_in = max(0, int(input_tokens))
         came_out = max(0, int(output_tokens))
-        return (went_in * entry.cost + came_out * entry.output_cost) / 1000.0
+        read = max(0, int(cache_read_tokens))
+        written = max(0, int(cache_write_tokens))
+        prices: "ModelEntry | PriceTier" = entry
+        if entry.long_prompt is not None and went_in + read + written > entry.long_prompt.above_tokens:
+            prices = entry.long_prompt
+        if prices.cost is None or prices.output_cost is None:
+            return None
+        if (read and prices.cache_read_cost is None) or (written and prices.cache_write_cost is None):
+            return None
+        bill = went_in * prices.cost + came_out * prices.output_cost
+        if read:
+            bill += read * prices.cache_read_cost
+        if written:
+            bill += written * prices.cache_write_cost
+        return bill / 1000.0
 
 
 def load_catalogue(
@@ -626,6 +688,8 @@ def price_of(
     output_tokens: int,
     path: "str | Path | None" = None,
     workspace: "str | Path | None" = None,
+    cache_read_tokens: int = 0,
+    cache_write_tokens: int = 0,
 ) -> "float | None":
     """What one call on `model` cost, or `None` if this distribution cannot say.
 
@@ -645,7 +709,9 @@ def price_of(
     `models/catalog.yaml` landed, and it is closed the same way — from the
     catalogue, not hardcoded per transport.
     """
-    return load_catalogue(path, workspace).price_of(model, input_tokens, output_tokens)
+    return load_catalogue(path, workspace).price_of(
+        model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens
+    )
 
 
 def default_model(path: "str | Path | None" = None) -> str:
@@ -767,6 +833,9 @@ def _parse(text: str, shown: str) -> Catalogue:
             tier=str(row.get("tier") or "mid"),
             cost=_cost(row.get("cost")),
             output_cost=_cost(row.get("cost"), "output-per-mtok"),
+            cache_read_cost=_cache_cost(row.get("cost"), "cache-read-per-mtok"),
+            cache_write_cost=_cache_cost(row.get("cost"), "cache-write-per-mtok"),
+            long_prompt=_price_tier(row.get("cost")),
             capabilities=_capabilities(caps),
             scores=_canonical(scores, names),
             measurements=_canonical(measurements, names),
@@ -912,6 +981,42 @@ def _cost(written: Any, key: str = "input-per-mtok") -> "float | None":
         except ValueError:
             return None
     return None
+
+
+def _cache_cost(written: Any, key: str) -> "float | None":
+    """Per-1k tokens for one prompt-cache half of a row's `cost:` block.
+
+    A row that does not write the half bills those tokens at its input price,
+    because that is what leaving it out says; it is read through `_cost` so a
+    currency word and `unknown` mean what they mean on the other halves.
+    """
+    if not isinstance(written, dict) or key not in written:
+        return _cost(written)
+    return _cost(written, key)
+
+
+def _price_tier(written: Any) -> "PriceTier | None":
+    """The `long-prompt:` tier of a row's `cost:` block, or `None` when it has none.
+
+    `pact check` refuses a tier without a positive `above-tokens`; a hand-written
+    override layer read without the checker that carries one is read as no tier,
+    and its long calls bill at the row's own prices.
+    """
+    if not isinstance(written, dict):
+        return None
+    tier = written.get("long-prompt")
+    if not isinstance(tier, dict):
+        return None
+    above = tier.get("above-tokens")
+    if isinstance(above, bool) or not isinstance(above, int) or above < 1:
+        return None
+    return PriceTier(
+        above_tokens=above,
+        cost=_cost(tier),
+        output_cost=_cost(tier, "output-per-mtok"),
+        cache_read_cost=_cache_cost(tier, "cache-read-per-mtok"),
+        cache_write_cost=_cache_cost(tier, "cache-write-per-mtok"),
+    )
 
 
 def _reasoning(written: Any) -> str:

@@ -497,13 +497,13 @@ def test_a_spend_cap_stops_the_run_on_the_call_that_breaks_it_and_not_one_later(
 
     Everything the refusal is measured against is authored: the cap and
     `when-it-runs-out: ask-a-person` come from `limits.yaml`, the price comes
-    from `models/catalog.yaml`, and the model id comes from the transport's own
-    `runtime:`.
+    from `models/catalog.yaml`, and the model is `claude-haiku-4-5`, named so the
+    arithmetic above holds whichever Anthropic row is the cheapest default.
     """
     spec = AgentSpec.from_document(document, "refund-desk", EXAMPLE)
     script = Script([Turn(_SAYS_TOO_MUCH * 350)])
     r = asyncio.run(
-        run(spec, AnthropicTransport(script), "my lamp arrived broken, please refund",
+        run(spec, AnthropicTransport(script, model="claude-haiku-4-5"), "my lamp arrived broken, please refund",
             {"zendesk": lambda a: "lamp, broken", "payments": lambda a: "refunded"})
     )
 

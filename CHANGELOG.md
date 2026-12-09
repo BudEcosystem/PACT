@@ -3,6 +3,68 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-12 — a long prompt is billed at its own price (8 December)
+
+Some providers charge more for a long prompt: Anthropic bills Claude Haiku 5.5 at 0.10 USD per
+million input tokens up to a 100,000-token prompt and 0.50 USD above it, and OpenAI bills gpt-5.4 at
+2.50 USD up to 272,000 tokens and 5.00 USD above. `cost:` held one price per direction, so such a
+row under-billed every long call or over-billed every short one.
+
+### What an author can write now
+
+- **`cost: { long-prompt: { above-tokens: 100000, input-per-mtok: 0.50 USD, output-per-mtok: 2.50 USD } }`**
+  beside the base prices, with optional `cache-read-per-mtok` and `cache-write-per-mtok`. A call
+  whose prompt (plain input plus cache reads and writes) is longer than `above-tokens` is billed
+  wholly at the tier's prices; a tier's cache price left out is the tier's input price.
+
+### What holds now
+
+- **A long call is billed at the tier.** `ModelEntry.long_prompt` carries a `PriceTier`, and
+  `Catalogue.price_of` picks it by the call's prompt length; an `unknown` tier price leaves a long
+  call unpriced (`tests/test_a_long_prompt_is_billed_at_its_tier.py`).
+- **One currency per row, tier included** (`currency.rs`).
+- **Catalogue rows** for `claude-opus-5-5`, `claude-sonnet-5-5` and `claude-haiku-5-5` with their
+  cache prices and Haiku's tier. `gpt-5.4` stays unpriced: the adapter tests that need a shipped
+  hosted row nobody priced bind it. The Anthropic transport binds the cheapest row it serves when the
+  author pins none, which is now `claude-haiku-5-5`.
+
+## 2026-12 — a cached prompt is billed at the cache price (8 December)
+
+A provider that serves part of a prompt from its prompt cache bills those tokens at its own cache
+prices: Anthropic charges a cache read at a tenth of the input price and a cache write at a quarter
+more. `cost:` held one input price, so the Anthropic transport, which priced `input_tokens` alone,
+dropped every cached token from the bill (Anthropic counts them apart), and the OpenAI Agents
+transport charged a cache read at the full input price (OpenAI counts them inside `input_tokens`).
+
+### What an author can write now
+
+- **`cost: { cache-read-per-mtok: 0.10 USD, cache-write-per-mtok: 1.25 USD }`** beside the input and
+  output prices. Left out, cached tokens are billed at `input-per-mtok`; written `unknown`, a call
+  that used that kind of cache token has no price, as a row with an `unknown` output has none.
+
+### What holds now
+
+- **Each kind of prompt token is billed at its own price.** `Catalogue.price_of` and
+  `resolve.price_of` take `cache_read_tokens` and `cache_write_tokens`, `ModelEntry` carries
+  `cache_read_cost` and `cache_write_cost`, and the Anthropic and OpenAI Agents transports pass the
+  counts their SDKs report (`tests/test_a_cached_prompt_is_billed_at_the_cache_price.py`).
+- **One currency per row.** A row whose cache price names another currency than its input and
+  output makes no currency spendable in the currency check (`currency.rs`).
+
+## 2026-12 — the stage after a forked one reads every attempt whole (5 December)
+
+When a run left a stage that writes `forks: yes`, the next stage read the attempts' answers through
+`quoted`, which cuts a value at `SHOW_LIMIT` (200 characters), the bound on what a person is shown.
+A settling stage therefore read each longer answer cut short. On a staff-desk agent whose attempts
+answered with figures, citations and a second part past the cut, the settling step said it would
+look the figures up again instead of settling them.
+
+### What holds now
+
+- **Forked answers are quoted whole.** `quoted(value, whole=True)` neutralises control characters
+  and double quotes as before, without the cut; the harness quotes each forked answer that way
+  (`tests/test_forks_stops_and_a_growing_each.py`). Values shown to a person keep the cut.
+
 ## 2026-12 — an `each` starts no queued item once its join has its answer (3 December)
 
 An `each` with `at-once-at-most:` queued its items on a gate. When an item ended, the gate let the
