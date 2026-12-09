@@ -205,7 +205,7 @@ impl LoadReport {
             // nothing has parks this walk cannot see, so nothing may be concluded
             // from what is missing. The reference check reports the real mistake
             // at the line the author typed.
-            let dangling = ["policy", "loop", "context-policy"].iter().any(|field| {
+            let dangling = ["loop", "context-policy"].iter().any(|field| {
                 agent
                     .node
                     .get(field)
@@ -216,7 +216,9 @@ impl LoadReport {
                             && named_in(document, collection_for(field), &agent.node, field)
                                 .is_none()
                     })
-            });
+            }) || crate::policysettings::named_policies(&agent.node)
+                .iter()
+                .any(|name| document.get("policies").and_then(|p| p.get(name)).is_none());
             for (reason, question, declared_at, shows) in asking_lines(document, &agent.node) {
                 let entry = match questions.and_then(|q| q.get(&question)) {
                     Some(entry) => entry,
@@ -635,17 +637,16 @@ pub(crate) fn asking_lines(
     // saying `applies-to: every-agent` produced no wait at all for the two
     // agents that had not named it, and `pact waits` — the list §9.4 G14
     // obliges a runtime to walk — was short by every one of them.
-    let named_policy = agent
-        .get("policy")
-        .and_then(Node::as_str)
-        .unwrap_or("")
-        .trim();
+    //
+    // `ask-a-person` alone (P24): a `refuse` rule never waits, and a
+    // `tell-a-person` rule puts its question with nothing waiting for the answer.
+    let named_policies = crate::policysettings::named_policies(agent);
     if let Some(all) = document.get("policies").and_then(Node::as_map) {
         for (key, entry) in all {
-            if !crate::money::covers(&entry.node, key, named_policy) {
+            if !crate::money::covers(&entry.node, key, &named_policies) {
                 continue;
             }
-            let Some(rules) = entry.node.get("ask-a-person").and_then(Node::as_list) else {
+            let Some(rules) = entry.node.get(crate::approvals::ASK).and_then(Node::as_list) else {
                 continue;
             };
             for rule in rules {
@@ -1213,7 +1214,6 @@ fn named(node: &Node, field: &str) -> Option<(String, Span)> {
 /// Which top-level map an agent's indirection field resolves against.
 fn collection_for(field: &str) -> &'static str {
     match field {
-        "policy" => "policies",
         "loop" => "loops",
         _ => "context-policies",
     }

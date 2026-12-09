@@ -1,6 +1,6 @@
 """The `settings:` block an author writes reaches Pydantic AI's own request.
 
-`spec/schema.yaml` declares twelve `settings:` fields, two of them `tier: core`
+`spec/schema.yaml` declares fifteen `settings:` fields, two of them `tier: core`
 — `max-tokens:` and `thinking:`. `harness.run` hands the block to whatever
 transport can take it and puts the rest on `RunResult.unmetered`:
 
@@ -99,7 +99,7 @@ from pact_adapters.transports.pydantic_ai_transport import (  # noqa: E402
 #: declared type. Written out rather than read off the schema on purpose: the
 #: schema is the thing under test, and a test that derives its input from it
 #: passes when a field is quietly deleted.
-ALL_TWELVE = {
+ALL_THIRTEEN = {
     "max-tokens": 512,
     "thinking": "high",
     "temperature": 0.2,
@@ -112,6 +112,7 @@ ALL_TWELVE = {
     "tool-choice": "payments",
     "parallel-tool-calls": False,
     "service-tier": "flex",
+    "call-times-out-after": "45s",
 }
 
 
@@ -150,9 +151,9 @@ def _ran(transport: PydanticAITransport, settings: dict):
 
 
 def test_every_authored_setting_arrives_on_the_sdks_own_request() -> None:
-    """All twelve, on the `ModelSettings` Pydantic AI handed the model.
+    """All thirteen, on the `ModelSettings` Pydantic AI handed the model.
 
-    Eleven land on `AgentInfo.model_settings`. `thinking` is the twelfth and it
+    Twelve land on `AgentInfo.model_settings`. `thinking` is the thirteenth and it
     lands somewhere else by the SDK's own design: `Model.prepare_request`
     resolves it against the bound model's profile and strips it from
     `model_settings`, leaving it on `ModelRequestParameters.thinking` when the
@@ -162,7 +163,7 @@ def test_every_authored_setting_arrives_on_the_sdks_own_request() -> None:
     _cannot_do_is_reported_not_dropped` is that half.
     """
     t = Recording(Script([Turn("Decision: approved.")]))
-    _ran(t, ALL_TWELVE)
+    _ran(t, ALL_THIRTEEN)
 
     saw = t.saw_settings
     assert saw is not None, "the model function was never reached"
@@ -176,6 +177,7 @@ def test_every_authored_setting_arrives_on_the_sdks_own_request() -> None:
     assert saw["frequency_penalty"] == 0.1, saw
     assert saw["parallel_tool_calls"] is False, saw
     assert saw["service_tier"] == "flex", saw
+    assert saw["timeout"] == 45.0, saw
     # A tool NAME. Pydantic AI's `resolve_tool_choice` turns `list[str]` into
     # `('required', {names})`, which the OpenAI model then writes as
     # `{"type": "function", "function": {"name": ...}}` and the Anthropic one as
@@ -253,7 +255,7 @@ def test_a_service_class_this_sdk_has_no_word_for_is_left_over() -> None:
 
 
 def test_only_what_this_model_cannot_do_goes_out_unhonoured() -> None:
-    """The twelve, end to end, through `harness.run`.
+    """The thirteen this SDK has a key for, end to end, through `harness.run`.
 
     Measured on this transport before the fix, all twelve came back:
 
@@ -264,7 +266,8 @@ def test_only_what_this_model_cannot_do_goes_out_unhonoured() -> None:
         settings.thinking, settings.tool-choice, settings.top-k, settings.top-p
     ```
 
-    Eleven of them now reach the SDK. `thinking:` is the one that does not, and
+    Every other one now reaches the SDK — `call-times-out-after:` as `timeout`
+    (P24). `thinking:` is the one that does not, and
     the report is a fact about the bound model rather than about the transport:
     the stand-in `FunctionModel` carries Pydantic AI's default profile, which
     does not think, and `test_a_model_that_does_think_gets_the_authors_effort
@@ -274,10 +277,10 @@ def test_only_what_this_model_cannot_do_goes_out_unhonoured() -> None:
     honoured is named here and not merely counted.
     """
     t = Recording(Script([Turn("Decision: approved.")]))
-    out = _ran(t, ALL_TWELVE)
+    out = _ran(t, ALL_THIRTEEN)
     left = sorted(u for u in out.unmetered if u.startswith("settings."))
     assert left == ["settings.thinking"], f"still unhonoured on Pydantic AI: {left}"
-    assert set(_SETTINGS) == set(ALL_TWELVE), "the mapping and the schema disagree"
+    assert set(_SETTINGS) == set(ALL_THIRTEEN), "the mapping and the schema disagree"
 
 
 def test_one_authored_word_becomes_this_sdks_own_shape() -> None:

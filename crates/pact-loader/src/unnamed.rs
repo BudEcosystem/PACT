@@ -293,7 +293,16 @@ fn attaches_itself(node: &Node) -> bool {
 /// document is named at all (`waits.rs`, on which reader a question has).
 pub(crate) fn mentioned(document: &Node) -> BTreeSet<&str> {
     let mut out = BTreeSet::new();
-    collect(document, &mut out);
+    collect(document, None, &mut out);
+    out
+}
+
+/// The same, leaving out everything written under a setting called `skip` —
+/// so `waits.rs` can ask whether a question is named by anything other than a
+/// `tell-a-person` rule (P24).
+pub(crate) fn mentioned_outside<'a>(document: &'a Node, skip: &str) -> BTreeSet<&'a str> {
+    let mut out = BTreeSet::new();
+    collect(document, Some(skip), &mut out);
     out
 }
 
@@ -301,7 +310,7 @@ pub(crate) fn mentioned(document: &Node) -> BTreeSet<&str> {
 ///
 /// Values only. A KEY is the name of the document itself, so counting keys would
 /// make every entry name itself and the check would never fire.
-fn collect<'a>(node: &'a Node, out: &mut BTreeSet<&'a str>) {
+fn collect<'a>(node: &'a Node, skip: Option<&str>, out: &mut BTreeSet<&'a str>) {
     match &node.value {
         pact_doc::Value::Str(s) => {
             out.insert(s.trim());
@@ -328,12 +337,14 @@ fn collect<'a>(node: &'a Node, out: &mut BTreeSet<&'a str>) {
         }
         pact_doc::Value::List(items) => {
             for item in items {
-                collect(item, out);
+                collect(item, skip, out);
             }
         }
         pact_doc::Value::Map(m) => {
-            for entry in m.values() {
-                collect(&entry.node, out);
+            for (key, entry) in m {
+                if skip != Some(key.as_str()) {
+                    collect(&entry.node, skip, out);
+                }
             }
         }
         _ => {}

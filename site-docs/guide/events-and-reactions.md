@@ -139,6 +139,34 @@ Two more are held while a run is going, because they are about a run:
 - **A consulted agent is paid from the same budget.** What it costs is charged
   to the limits of the run that woke it.
 
+## Arrivals that belong together
+
+A port says which arrivals are one conversation, how long one lasts with nothing
+arriving, and — on a port that answers an agent — what has to have come before a
+run starts:
+
+```yaml title="ports/linear.yaml"
+description: Issues filed in Linear.
+kind: event
+through: linear
+answers: triage-desk
+arrives-as: [issue.created, comment.created]
+same-conversation-when: [event.issue.key]   # a field of what arrives, the system's way
+conversation-ends-after: 2 hours            # then the same key starts a new one
+gathers:
+  arrivals: [issue.created, comment.created]
+  within: 10 minutes                        # of the first
+  if-some-never-come: start-with-what-came  # or start-nothing
+```
+
+What it gathers has to be one of `arrives-as:`
+(`loader/gathers-what-never-arrives`). A workflow waits for the rest in a stage
+instead, so `gathers:` there is refused with that fix
+(`loader/a-gathering-on-a-workflows-port`). Waiting longer than a conversation
+lasts, or ignoring a repeat (`counts-as-the-same-for:`) for longer than one, is
+warned about. A timer is sent nothing, so `gathers:`, `conversation-ends-after:`
+and an `event.` key are refused on one (`loader/nothing-arrives-at-a-timer`).
+
 ## What each runtime does
 
 The Python harness carries all of this out. The TypeScript port does not: it

@@ -31,6 +31,7 @@ from pydantic_ai.models.function import AgentInfo, FunctionModel
 from pydantic_ai.tools import ToolDefinition
 
 from ..harness import ToolCall
+from ..limits import seconds
 from ..resolve import default_model, window_of
 from ..script import Script
 from ._metering import can_price, priced, tokens_in, tokens_sent, what_the_summariser_cost
@@ -326,13 +327,16 @@ def _to_messages(system: str, history: list[dict[str, Any]]) -> list[Any]:
 #: `settings` group's own header makes possible — *"every key here works on every
 #: provider"* — and why the group is closed rather than open.
 #:
-#: All twelve, uniquely among the transports here, because `ModelSettings` is
-#: itself a cross-provider vocabulary: Pydantic AI has already done per-provider
-#: translation one layer down, so PACT's job on this target is a rename plus the
-#: two value translations `_translated` makes.
+#: Thirteen of the fifteen, more than any other transport here, because
+#: `ModelSettings` is itself a cross-provider vocabulary: Pydantic AI has already
+#: done per-provider translation one layer down, so PACT's job on this target is a
+#: rename plus the value translations `_translated` makes. `thinking-at-most:` and
+#: `logprobs:` have no key in `ModelSettings` (each is one provider's own setting
+#: there), so they are reported rather than posted.
 _SETTINGS: dict[str, str] = {
     "max-tokens": "max_tokens",
     "thinking": "thinking",
+    "call-times-out-after": "timeout",
     "temperature": "temperature",
     "top-p": "top_p",
     "top-k": "top_k",
@@ -349,6 +353,10 @@ _SETTINGS: dict[str, str] = {
 #: `service-tier:` is free text. A word outside it has no translation on any
 #: provider and is reported rather than posted.
 _SERVICE_TIERS = ("auto", "default", "flex", "priority")
+
+#: `thinking:`'s words that are not this SDK's own: the rest (`minimal`, `low`,
+#: `medium`, `high`) are `ThinkingLevel` literals as written.
+_THINKING: dict[str, Any] = {"none": False, "very-high": "xhigh", "the-model-picks": True}
 
 #: The three `tool-choice:` words this SDK also uses. The fourth value its help
 #: names — *"one tool name"* — is not a word at all here.
@@ -390,7 +398,7 @@ def _thinking_reaches(model: Any, value: Any) -> bool:
 def _translated(key: str, value: Any) -> Any:
     """One authored value in this SDK's shape.
 
-    Three keys need it.
+    Four keys need it.
 
     `tool-choice:`'s help says *"auto, required, none, or one tool name"*. The
     three words are `ToolChoiceScalar` here and go through unchanged; a NAME is a
@@ -402,9 +410,13 @@ def _translated(key: str, value: Any) -> Any:
     the provider ignores, which is worse than one reported unhonoured because
     nothing says it did not happen.
 
-    `thinking:`'s `none` is `False` here rather than a fifth string — Pydantic
-    AI's `ThinkingLevel` is `bool | Literal['minimal', 'low', 'medium', 'high',
-    'xhigh']`, so PACT's four words are three literals and a boolean.
+    `thinking:`'s `none` is `False` here rather than a string — Pydantic AI's
+    `ThinkingLevel` is `bool | Literal['minimal', 'low', 'medium', 'high',
+    'xhigh']` — `very-high` is `'xhigh'`, and `the-model-picks` is `True`, which
+    the SDK reads as "think, as much as the model judges".
+
+    `call-times-out-after:` because the SDK's `timeout` is a number of seconds
+    and the author wrote a length of time (`60s`, `2 minutes`).
 
     `stop-sequences:` because the schema says "list of text" and the SDK says
     `list[str]`; a scalar an author wrote as one line is a sequence of CHARACTERS
@@ -416,7 +428,9 @@ def _translated(key: str, value: Any) -> Any:
         return said if said in _PLAIN_CHOICES else [said]
     if key == "thinking":
         said = str(value).strip()
-        return False if said == "none" else said
+        return _THINKING.get(said, said)
+    if key == "call-times-out-after":
+        return seconds(value)
     if key == "stop-sequences":
         return [str(value)] if isinstance(value, str) else [str(v) for v in value]
     return value

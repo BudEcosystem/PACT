@@ -1,11 +1,11 @@
-# The 73 kinds
+# The 84 kinds
 
 Generated from `spec/schema.yaml`. Every kind, what it is for, and how
 many fields it has. You do not need to learn these — `pact check` names the
 right one when you need it.
 
 
-**73 kinds.** A kind is a *shape a document can take*, not a file you must
+**84 kinds.** A kind is a *shape a document can take*, not a file you must
 write: most workspaces use a dozen.
 
 
@@ -14,10 +14,17 @@ write: most workspaces use a dozen.
 | Kind | Fields | Core fields |
 |---|---:|---|
 | `action` | 22 | `description`, `topics`, `takes`, `reads-only`, `needs-a-person` |
-| `agent` | 30 | `name`, `description`, `instructions`, `team`, `teamwork` |
+| `agent` | 36 | `name`, `description`, `instructions`, `team`, `teamwork` |
+| `serving` | 8 | — |
+| `card` | 4 | — |
+| `card-skill` | 6 | — |
+| `card-maker` | 2 | — |
+| `policy-setting` | 4 | — |
+| `run-condition` | 4 | — |
+| `model-pin` | 2 | `id` |
 | `loop` | 4 | `description`, `based-on` |
 | `knowledge` | 15 | `description`, `topics`, `documents`, `passages-at-most`, `must-cite` |
-| `skill` | 14 | `name`, `description`, `use-when`, `do-not-use-when`, `if-unsure` |
+| `skill` | 20 | `name`, `description`, `use-when`, `do-not-use-when`, `if-unsure` |
 | `stage` | 32 | `does`, `says`, `asks`, `call`, `may-call` |
 | `tool` | 17 | `description`, `connect`, `url`, `method`, `says` |
 | `program` | 7 | `description` |
@@ -25,7 +32,7 @@ write: most workspaces use a dozen.
 | `value` | 4 | `description`, `rows-are`, `value` |
 | `variant` | 6 | — |
 | `turn` | 6 | — |
-| `voice` | 9 | — |
+| `voice` | 16 | — |
 | `workspace` | 40 | `name`, `workspace-id`, `description`, `owner`, `profile` |
 
 ## Topics, events and reactions
@@ -56,12 +63,13 @@ write: most workspaces use a dozen.
 | Kind | Fields | Core fields |
 |---|---:|---|
 | `credential-reference` | 1 | `by-reference` |
-| `interceptor` | 6 | `description`, `when`, `applies-to`, `may`, `rules` |
-| `policy` | 2 | `applies-to`, `ask-a-person` |
+| `interceptor` | 8 | `description`, `when`, `applies-to`, `may`, `rules` |
+| `policy` | 8 | `description`, `applies-to`, `ask-a-person`, `refuse`, `tell-a-person` |
 | `question` | 20 | `description`, `says`, `answer`, `shows`, `asked-of` |
-| `question-rule` | 4 | `when`, `because`, `question`, `first-times` |
+| `question-rule` | 6 | `when`, `because`, `question`, `first-times` |
+| `refusal-rule` | 4 | `when`, `because` |
 | `redaction` | 2 | `description`, `hide` |
-| `detector` | 3 | `description` |
+| `detector` | 5 | `description` |
 
 ## Limits and models
 
@@ -88,9 +96,9 @@ write: most workspaces use a dozen.
 
 | Kind | Fields | Core fields |
 |---|---:|---|
-| `context-policy` | 7 | `description`, `when-full`, `always-keep`, `if-it-still-does-not-fit`, `asks` |
+| `context-policy` | 8 | `description`, `when-full`, `always-keep`, `if-it-still-does-not-fit`, `asks` |
 | `state` | 15 | `description`, `lasts`, `forget-after`, `kept-for`, `kept-per` |
-| `tidy-step` | 3 | — |
+| `tidy-step` | 4 | — |
 
 ## Working together
 
@@ -98,8 +106,11 @@ write: most workspaces use a dozen.
 |---|---:|---|
 | `bundle` | 5 | `description`, `version`, `from`, `brings` |
 | `plugin` | 7 | `description`, `if-it-cannot-be-loaded` |
-| `port` | 22 | `description`, `kind`, `every`, `says`, `if-still-running` |
-| `resource` | 14 | `resource-kind`, `endpoint`, `auth`, `asks-to-connect`, `description` |
+| `port` | 28 | `description`, `kind`, `every`, `says`, `if-still-running` |
+| `resource` | 20 | `resource-kind`, `endpoint`, `auth`, `capability`, `asks-to-connect` |
+| `sandbox-size` | 2 | — |
+| `sandbox-network` | 3 | — |
+| `gathering` | 3 | — |
 | `published` | 5 | — |
 | `published-tool` | 4 | — |
 | `teamwork` | 9 | `may-start`, `waits-for`, `enough-is`, `gives-up-after`, `starts` |
@@ -113,7 +124,7 @@ write: most workspaces use a dozen.
 | `case` | 8 | `when`, `with`, `turns`, `expect`, `because` |
 | `cycle-limits` | 3 | `per-cycle`, `per-month`, `evals` |
 | `drift` | 1 | `at-most` |
-| `eval-rule` | 8 | `must-say-one-of`, `must-contain`, `must-not-contain`, `must-call-before`, `judged` |
+| `eval-rule` | 9 | `must-say-one-of`, `must-contain`, `must-not-contain`, `must-call-before`, `judged` |
 | `evals` | 12 | `description`, `population`, `from-the-last`, `sample`, `reviewed-by` |
 | `learning` | 8 | `enabled`, `may-improve-on-its-own`, `needs-a-person-to-approve`, `keep-only-if`, `review` |
 | `learning-model` | 2 | — |
@@ -124,7 +135,7 @@ write: most workspaces use a dozen.
 
 | Kind | Fields | Core fields |
 |---|---:|---|
-| `settings` | 12 | `max-tokens`, `thinking` |
+| `settings` | 15 | `max-tokens`, `thinking` |
 | `watch` | 3 | `description`, `when`, `writes-to` |
 
 ---

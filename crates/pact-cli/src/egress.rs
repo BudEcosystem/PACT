@@ -305,6 +305,12 @@ impl Boundary {
         }
     }
 
+    /// The boundary as an inventory and `--json` carry it:
+    /// `{"boundary": "open" | "closed" | "listed", "allows": [<role>, …]}`.
+    pub fn to_json(&self) -> serde_json::Value {
+        serde_json::json!({ "boundary": self.word(), "allows": self.roles() })
+    }
+
     /// The boundary in one sentence, as `pact check` says it.
     pub fn in_words(&self) -> String {
         match self {
@@ -564,9 +570,23 @@ fn descend<'a>(
 fn ids<'a>(node: &'a Node, ty: &pact_schema::Ty) -> Vec<&'a Node> {
     if let pact_doc::Value::List(items) = &node.value {
         return match ty {
+            // An entry written `{id, alias}` binds its `id:` (P19).
+            pact_schema::Ty::ListOf(inner) if matches!(**inner, pact_schema::Ty::TextOrGroup(_)) => {
+                items.iter().filter_map(pact_loader::pins::id_of).collect()
+            }
             pact_schema::Ty::ListOf(_) => items.iter().filter(|i| i.as_str().is_some()).collect(),
             _ => Vec::new(),
         };
+    }
+    // A single `{id, alias}` binds its `id:` too, written alone or as a lone
+    // entry of a list (`voice.hears-with`, P24).
+    let pinned = match ty {
+        pact_schema::Ty::TextOrGroup(_) => true,
+        pact_schema::Ty::ListOf(inner) => matches!(**inner, pact_schema::Ty::TextOrGroup(_)),
+        _ => false,
+    };
+    if pinned && node.as_map().is_some() {
+        return pact_loader::pins::id_of(node).into_iter().collect();
     }
     if node.as_str().is_some() {
         vec![node]

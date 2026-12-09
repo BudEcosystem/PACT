@@ -1,15 +1,19 @@
-# 02P A10: transport settings (timeout, headers, body, logit bias) are named.
+# 02P A10: transport settings (headers, body, logit bias) are named; a timeout is how long one call may take (P24).
 row: A10
-says: transport settings (timeout, headers, body, logit bias) are named
+says: transport settings (headers, body, logit bias) are named; a timeout is how long one call may take
 import:
   mapped:
   - description
   - instructions
   - model_settings
   - model_settings.temperature
+  - model_settings.timeout
   - name
   not-portable:
   - model_settings.extra_body
   - model_settings.extra_headers
   - model_settings.logit_bias
-  - model_settings.timeout
+  block:
+    settings:
+      temperature: 0.2
+      call-times-out-after: 30s

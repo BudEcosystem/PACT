@@ -28,7 +28,7 @@ from .moments import FailurePlan, Moment, RegionLimits
 from .detectors import declared_in
 from .rests import rules_of as rests_of
 from .reactions import Reactions
-from .questions import Gate, Rejected, Shape, questions_for
+from .questions import Gate, Rejected, Shape, policies_named, questions_for
 from .suspension import PauseRule
 from .watches import Watches
 from .yes_no import said_yes
@@ -72,7 +72,7 @@ UNBOUNDED_STEPS = 2**31 - 1
 #: key is added there without being added here — the same drift guard the
 #: vocabulary itself has, because a one-entry table is exactly the kind that
 #: goes stale unnoticed.
-TICKS_IN_SETTINGS = frozenset({"parallel-tool-calls"})
+TICKS_IN_SETTINGS = frozenset({"parallel-tool-calls", "logprobs"})
 
 #: The three lines that say where a tool reaches, in the order the schema writes
 #: them — the same order, and the same three names, as `WAYS` in
@@ -173,6 +173,19 @@ class ResourceSpec:
     #: `available-when:` — when the tools reaching this server are offered to the
     #: model at all (G12). `""` is `always`. Decided by `available`.
     available_when: str = ""
+    #: The host's own name for this connection (P19), or "". Resolved by nothing here.
+    alias: str = ""
+    #: On a `host-tool` (P20): which of the runtime's own tools, one of `HOST_TOOL_CAPABILITIES`.
+    capability: str = ""
+    #: On a `host-tool`: how the runtime sets it up, in its own words, as written.
+    settings: Mapping[str, Any] = field(default_factory=dict)
+    #: On a `sandbox` (P20): `size:` as written (`cpus`, `memory`), `idle-timeout:`, and
+    #: `network:` read long — its mode (one of `NETWORK_MODES`) and its two lists.
+    size: Mapping[str, Any] = field(default_factory=dict)
+    idle_timeout: str = ""
+    network: str = ""
+    network_allow: tuple[str, ...] = ()
+    network_block: tuple[str, ...] = ()
 
     @staticmethod
     def from_document(doc: Mapping[str, Any], name: str) -> "ResourceSpec":
@@ -512,6 +525,8 @@ class SkillSpec:
     #: because a procedure with no procedure in it is not what the author read
     #: back from `pact check`.
     content: str = ""
+    #: The host's own name for this procedure, from `SKILL.md` (P19), or "".
+    alias: str = ""
     #: `available-when:` — when this procedure is shown to the model at all
     #: (G12). `""` is `always`; `available` decides.
     available_when: str = ""
@@ -545,6 +560,119 @@ class SkillSpec:
         if self.content:
             out.append(self.content)
         return "\n\n".join(out)
+
+
+#: `policy-setting.mode` (P21): how hard a rule file is applied to an agent.
+POLICY_MODES: tuple[str, ...] = ("enforce", "observe", "off")
+#: `policy-setting.callers` (P21): whose runs it covers.
+POLICY_CALLERS: tuple[str, ...] = ("end-users", "agents", "events")
+
+
+@dataclass(frozen=True)
+class PolicySetting:
+    """How one policy or interceptor is applied to the agent whose `policy-settings:` names
+    it (P21). The facts and comparisons in `when` are the runtime's own words, carried as
+    written; nothing here evaluates them."""
+
+    #: One of `POLICY_MODES`; `enforce` when unwritten.
+    mode: str = "enforce"
+    #: A subset of `POLICY_CALLERS`; all three when unwritten.
+    callers: tuple[str, ...] = POLICY_CALLERS
+    #: `[{fact, op, value, presence}]`, as written; empty means always.
+    when: tuple[Mapping[str, Any], ...] = ()
+    remember_approval: bool = False
+
+    @staticmethod
+    def read(raw: Mapping[str, Any]) -> "PolicySetting":
+        mode = _text(raw.get("mode", "")) or "enforce"
+        callers = tuple(c for c in _as_list(raw.get("callers")) if c in POLICY_CALLERS)
+        return PolicySetting(
+            mode=mode if mode in POLICY_MODES else "enforce",
+            callers=callers or POLICY_CALLERS,
+            when=tuple(
+                {k: w[k] for k in ("fact", "op", "value", "presence") if k in w}
+                for w in raw.get("when") or ()
+                if isinstance(w, Mapping)
+            ),
+            remember_approval=said_yes(raw.get("remember-approval")),
+        )
+
+
+def _whole_or_none(v: Any) -> "int | None":
+    n = whole(v)
+    return n if n is not None and n >= 1 else None
+
+
+@dataclass(frozen=True)
+class Serving:
+    """How the system that runs an agent serves it to every caller at once (`serving:`,
+    P24). Nothing here changes what one run does; a figure left out is the runtime's."""
+
+    runs_at_once_at_most: "int | None" = None
+    kept_ready_for: "int | None" = None
+    grows_with_demand: bool = False
+    runs_per_minute_at_most: "int | None" = None
+    streams_the_answer: bool = False
+
+    @staticmethod
+    def read(raw: Mapping[str, Any]) -> "Serving":
+        return Serving(
+            runs_at_once_at_most=_whole_or_none(raw.get("runs-at-once-at-most")),
+            kept_ready_for=_whole_or_none(raw.get("kept-ready-for")),
+            grows_with_demand=said_yes(raw.get("grows-with-demand")),
+            runs_per_minute_at_most=_whole_or_none(raw.get("runs-per-minute-at-most")),
+            streams_the_answer=said_yes(raw.get("streams-the-answer")),
+        )
+
+
+@dataclass(frozen=True)
+class CardSkill:
+    """One thing an agent's A2A card says it can be asked to do (`card.skills:`, P24)."""
+
+    #: The key it is written under: the id a caller asks for it by.
+    id: str
+    description: str
+    name: str = ""
+    tags: tuple[str, ...] = ()
+    examples: tuple[str, ...] = ()
+    #: Media types it can be sent, and hands back.
+    takes: tuple[str, ...] = ()
+    gives: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Card:
+    """What an agent's A2A card says beyond its name and description (`card:`, P24). The
+    addresses are published as written and fetched by nothing."""
+
+    skills: tuple[CardSkill, ...] = ()
+    organisation: str = ""
+    website: str = ""
+    documentation: str = ""
+    icon: str = ""
+
+    @staticmethod
+    def read(raw: Mapping[str, Any]) -> "Card":
+        maker = raw.get("made-by") or {}
+        return Card(
+            skills=tuple(
+                CardSkill(
+                    id=str(k),
+                    description=_text(v.get("description", "")),
+                    name=_text(v.get("name", "")) or str(k),
+                    tags=tuple(_as_list(v.get("tags"))),
+                    examples=tuple(_as_list(v.get("examples"))),
+                    takes=tuple(_as_list(v.get("takes"))),
+                    gives=tuple(_as_list(v.get("gives"))),
+                )
+                for k, v in (raw.get("skills") or {}).items()
+                if isinstance(v, Mapping)
+            ),
+            organisation=_text(maker.get("organisation", "")) if isinstance(maker, Mapping) else "",
+            website=_text(maker.get("website", "")) if isinstance(maker, Mapping) else "",
+            documentation=_text(raw.get("documentation", "")),
+            icon=_text(raw.get("icon", "")),
+        )
 
 
 @dataclass(frozen=True)
@@ -626,6 +754,19 @@ class AgentSpec:
     #: How many attempts an answer gets in all — `checks-at-most:`, 2 when the
     #: author wrote `checked-by:` and left this out (the schema's own help).
     checks_at_most: int = 2
+    #: What it is sent must satisfy before any work starts — `checks-what-it-is-sent:`
+    #: (P24), read by the door `checked_by` is, each rule's `about:` one line of what it
+    #: is sent. A request that breaks one is refused and no run starts.
+    checks_what_it_is_sent: tuple[Any, ...] = ()
+    checks_what_it_is_sent_unenforced: tuple[str, ...] = ()
+    #: How many times in a row the model may call a tool that keeps failing, counting
+    #: the first, before the failure is handed back as that tool's answer and the run
+    #: goes on — `tool-tries-at-most:` (P24), 2 when unwritten.
+    tool_tries_at_most: int = 2
+    #: `serving:` (P24), or `None` when the runtime decides.
+    serving: "Serving | None" = None
+    #: `card:` (P24), or `None` when the card lists what the agent uses and its team.
+    card: "Card | None" = None
     #: What the agent can be sent — the author's `accepts:` lines, `{name:
     #: shape}`, the vocabulary `questions.Shape.parse` reads. `{}` when the author
     #: wrote none, which the schema reads as `message: text`. Carried so a runtime
@@ -711,6 +852,14 @@ class AgentSpec:
     #: run starts on" keeps reading `model`. `pact check` has held every entry
     #: to `allow-egress:` and to the catalogue already.
     models: tuple[str, ...] = ()
+    #: `{model id: the host's name for what serves it}`, for the entries of `model:` written
+    #: `{id, alias}` (P19). Nothing here binds by it; a host reads it to find its own again.
+    model_aliases: Mapping[str, str] = field(default_factory=dict)
+    #: The name the host that wrote this tree gives this agent (P19), or "".
+    alias: str = ""
+    #: `policy-settings:` (P21): `{rule file: PolicySetting}` for each policy or interceptor
+    #: covering this agent that says how it is applied to it.
+    policy_settings: Mapping[str, "PolicySetting"] = field(default_factory=dict)
     #: Where this workspace lives on disk, when the adapter was handed a tree as
     #: well as a document. Carried for exactly one thing: a workspace may add
     #: models the distribution has never heard of, in its own
@@ -977,6 +1126,7 @@ class AgentSpec:
                 do_not_use_when=_text(s.get("do-not-use-when", "")),
                 if_unsure=_text(s.get("if-unsure", "")),
                 content=_text(s.get("content", "")),
+                alias=_text(s.get("alias", "")),
                 available_when=_text(s.get("available-when", "")),
                 references=_document_names(s.get("references")) if s.get("references") is not None else (),
                 references_at=_payload_at(s.get("references"), f"skills/{n}/references"),
@@ -991,6 +1141,10 @@ class AgentSpec:
 
         checked_by, checked_by_unenforced = _read_rules(
             a.get("checked-by"), f"agents/{agent_key}/agent.yaml (checked-by)"
+        )
+        sent_rules, sent_unenforced = _read_rules(
+            a.get("checks-what-it-is-sent"),
+            f"agents/{agent_key}/agent.yaml (checks-what-it-is-sent)",
         )
         knowledge = tuple(
             KnowledgeSpec(
@@ -1015,7 +1169,7 @@ class AgentSpec:
             if n in set(_as_list(a.get("uses"))) and isinstance(k, Mapping)
         )
         written = a.get("limits") or {}
-        models = tuple(m.strip() for m in _as_list(a.get("model")) if m.strip())
+        models = model_ids(a.get("model"))
         description = _text(a.get("description", ""))
         instructions = _text(a.get("instructions", ""))
         return AgentSpec(
@@ -1055,6 +1209,11 @@ class AgentSpec:
             checked_by=checked_by,
             checked_by_unenforced=checked_by_unenforced,
             checks_at_most=int(a.get("checks-at-most") or 2),
+            checks_what_it_is_sent=sent_rules,
+            checks_what_it_is_sent_unenforced=sent_unenforced,
+            tool_tries_at_most=_whole_or_none(a.get("tool-tries-at-most")) or 2,
+            serving=Serving.read(a["serving"]) if isinstance(a.get("serving"), Mapping) else None,
+            card=Card.read(a["card"]) if isinstance(a.get("card"), Mapping) else None,
             accepts={str(k): str(v) for k, v in (a.get("accepts") or {}).items()},
             model_for_checking=str(a.get("model-for-checking") or "").strip(),
             pauses=PauseRule.from_document(doc, agent_key),
@@ -1092,6 +1251,13 @@ class AgentSpec:
             # which is the "did not choose" these fields document.
             model=models[0] if models else "",
             models=models,
+            model_aliases=model_aliases(a.get("model")),
+            alias=_text(a.get("alias", "")),
+            policy_settings={
+                str(k): PolicySetting.read(v)
+                for k, v in (a.get("policy-settings") or {}).items()
+                if isinstance(v, Mapping)
+            },
             programs=_programs_reached_by(doc, a),
             programs_may_reach_outside=_programs_may_reach_outside(doc),
             projections=_projections(doc, a),
@@ -1189,7 +1355,8 @@ def _questions_this_agent_puts(doc: dict[str, Any], agent: dict[str, Any]) -> se
     walk(agent)
     for named in _as_list(agent.get("uses")):
         walk((doc.get("tools") or {}).get(named))
-    walk((doc.get("policies") or {}).get(str(agent.get("policy") or "")))
+    for named in policies_named(agent):
+        walk((doc.get("policies") or {}).get(named))
     return out
 
 
@@ -1535,6 +1702,23 @@ def _reaches(tool: Any, resources: Any) -> "Reach | None":
     )
 
 
+#: `resource.capability` (P20): the runtime's own tools a `host-tool` names.
+HOST_TOOL_CAPABILITIES: tuple[str, ...] = ("web-search", "web-fetch", "planner", "await")
+#: `sandbox-network.mode` (P20): what a locked room's programs may reach.
+NETWORK_MODES: tuple[str, ...] = ("off", "open", "filtered")
+
+
+def _network(written: Any) -> dict[str, Any]:
+    """A sandbox's `network:` (P20), short (`off`) or long (`{mode, allow, block}`)."""
+    long = written if isinstance(written, Mapping) else {"mode": written}
+    mode = _text(long.get("mode", ""))
+    return {
+        "network": mode if mode in NETWORK_MODES else "",
+        "network_allow": tuple(_as_list(long.get("allow"))),
+        "network_block": tuple(_as_list(long.get("block"))),
+    }
+
+
 def _resource(name: str, entry: Mapping[str, Any]) -> "ResourceSpec":
     """One entry of `resources:`, as the tool that connects to it needs it.
 
@@ -1559,6 +1743,12 @@ def _resource(name: str, entry: Mapping[str, Any]) -> "ResourceSpec":
             _text(auth.get("by-reference", "")) if isinstance(auth, Mapping) else ""
         ),
         asks_to_connect=_text(entry.get("asks-to-connect", "")),
+        alias=_text(entry.get("alias", "")),
+        capability=c if (c := _text(entry.get("capability", ""))) in HOST_TOOL_CAPABILITIES else "",
+        settings=dict(entry.get("settings") or {}) if isinstance(entry.get("settings"), Mapping) else {},
+        size=dict(entry.get("size") or {}) if isinstance(entry.get("size"), Mapping) else {},
+        idle_timeout=_text(entry.get("idle-timeout", "")),
+        **_network(entry.get("network")),
         # AD-71. Read here beside the other four for the reason this function
         # exists at all: a bridge that went back to the document for them would
         # be a second walk over `resources:`, and the pin has to arrive on the
@@ -1590,6 +1780,34 @@ def _published(entry: Mapping[str, Any]) -> Mapping[str, Any]:
     """A resource's `published:` block (96 §E), or nothing."""
     block = entry.get("published")
     return block if isinstance(block, Mapping) else {}
+
+
+def model_ids(written: Any) -> tuple[str, ...]:
+    """The ids an agent's `model:` pins, in order: one id, a fallback list, and any entry
+    written `{id, alias}` (P19) read as its `id:` — the Python half of `pact_loader::pins`."""
+    out = []
+    for entry in _entries(written):
+        said = entry.get("id") if isinstance(entry, Mapping) else entry
+        if isinstance(said, str) and said.strip():
+            out.append(said.strip())
+    return tuple(out)
+
+
+def model_aliases(written: Any) -> dict[str, str]:
+    """`{id: alias}` for the entries of `model:` written `{id, alias}` (P19)."""
+    return {
+        str(e["id"]).strip(): str(e["alias"]).strip()
+        for e in _entries(written)
+        if isinstance(e, Mapping) and e.get("id") and str(e.get("alias") or "").strip()
+    }
+
+
+def _entries(written: Any) -> list[Any]:
+    """A `model:` line's entries: a list as written, or one entry on its own. Not
+    `_as_list`, which keeps only text and so read a long entry as no model at all."""
+    if isinstance(written, list):
+        return written
+    return [] if written is None else [written]
 
 
 def _text(v: Any) -> str:
@@ -1662,6 +1880,35 @@ def _as_list(v: Any) -> list[str]:
 # ──────────────────────────────────────────────────────────────── ports
 
 
+#: What sort of system a port's `through:` is (`port.category`), for a runtime choosing one of
+#: its own connectors for it. A word outside these is refused by `pact check` and read as unsaid.
+PORT_CATEGORIES: tuple[str, ...] = ("chat", "email", "tickets", "webhook", "phone", "monitoring")
+
+
+#: `gathering.if-some-never-come` (P24): start with what came, or let it all go. A word
+#: outside these is refused by `pact check` and read as unsaid.
+IF_SOME_NEVER_COME: tuple[str, ...] = ("start-with-what-came", "start-nothing")
+
+
+@dataclass(frozen=True)
+class Gathering:
+    """`port.gathers:` (P24): one run starts only once all of `arrivals` have arrived for the
+    same conversation, the rest `within` the first; `if_some_never_come` is
+    `start-with-what-came` or `start-nothing`."""
+
+    arrivals: tuple[str, ...] = ()
+    within: str = ""
+    if_some_never_come: str = ""
+
+    @staticmethod
+    def read(raw: Mapping[str, Any]) -> "Gathering":
+        return Gathering(
+            arrivals=tuple(_as_list(raw.get("arrivals"))),
+            within=_text(raw.get("within", "")),
+            if_some_never_come=w if (w := _text(raw.get("if-some-never-come", ""))) in IF_SOME_NEVER_COME else "",
+        )
+
+
 @dataclass(frozen=True)
 class PortSpec:
     """One `ports/<name>.yaml`: how the outside world reaches an agent.
@@ -1687,9 +1934,24 @@ class PortSpec:
     #: port starts another run).
     if_still_running: str = ""
     through: str = ""
+    #: Where in the `through:` system work arrives (`#support`), as that system names it.
+    reached_in: str = ""
+    #: The host's own name for the connection this port listens on (P19), or "".
+    alias: str = ""
+    #: What sort of system `through:` is: chat, email, tickets, webhook, phone or monitoring.
+    category: str = ""
+    #: The `through:` system's own names for what arrives (`ticket.created`).
+    arrives_as: tuple[str, ...] = ()
     #: The agent or the workflow that handles what arrives.
     answers: str = ""
+    #: What makes two arrivals one conversation: the words a runtime binds (`thread`), or
+    #: `event.<path>`, a field of what arrives written the `through:` system's way (P24).
     same_conversation_when: tuple[str, ...] = ()
+    #: How long a conversation may go with nothing arriving before the next arrival with
+    #: the same key starts a new one (P24), as written.
+    conversation_ends_after: str = ""
+    #: On a port answering an agent, what has to have arrived before one run starts (P24).
+    gathers: "Gathering | None" = None
     #: What arrives, when it differs from the workflow's own `accepts:`.
     accepts: Mapping[str, str] = field(default_factory=dict)
     #: Workflow inputs filled from what arrived — input to `input.<field>`.
@@ -1745,8 +2007,14 @@ class PortSpec:
             says=str(raw.get("says") or "").strip(),
             if_still_running=str(raw.get("if-still-running") or "").strip(),
             through=str(raw.get("through") or "").strip(),
+            reached_in=_text(raw.get("reached-in", "")),
+            alias=_text(raw.get("alias", "")),
+            category=c if (c := _text(raw.get("category", ""))) in PORT_CATEGORIES else "",
+            arrives_as=tuple(str(a).strip() for a in _as_list(raw.get("arrives-as"))),
             answers=str(raw.get("answers") or "").strip(),
             same_conversation_when=tuple(_as_list(raw.get("same-conversation-when"))),
+            conversation_ends_after=_text(raw.get("conversation-ends-after", "")),
+            gathers=Gathering.read(raw["gathers"]) if isinstance(raw.get("gathers"), Mapping) else None,
             who_can_reach_it=tuple(_as_list(raw.get("who-can-reach-it"))),
             remembers=Facts.of(raw.get("remembers")),
             accepts=_shapes(raw.get("accepts")),

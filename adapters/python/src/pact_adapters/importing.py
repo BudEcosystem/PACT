@@ -131,6 +131,75 @@ class ImportReport:
             )
         return "\n".join(lines)
 
+    def diagnostics(self, file: str = "", text: str = "", agent: "str | None" = None) -> dict[str, Any]:
+        """What did not come across, as the one object `pact check --json` prints
+        (`site-docs/reference/cli.md`, "Diagnostics as data"): `{diagnostics, errors,
+        warnings, notes, egress}`.
+
+        A key left out with no note is an error, because it is the fault this
+        report exists to rule out; one PACT has no home for, or one this import
+        did not understand, is a warning; what the author still has to write is a
+        note. What came across is not a problem and is not listed. `file` is the
+        source as it was named, `text` its contents, so each key's line can be
+        found; `agent` is the agent the import wrote, when it wrote one.
+        """
+        found: list[dict[str, Any]] = []
+
+        def one(severity: str, rule: str, key: str, message: str, fix: str) -> None:
+            line, column = where_in(text, key) if key else (None, None)
+            found.append({
+                "severity": severity, "rule": rule, "message": message, "fix": fix,
+                "file": file, "line": line, "column": column, "related": [], "agent": agent,
+            })
+
+        for key in self.silent_drops:
+            one("error", "import/left-out-with-no-note", key,
+                f"`{key}` was in the source and nothing accounts for it.",
+                "This is a fault in the import, not in your file: please report it.")
+        for key, why in sorted(self.not_portable.items()):
+            one("warning", "import/cannot-come-across", key, f"`{key}` can't come across: {why}",
+                "Write what it did in PACT's own terms, or leave it out.")
+        for key, what in sorted(self.unmapped.items()):
+            one("warning", "import/not-understood", key,
+                f"`{key}` was not understood, so nothing was done with it: {what}",
+                "Write it in PACT by hand, or leave it out.")
+        for owed in self.still_to_write:
+            one("note", "import/still-to-write", "", f"Still to write before it can run: {owed}",
+                "Write it in the agent's files.")
+        count = {sev: sum(1 for d in found if d["severity"] == sev) for sev in ("error", "warning", "note")}
+        return {"diagnostics": found, "errors": count["error"], "warnings": count["warning"],
+                "notes": count["note"], "egress": None}
+
+
+def where_in(text: str, key: str) -> "tuple[int | None, int | None]":
+    """The 1-based line and column of a report key (`model_settings.temperature`)
+    in a YAML or JSON source, or `(None, None)` where it cannot be found."""
+    if not text:
+        return None, None
+    import yaml
+
+    try:
+        node = yaml.compose(text)
+    except yaml.YAMLError:
+        return None, None
+    at = None
+    for part in key.split("."):
+        if isinstance(node, yaml.MappingNode):
+            hit = next(((k, v) for k, v in node.value if getattr(k, "value", None) == part), None)
+            if hit is None:
+                break
+            at, node = hit[0], hit[1]
+        elif isinstance(node, yaml.SequenceNode):
+            hit = next((item for item in node.value if getattr(item, "value", None) == part), None)
+            if hit is None:
+                break
+            at = node = hit
+        else:
+            break
+    if at is None:
+        return None, None
+    return at.start_mark.line + 1, at.start_mark.column + 1
+
 
 # ───────────────────────────────────────────────────── an A2A Agent Card
 
@@ -335,10 +404,17 @@ USAGE = """\
 pact-import — turn a framework's own artifact into a PACT agent
 
 USAGE:
-    pact-import FILE [--as a2a-card|anthropic-request|pydantic-ai-spec]
-    pact-import FILE --as pydantic-ai-spec --out DIR
-    pact-import FILE --as openapi [--out DIR]
-    pact-import FILE --as mcp-json|pydantic-evals|agent-folder|skills [--out DIR]
+    pact-import FILE [--as a2a-card|anthropic-request|pydantic-ai-spec] [--json]
+    pact-import FILE --as pydantic-ai-spec --out DIR [--json]
+    pact-import FILE --as openapi [--out DIR] [--json]
+    pact-import FILE --as mcp-json|pydantic-evals|agent-folder|skills [--out DIR] [--json]
+
+With `--json`, the report is one JSON object on stdout in the shape `pact check
+--json` prints — `{diagnostics, errors, warnings, notes, egress}` — with each key
+that did not come across as a diagnostic: `error` for one left out with no note,
+`warning` for one PACT has no home for or that was not understood, `note` for
+what is still to write. With `--out` it also carries `written`, the files
+written; without it, `imported`, the agent itself. The exit code is unchanged.
 
 Prints the agent as YAML, then the ImportReport: in plain words first, then
 key by key. Nothing is written: what comes back is a STUB, because these
@@ -390,18 +466,62 @@ def _from_pydantic_ai_spec(
     return from_pydantic_ai_spec(artifact)
 
 
-def _openapi(document: Mapping[str, Any], out: "str | None") -> int:
+def _said(report: ImportReport, how: "Said", agent: "str | None" = None, **more: Any) -> int:
+    """The report: in words after what was written, or, with `--json`, as the one
+    object `pact check --json` prints, with what was written beside it."""
+    import json
+    import sys
+
+    if how.json:
+        sys.stdout.write(json.dumps({**report.diagnostics(how.file, how.text, agent), **more}, indent=2, ensure_ascii=False) + "\n")
+    else:
+        sys.stdout.write("\n" + report.in_plain_words() + "\n\n" + report.in_words() + "\n")
+    return 1 if report.silent_drops else 0
+
+
+def _refused(trouble: Exception, how: "Said") -> int:
+    """An import that wrote nothing: one `error:` line, or the object with one error."""
+    import json
+    import sys
+
+    if how.json:
+        sys.stdout.write(json.dumps({
+            "diagnostics": [{
+                "severity": "error", "rule": "import/nothing-imported", "message": str(trouble),
+                "fix": "Do what the message says, then run it again.", "file": how.file,
+                "line": None, "column": None, "related": [], "agent": None,
+            }],
+            "errors": 1, "warnings": 0, "notes": 0, "egress": None,
+        }, indent=2, ensure_ascii=False) + "\n")
+    else:
+        sys.stderr.write(f"error: {trouble}\n")
+    return 1
+
+
+@dataclass(frozen=True)
+class Said:
+    """How `pact-import` was asked to say what happened: `--json` or words, and the
+    source it read, so a JSON report can name where each key sits in it."""
+
+    json: bool = False
+    file: str = ""
+    text: str = ""
+
+
+def _openapi(document: Mapping[str, Any], out: "str | None", how: Said = Said()) -> int:
     """`--as openapi`: the tool files written into `out`, or printed; then the report."""
     import sys
 
     from .openapi import NotImported, from_openapi, write_into
 
+    written: list[str] = []
     try:
         imported = from_openapi(document)
         if out:
-            written = write_into(Path(out), imported)
-            sys.stdout.write(f"Wrote {len(written)} file(s) into {out}: {', '.join(written) or 'none new'}.\n")
-        else:
+            written = list(write_into(Path(out), imported))
+            if not how.json:
+                sys.stdout.write(f"Wrote {len(written)} file(s) into {out}: {', '.join(written) or 'none new'}.\n")
+        elif not how.json:
             for name, text in imported.files.items():
                 sys.stdout.write(f"--- # {name}\n{text}")
             if imported.shapes:
@@ -410,14 +530,11 @@ def _openapi(document: Mapping[str, Any], out: "str | None") -> int:
                 shapes = yaml.safe_dump({"shapes": imported.shapes}, sort_keys=False, allow_unicode=True)
                 sys.stdout.write(f"--- # beside them in workspace.yaml\n{shapes}")
     except NotImported as trouble:
-        sys.stderr.write(f"error: {trouble}\n")
-        return 1
-    report = imported.report
-    sys.stdout.write("\n" + report.in_plain_words() + "\n\n" + report.in_words() + "\n")
-    return 1 if report.silent_drops else 0
+        return _refused(trouble, how)
+    return _said(imported.report, how, **({"written": written} if out else {}))
 
 
-def _into(spec: Mapping[str, Any], out: str) -> int:
+def _into(spec: Mapping[str, Any], out: str, how: Said = Said()) -> int:
     """`--as pydantic-ai-spec --out DIR`: the agent written into the tree, then the report."""
     import sys
 
@@ -426,14 +543,13 @@ def _into(spec: Mapping[str, Any], out: str) -> int:
 
     imported = imported_agent(spec)
     try:
-        written = write_into(Path(out), imported)
+        written = list(write_into(Path(out), imported))
     except NotImported as trouble:
-        sys.stderr.write(f"error: {trouble}\n")
-        return 1
-    sys.stdout.write(f"Wrote {len(written)} file(s) into {out}: {', '.join(written) or 'none new'}.\n")
-    report = imported.report
-    sys.stdout.write("\n" + report.in_plain_words() + "\n\n" + report.in_words() + "\n")
-    return 1 if report.silent_drops else 0
+        return _refused(trouble, how)
+    if not how.json:
+        sys.stdout.write(f"Wrote {len(written)} file(s) into {out}: {', '.join(written) or 'none new'}.\n")
+    agents = [Path(w).stem for w in imported.files if w.startswith("agents/")]
+    return _said(imported.report, how, agents[0] if agents else None, written=written)
 
 
 def not_the_folders_own(path: Path, folder: Path) -> str:
@@ -499,27 +615,26 @@ def read_files(kind: str, source: Path) -> "Imported":
     return files[kind](read_mapping(source, kind))
 
 
-def _tree_files(kind: str, source: Path, out: "str | None") -> int:
+def _tree_files(kind: str, source: Path, out: "str | None", how: Said = Said()) -> int:
     """`--as mcp-json|pydantic-evals|agent-folder|skills`: the files written into `out`, or
     printed; then the report."""
     import sys
 
     from .openapi import NotImported, write_into
 
+    written: list[str] = []
     try:
         imported = read_files(kind, source)
         if out:
-            written = write_into(Path(out), imported)
-            sys.stdout.write(f"Wrote {len(written)} file(s) into {out}: {', '.join(written) or 'none new'}.\n")
-        else:
+            written = list(write_into(Path(out), imported))
+            if not how.json:
+                sys.stdout.write(f"Wrote {len(written)} file(s) into {out}: {', '.join(written) or 'none new'}.\n")
+        elif not how.json:
             for name, body in imported.files.items():
                 sys.stdout.write(f"--- # {name}\n" + (body if isinstance(body, str) else f"({len(body)} bytes)\n"))
     except NotImported as trouble:
-        sys.stderr.write(f"error: {trouble}\n")
-        return 1
-    report = imported.report
-    sys.stdout.write("\n" + report.in_plain_words() + "\n\n" + report.in_words() + "\n")
-    return 1 if report.silent_drops else 0
+        return _refused(trouble, how)
+    return _said(imported.report, how, **({"written": written} if out else {}))
 
 
 #: What each `--as` reads, so the refusal can name them.
@@ -542,6 +657,8 @@ def main(argv: "list[str] | None" = None) -> int:
         sys.stdout.write(USAGE)
         return 0
 
+    json_wanted = "--json" in args
+    args = [a for a in args if a != "--json"]
     kind = "a2a-card"
     if "--as" in args:
         at = args.index("--as")
@@ -569,8 +686,10 @@ def main(argv: "list[str] | None" = None) -> int:
         sys.stderr.write("error: no file was given\n  fix: name one\n")
         return 1
 
+    source = Path(args[0])
+    how = Said(json=json_wanted, file=args[0], text=_text_of(source) if json_wanted else "")
     if kind in TREE_FILES:
-        return _tree_files(kind, Path(args[0]), out)
+        return _tree_files(kind, source, out, how)
 
     import yaml
 
@@ -583,20 +702,29 @@ def main(argv: "list[str] | None" = None) -> int:
         # example in `agent-spec.md` is a `.yaml`. Reading only JSON here would
         # refuse the commonest spelling of the one artifact this reader exists
         # for, with a parse error that named the wrong problem.
-        artifact = read_mapping(Path(args[0]), kind)
+        artifact = read_mapping(source, kind)
     except NotImported as trouble:
-        sys.stderr.write(f"error: {trouble}\n")
-        return 1
+        return _refused(trouble, how)
 
     if kind == "openapi":
-        return _openapi(artifact, out)
+        return _openapi(artifact, out, how)
     if out:
-        return _into(artifact, out)
+        return _into(artifact, out, how)
     agent, report = READERS[kind](artifact)
 
+    if how.json:
+        return _said(report, how, str(agent.get("name") or "") or None, imported=agent)
     sys.stdout.write(yaml.safe_dump(agent, sort_keys=False, allow_unicode=True))
-    sys.stdout.write("\n" + report.in_plain_words() + "\n\n" + report.in_words() + "\n")
-    return 1 if report.silent_drops else 0
+    return _said(report, how)
+
+
+def _text_of(source: Path) -> str:
+    """A source file's text for finding lines in, or "" for a folder or an unreadable file
+    (whose refusal comes from the reader that opens it)."""
+    try:
+        return source.read_text(encoding="utf-8") if source.is_file() else ""
+    except (OSError, UnicodeDecodeError):
+        return ""
 
 
 if __name__ == "__main__":  # pragma: no cover

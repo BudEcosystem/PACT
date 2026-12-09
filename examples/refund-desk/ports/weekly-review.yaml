@@ -6,6 +6,9 @@
 description: Summarise the week's refund decisions for the team.
 kind: schedule
 every: Friday at 4pm
+# The zone the clock reads `every:` in. Without it, 4pm is wherever the runtime
+# happens to be.
+in-time-zone: America/Chicago
 answers: refund-desk
 says: |
   Summarise this week's refund decisions. How many approved, how many

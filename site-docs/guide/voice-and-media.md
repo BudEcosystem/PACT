@@ -33,6 +33,30 @@ A transcriber and a speaker on your own machine keep the caller's voice there: a
 hosted language model behind them is sent words, so `allow-egress: [llm]` is the
 whole grant.
 
+## How a call goes
+
+```yaml title="agents/front-desk/agent.yaml — a call, start to end"
+voice:
+  pipeline: transcribe-think-speak
+  hears-with: { id: whisper-large-v3, alias: prod-stt }   # as an entry of `model:` may be
+  speaks-with: kokoro-82m
+  speaks-at: 1.1                    # a share of the speaking model's own pace
+  opens-with: Hello, you are through to {{run-inputs.shop-name}}.
+  speaking-style: warm and unhurried; never reads a web address out
+  speaks-field: reply               # the line of `answers-with:` that is said
+  hangs-up-after: 30s               # silence before it ends the call
+  calls-last-at-most: 15 minutes
+  settings:                         # the speaking runtime's own words, checked by nothing
+    noise-cancellation: strong
+```
+
+`opens-with:` and `speaking-style:` carry the same holes as `instructions:`. A
+`speaks-field:` that names no line of `answers-with:` is refused
+(`loader/speaks-a-line-it-does-not-answer-with`). `transcribe-think-speak` hears
+and speaks for an agent that answers in words, so a voice on an agent whose
+`accepts:` and `answers-with:` are text is warned about only when it does not
+write that pipeline (`loader/a-voice-nobody-hears`).
+
 ## Embeddings belong to the documents
 
 ```yaml title="knowledge/handbook/handbook.yaml"

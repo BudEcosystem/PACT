@@ -140,6 +140,39 @@ class Step:
     tool_results: tuple[str, ...] = ()
 
 
+#: How a run ends that `checks-what-it-is-sent:` refused before it started (P24).
+REFUSED_AT_THE_DOOR = "refused-at-the-door"
+
+
+def _refused_at_the_door(
+    spec: "AgentSpec", message: str, supplied: Mapping[str, Any], result: "RunResult"
+) -> str:
+    """Why what `spec` is sent breaks one of its `checks-what-it-is-sent:` rules — that
+    rule's `because:`, or what it broke — or `""` when it breaks none. What it is sent is
+    the message and this run's `run-inputs:`, each a line an `about:` may name."""
+    from .evals import first_broken
+
+    sent = {"message": message, **dict(supplied)}
+    for rule in spec.checks_what_it_is_sent:
+        head = rule.about.split(".", 1)[0] if rule.about else ""
+        if head and head not in sent:
+            note = (
+                f"{rule.where}: a rule about `{rule.about}` was not applied — this run was "
+                f"not handed `{head}`, only {', '.join(f'`{k}`' for k in sent)}."
+            )
+            if note not in result.unenforced:
+                result.unenforced = result.unenforced + (note,)
+            continue
+        noted: list[str] = []
+        broken = first_broken((rule,), RunResult(output=message, answer=sent), unenforced=noted)
+        for line in noted:
+            if line not in result.unenforced:
+                result.unenforced = result.unenforced + (line,)
+        if broken:
+            return rule.because or f"What was sent {broken}."
+    return ""
+
+
 @dataclass
 class RunResult:
     output: str
@@ -1483,7 +1516,12 @@ async def run(
 
         noted: list[str] = []
         broken = first_broken(
-            spec.checked_by, RunResult(output=said, steps=list(result.steps)),
+            spec.checked_by,
+            RunResult(
+                output=said,
+                steps=list(result.steps),
+                answer=fields_of(said, held.shape) if held.shape else {},
+            ),
             unenforced=noted, run_program=run_program,
         )
         for line in noted:
@@ -1768,6 +1806,18 @@ async def run(
         result.output = _cannot_start_without(needed)
         bus.emit("turn.run.failed", at=(0,), reason="plugins-not-loaded")
         return result
+    # P24. What the agent is sent, held to `checks-what-it-is-sent:` before a single
+    # model call: a request that breaks a rule is refused with the rule's `because:`
+    # and no run starts. A `judged:` rule needs a grader this loop is not handed, and a
+    # line this run was not handed cannot be read, so each is said on `unenforced`.
+    result.unenforced = result.unenforced + spec.checks_what_it_is_sent_unenforced
+    if spec.checks_what_it_is_sent and resume is None:
+        refused = _refused_at_the_door(spec, user_input, supplied, result)
+        if refused:
+            result.halted = REFUSED_AT_THE_DOOR
+            result.output = refused
+            bus.emit("turn.run.failed", at=(0,), reason=REFUSED_AT_THE_DOOR)
+            return result
     # A7. PACT does not retrieve, so a set of documents this run never consulted
     # is the ordinary state on a machine with no index — and it must not be the
     # SILENT state, because the agent then answers from what the model already
@@ -3144,6 +3194,13 @@ async def run(
             # disagree about it — which they did for a round, when the tool was
             # handed the masked args and the trace kept the original.
             call = ToolCall(call.name, checked["args"])
+            if decision.refuse is not None:
+                # P24 `refuse the call`: the call is not made, and the model is
+                # told why in place of its answer, so the run goes on.
+                outputs.append(decision.refuse)
+                ran.append(call)
+                bus.emit("step.tool.cancelled", at=(i,), name=call.name, reason=decision.refuse)
+                continue
 
             # The reactions about this call (docs/99 §5), AFTER the workspace's
             # own rules have hidden what they hide — so an agent asked first
@@ -3326,7 +3383,7 @@ async def run(
                 )
                 bus.emit("turn.run.cancelled", at=(i,), reason=decision.stop)
                 return result
-            out = seen["content"]
+            out = decision.refuse if decision.refuse is not None else seen["content"]
             # KEPT, where the author said to keep it (`remember-as:`).
             #
             # After the chain, and that is the point: a tool result goes into

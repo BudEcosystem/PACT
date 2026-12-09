@@ -393,8 +393,8 @@ pub(crate) fn line(
     }
 }
 
-/// Every approval rule's lines, each held by [`line`], with the argument's
-/// shape read off its action's `takes:`.
+/// Every line of a policy's rules about a call — asked, refused or told — each
+/// held by [`line`], with the argument's shape read off its action's `takes:`.
 pub fn check(document: &Node, schema: &Schema, diags: &mut Diagnostics) {
     let shapes = Shapes::of(document, schema);
     let tools = document.get("tools");
@@ -404,8 +404,7 @@ pub fn check(document: &Node, schema: &Schema, diags: &mut Diagnostics) {
         .into_iter()
         .flatten()
     {
-        let rules = policy.node.get("ask-a-person").and_then(Node::as_list);
-        for rule in rules.into_iter().flatten() {
+        for (_, rule) in crate::approvals::call_rules(&policy.node) {
             let whens = rule.get("when").and_then(Node::as_list);
             for when in whens.into_iter().flatten() {
                 let left = (|| {

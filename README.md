@@ -17,7 +17,7 @@
 cargo run -p pact-cli -- check examples/refund-desk
 ```
 ```
-OK — examples/refund-desk loaded cleanly (498 settings).
+OK — examples/refund-desk loaded cleanly (541 settings).
 ```
 
 That example is a supervisor, two specialists, MCP tools, a written refund
@@ -1001,11 +1001,11 @@ framework is an extra.
 |---|---|
 | **Design** | Thesis, 29 binding decisions, FRD (120 requirements), 60-row refusal ledger — complete |
 | **Research** | 14 source-grounded studies, ~15,750 lines, over 140 repos (~15 GB) + 57 papers |
-| **Code** | Loader, diagnostics, schema engine, CLI, harness, resolver, evals, SLO — **5418 tests (1735 Rust + 3683 adapter), clippy clean, TypeScript type-checked** |
+| **Code** | Loader, diagnostics, schema engine, CLI, harness, resolver, evals, SLO — **5626 tests (1819 Rust + 3807 adapter), clippy clean, TypeScript type-checked** |
 | **Adapters** | **All 7 named targets**, proven against one shared conformance suite |
 
 ```bash
-./scripts/test-all.sh          # 5418 tests, Rust + 7 adapters, fully offline
+./scripts/test-all.sh          # 5626 tests, Rust + 7 adapters, fully offline
 ```
 
 **What is still owed** is not hidden — it lives in
