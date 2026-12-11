@@ -64,6 +64,11 @@ pub const CONTEXT_TOO_LONG: &str = "context-too-long";
 /// the `x-` escape rather than by widening the closed list, which is where the
 /// harness put it too.
 pub const ASKED_A_PERSON: &str = "x-asked-a-person";
+/// An agent reached over A2A asked back before it could go on (A2A's
+/// `input-required`), and the resource's `asks-back:` names the question
+/// (WP-100). Through the `x-` escape for the reason `x-asked-a-person` is: a
+/// new reason to wait costs one string.
+pub const ASKED_BACK: &str = "x-input-required";
 /// A workflow's wait (02W §2.8, WAIT-1's three reasons): one asked of a
 /// person or a group, one only the clock answers, and one an event answers
 /// (`asked-of:` names a port). A list mixing them is the first that applies.
@@ -769,6 +774,21 @@ pub(crate) fn asking_lines(
                 // reached for — hence every action's `takes:`, not one's.
                 found.push((
                     NEEDS_PERMISSION,
+                    name,
+                    span,
+                    what_a_call_carries(document, &used, ""),
+                ));
+            }
+            // x-input-required — `resources.<agent>.asks-back` (WP-100), along
+            // the same chain: a remote agent this tool reaches may ask back
+            // partway through any call of it, so the values on the screen are
+            // again whichever action the model reached for.
+            if let Some(entry) = resources.get(server)
+                && says(&entry.node, "resource-kind", crate::remote::A2A_AGENT)
+                && let Some((name, span)) = named(&entry.node, "asks-back")
+            {
+                found.push((
+                    ASKED_BACK,
                     name,
                     span,
                     what_a_call_carries(document, &used, ""),
