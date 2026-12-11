@@ -368,11 +368,13 @@ reminder.hands-over-to	list of text | S-EXEC | core | optional
 reminder.nudges	yes-no | S-EXEC | core | optional
 reminder.runs	text | S-EXEC | core | optional
 reminder.tells	list of text | S-EXEC | core | optional
+resource.asks-back	text | S-EXEC | expert | optional
 resource.asks-to-connect	text | S-EXEC | core | optional
 resource.asks-to-run	text | S-EXEC | expert | optional
 resource.asks-when-it-changes	text | S-EXEC | expert | optional
 resource.auth	group:credential-reference | S-CAP | core | optional
 resource.available-when	one-of | S-ROUTE | expert | optional
+resource.checks-again-after	duration | S-EXEC | expert | optional
 resource.description	text | S-GEN | core | optional
 resource.endpoint	text | S-CAP | core | optional
 resource.engines	list of one-of | S-CAP | expert | optional
@@ -382,6 +384,8 @@ resource.resource-kind	one-of | S-CAP | core | required
 resource.tool-snapshot-digest	text | S-GOV | expert | optional
 resource.tool-snapshot-max-age	duration | S-GOV | expert | optional
 resource.tool-snapshot-taken-at	text | S-GOV | expert | optional
+resource.waits-at-most	duration | S-GOV | expert | optional
+resource.when-it-runs-out	one-of | S-GOV | expert | optional
 route-rule.because	text | S-GEN | core | optional
 route-rule.choose	text | S-EXEC | core | required
 route-rule.when	list of group:when-this | S-EXEC | core | optional

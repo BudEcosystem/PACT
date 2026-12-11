@@ -1844,6 +1844,10 @@ words for a person, with no behaviour.
 | `resource.engines` | Actor |
 | `resource.asks-to-run` | Flow + Actor |
 | `resource.asks-to-connect` | Flow + Actor |
+| `resource.asks-back` | Flow + Actor |
+| `resource.checks-again-after` | Flow |
+| `resource.waits-at-most` | Allowance |
+| `resource.when-it-runs-out` | Flow |
 | `resource.tool-snapshot-digest` | Store + Check |
 | `resource.tool-snapshot-taken-at` | Store |
 | `resource.tool-snapshot-max-age` | Check + Allowance |

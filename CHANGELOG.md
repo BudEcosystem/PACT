@@ -3,6 +3,35 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-12 — an agent reached over A2A says what happens while it works (11 December)
+
+An A2A task does not always end in one exchange: the remote agent can answer `input-required` (it
+asks something back before it can go on) or `submitted`/`working` (it took the task and is not
+done). No line said what a client does then, so a client could only treat both as a failure, or
+wait with nobody named to answer and no ceiling.
+
+### What an author can write now
+
+- **`asks-back: what-does-booker-need`** on a `resource-kind: a2a-agent` resource: the question put
+  to a person when that agent asks back, with that question's own `asked-of:`, `answer-within:` and
+  `if-nobody-answers:`. Left out, a task that asks back ends the call, saying what the agent asked.
+- **`checks-again-after: 30s`, `waits-at-most: 2h` and `when-it-runs-out: stop-and-say-so`** on the
+  same resource: how long to wait before reading again a task the agent has not finished (the run is
+  parked in between), how long it may go on in all, and what happens then (`stop-and-say-so`,
+  `ask-a-person` or `answer-with-what-it-has`). The three are written together or not at all; there
+  is no default.
+
+### What holds now
+
+- **The four lines are an agent's reached over A2A.** On an `mcp-server` or a `sandbox` they are
+  refused by `loader/a-line-only-a-remote-agent-has` (`crates/pact-loader/src/remote.rs`).
+- **Asking back is a wait with its own reason.** `pact waits` lists it as `x-input-required`, and
+  `suspension.PauseRule.from_document` reads its rule off the question `asks-back:` names
+  (`remote_agents_asking_back`), so a runtime that calls remote agents parks with an audience and a
+  deadline (`tests/test_a_remote_agent_that_asks_back_has_a_question.py`). The reference harness has
+  no A2A step client, so it keeps the named difference `remote-agents` and never parks under this
+  reason itself.
+
 ## 2026-12 — a `typescript` program has a body contract (11 December)
 
 `engine: typescript` was a legal declaration with no contract: `pact_adapters.programs` said "no

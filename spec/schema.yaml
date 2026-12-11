@@ -3027,6 +3027,85 @@ groups:
           fifth kind of pause with its own bookkeeping; here it is the same
           waiting the run already does for every other reason.
 
+      # ── WP-100: what an agent reached over A2A does between asking and answering
+      #
+      # An A2A task does not always end in one exchange. The remote agent can
+      # answer `input-required` (it asks back before it can go on), or answer
+      # `submitted` / `working` (it has the task and is not done). Neither had a
+      # line, so a client met both the only way it could without one: as a
+      # failure. A question put to a person with nobody named to answer it and
+      # no deadline, and a task re-read at a pace nobody chose until nobody said
+      # stop, are the two "loads and waits forever" shapes this format refuses
+      # everywhere else.
+      #
+      # ON THE RESOURCE, for the reason the snapshot lines are: how this agent
+      # behaves while it works is a property of the AGENT, and two tools reaching
+      # it with two different intervals would be two answers to one question.
+      # ONLY ON `resource-kind: a2a-agent` (`crates/pact-loader/src/remote.rs`):
+      # an MCP server answers a call or asks within it, and a locked room runs a
+      # program to the end or to its fuel, so none of the four can mean anything
+      # there — the "loads and does nothing" failure R58 removed three kinds for.
+      #
+      # No defaults (§1 rule 5). How long a remote agent may take is the author's
+      # decision about that agent, and a ceiling never guesses what happens when
+      # it is reached, so all three timing lines are written together or not at
+      # all.
+      asks-back:
+        type: text
+        names: questions
+        surface: S-EXEC
+        tier: expert
+        kernel-op: actor.person
+        help: >
+          which question to put to a person when this agent, partway through a
+          task, asks something back before it can go on (A2A's
+          `input-required`), by name. The question's own `asked-of:`,
+          `answer-within:` and `if-nobody-answers:` say who answers it, by when,
+          and what happens if nobody does; the remote agent's words are shown
+          beside it, fenced as text nobody here reviewed. Leave it out and a task
+          that asks back ends the call, saying what the agent asked.
+      checks-again-after:
+        # A duration carries its own floor (`Schema::check_floor`), so no
+        # `at-least:`. Between two reads the run is parked, not looping: the
+        # wait is the clock's, durable across a restart like every other wait.
+        type: duration
+        needs-also: [waits-at-most]
+        surface: S-EXEC
+        tier: expert
+        kernel-op: flow.await
+        help: >
+          how long to wait before reading again a task this agent has taken and
+          not finished — `30s`, `5m`. The run is parked in between and picks up
+          where it was, also after a restart. Leave it out and a task still
+          working when its first answer arrives ends the call, saying so.
+      waits-at-most:
+        # S-GOV like every other ceiling: an optimiser may shorten it and never
+        # lengthen it.
+        type: duration
+        needs-also: [checks-again-after, when-it-runs-out]
+        surface: S-GOV
+        tier: expert
+        kernel-op: allowance.quantity
+        help: >
+          how long a task this agent has taken may go on, from the first answer,
+          before this side stops waiting and cancels it there. The ceiling that
+          makes `checks-again-after:` finite.
+      when-it-runs-out:
+        # The same three words `limits:` and a program's fuel take, and the same
+        # refusal to guess between them.
+        type: one-of
+        choices: [stop-and-say-so, ask-a-person, answer-with-what-it-has]
+        needs-also: [waits-at-most]
+        surface: S-GOV
+        tier: expert
+        kernel-op: flow.handler
+        help: >
+          what to do when `waits-at-most:` is reached and the task is still not
+          done. `stop-and-say-so` cancels it and ends the call, naming the task;
+          `ask-a-person` asks whether to keep waiting another `waits-at-most:`;
+          `answer-with-what-it-has` cancels it and answers with whatever the
+          agent had sent so far, marked unfinished.
+
       # ── AD-71: what this server published when somebody reviewed it ─────────
       #
       # An MCP server publishes its own tool list AND its own prose — a

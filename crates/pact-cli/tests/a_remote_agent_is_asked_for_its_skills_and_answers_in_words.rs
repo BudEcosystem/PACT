@@ -124,3 +124,81 @@ fn a_remote_agent_off_this_machine_needs_tools_in_allow_egress() {
         let _ = std::fs::remove_dir_all(&p);
     }
 }
+
+/// What happens between asking the remote agent and its answer (WP-100): the
+/// question put to a person when it asks back, and how often and how long a
+/// task it has taken is read again.
+const WAITS_ON_A_TASK: &str = "asks-back: what-does-booker-need\nchecks-again-after: 30s\n\
+                               waits-at-most: 2h\nwhen-it-runs-out: stop-and-say-so\n";
+
+const ASKED_BACK: &str = "description: The booking agent needs an answer.\n\
+                          says: The booking agent needs an answer before it can go on.\n\
+                          answer:\n  reply: text\nasked-of: [leads]\nanswer-within: 30m\n\
+                          if-nobody-answers: decline\n";
+
+fn with_waits(root: &std::path::Path, kind: &str) {
+    let resource = root.join("resources/booker.yaml");
+    let text = std::fs::read_to_string(&resource).unwrap();
+    std::fs::write(
+        &resource,
+        format!("{text}{WAITS_ON_A_TASK}").replace("a2a-agent", kind),
+    )
+    .unwrap();
+    std::fs::write(
+        root.join("questions/what-does-booker-need.yaml"),
+        ASKED_BACK,
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_remote_agent_that_says_how_it_waits_on_a_task_loads_and_its_question_is_a_wait() {
+    let root = desk("asks-back", "[]", "host/booker", SKILL);
+    with_waits(&root, "a2a-agent");
+    let (ok, text) = check(&root);
+    assert!(ok, "{text}");
+
+    let out = pact()
+        .args(["waits", root.to_str().unwrap()])
+        .output()
+        .expect("runs");
+    let v: serde_json::Value = serde_json::from_slice(&out.stdout).expect("`pact waits` is JSON");
+    let asked_back: Vec<&serde_json::Value> = v["waits"]
+        .as_array()
+        .expect("a list of waits")
+        .iter()
+        .filter(|w| w["reason"] == "x-input-required")
+        .collect();
+    assert_eq!(asked_back.len(), 1, "{v}");
+    assert_eq!(asked_back[0]["question"], "what-does-booker-need", "{v}");
+    assert_eq!(asked_back[0]["if-nobody-answers"], "decline", "{v}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn a_ceiling_on_a_remote_task_says_what_happens_when_it_is_reached() {
+    let root = desk("no-runs-out", "[]", "host/booker", SKILL);
+    with_waits(&root, "a2a-agent");
+    let resource = root.join("resources/booker.yaml");
+    let text = std::fs::read_to_string(&resource).unwrap();
+    std::fs::write(
+        &resource,
+        text.replace("when-it-runs-out: stop-and-say-so\n", ""),
+    )
+    .unwrap();
+    let (ok, text) = check(&root);
+    assert!(!ok && text.contains("when-it-runs-out"), "{text}");
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
+fn how_a_remote_task_is_waited_on_is_refused_on_an_mcp_server() {
+    let root = desk("mcp-waits", "[]", "host/booker", SKILL);
+    with_waits(&root, "mcp-server");
+    let (ok, text) = check(&root);
+    assert!(
+        !ok && text.contains("loader/a-line-only-a-remote-agent-has"),
+        "{text}"
+    );
+    let _ = std::fs::remove_dir_all(&root);
+}

@@ -99,7 +99,7 @@ write: most workspaces use a dozen.
 | `bundle` | 5 | `description`, `version`, `from`, `brings` |
 | `plugin` | 7 | `description`, `if-it-cannot-be-loaded` |
 | `port` | 22 | `description`, `kind`, `every`, `says`, `if-still-running` |
-| `resource` | 14 | `resource-kind`, `endpoint`, `auth`, `asks-to-connect`, `description` |
+| `resource` | 18 | `resource-kind`, `endpoint`, `auth`, `asks-to-connect`, `description` |
 | `published` | 5 | — |
 | `published-tool` | 4 | — |
 | `teamwork` | 9 | `may-start`, `waits-for`, `enough-is`, `gives-up-after`, `starts` |

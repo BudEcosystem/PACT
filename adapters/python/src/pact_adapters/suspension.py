@@ -82,6 +82,14 @@ CONTEXT_TOO_LONG = "context-too-long"
 #: happen: "a run that stops with nothing to ask is a run that hangs."
 ASKED_A_PERSON = "x-asked-a-person"
 
+#: An agent reached over A2A asked back partway through a task (A2A's
+#: `input-required`), and its resource's `asks-back:` names the question (WP-100).
+#: Through the `x-` escape for the reason `ASKED_A_PERSON` is. This reference
+#: harness has no A2A step client (the named difference `remote-agents`), so it
+#: never parks under this reason itself; a runtime that calls remote agents reads
+#: the rule for it here, like every other reason's.
+ASKED_BACK = "x-input-required"
+
 #: A workflow's three waits (02W §2.8, WAIT-1 gains the last two): a person or
 #: a group asked, only the clock, or an event (`asked-of:` names a port). The
 #: strings `pact waits` lists them under (`crates/pact-loader/src/report.rs`).
@@ -302,6 +310,7 @@ class PauseRule:
         needs-permission           `resources.<r>.asks-to-connect`
         context-too-long           `context-policies.<the agent's>.asks`
         x-asked-a-person           `loops.<the agent's>.steps.<stage>.asks`
+        x-input-required           `resources.<r>.asks-back` (an `a2a-agent`)
         waiting-for-another-agent  nothing — a teammate is not a person to ask
 
     Every one of those `asks:` lines sits next to an `ask-a-person` choice, which
@@ -414,33 +423,65 @@ def connections_needing_permission(
     agent for a permission would have silently inherited payments' deadline and
     payments' approvers.
     """
+    waits: dict[str, str] = {}
+    for used, entry in _reached_resources(doc, agent_key):
+        # A locked room's `asks-to-run:` is the same wait one door over: the
+        # consent in front of running a carried body there at all, asked
+        # before the first run and kept for the room (`asked_as` is the
+        # resource), exactly as a connection's is. Read here so the gate and
+        # the pause rules learn of it from one walk, as they do of
+        # `asks-to-connect:`.
+        asks = str(entry.get("asks-to-connect", "")).strip()
+        if not asks and str(entry.get("resource-kind", "")).strip() == "sandbox":
+            asks = str(entry.get("asks-to-run", "")).strip()
+        if asks:
+            waits[used] = asks
+    return waits
+
+
+def remote_agents_asking_back(doc: Mapping[str, Any], agent_key: str) -> dict[str, str]:
+    """The tools this agent uses that reach an agent over A2A whose resource
+    names, in `asks-back:`, the question put to a person when that agent asks
+    back partway through a task, each with that question.
+
+    The same chain `connections_needing_permission` walks, read for the line a
+    remote agent's `input-required` answer is put through (WP-100).
+    """
+    return {
+        used: asks
+        for used, entry in _reached_resources(doc, agent_key)
+        if str(entry.get("resource-kind", "")).strip() == "a2a-agent"
+        and (asks := str(entry.get("asks-back", "")).strip())
+    }
+
+
+def _reached_resources(
+    doc: Mapping[str, Any], agent_key: str
+) -> list[tuple[str, Mapping[str, Any]]]:
+    """Each tool this agent uses that connects somewhere, with the resource it
+    reaches, in `uses:` order sorted.
+
+    Per agent rather than per workspace: the agent's `uses:` names a tool, the
+    tool's `connect:` names a resource. A reading that scanned `resources:` whole
+    handed `fraud-checker`, which uses `zendesk` and nothing else, the waiting
+    rule of the payments server it cannot reach.
+    """
     resources = doc.get("resources") or {}
     tools = doc.get("tools") or {}
     agent = ((doc.get("agents") or {}).get(agent_key) or {})
-    waits: dict[str, str] = {}
+    reached: list[tuple[str, Mapping[str, Any]]] = []
     for used in sorted(_as_list(agent.get("uses"))):
         tool = tools.get(used)
         if not isinstance(tool, dict):
             continue  # a skill or a teammate, not a tool — it connects to nothing
-        # `connect:` names ONE server, and `pact check` resolves it against
+        # `connect:` names ONE resource, and `pact check` resolves it against
         # `resources:`. It used to be a one-key map (`mcp: payments-server`)
         # whose key nothing ever read and whose value nothing resolved, so a
         # one-character typo silently deleted this whole consent gate.
-        server = str(tool.get("connect") or "").strip()
-        entry = resources.get(server)
+        entry = resources.get(str(tool.get("connect") or "").strip())
         if isinstance(entry, dict):
-            # A locked room's `asks-to-run:` is the same wait one door over: the
-            # consent in front of running a carried body there at all, asked
-            # before the first run and kept for the room (`asked_as` is the
-            # resource), exactly as a connection's is. Read here so the gate and
-            # the pause rules learn of it from one walk, as they do of
-            # `asks-to-connect:`.
-            asks = str(entry.get("asks-to-connect", "")).strip()
-            if not asks and str(entry.get("resource-kind", "")).strip() == "sandbox":
-                asks = str(entry.get("asks-to-run", "")).strip()
-            if asks:
-                waits[used] = asks
-    return waits
+            reached.append((used, entry))
+    return reached
 
 
 def question_for(doc: Mapping[str, Any], agent_key: str, reason: str) -> str | None:
@@ -500,6 +541,12 @@ def _named_questions(doc: Mapping[str, Any], agent_key: str) -> list[tuple[str, 
     # `connections_needing_permission` for why that is stricter than it was.
     for asks in connections_needing_permission(doc, agent_key).values():
         found.append((NEEDS_PERMISSION, asks))
+        break
+
+    # A remote agent this agent reaches that may ask back (WP-100), along the
+    # same chain and with the same one rule per reason.
+    for asks in remote_agents_asking_back(doc, agent_key).values():
+        found.append((ASKED_BACK, asks))
         break
 
     tidying = (doc.get("context-policies") or {}).get(
