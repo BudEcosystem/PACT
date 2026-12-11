@@ -14,3 +14,9 @@ actions:
     takes:
       content: text
     reads-only: yes
+  left:
+    description: Works out how many days of the window are left from the days since the purchase.
+    program: days-left
+    takes:
+      days: integer
+    reads-only: yes

@@ -3,6 +3,23 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-12 — a `typescript` program has a body contract (11 December)
+
+`engine: typescript` was a legal declaration with no contract: `pact_adapters.programs` said "no
+contract yet; a host that runs one says how", so two hosts could run one body two ways and the trace
+stopped being the portability oracle for it.
+
+### What holds now
+
+- **The body contract for `typescript`** (`pact_adapters.programs`): one `.ts` file in the body
+  folder (or `main.ts`), an ES module whose types erase without changing it, importing only its own
+  body's files by relative `.ts` paths; its default export is called once with `inputs`, keyed by
+  the program's `takes:` names, and what it returns (or what its promise settles to) is the answer.
+- **A conformance case per engine a host may supply.** `tests/trees/a-desk-whose-programs-run`
+  carries `days-left`, a `typescript` program behind the desk tool's new `left` action, its room
+  hosts `typescript`, and `tests/conformance/programs.json` holds two of its answers beside the
+  `python` and `wasm` ones (`tests/test_a_program_carries_what_a_runner_needs.py`).
+
 ## 2026-12 — a long prompt is billed at its own price (8 December)
 
 Some providers charge more for a long prompt: Anthropic bills Claude Haiku 5.5 at 0.10 USD per
