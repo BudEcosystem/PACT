@@ -3,6 +3,28 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-12 — an agent that answers in words on running out is read as having answered (12 December)
+
+`when-it-runs-out: answer-with-what-it-has` makes one more request with no tools and hands its
+reply back as the run's answer. A host that runs agents for a cell or a workflow
+(`cells.callers_of`) hands that answer back as `RanOut`, so the stage says `ended: ran-out` and goes
+on with it. It did so only when the answer had fields: an agent with no `answers-with:` answers in
+`RunResult.output` alone, its `answer` is empty, and the host read it as an agent that did not answer
+and failed the call (issue #58). An empty `answer` is also what a closing reply its checks refused
+leaves, so the run could not say which it was.
+
+### What holds now
+
+- **The run says it answered on running out.** `RunResult.answered_on_running_out` is set only when
+  the closing reply of an `answer-with-what-it-has` ceiling was handed back as the answer; it stays
+  false for a run that did not run out and for a closing reply its checks or a rule refused
+  (`adapters/python/src/pact_adapters/harness.py`).
+- **A called agent that answered on running out ran out, with its answer.** `callers_of` reads that
+  field, so an agent that answers in words comes back as `RanOut({"answer": <its reply>})`, as one
+  that answers with fields comes back as `RanOut(<its fields>)`; an agent that stops and says so, or
+  whose closing reply never fits, still did not answer
+  (`adapters/python/tests/test_an_agent_that_answers_on_running_out_is_read_as_ran_out.py`).
+
 ## 2026-12 — a figure written as a list fills a list (12 December)
 
 `values.<name>` with no `shape:` is held to the place it is bound (`loader/a-call-that-does-not-fit`,
