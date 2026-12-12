@@ -3,6 +3,27 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-12 — a voice agent says how long a caller is kept on hold (12 December)
+
+A voice agent can come to wait for an answer its caller cannot give out loud: an approval somebody
+else gives, or a question with several parts. The line stays open meanwhile, and nothing said how
+long. On a phone line every minute of it is paid for, and a caller hearing nothing hangs up without
+knowing why.
+
+### What an author can write now
+
+- **`holds-the-line-for: 5m`** in `voice:`: how long a caller is kept on hold while the agent waits
+  for such an answer, counted from the last reply the caller heard. Past it the agent says it is
+  ending the call and why, and hangs up. The wait is not cancelled: the approval or question keeps
+  its own `answer-within:`, and its answer continues the work in writing. Left out, the runtime
+  decides.
+
+### What holds now
+
+- **The bound reaches the host.** `pact_adapters.voice.plan_for` carries it as
+  `VoicePlan.holds_the_line_for`, in seconds, on every plan, including one PACT could not make
+  (`tests/test_a_desk_that_listens_reads_and_chooses.py`); the listening desk's tree writes it.
+
 ## 2026-12 — an agent reached over A2A says what happens while it works (11 December)
 
 An A2A task does not always end in one exchange: the remote agent can answer `input-required` (it

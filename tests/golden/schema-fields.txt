@@ -521,6 +521,7 @@ variant.steps-at-most	integer | S-CTRL | expert | optional
 variant.turns	list of group:turn | S-GEN | expert | optional
 variant.when	text | S-GEN | expert | optional
 voice.hears-with	text | S-CAP | expert | optional
+voice.holds-the-line-for	duration | S-CAP | expert | optional
 voice.keeps-the-audio	one-of | S-GOV | expert | optional
 voice.languages	list of text | S-CAP | expert | optional
 voice.may-be-interrupted	yes-no | S-CAP | expert | optional

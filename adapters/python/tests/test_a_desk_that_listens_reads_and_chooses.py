@@ -213,7 +213,28 @@ def test_the_desks_voice_plan_is_what_it_wrote() -> None:
     )
     assert (plan.speaks_as, plan.duplex, plan.keeps_the_audio) == ("af_heart", False, "no")
     assert plan.turn_ends_after == pytest.approx(0.7)
+    assert plan.holds_the_line_for == pytest.approx(300.0)
     assert plan.may_be_interrupted
+
+
+def test_a_hold_left_out_is_the_runtimes_and_a_written_one_is_read_in_seconds() -> None:
+    from pact_adapters.voice import plan_for
+
+    doc = shown(TREE)
+    voice = doc["agents"]["front-desk"]["voice"]
+    catalogue = resolve.load_catalogue(workspace=TREE)
+    voice.pop("holds-the-line-for")
+    plan = plan_for(doc, "front-desk", catalogue)
+    assert plan is not None and plan.holds_the_line_for is None
+    voice["holds-the-line-for"] = "1m30s"
+    plan = plan_for(doc, "front-desk", catalogue)
+    assert plan is not None and plan.holds_the_line_for == pytest.approx(90.0)
+    # The bound travels with every plan, including one PACT could not make.
+    voice["talking"] = "both-at-once"
+    for line in ("pipeline", "hears-with", "speaks-with", "speaks-as"):
+        voice.pop(line)
+    plan = plan_for(doc, "front-desk", catalogue)
+    assert plan is not None and plan.pipeline == "" and plan.holds_the_line_for == pytest.approx(90.0)
 
 
 def test_pact_picks_one_model_that_listens_while_it_speaks_or_says_why_not() -> None:

@@ -84,6 +84,7 @@ voice:
   speaks-as: af_heart                 # checked against that model's voices:
   languages: [en-GB]                  # checked against each model's languages:
   turn-ends-after: 700ms
+  holds-the-line-for: 5m              # a wait the caller cannot answer out loud
   may-be-interrupted: yes
   keeps-the-audio: no                 # S-GOV: a recording is personal data
 ```
@@ -94,6 +95,17 @@ provider-specific value, and it is checked against the speaking model's own
 moves, not discovered on a phone call. X20's contract half (`session: turns |
 duplex`) returns as `talking:` and `sessions:`. X20's wire protocol stays an
 adapter's business, which is what X20 asked for.
+
+**A caller on hold (added 2026-12).** A voice agent can come to wait for an
+answer the caller cannot give out loud: an approval somebody else gives, or a
+question with several parts. The line stays open, and on a phone line every
+minute of it is paid for. `holds-the-line-for:` bounds that wait, counted from
+the last reply the caller heard. Past it the agent says it is ending the call
+and why, and hangs up. The wait is not cancelled: the approval or question keeps
+its own deadline (`answer-within:`), and its answer continues the work in
+writing. Calling the caller back is a transport's capability, not a line here.
+Leave it out and the runtime decides. `VoicePlan.holds_the_line_for` carries it
+to the host in seconds.
 
 **The sovereignty consequence, which the old egress rule got wrong.** A voice
 desk usually wants the caller's voice to stay on its own machines while the

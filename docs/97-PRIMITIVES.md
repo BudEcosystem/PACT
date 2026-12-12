@@ -397,7 +397,7 @@ with what, and what happens next. It is closed over eight operators.
 | **then** | Every ask ends in a labelled outcome. The next step is chosen by that label, either a sibling or `done`. Cycles among siblings are allowed; nothing jumps into or out of a nested block. A run may also resume at a label from a fork, which is "time travel". | `then`, `outcome`, `starts-at`, `steps` |
 | **choose** | Pick one label from a closed `one of`, using rungs tried in order: written rules (Checks), then Actors cheapest first, then a person. | `does: decide`, `chooses-between`, `rung`, `route-rule`, `if-unsure-below`, `if-it-disagrees` |
 | **split / join** | Start fixed branches, one branch per item of a list, one per part of a stream, or one per entry of a Store that is still growing. Join by waiting until *k* arrivals pass a Check, until a Check over the combined result holds, until a deadline, or until the set is quiet and nothing it started is still running. Then decide what happens to the branches still running: cancel them, let them finish and ignore them, or detach them. Combine the answers with a Store merge rule. | `does: together / each`, `over`, `identified-by`, `ordered-by`, `combines-by`, `teamwork.waits-for`, `enough-is`, `gives-up-after`, `starts` |
-| **await** (added in review) | Pause until a Check over Stores holds: something arrived in the inbox with this run's correlation key, a person answered, a moment passed, a value changed. Has a deadline. This is Temporal's *signal* and the π-calculus *receive*. | `heard`, `answer-within`, `nobody-answered`, `counts-events-from`, `only-when`, `turn-ends-after` |
+| **await** (added in review) | Pause until a Check over Stores holds: something arrived in the inbox with this run's correlation key, a person answered, a moment passed, a value changed. Has a deadline. This is Temporal's *signal* and the π-calculus *receive*. | `heard`, `answer-within`, `nobody-answered`, `counts-events-from`, `only-when`, `turn-ends-after`, `holds-the-line-for` |
 | **scope** | A region with its own Store fork (a shared or an isolated conversation), its own Allowance, its own meters (which can be paused, for `paused-during`), and **handlers**. A scope, or a run reached through its reference, can be **cancelled**. | `if-it-fails`, `interceptors`, `policy`, `context-policy`, `redaction`, `watch`, `limits` on a stage |
 | **starts-when** | A named Flow's trigger: a Check over Stores becomes true (an arrival, a clock match, a Store change). It carries a concurrency key and a rule for overlap: start, queue, join, cancel-previous, skip, or stop. Every trigger draws from an Allowance (law 2). | `ports`, `every`, `if-still-running`, `if-missed`, `per-row-of`, `runs-every`, `review`, `reminds-at`, `milestones` |
 | **name** | A Flow with a Shape signature *is* an Actor. | `agents`, `workflows`, `loops`, `published-as` |
@@ -1700,6 +1700,7 @@ words for a person, with no behaviour.
 | `voice.speaks-as` | Actor |
 | `voice.languages` | Shape + Check |
 | `voice.turn-ends-after` | Flow |
+| `voice.holds-the-line-for` | Flow |
 | `voice.may-be-interrupted` | Flow |
 | `voice.keeps-the-audio` | Store + Origin |
 | `turn.from` | Origin + Store |

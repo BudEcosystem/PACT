@@ -25,7 +25,7 @@ write: most workspaces use a dozen.
 | `value` | 4 | `description`, `rows-are`, `value` |
 | `variant` | 6 | — |
 | `turn` | 6 | — |
-| `voice` | 9 | — |
+| `voice` | 10 | — |
 | `workspace` | 40 | `name`, `workspace-id`, `description`, `owner`, `profile` |
 
 ## Topics, events and reactions

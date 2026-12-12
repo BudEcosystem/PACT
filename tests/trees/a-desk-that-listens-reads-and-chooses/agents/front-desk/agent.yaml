@@ -39,6 +39,7 @@ voice:
   speaks-as: af_heart
   languages: [en-GB]
   turn-ends-after: 700ms
+  holds-the-line-for: 5m
   may-be-interrupted: yes
   keeps-the-audio: no
 turns:

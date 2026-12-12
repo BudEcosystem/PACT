@@ -24,6 +24,7 @@ voice:
   speaks-as: af_heart                # checked against that model's own voices
   languages: [en-GB]
   turn-ends-after: 700ms
+  holds-the-line-for: 5m             # then it says goodbye; the wait goes on
   keeps-the-audio: no                # a recording is personal data
 ```
 
@@ -32,6 +33,15 @@ speaker where one speaks — and the catalogue's voices and languages are checke
 A transcriber and a speaker on your own machine keep the caller's voice there: a
 hosted language model behind them is sent words, so `allow-egress: [llm]` is the
 whole grant.
+
+## When the caller cannot answer
+
+Sometimes the agent has to wait for something the caller cannot say out loud: an
+approval somebody else gives, or a question with several parts. The caller is on
+hold meanwhile. `holds-the-line-for:` is how long that may last, counted from the
+last reply the caller heard. Past it the agent says it is ending the call and
+why, and hangs up. The wait itself goes on: once the answer comes, the work
+carries on in writing. Leave it out and the runtime decides.
 
 ## Embeddings belong to the documents
 
