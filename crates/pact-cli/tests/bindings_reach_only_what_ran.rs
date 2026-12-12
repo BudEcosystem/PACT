@@ -601,3 +601,44 @@ fn an_answer_is_given_in_the_shape_its_workflow_answers_with() {
         "{text}"
     );
 }
+
+#[test]
+fn a_figure_written_as_a_list_fills_a_list_and_one_word_does_not() {
+    // A `values.<name>` with no `shape:` is held to the place it fills by how it
+    // is written: `[]` and `[legal, finance]` are lists of words, `legal` is one.
+    let edits = [
+        (
+            "tools/docusign.yaml",
+            "      agreement: agreement-terms\n",
+            "      agreement: agreement-terms\n      copies: list of text, optional\n",
+        ),
+        (
+            FLOW,
+            "bind: { agreement: steps.contract.terms }",
+            "bind: { agreement: steps.contract.terms, copies: values.copied }",
+        ),
+    ];
+    for (name, value, fits) in [
+        ("none", "[]", true),
+        ("two", "[legal, finance]", true),
+        ("word", "legal", false),
+    ] {
+        let root = edited(CASE, &format!("listed-figure-{name}"), &edits);
+        std::fs::write(
+            root.join("values/copied.yaml"),
+            format!("description: Who is sent a copy of the agreement.\nvalue: {value}\n"),
+        )
+        .unwrap();
+        if fits {
+            let (ok, text) = check(&root);
+            assert!(ok, "{value} fills `list of text`:\n{text}");
+        } else {
+            let text = refused(&root, "loader/a-call-that-does-not-fit");
+            assert!(
+                text.contains("'envelope' fills `copies:`") && text.contains("from 'values.copied', which is `legal`"),
+                "{text}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&root);
+    }
+}

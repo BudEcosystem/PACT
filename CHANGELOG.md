@@ -3,6 +3,24 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-12 — a figure written as a list fills a list (12 December)
+
+`values.<name>` with no `shape:` is held to the place it is bound (`loader/a-call-that-does-not-fit`,
+from PACT Core). The check read every such figure as one figure, so a figure written as a list was
+refused wherever a list goes: `value: []` bound into a `list of text, optional` answer, and
+`value: [healthcare, logistics]` bound into a call that takes `list of text`, were both refused as
+"one figure", although each is exactly what the place takes. Bud Agent Flow's corpus has three trees
+that write one (a recovery round's `nobody`, a lead scorer's `target-industries`, an SMS desk's
+`health-words`).
+
+### What holds now
+
+- **A figure is read by how it is written.** Into `list of <shape>`, a figure written as a list fits
+  when each of its items fits `<shape>` by the same reading; a single word still does not. Into a
+  shape with parts, a single word or a list is refused and a figure written as a map is left to the
+  run. Into `one of a, b`, the figure must still be one of them (`a_figure_cannot_be`,
+  `crates/pact-loader/src/bindings.rs`).
+
 ## 2026-12 — an agent reached over A2A says what happens while it works (11 December)
 
 An A2A task does not always end in one exchange: the remote agent can answer `input-required` (it
