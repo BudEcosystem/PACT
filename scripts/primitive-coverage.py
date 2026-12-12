@@ -43,7 +43,7 @@ G = {
     "interceptors":[H],"voice":[F,A,H],"turns":[ST]}),
  "variant": ([F], {"when":[N],"instructions":[A],"says":[A],"steps-at-most":[AL],"may-use":[AL],"turns":[ST]}),
  "voice": ([A], {"pipeline":[F,A],"talking":[H],"hears-with":[A],"speaks-with":[A],"speaks-as":[A],
-    "languages":[S,C],"turn-ends-after":[H],"may-be-interrupted":[H],"keeps-the-audio":[ST,L]}),
+    "languages":[S,C],"turn-ends-after":[H],"holds-the-line-for":[H],"may-be-interrupted":[H],"keeps-the-audio":[ST,L]}),
  "turn": ([ST], {"from":[L,ST],"says":[ST],"attaches":[ST,S],"calls":[ST,A],"with":[ST],"answer":[ST]}),
  "value": ([ST], {"description":[N],"shape":[S],"rows-are":[S],"value":[ST,S]}),
  "program": ([A], {"description":[N],"engine":[A],"determinism":[A],"takes":[S],"answers-with":[S],

@@ -1290,6 +1290,19 @@ groups:
           how long a pause means the person has finished speaking — `700ms`.
           Too short and it answers people who were only taking a breath; too
           long and every answer feels slow. Leave it out and the runtime picks.
+      holds-the-line-for:
+        type: duration
+        surface: S-CAP
+        tier: expert
+        help: >
+          how long a caller is kept on the line while the agent waits for an
+          answer the caller cannot give out loud — an approval somebody else
+          gives, or a question with several parts — counted from the last
+          reply the caller heard. `5m`. Past it the agent says it is ending
+          the call and why, and hangs up; the wait itself goes on, and once
+          the answer comes the work carries on in writing. Leave it out and
+          the runtime decides; a caller kept on hold costs a line for as long
+          as it lasts.
       may-be-interrupted:
         type: yes-no
         surface: S-CAP

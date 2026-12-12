@@ -4,8 +4,9 @@ PACT's harness carries no audio stream — a phone line, a browser microphone
 and a meeting bot are each a host's transport, and each speaks its own wire
 protocol. What every one of them needs, and what is PACT's to decide, is the
 same short list: which models listen, think and speak; whether the person may
-talk over the agent; how long a pause ends a turn; and whether the sound itself
-is kept. That is `VoicePlan`, made here from the document and the catalogue,
+talk over the agent; how long a pause ends a turn; how long a caller is kept on
+hold while the agent waits for an answer the caller cannot give out loud; and
+whether the sound itself is kept. That is `VoicePlan`, made here from the document and the catalogue,
 and handed to the host whole.
 
 `pipeline: pact-picks` (or no `pipeline:` at all) is decided HERE, from the
@@ -61,6 +62,10 @@ class VoicePlan:
     duplex: bool = False
     #: `turn-ends-after:` in seconds, or `None` for the transport's own.
     turn_ends_after: "float | None" = None
+    #: `holds-the-line-for:` in seconds, or `None` for the runtime's own: how long
+    #: a caller is kept on hold, since the last reply they heard, while the agent
+    #: waits for an answer the caller cannot give out loud.
+    holds_the_line_for: "float | None" = None
     may_be_interrupted: bool = True
     keeps_the_audio: str = "no"
     #: How the pipeline was decided, in one sentence, for the run's report.
@@ -130,6 +135,9 @@ def plan_for(
         languages=tuple(str(x) for x in (voice.get("languages") or [])),
         duplex=duplex,
         turn_ends_after=seconds(voice.get("turn-ends-after")) if voice.get("turn-ends-after") else None,
+        holds_the_line_for=(
+            seconds(voice.get("holds-the-line-for")) if voice.get("holds-the-line-for") else None
+        ),
         may_be_interrupted=str(voice.get("may-be-interrupted", "yes")).strip() not in ("no", "False", "false"),
         keeps_the_audio=next(
             (k for k in KEEPS if k == str(voice.get("keeps-the-audio") or "no").strip()), "no"
