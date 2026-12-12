@@ -24,6 +24,46 @@ knowing why.
   `VoicePlan.holds_the_line_for`, in seconds, on every plan, including one PACT could not make
   (`tests/test_a_desk_that_listens_reads_and_chooses.py`); the listening desk's tree writes it.
 
+## 2026-12 — an agent that answers in words on running out is read as having answered (12 December)
+
+`when-it-runs-out: answer-with-what-it-has` makes one more request with no tools and hands its
+reply back as the run's answer. A host that runs agents for a cell or a workflow
+(`cells.callers_of`) hands that answer back as `RanOut`, so the stage says `ended: ran-out` and goes
+on with it. It did so only when the answer had fields: an agent with no `answers-with:` answers in
+`RunResult.output` alone, its `answer` is empty, and the host read it as an agent that did not answer
+and failed the call (issue #58). An empty `answer` is also what a closing reply its checks refused
+leaves, so the run could not say which it was.
+
+### What holds now
+
+- **The run says it answered on running out.** `RunResult.answered_on_running_out` is set only when
+  the closing reply of an `answer-with-what-it-has` ceiling was handed back as the answer; it stays
+  false for a run that did not run out and for a closing reply its checks or a rule refused
+  (`adapters/python/src/pact_adapters/harness.py`).
+- **A called agent that answered on running out ran out, with its answer.** `callers_of` reads that
+  field, so an agent that answers in words comes back as `RanOut({"answer": <its reply>})`, as one
+  that answers with fields comes back as `RanOut(<its fields>)`; an agent that stops and says so, or
+  whose closing reply never fits, still did not answer
+  (`adapters/python/tests/test_an_agent_that_answers_on_running_out_is_read_as_ran_out.py`).
+
+## 2026-12 — a figure written as a list fills a list (12 December)
+
+`values.<name>` with no `shape:` is held to the place it is bound (`loader/a-call-that-does-not-fit`,
+from PACT Core). The check read every such figure as one figure, so a figure written as a list was
+refused wherever a list goes: `value: []` bound into a `list of text, optional` answer, and
+`value: [healthcare, logistics]` bound into a call that takes `list of text`, were both refused as
+"one figure", although each is exactly what the place takes. Bud Agent Flow's corpus has three trees
+that write one (a recovery round's `nobody`, a lead scorer's `target-industries`, an SMS desk's
+`health-words`).
+
+### What holds now
+
+- **A figure is read by how it is written.** Into `list of <shape>`, a figure written as a list fits
+  when each of its items fits `<shape>` by the same reading; a single word still does not. Into a
+  shape with parts, a single word or a list is refused and a figure written as a map is left to the
+  run. Into `one of a, b`, the figure must still be one of them (`a_figure_cannot_be`,
+  `crates/pact-loader/src/bindings.rs`).
+
 ## 2026-12 — an agent reached over A2A says what happens while it works (11 December)
 
 An A2A task does not always end in one exchange: the remote agent can answer `input-required` (it
