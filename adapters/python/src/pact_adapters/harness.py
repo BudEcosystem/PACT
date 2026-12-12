@@ -162,6 +162,15 @@ class RunResult:
     #: `answer-with-what-it-has` is only safe to offer if "answered early" can
     #: be told from "finished".
     stopped_by: "Reached | None" = None
+    #: Whether the run's answer is the reply to the closing request of a
+    #: ceiling whose `when-it-runs-out:` is `answer-with-what-it-has`:
+    #: `stopped_by` says the run ran out, and this says it answered anyway.
+    #: Kept apart from `answer` because an agent that declares no
+    #: `answers-with:` answers in `output` alone, so an empty `answer` cannot
+    #: tell "answered on running out" from "ran out and handed back no answer".
+    #: False for a run that did not run out, and for a closing reply that its
+    #: checks or a rule refused.
+    answered_on_running_out: bool = False
     #: The passages this run actually retrieved, if anything retrieved any (A2).
     #:
     #: A fact ABOUT THE RUN, and so a field on the run — not a line an author
@@ -3732,6 +3741,7 @@ async def _ran_out(
         said = answered["content"]
         result.steps.append(Step(index=at, text=said))
         result.output = said
+        result.answered_on_running_out = True
         bus.emit("turn.message.completed", at=(at,), text=said)
         bus.emit("turn.run.completed", at=(at,))
         return result
