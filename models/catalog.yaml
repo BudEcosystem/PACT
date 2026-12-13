@@ -415,6 +415,10 @@ models:
 
   # ─────────────────────────────────────────────────────── served over an API
 
+  # The earlier generation of the three Claude lines. Prices and prompt-cache
+  # prices are Anthropic's published first-party rates
+  # (platform.claude.com/docs/en/about-claude/pricing, read 2026-12-13); the
+  # cache write is the price at the default five-minute lifetime.
   claude-opus-5:
     family: claude
     tier: frontier
@@ -451,7 +455,11 @@ models:
           block to derive one from.
         as-of: 2026-06-24
         recorded-by: jithinvg@bud.studio
-    cost: { input-per-mtok: 5.00 USD, output-per-mtok: 25.00 USD }
+    cost:
+      input-per-mtok: 5.00 USD
+      output-per-mtok: 25.00 USD
+      cache-read-per-mtok: 0.50 USD
+      cache-write-per-mtok: 6.25 USD
 
   claude-sonnet-5:
     family: claude
@@ -489,7 +497,13 @@ models:
           block to derive one from.
         as-of: 2026-06-24
         recorded-by: jithinvg@bud.studio
-    cost: { input-per-mtok: 3.00 USD, output-per-mtok: 15.00 USD }
+    # The launch price is the standard price: the rise to 3.00 and 15.00 USD
+    # announced for 2026-09-01 was withdrawn.
+    cost:
+      input-per-mtok: 2.00 USD
+      output-per-mtok: 10.00 USD
+      cache-read-per-mtok: 0.20 USD
+      cache-write-per-mtok: 2.50 USD
 
   claude-haiku-4-5:
     family: claude
@@ -522,12 +536,16 @@ models:
           block to derive one from.
         as-of: 2026-06-24
         recorded-by: jithinvg@bud.studio
-    cost: { input-per-mtok: 1.00 USD, output-per-mtok: 5.00 USD }
+    cost:
+      input-per-mtok: 1.00 USD
+      output-per-mtok: 5.00 USD
+      cache-read-per-mtok: 0.10 USD
+      cache-write-per-mtok: 1.25 USD
 
   # The current generation of the three Claude lines. Prices, the prompt-cache
   # prices and Claude Haiku 5.5's long-prompt tier are Anthropic's published
   # first-party rates (platform.claude.com/docs/en/about-claude/pricing, read
-  # 2026-12-08); the cache write is the price at the default five-minute lifetime.
+  # 2026-12-13); the cache write is the price at the default five-minute lifetime.
   claude-opus-5-5:
     family: claude
     tier: frontier
@@ -609,7 +627,7 @@ models:
     cost:
       input-per-mtok: 2.00 USD
       output-per-mtok: 10.00 USD
-      cache-read-per-mtok: 0.20 USD
+      cache-read-per-mtok: 0.10 USD
       cache-write-per-mtok: 2.50 USD
 
   claude-haiku-5-5:
