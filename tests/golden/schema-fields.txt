@@ -585,7 +585,7 @@ tool.url	text | S-CAP | core | optional
 topic.description	text | S-GEN | core | required
 topic.noticed-by	list of one-of | S-GOV | core | optional
 turn.answer	anything | S-GEN | expert | optional
-turn.attaches	list of text | S-GEN | expert | optional
+turn.attaches	list of anything | S-GEN | expert | optional
 turn.calls	text | S-GEN | expert | optional
 turn.from	one-of | S-GEN | expert | required
 turn.says	text | S-GEN | expert | optional

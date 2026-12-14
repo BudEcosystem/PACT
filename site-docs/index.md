@@ -47,7 +47,7 @@ so plainly rather than leaving it to be discovered.
 
 | | |
 |---|---|
-| Tests | **5,626** — 1819 Rust, 3807 adapter |
+| Tests | **5,647** — 1819 Rust, 3828 adapter |
 | Schema kinds | **84** |
 | Framework targets | **7**, over 2 runtimes |
 | Eve capabilities accounted for | **101 of 101** |

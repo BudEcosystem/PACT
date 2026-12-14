@@ -864,7 +864,7 @@ def test_a_triggers_grouping_lifetime_and_join_come_back(
         },
     }
     payload, _, drafts = _round_trip(tmp_path, _bundle(triggers=[trigger]))
-    port = payload["files"]["ports/desk-tickets.yaml"]
+    port = payload["files"]["ports/desk-zendesk.yaml"]
     assert (
         port["same-conversation-when"] == ["event.ticket.id"]
         and port["conversation-ends-after"] == "7200s"
@@ -874,7 +874,7 @@ def test_a_triggers_grouping_lifetime_and_join_come_back(
         "within": "300s",
         "if-some-never-come": word,
     }
-    t = drafts["triggers"]["desk-tickets"]
+    t = drafts["triggers"]["desk-zendesk"]
     assert (
         t["same_conversation_when"] == ["event.ticket.id"] and t["ttl_seconds"] == 7200
     )
@@ -894,11 +894,11 @@ def test_a_join_on_an_event_the_trigger_doesnt_take_is_a_line():
         },
     }
     payload = _export([_bundle(triggers=[trigger])])
-    assert payload["files"]["ports/desk-t.yaml"]["gathers"]["arrivals"] == [
+    assert payload["files"]["ports/desk-github.yaml"]["gathers"]["arrivals"] == [
         "issue.opened"
     ]
     line = _rows(payload)["gathers-arrival"]
-    assert line["kind"] == "left_out" and line["entity"] == "ports/desk-t.yaml"
+    assert line["kind"] == "left_out" and line["entity"] == "ports/desk-github.yaml"
 
 
 def test_a_policys_description_is_its_own_line_and_the_interceptors(tmp_path: Path):

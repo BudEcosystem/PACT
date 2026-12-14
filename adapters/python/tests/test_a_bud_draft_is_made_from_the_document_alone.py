@@ -43,7 +43,7 @@ def test_holes_become_jinja_and_a_reserved_name_takes_the_suffix():
     doc = _doc(
         instructions="For {{run-inputs.customer-id}} and {{run-inputs.bud}}. Keep {{remembers.tone}}. "
         "Show \\{{run-inputs.raw}} as typed.",
-        **{"run-inputs": {"customer-id": "text", "bud": "text"}},
+        **{"run-inputs": {"customer-id": "text", "bud": "text", "spare": "text"}},
     )
     d = _draft(doc)
     system = d["instructions"]["system_prompt"]
@@ -53,6 +53,15 @@ def test_holes_become_jinja_and_a_reserved_name_takes_the_suffix():
     names = [v["name"] for v in d["instructions"]["input"]["variables"]]
     assert names == ["customer_id", "bud_input"]
     assert {"inputs-renamed", "run-inputs"} <= _rows(d)
+    said = {n["row"]: n["line"] for n in d["notes"]}
+    assert said["unused-run-inputs"] == (
+        "run-inputs spare: your system sends it in PACT, and nothing in the agent's words reads it, "
+        "so Bud doesn't ask for it."
+    )
+    assert (
+        said["escaped-braces"]
+        == "{{run-inputs.raw}} is sent to the model as written, braces included."
+    )
     assert d["a2a_card"]["description"] == "Helps {{ customer_id }}."
 
 
@@ -64,10 +73,12 @@ def test_a_jinja_workspace_keeps_its_template_and_renames_run_inputs():
         ),
         "template-language": "jinja",
     }
+    d = _draft(doc)
     assert (
-        _draft(doc)["instructions"]["system_prompt"]
+        d["instructions"]["system_prompt"]
         == "{% if order_id %}Order {{ order_id }}{% endif %}"
     )
+    assert [v["name"] for v in d["instructions"]["input"]["variables"]] == ["order_id"]
 
 
 def test_shapes_are_written_in_buds_own_form():
@@ -121,12 +132,13 @@ def test_audio_is_left_out_of_the_input_with_a_note():
     assert "audio-video-inputs" in _rows(d)
 
 
-def test_turns_follow_the_builders_alternation():
+def test_each_turn_is_its_own_message():
     d = _draft(
         _doc(
             instructions="Base.",
             turns=[
                 {"from": "system", "says": "Be brief."},
+                {"from": "developer", "says": "Replies take a day."},
                 {"from": "user", "says": "Hi"},
                 {"from": "user", "says": "Again"},
                 {"from": "agent", "says": "Hello"},
@@ -135,11 +147,135 @@ def test_turns_follow_the_builders_alternation():
         )
     )
     assert d["instructions"]["messages"] == [
-        {"role": "user", "content": "Hi\n\nAgain"},
+        {"role": "user", "content": "Replies take a day."},
+        {"role": "user", "content": "Hi"},
+        {"role": "user", "content": "Again"},
         {"role": "assistant", "content": "Hello"},
     ]
     assert d["instructions"]["system_prompt"] == "Base.\n\nBe brief."
-    assert {"system-turns", "joined-turns", "few-shot-turns"} <= _rows(d)
+    assert {"system-turns", "developer-turns", "few-shot-turns"} <= _rows(d)
+    assert "joined-turns" not in _rows(d)
+    said = {n["row"]: n["line"] for n in d["notes"]}
+    assert said["developer-turns"] == (
+        "1 developer turn is sent as a user message. The builder's messages are user and assistant."
+    )
+    assert said["system-turns"].startswith(
+        "1 system turn is added to the end of the system prompt."
+    )
+    assert said["few-shot-turns"] == "1 tool turn doesn't come across."
+
+
+def test_an_attached_run_input_is_a_url_the_caller_sends():
+    d = _draft(
+        _doc(
+            instructions="Base.",
+            **{"run-inputs": {"shot": "images, optional"}},
+            turns=[
+                {"from": "user", "says": "See this.", "attaches": ["run-inputs.shot"]},
+                {"from": "agent", "says": "Seen."},
+            ],
+        )
+    )
+    ins = d["instructions"]
+    assert ins["messages"][0] == {
+        "role": "user",
+        "content": [
+            {"type": "text", "text": "See this."},
+            {"type": "image_url", "image_url": {"url": "{{ shot }}", "detail": "auto"}},
+        ],
+    }
+    assert [
+        (v["name"], v["required"], v["schema"]) for v in ins["input"]["variables"]
+    ] == [("shot", False, {"type": "string"})]
+    assert ins["media_inputs"] is None
+    said = {n["row"]: n["line"] for n in d["notes"]}
+    assert said["attached-run-inputs"] == (
+        "shot is an image your system sends in PACT; in Bud the caller sends its URL as shot, and message 1 shows it."
+    )
+    assert "unused-run-inputs" not in said and "few-shot-turns" not in said
+
+
+def test_files_written_into_a_turn_become_parts_of_its_message():
+    d = _draft(
+        _doc(
+            instructions="Base.",
+            **{"run-inputs": {"clip": "audio, optional"}},
+            turns=[
+                {
+                    "from": "user",
+                    "says": "Look.",
+                    "attaches": [
+                        {"image": "https://e.com/a.png"},
+                        {"image": "data:image/png;base64,aGk="},
+                        {"document": "https://e.com/i.pdf"},
+                        {"document": "data:application/pdf;base64,aGk="},
+                        "run-inputs.clip",
+                    ],
+                },
+                {"from": "agent", "says": "Seen."},
+            ],
+        )
+    )
+    assert d["instructions"]["messages"][0]["content"] == [
+        {"type": "text", "text": "Look."},
+        {
+            "type": "image_url",
+            "image_url": {"url": "https://e.com/a.png", "detail": "auto"},
+        },
+        {
+            "type": "image_url",
+            "image_url": {"url": "data:image/png;base64,aGk=", "detail": "auto"},
+        },
+        {"type": "input_file", "file_url": "https://e.com/i.pdf"},
+    ]
+    cant = [n["line"] for n in d["notes"] if n["row"] == "attachments"]
+    assert cant == [
+        "Message 1's document is base64; Bud saves documents by URL only.",
+        "Message 1 attaches clip, which is audio; Bud's messages carry images and documents only.",
+    ]
+    assert "unused-run-inputs" not in _rows(d)
+
+
+def test_only_a_judged_rule_about_a_line_is_its_validation():
+    doc = {
+        **_doc(
+            **{
+                "accepts": {
+                    "message": "text",
+                    "deadline": "date, optional",
+                    "at": "time",
+                    "opened": "date and time",
+                    "tags": "list of text",
+                    "note": "text",
+                },
+                "answers-with": {
+                    "decision": "one of approved, declined",
+                    "lines": "list of invoice-line",
+                    "count": "whole number",
+                    "total": "money",
+                    "who": "agent",
+                },
+                "checks-what-it-is-sent": [
+                    {"about": "deadline", "judged": "Not in the past."}
+                ],
+            }
+        ),
+        "shapes": {
+            "invoice-line": {"sku": "text", "quantity": "whole number, optional"}
+        },
+    }
+    d = _draft(doc)
+    rule = {v["name"]: v["validation"] for v in d["instructions"]["input"]["variables"]}
+    assert rule == {
+        "deadline": "Not in the past.",
+        "at": None,
+        "opened": None,
+        "tags": None,
+        "note": None,
+    }
+    assert d["output_schema"]["validations"] is None
+    assert "type-validations" not in _rows(d)
+    assert "checks-not-kept" not in _rows(d)
 
 
 def test_settings_come_out_under_the_builders_names():

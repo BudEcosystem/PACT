@@ -54,3 +54,11 @@ turns:
     answer: One message, sent yesterday, subject "Kettle arrived cracked".
   - from: agent
     says: Yes — I have it here. I'm sorry it arrived cracked; let's sort it out.
+  - from: user
+    says: Here is the photo of the kettle and the delivery note.
+    attaches:
+      - image: https://example.com/samples/kettle.png
+      - image: "data:image/png;base64,iVBORw0KGgo="
+      - document: https://example.com/samples/delivery-note.pdf
+  - from: agent
+    says: Thank you — the crack is clear in the photo.

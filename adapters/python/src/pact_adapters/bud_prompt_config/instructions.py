@@ -4,7 +4,8 @@ messages, and the Input and Output variables (Bud spec 035 FRD §5.10).
 The rewrite rules, one way and back:
 
 * `{{run-inputs.<name>}}` becomes `{{ <bud name> }}`: `-` becomes `_`, because a Jinja name
-  can't hold a hyphen, and a name the host reserves takes the suffix `_input`;
+  can't hold a hyphen, and a name the host reserves takes the suffix `_input`. Only a run-input
+  the words read is an Input variable; the rest are left out;
 * `{{remembers.<name>}}` is kept as text, escaped, so it renders as written;
 * `\\{{` (the author's own braces) becomes `{{ '{{' }}`, which Jinja renders as `{{`.
 
@@ -23,7 +24,7 @@ from typing import Any
 
 from ..holes import REMEMBERS, RUN_INPUTS, _scan
 from ..questions import Rejected, Shape
-from ._common import agents_of, jinja_name, note
+from ._common import jinja_name, note
 
 #: What `{{ '{{' }}` renders as: two literal open braces.
 LITERAL_OPEN = "{{ '{{' }}"
@@ -104,6 +105,35 @@ def unrewrite_holes(
         return "{{" if hit and hit.group(1) in remembered else "\\{{"
 
     return re.sub(re.escape(LITERAL_OPEN), literal, out)
+
+
+def held_holes(text: str, *, jinja: bool = False) -> list[str]:
+    """The `run-inputs.x` and `remembers.x` names a text reads: holes, or in a Jinja template
+    `run_inputs.x` and `remembers.x`, each written the PACT way, once, in order."""
+    if not text:
+        return []
+    if jinja:
+        found = [
+            f"{'run-inputs' if m.group(1) == 'run_inputs' else REMEMBERS}.{m.group(2)}"
+            for m in re.finditer(r"\b(run_inputs|remembers)\.([A-Za-z0-9_]+)", text)
+        ]
+    else:
+        found = [
+            name
+            for _, _, name in _scan(text)
+            if name and name.partition(".")[0] in (RUN_INPUTS, REMEMBERS)
+        ]
+    return list(dict.fromkeys(found))
+
+
+def escaped_braces(text: str) -> list[str]:
+    """Each `\\{{…}}` in a text, as the `{{…}}` the model reads, once, in order."""
+    out: list[str] = []
+    for _, end, name in _scan(text or ""):
+        if name is None:
+            close = text.find("}}", end)
+            out.append("{{" + (text[end:close] if close != -1 else "") + "}}")
+    return list(dict.fromkeys(out))
 
 
 def _defs_name(name: str, taken: set[str]) -> str:
@@ -396,77 +426,250 @@ def schema_payload(
     }
 
 
+def _attachment(
+    entry: Any,
+    names: Mapping[str, str],
+    kinds: Mapping[str, str],
+    n: int,
+    who: str,
+    agent: str,
+    notes: list[dict[str, Any]],
+    attached: dict[str, int],
+) -> "dict[str, Any] | None":
+    """One `attaches:` entry as a part of message `n`: a written `image:`/`document:` as itself, a
+    media run-input as a `{{ <its Bud name> }}` URL the caller fills. What Bud can't carry is a note."""
+    lost = ""
+    if isinstance(entry, Mapping):
+        for kind in ("image", "document"):
+            value = entry.get(kind)
+            if not isinstance(value, str) or not value.strip():
+                continue
+            value = value.strip()
+            if kind == "image":
+                return {"type": "image_url", "image_url": {"url": value, "detail": "auto"}}
+            if not value.lower().startswith("data:"):
+                return {"type": "input_file", "file_url": value}
+            lost = f"Message {n}'s document is base64; Bud saves documents by URL only."
+            break
+    else:
+        name = str(entry).strip()
+        x = name[len(RUN_INPUTS) + 1 :] if name.startswith(f"{RUN_INPUTS}.") else ""
+        kind = kinds.get(x, "")
+        if not x:
+            return None
+        if who == "agent":
+            lost = f"Message {n} is the agent's and attaches {x}; Bud carries files on user messages only."
+        elif kind not in ("image", "file"):
+            lost = f"Message {n} attaches {x}, which is {kind or 'not a file'}; Bud's messages carry images and documents only."
+        else:
+            attached.setdefault(x, n)
+            url = "{{ " + names.get(x, jinja_name(x)) + " }}"
+            if kind == "image":
+                return {"type": "image_url", "image_url": {"url": url, "detail": "auto"}}
+            return {"type": "input_file", "file_url": url}
+    if lost:
+        notes.append(note("attachments", _GROUP, lost, kind="cant_convert", agent=agent))
+    return None
+
+
 def _messages(
     turns: Any,
     names: Mapping[str, str],
     jinja: bool,
     agent: str,
     notes: list[dict[str, Any]],
-) -> tuple[list[dict[str, str]], list[str]]:
-    """Turns as the builder's messages, and the system and developer turns that go to the
-    end of the system prompt."""
-    messages: list[dict[str, str]] = []
+    kinds: "Mapping[str, str] | None" = None,
+) -> tuple[list[dict[str, Any]], list[str], dict[str, int]]:
+    """Turns as the builder's messages, one each; the system turns that go to the end of the system
+    prompt; and each attached run-input with the first message it is on. A developer turn is a user
+    message: the builder's messages are user and assistant. A user turn's attachments are parts of
+    its message after its words; calls, with and answer are the loss report's Few-shot turns lines."""
+    messages: list[dict[str, Any]] = []
     to_system: list[str] = []
-    counts: dict[str, int] = {}
-    joined: set[str] = set()
-    dropped = False
+    attached: dict[str, int] = {}
+    system = developer = tools = 0
     for turn in turns or []:
         if not isinstance(turn, Mapping):
             continue
         who = str(turn.get("from") or "user")
-        if any(k in turn for k in ("attaches", "calls", "with", "answer")):
-            dropped = True
         says = rewrite_holes(str(turn.get("says") or ""), names, jinja=jinja)
-        if who in ("system", "developer"):
-            counts[who] = counts.get(who, 0) + 1
+        if who == "system":
+            system += 1
             if says:
                 to_system.append(says)
             continue
         if who == "tool":
-            dropped = True
+            tools += 1
             continue
+        if who == "developer":
+            developer += 1
+        n = len(messages) + 1
+        parts = [
+            part
+            for entry in turn.get("attaches") or []
+            if (part := _attachment(entry, names, kinds or {}, n, who, agent, notes, attached))
+        ]
         role = "assistant" if who == "agent" else "user"
-        if not says:
-            continue
-        if messages and messages[-1]["role"] == role:
-            messages[-1]["content"] += "\n\n" + says
-            joined.add(role)
-        else:
+        if parts:
+            messages.append({"role": role, "content": ([{"type": "text", "text": says}] if says else []) + parts})
+        elif says:
             messages.append({"role": role, "content": says})
-    for role, n in counts.items():
+    if system:
         notes.append(
             note(
                 "system-turns",
                 _GROUP,
-                f"{n} {role} turns are added to the end of the system prompt. The builder's messages "
-                "alternate user and assistant.",
+                f"{_turns(system, 'system')} added to the end of the system prompt. The builder's "
+                "messages are user and assistant.",
                 agent=agent,
-                role=role,
-                count=n,
+                role="system",
+                count=system,
             )
         )
-    for role in sorted(joined):
+    if developer:
         notes.append(
             note(
-                "joined-turns",
+                "developer-turns",
                 _GROUP,
-                f"Consecutive {role} turns are joined into one message.",
+                f"{_turns(developer, 'developer')} sent as "
+                f"{'a user message' if developer == 1 else 'user messages'}. The builder's messages "
+                "are user and assistant.",
                 agent=agent,
-                role=role,
+                role="developer",
+                count=developer,
             )
         )
-    if dropped:
+    if tools:
         notes.append(
             note(
                 "few-shot-turns",
                 _GROUP,
-                "Tool turns and a turn's attaches, calls, with and answer "
-                "don't come across.",
+                f"{tools} tool turn{'' if tools == 1 else 's'} "
+                f"{'doesn' if tools == 1 else 'don'}'t come across.",
                 kind="cant_convert",
                 agent=agent,
+                count=tools,
             )
         )
-    return messages, to_system
+    return messages, to_system, attached
+
+
+def _file_kind(shape: "Shape | None") -> str:
+    """`image` or `file` for a shape a message can carry, else the shape's own kind (`audio`, `text`, …)."""
+    if shape is None:
+        return ""
+    inner = shape.of if shape.kind == "list" and shape.of is not None else shape
+    return {"images": "image", "documents": "file", "file": "file"}.get(inner.kind, inner.kind)
+
+
+def _url_variables(
+    run_inputs: Mapping[str, Any],
+    by_url: Mapping[str, int],
+    kinds: Mapping[str, str],
+    names: Mapping[str, str],
+    shapes: Mapping[str, Any],
+    zone: "str | None",
+    agent: str,
+    notes: list[dict[str, Any]],
+    validations: Mapping[str, str],
+    validated: set[str],
+) -> list[dict[str, Any]]:
+    """Each attached media run-input as a string Input variable: the caller sends the file's URL, and
+    the message it is attached to shows it (`{{ <name> }}`)."""
+    out: list[dict[str, Any]] = []
+    for x, line in run_inputs.items():
+        x = str(x)
+        if x not in by_url:
+            continue
+        shape = _parse(line, shapes, zone) or Shape("text")
+        bud = names.get(x, jinja_name(x))
+        if bud != x:
+            notes.append(
+                note(
+                    "inputs-renamed",
+                    _GROUP,
+                    f"Inputs renamed: {x} → {bud}. Callers send the new name.",
+                    agent=agent,
+                    field=x,
+                    new=bud,
+                )
+            )
+        what = "an image" if kinds.get(x) == "image" else "a document"
+        notes.append(
+            note(
+                "attached-run-inputs",
+                _GROUP,
+                f"{x} is {what} your system sends in PACT; in Bud the caller sends its URL as {bud}, "
+                f"and message {by_url[x]} shows it.",
+                agent=agent,
+                field=x,
+                new=bud,
+            )
+        )
+        prompt = validations.get(x)
+        if prompt is not None:
+            validated.add(x)
+        out.append(
+            {
+                "name": bud,
+                "description": "",
+                "required": not shape.optional,
+                "validation": prompt,
+                "schema": {"type": "string"},
+            }
+        )
+    return out
+
+
+def _read_run_inputs(run_inputs: Mapping[str, Any], texts: list[str], jinja: bool) -> list[str]:
+    """The run-inputs the agent's words read as holes (or, in Jinja, as `run_inputs.x`), in their order."""
+    read = {
+        h.partition(".")[2]
+        for t in texts
+        for h in held_holes(t, jinja=jinja)
+        if h.startswith(f"{RUN_INPUTS}.")
+    }
+    return [str(n) for n in run_inputs if str(n) in read or jinja_name(str(n)) in read]
+
+
+def _held_notes(
+    run_inputs: Mapping[str, Any], used: list[str], texts: list[str], jinja: bool, key: str
+) -> list[dict[str, Any]]:
+    """The run-inputs nothing reads, and the author's own braces."""
+    out: list[dict[str, Any]] = []
+    unused = [str(n) for n in run_inputs if str(n) not in used]
+    if unused:
+        one = len(unused) == 1
+        out.append(
+            note(
+                "unused-run-inputs",
+                _GROUP,
+                f"run-inputs {', '.join(unused)}: your system sends {'it' if one else 'them'} in PACT, and "
+                f"nothing in the agent's words reads {'it' if one else 'them'}, so Bud doesn't ask for "
+                f"{'it' if one else 'them'}.",
+                agent=key,
+                names=unused,
+            )
+        )
+    if not jinja:
+        braces = list(dict.fromkeys(b for t in texts for b in escaped_braces(t)))
+        if braces:
+            out.append(
+                note(
+                    "escaped-braces",
+                    _GROUP,
+                    f"{', '.join(braces)} {'is' if len(braces) == 1 else 'are'} sent to the model "
+                    "as written, braces included.",
+                    agent=key,
+                    names=braces,
+                )
+            )
+    return out
+
+
+def _turns(n: int, who: str) -> str:
+    """`1 developer turn is` or `2 developer turns are`."""
+    return f"{n} {who} turn is" if n == 1 else f"{n} {who} turns are"
 
 
 def input_names(
@@ -495,8 +698,16 @@ def instructions_draft(
     zone = document.get("time-zone")
     jinja = document.get("template-language") == "jinja"
     names = input_names(agent, reserved)
-    system = rewrite_holes(str(agent.get("instructions") or ""), names, jinja=jinja)
-    messages, to_system = _messages(agent.get("turns"), names, jinja, key, notes)
+    words = str(agent.get("instructions") or "")
+    texts = [words, str(agent.get("description") or "")] + [
+        str(t.get("says") or "") for t in agent.get("turns") or [] if isinstance(t, Mapping)
+    ]
+    run_inputs = agent.get("run-inputs") or {}
+    kinds = {str(x): _file_kind(_parse(line, shapes, zone)) for x, line in run_inputs.items()}
+    system = rewrite_holes(words, names, jinja=jinja)
+    messages, to_system, attached = _messages(agent.get("turns"), names, jinja, key, notes, kinds)
+    by_url = {x: n for x, n in attached.items() if kinds.get(x) in ("image", "file")}
+    read = [x for x in _read_run_inputs(run_inputs, texts, jinja) if x not in by_url]
     if to_system:
         system = "\n\n".join([s for s in [system] if s] + to_system)
     media: dict[str, Any] = {}
@@ -517,7 +728,7 @@ def instructions_draft(
         validated=sent_used,
     )
     inputs += _variables(
-        agent.get("run-inputs") or {},
+        {k: v for k, v in run_inputs.items() if str(k) in read},
         names,
         shapes,
         zone,
@@ -525,10 +736,11 @@ def instructions_draft(
         "input",
         notes,
         media=media,
-        from_run_inputs=(agent.get("run-inputs") or {}).keys(),
+        from_run_inputs=read,
         validations=sent,
         validated=sent_used,
     )
+    inputs += _url_variables(run_inputs, by_url, kinds, names, shapes, zone, key, notes, sent, sent_used)
     outputs = _variables(
         agent.get("answers-with") or {},
         names,
@@ -541,10 +753,21 @@ def instructions_draft(
         validations=checked,
         validated=checked_used,
     )
-    for field, used in (("checked-by", checked_used), ("checks-what-it-is-sent", sent_used)):
+    for field, used in (
+        ("checked-by", checked_used),
+        ("checks-what-it-is-sent", sent_used),
+    ):
         lost = _checks_note(agent, field, used, key)
         if lost:
             notes.append(lost)
+    named = [
+        str(e)[len(RUN_INPUTS) + 1 :]
+        for t in agent.get("turns") or []
+        if isinstance(t, Mapping)
+        for e in t.get("attaches") or []
+        if isinstance(e, str) and e.startswith(f"{RUN_INPUTS}.")
+    ]
+    notes += _held_notes(run_inputs, read + list(by_url) + named, texts, jinja, key)
     draft = {
         "system_prompt": system,
         "messages": messages,
@@ -604,9 +827,3 @@ def card_draft(
     if card.get("icon"):
         out["icon_url"] = str(card["icon"])
     return out
-
-
-def all_inputs(
-    document: Mapping[str, Any], reserved: Iterable[str] = ()
-) -> dict[str, dict[str, str]]:
-    return {k: input_names(a, reserved) for k, a in agents_of(document).items()}

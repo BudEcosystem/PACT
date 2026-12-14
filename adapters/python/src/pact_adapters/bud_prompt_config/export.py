@@ -21,7 +21,7 @@ from typing import Any
 
 import yaml
 
-from ._common import BUD_DRAFT_VERSION, as_list, duration_text, envelope, normalise_url, said_yes
+from ._common import BUD_DRAFT_VERSION, as_list, duration_text, envelope, jinja_name, normalise_url, said_yes
 from .governance import CALLERS, MODES, PII_THINGS
 from .instructions import LITERAL_OPEN, input_names, unrewrite_holes
 from .models import WORDS_PER_TOKEN, catalogue_id_for, default_model, rows_by_name
@@ -182,6 +182,92 @@ def _reverse_names(
     if not original_agent:
         return {}
     return {bud: pact for pact, bud in input_names(original_agent, reserved).items()}
+
+
+_TEMPLATE_URL = re.compile(r"\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}")
+
+
+def _turns_back(cfg: Mapping[str, Any], holes_back: Callable[[str], str], say: Say) -> "tuple[list[dict[str, Any]], dict[str, str]]":
+    """Bud's messages as turns. A user message's image and document parts are its `attaches:`: a written
+    URL or data URI as `image:`/`document:`, a `{{ v }}` URL as `("var", v)` for the caller to name, and
+    `by_url` says which kind each such `v` carries (`images`, `documents`, or `""` when it carries both)."""
+    turns: list[dict[str, Any]] = []
+    by_url: dict[str, str] = {}
+    for n, msg in enumerate(cfg.get("messages") or [], 1):
+        role, content = msg.get("role"), msg.get("content")
+        if role not in ("user", "assistant"):
+            continue
+        parts = [p for p in content if isinstance(p, Mapping)] if isinstance(content, list) else []
+        text = "\n".join(str(p.get("text") or "") for p in parts if p.get("type", "text") == "text") if parts else str(content or "")
+        attaches: list[Any] = []
+        for part in parts:
+            kind, url, detail = None, None, None
+            if part.get("type") == "image_url":
+                image = part.get("image_url") if isinstance(part.get("image_url"), Mapping) else {}
+                kind, url, detail = "image", image.get("url"), image.get("detail")
+            elif part.get("type") == "input_file":
+                kind, url = "document", part.get("file_url")
+            if not kind or not isinstance(url, str) or not url.strip():
+                continue
+            url = url.strip()
+            hole = _TEMPLATE_URL.fullmatch(url)
+            if hole:
+                want = "images" if kind == "image" else "documents"
+                by_url[hole.group(1)] = want if by_url.get(hole.group(1), want) == want else ""
+                attaches.append(("var", hole.group(1)))
+                continue
+            if "{{" in url or "{%" in url:
+                say(
+                    "not_carried",
+                    "message-files",
+                    f"Message {n}'s {kind}",
+                    f"Its URL is the template {url}; PACT attaches a fixed URL, base64, or one run input.",
+                )
+                continue
+            if kind == "image" and detail not in (None, "auto"):
+                say("not_carried", "message-files", f"Message {n}'s image detail", f"PACT has no field for detail {detail!r}.")
+            attaches.append({kind: url})
+        turn: dict[str, Any] = {"from": "agent" if role == "assistant" else "user"}
+        if text.strip():
+            turn["says"] = holes_back(text)
+        if attaches:
+            turn["attaches"] = attaches
+        turns.append(turn)
+    return turns, by_url
+
+
+def _attached_run_inputs(
+    by_url: Mapping[str, str],
+    props: Mapping[str, Any],
+    names: Mapping[str, str],
+    lines_in: Mapping[str, str],
+    system: str,
+    cfg: Mapping[str, Any],
+    say: Say,
+) -> dict[str, tuple[str, str]]:
+    """Each Input variable a message part takes its URL from, as the run input it is in PACT:
+    `{bud name: (pact name, "images" | "documents"[, optional])}`. A variable that is also read as text,
+    or carries an image and a document, stays in `accepts:` and its parts are said not to come across."""
+    words = system + "".join(
+        str(p.get("text") or "") if isinstance(p, Mapping) else ""
+        for m in cfg.get("messages") or []
+        for p in (m.get("content") if isinstance(m.get("content"), list) else [{"text": m.get("content")}])
+    )
+    out: dict[str, tuple[str, str]] = {}
+    for var, kind in by_url.items():
+        pact = names.get(var, _kebab(var))
+        read_as_text = re.search(r"\{[{%][^}]*\b" + re.escape(var) + r"\b", words)
+        if var not in props or not kind or read_as_text:
+            why = (
+                "it is not an Input variable" if var not in props
+                else "it carries both an image and a document" if not kind
+                else "it is also read as text"
+            )
+            say("not_carried", "message-files", f"Files from {{{{ {var} }}}}", f"PACT attaches a run input only by itself, and {why}.")
+            continue
+        optional = str(lines_in.get(pact, "")).endswith(", optional")
+        out[var] = (pact, kind + (", optional" if optional else ""))
+    return out
 
 
 def _remembered(original_agent: "Mapping[str, Any] | None") -> list[str]:
@@ -366,7 +452,10 @@ def _catalogue_row(dep: Mapping[str, Any], uri: str) -> dict[str, Any]:
     names = [str(uri)]
     if dep.get("model_name") and str(dep["model_name"]) not in names:
         names.append(str(dep["model_name"]))
-    row: dict[str, Any] = {"also-known-as": names}
+    row: dict[str, Any] = {}
+    if dep.get("model_description"):
+        row["description"] = str(dep["model_description"])
+    row["also-known-as"] = names
     cloud = dep.get("cloud")
     family = dep.get("family") or (str(uri).rsplit("/", 1)[-1] if cloud else None)
     if family:
@@ -893,10 +982,13 @@ def _native(
             for x in langs
             if x in ("python", "javascript")
         ] or ["python"]
-        if cfg.get("cpu") is not None or cfg.get("ram_gb") is not None:
+        mb = cfg.get("memory_mb")
+        memory = f"{cfg['ram_gb']}GB" if cfg.get("ram_gb") is not None else None
+        if memory is None and mb is not None:
+            memory = f"{int(mb) // 1024}GB" if int(mb) % 1024 == 0 else f"{int(mb)}MB"
+        if cfg.get("cpu") is not None or memory is not None:
             cpus = cfg.get("cpu") if cfg.get("cpu") is not None else CODE_INTERPRETER_DEFAULT["cpu"]
-            ram = cfg.get("ram_gb") if cfg.get("ram_gb") is not None else CODE_INTERPRETER_DEFAULT["ram_gb"]
-            res["size"] = {"cpus": cpus, "memory": f"{ram}GB"}
+            res["size"] = {"cpus": cpus, "memory": memory or f"{CODE_INTERPRETER_DEFAULT['ram_gb']}GB"}
         exp = cfg.get("container_expiry_seconds", 1200)
         res["idle-timeout"] = "never" if exp is None else f"{int(exp)}s"
         np_ = cfg.get("network_policy") or {}
@@ -1253,15 +1345,18 @@ def _event_path(key: Any) -> "str | None":
 
 
 def _trigger_port(trig: Mapping[str, Any], pk: str, agent_key: str, say: Say) -> dict[str, Any]:
+    events = [str(e) for e in as_list(trig.get("event_types"))]
+    named = dict(zip(events, _event_names(events)))
     entry: dict[str, Any] = {
         "description": trig.get("name") or pk,
         "kind": "event",
         "through": trig.get("provider"),
-        "answers": agent_key,
-        "arrives-as": [str(e) for e in as_list(trig.get("event_types"))],
     }
-    if trig.get("category"):
-        entry["category"] = trig["category"]
+    category = trig.get("category") or _PROVIDER_CATEGORY.get(str(trig.get("provider") or "").lower())
+    if category:
+        entry["category"] = category
+    entry["answers"] = agent_key
+    entry["arrives-as"] = [named[e] for e in events]
     path = _event_path(trig.get("grouping_label"))
     if path:
         entry["same-conversation-when"] = [path]
@@ -1275,7 +1370,7 @@ def _trigger_port(trig: Mapping[str, Any], pk: str, agent_key: str, say: Say) ->
         say("not_carried", "port-no-key", f"{entry['description']}: how long a conversation lasts ({ttl})",
             "The trigger has no grouping key for a conversation to end on.", entity=entity)
     join = trig.get("join") if isinstance(trig.get("join"), Mapping) else {}
-    wanted = [str(e) for e in as_list(join.get("require_all"))]
+    wanted = [named.get(str(e), str(e)) for e in as_list(join.get("require_all"))]
     if wanted:
         arrivals = [e for e in wanted if e in entry["arrives-as"]]
         within = duration_text(join.get("timeout_seconds"))
@@ -1302,6 +1397,91 @@ def _without_x_bud(value: Any) -> Any:
     if isinstance(value, list):
         return [_without_x_bud(v) for v in value]
     return value
+
+
+#: A port's `category`, by the provider Bud reaches it through: the sort of system PACT names.
+_PROVIDER_CATEGORY = {
+    "zendesk": "tickets",
+    "linear": "tickets",
+    "jira": "tickets",
+    "github": "webhook",
+    "gitlab": "webhook",
+    "alertmanager": "monitoring",
+    "pagerduty": "monitoring",
+    "slack": "chat",
+    "teams": "chat",
+    "msteams": "chat",
+    "discord": "chat",
+    "email": "email",
+    "gmail": "email",
+    "twilio": "phone",
+}
+#: A name PACT takes as a key as it is: lower-case letters, digits, `-` and `_`.
+_KEY = re.compile(r"^[a-z0-9][a-z0-9_-]*$")
+
+
+def _port_key(base: str, files: Mapping[str, Any]) -> str:
+    """`base`, or `base-2`, `base-3`… when a port of that name is already written."""
+    key, n = base, 2
+    while f"ports/{key}.yaml" in files:
+        key, n = f"{base}-{n}", n + 1
+    return key
+
+
+def _event_names(events: list[str]) -> list[str]:
+    """Each event as its system names it (`ticket.created`, not Bud's `zen:event-type:ticket.created`); the full id
+    stays when two would read the same."""
+    short = [e.rsplit(":", 1)[-1] for e in events]
+    return [n if short.count(n) == 1 else e for e, n in zip(events, short)]
+
+
+def _http_tools(
+    conn: Mapping[str, Any],
+    tkey: str,
+    files: dict[str, Any],
+    tool_names: dict[str, str],
+    shapes: dict[str, Any],
+    say: Say,
+) -> list[str]:
+    """An HTTP API Bud generated tools from, written back as PACT HTTP tools: `url:` and `method:` with each call
+    as an action. PACT gives a tool one address, so the calls are grouped by address and kind of call, and a second
+    group is its own tool file."""
+    groups: dict[tuple[str, str], list[Mapping[str, Any]]] = {}
+    for t in conn.get("tools") or []:
+        if not t.get("url") or not t.get("method"):
+            say(
+                "left_out",
+                "http-tool-action",
+                f"{tkey}: {t.get('name') or 'a call'}",
+                "Bud holds no address for this call.",
+            )
+            continue
+        groups.setdefault((str(t["url"]), str(t["method"]).lower()), []).append(t)
+    keys: list[str] = []
+    for (url, method), calls in groups.items():
+        first = calls[0]
+        key = tkey if len(groups) == 1 else f"{tkey}-{_kebab(first.get('operation') or first.get('name') or 'call')}"
+        address = url
+        actions: dict[str, Any] = {}
+        for t in calls:
+            akey = str(t.get("pact_action") or _kebab(t.get("operation") or t.get("name") or "call"))
+            props, _, _ = _schema_props(t.get("input_schema"), "input")
+            action: dict[str, Any] = {"description": t.get("title") or t.get("description") or akey}
+            takes = _lines(t.get("input_schema"), "input", shapes, {n: n for n in props})
+            if takes:
+                action["takes"] = takes
+            if t.get("reads_only"):
+                action["reads-only"] = True
+            actions[akey] = action
+            tool_names[str(t.get("bud_tool_name") or t.get("name"))] = f"{key}/{akey}"
+        files[f"tools/{key}.yaml"] = {
+            "description": conn.get("description") or key,
+            "url": address,
+            "method": method,
+            "actions": actions,
+        }
+        keys.append(key)
+    return keys
 
 
 def _agent_entries(
@@ -1355,34 +1535,35 @@ def _agent_entries(
 
     if str(system or "").strip():
         agent["instructions"] = holes_back(system)
-    turns = []
-    for msg in cfg.get("messages") or []:
-        content = msg.get("content")
-        if isinstance(content, list):
-            content = "\n".join(
-                str(p.get("text") or "") for p in content if isinstance(p, Mapping)
-            )
-        if not content or msg.get("role") not in ("user", "assistant"):
-            continue
-        turns.append(
-            {
-                "from": "agent" if msg["role"] == "assistant" else "user",
-                "says": holes_back(str(content)),
-            }
-        )
+    turns, by_url = _turns_back(cfg, holes_back, say)
+    run_inputs_orig = set(((orig_agent or {}).get("run-inputs") or {}).keys())
+    said = agent.get("instructions", "") + "".join(t.get("says", "") for t in turns)
+    lines_in = _lines(cfg.get("input_schema"), "input", shapes, back)
+    if jinja:
+        # A template reads a run input as `run_inputs.<name>`, `-` written `_`, in `{{ }}` and `{% %}` alike.
+        read = set(re.findall(r"\brun_inputs\.([A-Za-z0-9_]+)", said))
+        run_inputs_orig |= {k for k in lines_in if jinja_name(k) in read}
+    else:
+        run_inputs_orig |= set(re.findall(r"\{\{\s*run[-_]inputs\.([A-Za-z0-9_-]+)", said))
+    attached = _attached_run_inputs(by_url, props, names, lines_in, system, cfg, say)
+    for turn in turns:
+        kept = [
+            f"run-inputs.{attached[e[1]][0]}" if isinstance(e, tuple) else e
+            for e in turn.pop("attaches", [])
+            if not isinstance(e, tuple) or e[1] in attached
+        ]
+        if kept:
+            turn["attaches"] = kept
+    turns = [t for t in turns if t.get("says") or t.get("attaches")]
     if turns:
         agent["turns"] = turns
     else:
         agent.pop("turns", None)
-    run_inputs_orig = set(((orig_agent or {}).get("run-inputs") or {}).keys())
-    said = agent.get("instructions", "") + "".join(t["says"] for t in turns)
-    run_inputs_orig |= set(re.findall(r"\{\{\s*run[-_]inputs\.([A-Za-z0-9_-]+)", said))
-    lines_in = _lines(cfg.get("input_schema"), "input", shapes, back)
-    accepts = {k: v for k, v in lines_in.items() if k not in run_inputs_orig}
-    run_inputs = {k: v for k, v in lines_in.items() if k in run_inputs_orig}
-    if "message" in ((orig_agent or {}).get("accepts") or {}) or not cfg.get(
-        "input_schema"
-    ):
+    moved = {pact for pact, _ in attached.values()}
+    accepts = {k: v for k, v in lines_in.items() if k not in run_inputs_orig and k not in moved}
+    run_inputs = {k: v for k, v in lines_in.items() if k in run_inputs_orig and k not in moved}
+    run_inputs.update({pact: line for pact, line in attached.values()})
+    if "message" in ((orig_agent or {}).get("accepts") or {}) or not accepts:
         accepts = {"message": "text", **accepts}
     media = cfg.get("media_inputs") or {}
     if media.get("image") is not None:
@@ -1484,58 +1665,50 @@ def _agent_entries(
         slug = str(conn.get("slug") or _kebab(conn.get("name") or "server"))
         mapped_tool = conn.get("pact_tool")
         tkey = str(mapped_tool or slug)
+        if conn.get("kind") == "http":
+            uses.extend(_http_tools(conn, tkey, files, tool_names, shapes, say))
+            continue
         actions: dict[str, Any] = {}
         orig_tool = (doc.get("tools") or {}).get(tkey) if mapped_tool else None
-        http = bool(orig_tool and orig_tool.get("url") and not orig_tool.get("connect"))
+        schemas = False
         for t in conn.get("tools") or []:
-            akey = str(t.get("pact_action") or _kebab(t.get("name") or "call"))
-            orig_action = ((orig_tool or {}).get("actions") or {}).get(akey)
-            if http and orig_action is None:
-                say(
-                    "left_out",
-                    "http-tool-action",
-                    f"{tkey}: {t.get('name') or akey}",
-                    f"{tkey} is an HTTP tool in the workspace, and this tool has no action there to write it as.",
-                )
-                continue
-            base = dict(orig_action or {})
+            name = str(t.get("name") or "call")
+            akey = str(t.get("pact_action") or (name if _KEY.match(name) else _kebab(name)))
+            base = dict(((orig_tool or {}).get("actions") or {}).get(akey) or {})
             base.setdefault("description", t.get("description") or akey)
-            if not t.get("pact_action") and akey != t.get("name"):
-                base["calls"] = t.get("name")
+            if not t.get("pact_action") and akey != name:
+                base["calls"] = name
+            props, _, _ = _schema_props(t.get("input_schema"), "input")
+            if t.get("input_schema"):
+                schemas = True
+                takes = _lines(t.get("input_schema"), "input", shapes, {n: n for n in props})
+                if takes:
+                    base.setdefault("takes", takes)
+            if t.get("reads_only"):
+                base.setdefault("reads-only", True)
             actions[akey] = base
             tool_names[str(t.get("bud_tool_name") or t.get("name"))] = f"{tkey}/{akey}"
-        if http:
-            files[f"tools/{tkey}.yaml"] = {
-                **{k: v for k, v in orig_tool.items() if k != "actions"},
-                "description": orig_tool.get("description") or conn.get("description") or slug,
-                "actions": actions,
-            }
-            uses.append(tkey)
-            continue
-        rkey = str((orig_tool or {}).get("connect") or f"{slug}-server")
+        rkey = str((orig_tool or {}).get("connect") or slug)
         tool = {
             **{k: v for k, v in (orig_tool or {}).items() if k not in ("actions",)},
             "description": conn.get("description")
             or (orig_tool or {}).get("description")
-            or slug,
+            or f"Tools from the {conn.get('name') or slug} server.",
             "connect": rkey,
             "actions": actions,
         }
-        if not orig_tool:
+        if not orig_tool and not schemas:
             tool["schemas-from"] = "the-server"
         files[f"tools/{tkey}.yaml"] = tool
         orig_res = (doc.get("resources") or {}).get(rkey) if orig_tool else None
-        res = {
-            **(orig_res or {}),
-            "resource-kind": "mcp-server",
-            "description": conn.get("description")
-            or (orig_res or {}).get("description")
-            or slug,
-            "alias": slug,
-        }
+        res = {**(orig_res or {}), "resource-kind": "mcp-server"}
+        description = conn.get("description") or (orig_res or {}).get("description")
+        if description:
+            res["description"] = description
+        res["alias"] = slug
         if not orig_res:
-            res["endpoint"] = f"host/{slug}"
-            res["auth"] = {"by-reference": f"host/{slug}-credential"}
+            res["endpoint"] = normalise_url(conn.get("url")) or f"host/{slug}"
+        res.pop("auth", None)
         files[f"resources/{rkey}.yaml"] = res
         uses.append(tkey)
     for tool_name, config in (bundle.get("native_tools") or {}).items():
@@ -1629,21 +1802,27 @@ def _agent_entries(
     _governance(agent_key, bundle, files, agent, say, every, keys, tool_names, existing)
     for port in bundle.get("channels") or []:
         provider = str(port.get("provider") or "slack")
-        pk = str(port.get("pact_key") or f"{agent_key}-{provider}")
+        pk = str(port.get("pact_key") or _port_key(f"{agent_key}-{_kebab(provider)}", files))
         entry = {
             "description": port.get("description")
             or f"Talk to {agent['name']} on {provider}.",
             "kind": "conversation",
             "through": provider,
-            "answers": agent_key,
         }
+        if _PROVIDER_CATEGORY.get(provider.lower()):
+            entry["category"] = _PROVIDER_CATEGORY[provider.lower()]
+        entry["answers"] = agent_key
         if port.get("reached_in"):
             entry["reached-in"] = port["reached_in"]
         files[f"ports/{pk}.yaml"] = entry
-    for trig in bundle.get("triggers") or []:
+    triggers = sorted(
+        bundle.get("triggers") or [],
+        key=lambda t: (str(t.get("provider") or ""), str(t.get("name") or "")),
+    )
+    for trig in triggers:
         pk = str(
             trig.get("pact_key")
-            or f"{agent_key}-{_kebab(trig.get('name') or 'trigger')}"
+            or _port_key(f"{agent_key}-{_kebab(trig.get('provider') or 'trigger')}", files)
         )
         files[f"ports/{pk}.yaml"] = _trigger_port(trig, pk, agent_key, say)
     return agent_key, agent, jinja

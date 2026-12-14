@@ -181,13 +181,14 @@ def test_every_value_bud_holds_lands_in_a_pact_field_and_comes_back(
         "when-full": "95%",
         "then": [{"what": "summarise-older", "folds-into": "a-summary-each-time"}],
     }
-    port = p["files"]["ports/desk-tickets.yaml"]
+    port = p["files"]["ports/desk-zendesk.yaml"]
     assert (
         port["same-conversation-when"] == ["event.ticket.id"]
         and port["conversation-ends-after"] == "900s"
     )
+    assert port["arrives-as"] == ["ticket.created"] and port["category"] == "tickets"
     assert port["gathers"] == {
-        "arrivals": ["zen:event-type:ticket.created"],
+        "arrivals": ["ticket.created"],
         "within": "60s",
         "if-some-never-come": "start-nothing",
     }
@@ -236,9 +237,10 @@ def test_every_value_bud_holds_lands_in_a_pact_field_and_comes_back(
         d["voice"]["stt"]["deployment"] == "whisper-prod"
         and d["voice"]["tts"]["speed"] == 1.1
     )
-    trig = d["triggers"]["desk-tickets"]
+    trig = d["triggers"]["desk-zendesk"]
+    # The workspace names the event the PACT way; budapp maps it back to Zendesk's id through budevent's descriptors.
     assert trig["join"] == {
-        "require_all": ["zen:event-type:ticket.created"],
+        "require_all": ["ticket.created"],
         "timeout_seconds": 60,
         "on_timeout": "cancel",
     }

@@ -1772,14 +1772,20 @@ groups:
           `{{run-inputs.<name>}}` holes as `instructions:`; in an eval case
           they are exactly what was said.
       attaches:
-        type: list of text
+        # A fixed file joins the name (a picture in a few-shot example is that
+        # picture, not whatever arrives on the run): `image:` or `document:`,
+        # an http(s) address or a base64 `data:` URI, on the person's turn only.
+        type: list of anything
         surface: S-GEN
         tier: expert
         help: >
-          pictures, recordings or documents that come with this turn, each
-          written as `run-inputs.<name>` naming one of the agent's own run
-          inputs of that kind — or, in an eval case, as one of the case's own
-          `with:` names.
+          pictures, recordings or documents that come with this turn. Each is
+          `run-inputs.<name>`, naming one of the agent's own run inputs of that
+          kind — or, in an eval case, one of the case's own `with:` names — or,
+          on the person's turn, a file written here: `image: <address or data
+          URI>` or `document: <address or data URI>`, an `http(s)://` address or
+          `data:<type>;base64,…` (an image's type `image/…`; a document's
+          `application/pdf` or `text/…`).
       calls:
         type: text
         surface: S-GEN

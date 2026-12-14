@@ -2274,9 +2274,9 @@ fields:
     review_group: Instructions
     review_line: Few-shot turns
   turn.attaches:
-    outcome: loss
+    outcome: mapped
+    how: Prompt Message images and documents
     review_group: Instructions
-    review_line: Few-shot turns
   turn.calls:
     outcome: loss
     review_group: Instructions

@@ -288,6 +288,36 @@ const BROKEN: &[Broken] = &[
         rule: "loader/an-attachment-that-is-not-there",
     },
     Broken {
+        file: "agents/front-desk/agent.yaml",
+        from: "    says: Thank you — the crack is clear in the photo.\n",
+        to: "    says: Thank you — the crack is clear in the photo.\n    attaches:\n      - image: https://example.com/samples/reply.png\n",
+        rule: "loader/an-attachment-on-a-turn-that-cannot-carry-one",
+    },
+    Broken {
+        file: "agents/front-desk/agent.yaml",
+        from: "      - image: https://example.com/samples/kettle.png",
+        to: "      - image: ftp://example.com/samples/kettle.png",
+        rule: "loader/an-attachment-that-is-not-a-file",
+    },
+    Broken {
+        file: "agents/front-desk/agent.yaml",
+        from: "      - document: https://example.com/samples/delivery-note.pdf",
+        to: "      - document: \"data:image/png;base64,iVBORw0KGgo=\"",
+        rule: "loader/an-attachment-that-is-not-a-file",
+    },
+    Broken {
+        file: "agents/front-desk/agent.yaml",
+        from: "      - image: \"data:image/png;base64,iVBORw0KGgo=\"",
+        to: "      - video: https://example.com/samples/kettle.mp4",
+        rule: "loader/an-attachment-that-is-not-a-file",
+    },
+    Broken {
+        file: "evals/suite.yaml",
+        from: "          - image: https://example.com/samples/kettle.png",
+        to: "          - image: not-an-address",
+        rule: "loader/an-attachment-that-is-not-a-file",
+    },
+    Broken {
         file: "evals/suite.yaml",
         from: "      - from: user\n        says: I emailed",
         to: "      - from: agent\n        says: I emailed",

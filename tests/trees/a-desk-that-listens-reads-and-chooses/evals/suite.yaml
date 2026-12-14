@@ -23,6 +23,8 @@ cases:
         says: I'm sorry to hear that. Have you sent us a photo?
       - from: user
         says: I emailed it last night, and here is the receipt.
-        attaches: [receipt]
+        attaches:
+          - receipt
+          - image: https://example.com/samples/kettle.png
     expect: offers a full refund without asking for the kettle back
     because: the policy refunds anything that arrived broken

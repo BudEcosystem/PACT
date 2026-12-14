@@ -9,7 +9,7 @@ the agent may use. This module lowers them, by §D's table:
 | PACT | Pydantic AI |
 |---|---|
 | `system`, `developer` | `SystemPromptPart` (both: the provider places them) |
-| `user` | `UserPromptPart`, with what `attaches:` names after the words |
+| `user` | `UserPromptPart`, with what `attaches:` names or holds after the words |
 | `agent` | `ModelResponse([TextPart])` |
 | `agent` with `calls:` | `ModelResponse([ToolCallPart])`, `with:` as its arguments |
 | `tool` | `ToolReturnPart`, `answer:` as its content, under the call's own id |
@@ -17,15 +17,21 @@ the agent may use. This module lowers them, by §D's table:
 Consecutive parts of one side share one message, as a provider sends them. What `says:` is filled
 with, how an attachment becomes content, and what a `<tool>/<action>` is called where the model
 sees it are the host's (`fill`, `attached`, `tool_name`): an agent's turns may carry holes, a case's
-never do, and each host names its tools its own way.
+never do, and each host names its tools its own way. A file written into the turn itself
+(`image:` or `document:`, an address or a base64 `data:` URI) is lowered here: `ImageUrl` or
+`DocumentUrl` for an address, `BinaryContent` for a data URI.
 """
 
 from __future__ import annotations
 
+import base64
 from collections.abc import Callable, Iterable, Mapping
 from typing import Any
 
 from pydantic_ai.messages import (
+    BinaryContent,
+    DocumentUrl,
+    ImageUrl,
     ModelMessage,
     ModelRequest,
     ModelRequestPart,
@@ -46,6 +52,22 @@ STANDING = ("system", "developer")
 
 def _same(text: str) -> str:
     return text
+
+
+def written_file(entry: Mapping[str, Any]) -> Any:
+    """A file written into a turn (`{image: …}` or `{document: …}`) as Pydantic AI content; `None` for
+    anything else."""
+    for kind in ("image", "document"):
+        value = entry.get(kind)
+        if not isinstance(value, str) or not value.strip():
+            continue
+        value = value.strip()
+        if value.lower().startswith("data:"):
+            head, _, data = value.partition(",")
+            media_type = head[len("data:") :].split(";", 1)[0]
+            return BinaryContent(data=base64.b64decode(data), media_type=media_type)
+        return ImageUrl(url=value) if kind == "image" else DocumentUrl(url=value)
+    return None
 
 
 def messages_of(
@@ -87,7 +109,10 @@ def messages_of(
             close_response()
             content: list[Any] = [fill(str(says))] if says else []
             for name in turn.get("attaches") or ():
-                if attached is not None and (one := attached(str(name))) is not None:
+                if isinstance(name, Mapping):
+                    if (one := written_file(name)) is not None:
+                        content.append(one)
+                elif attached is not None and (one := attached(str(name))) is not None:
                     content.append(one)
             request.append(UserPromptPart(content if len(content) != 1 or not isinstance(content[0], str) else content[0]))
         elif speaker == "agent":

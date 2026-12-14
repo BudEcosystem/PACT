@@ -3,6 +3,26 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-12 — a turn can carry the file itself (12 December)
+
+A turn could attach only a run input by name, so a worked example that shows the model a picture or
+a document had nothing to write the picture or the document with, and every host dropped it.
+
+### What an author can write now
+
+- **`attaches: [{image: https://…/photo.png}, {image: "data:image/png;base64,…"}, {document: https://…/invoice.pdf}]`**
+  on a `user` turn, beside `run-inputs.<name>`: an `http(s)://` address or a base64 `data:` URI, an
+  image's type `image/…` and a document's `application/pdf` or `text/…`. An eval case's turns take the
+  same entries.
+
+### What holds now
+
+- **Only the person's turn carries a file** (`loader/an-attachment-on-a-turn-that-cannot-carry-one`),
+  and a value that is no address or data URI of its kind is refused
+  (`loader/an-attachment-that-is-not-a-file`; `turns.rs`).
+- **The Pydantic AI lowering sends the file** — `ImageUrl` or `DocumentUrl` for an address,
+  `BinaryContent` for a data URI (`pydantic_ai_turns.py`).
+
 ## 2026-12 — a long prompt is billed at its own price (8 December)
 
 Some providers charge more for a long prompt: Anthropic bills Claude Haiku 5.5 at 0.10 USD per

@@ -44,6 +44,16 @@ SRC = Path(__file__).resolve().parents[1] / "src" / "pact_adapters"
 #: _gained_a_caller` deletes it again when one appears — a list of what must stay
 #: uncalled cannot notice a fix.
 HOST_API: dict[str, str] = {
+    # Spec 035: the Bud module's two doors. Nothing in `src/` calls them because the
+    # host is Bud's budapp: its Check stage drafts a workspace and reads the target table.
+    "__init__.drafts": (
+        "a workspace's Bud drafts (instructions, settings, tools, triggers, governance) for "
+        "budapp's import Check stage to plan from"
+    ),
+    "__init__.target_table_path": (
+        "where the Bud target table ships with the module, so budapp can hand it to the "
+        "loader's loss report and read its review rows when it writes the Review lines"
+    ),
     # PACT Core (docs/100): the three doors a host opens. Nothing in `src/`
     # calls them because nothing in `src/` is a host: a session is opened, a
     # plan sealed and a cell asked for by whoever runs the workspace.

@@ -43,8 +43,6 @@ FORM_FIELDS = {
     "task_planner": set(),
     "await_completion": {"max_wait_seconds"},
 }
-#: The builder's Code Interpreter sizes, as `(cpus, memory in GB)`.
-SANDBOX_SIZES = {"small": (2, 2), "medium": (4, 8), "large": (4, 16)}
 CODE_INTERPRETER_DEFAULT = {
     "languages": ["python", "javascript"],
     "cpu": 2,
@@ -319,13 +317,6 @@ def sandbox_config(
                 )
             )
     return config
-
-
-def size_label(config: Mapping[str, Any]) -> str:
-    for name, (cpu, ram) in SANDBOX_SIZES.items():
-        if config.get("cpu") == cpu and config.get("ram_gb") == ram:
-            return name.capitalize()
-    return "Custom"
 
 
 def native_tools_draft(
