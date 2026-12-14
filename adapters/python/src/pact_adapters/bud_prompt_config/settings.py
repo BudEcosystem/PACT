@@ -149,16 +149,28 @@ def settings_draft(
         values["parallel_tool_calls"] = yes_no.said_yes(
             settings.get("parallel-tool-calls")
         )
-    if "checks-at-most" in agent:
+    for word, field in (
+        ("checks-at-most", "llm_retry_limit"),
+        ("tool-tries-at-most", "tool_retry_limit"),
+    ):
+        if word not in agent:
+            continue
         try:
-            values["llm_retry_limit"] = int(agent["checks-at-most"]) - 1
+            tries = int(agent[word])
         except (TypeError, ValueError):
-            pass
-    if "tool-tries-at-most" in agent:
-        try:
-            values["tool_retry_limit"] = min(10, max(1, int(agent["tool-tries-at-most"]) - 1))
-        except (TypeError, ValueError):
-            pass
+            continue
+        values[field] = tries - 1
+        notes.append(
+            note(
+                "tries-to-retries",
+                _GROUP,
+                f"{word} {tries} counts every try, the first one included. Bud counts only the "
+                f"retries after the first, so that's {tries - 1} "
+                f"{'retry' if tries - 1 == 1 else 'retries'}.",
+                agent=key,
+                field=field,
+            )
+        )
     limits = agent.get("limits") if isinstance(agent.get("limits"), Mapping) else {}
     if "steps-at-most" in limits:
         if str(limits["steps-at-most"]).strip() == "1":

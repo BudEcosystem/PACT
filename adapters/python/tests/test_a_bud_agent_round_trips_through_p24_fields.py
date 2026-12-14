@@ -501,6 +501,35 @@ def test_both_retry_limits_come_back(tmp_path: Path):
     ) == (5, 3)
 
 
+def _notes(doc: dict[str, Any]) -> list[dict[str, Any]]:
+    return bud.drafts(doc)["payload"]["agents"]["desk"]["notes"]
+
+
+def test_each_try_count_says_bud_counts_retries():
+    doc = _old_export(**{"checks-at-most": 6, "tool-tries-at-most": 2})
+    notes = [n for n in _notes(doc) if n["row"] == "tries-to-retries"]
+    assert [(n["field"], n["line"]) for n in notes] == [
+        (
+            "llm_retry_limit",
+            "checks-at-most 6 counts every try, the first one included. Bud counts only the "
+            "retries after the first, so that's 5 retries.",
+        ),
+        (
+            "tool_retry_limit",
+            "tool-tries-at-most 2 counts every try, the first one included. Bud counts only "
+            "the retries after the first, so that's 1 retry.",
+        ),
+    ]
+    assert not [n for n in _notes(_old_export()) if n["row"] == "tries-to-retries"]
+
+
+def test_tool_tries_outside_the_hosts_range_are_left_for_the_host_to_clamp():
+    for tries, limit in ((15, 14), (1, 0)):
+        doc = _old_export(**{"tool-tries-at-most": tries})
+        s = bud.drafts(doc)["payload"]["agents"]["desk"]["settings"]
+        assert s["tool_retry_limit"] == limit
+
+
 def test_an_llm_retry_limit_with_nothing_checked_is_a_line():
     payload = _export([_bundle(config={"llm_retry_limit": 5})])
     assert "checks-at-most" not in payload["files"]["agents/desk.yaml"]
