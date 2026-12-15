@@ -49,7 +49,6 @@ SECTION_OF = {
     "presence_penalty": "penalties",
     "stop_sequences": "advanced",
     "timeout": "advanced",
-    "max_completion_tokens": "advanced",
     "logprobs": "advanced",
 }
 SECTION_ORDER = (
@@ -255,9 +254,20 @@ def settings_draft(
                 value=tool_choice,
             )
         )
-    for field, value in (x_bud(agent).get("settings") or {}).items():
+    earlier_settings = x_bud(agent).get("settings") or {}
+    for field, value in earlier_settings.items():
         if field in SECTION_OF and (field not in values or field in soft):
             values[field] = value
+    completion = earlier_settings.get("max_completion_tokens")
+    if (
+        isinstance(completion, int)
+        and not isinstance(completion, bool)
+        and completion > 0
+    ):
+        most = values.get("max_tokens")
+        values["max_tokens"] = (
+            min(most, completion) if isinstance(most, int) and most > 0 else completion
+        )
     from_workspace = [
         s
         for s in SECTION_ORDER

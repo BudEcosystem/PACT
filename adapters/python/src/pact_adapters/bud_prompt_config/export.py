@@ -286,17 +286,27 @@ def _settings(cfg: Mapping[str, Any], say: Say) -> dict[str, Any]:
     ms = dict(cfg.get("model_settings") or {})
     out: dict[str, Any] = {}
     completion, most = ms.get("max_completion_tokens"), ms.get("max_tokens")
-    if _positive(completion):
-        out["max-tokens"] = int(completion)
-        if most is not None and most != completion:
-            say(
-                "left_out",
-                "max-tokens",
-                f"Max Tokens ({most})",
-                f"Bud sends one limit, and Max Completion Tokens ({completion}) is the one written as max-tokens.",
-                field="max_tokens",
-                value=most,
-            )
+    limits = [
+        (f, v)
+        for f, v in (("max_tokens", most), ("max_completion_tokens", completion))
+        if _positive(v)
+    ]
+    if limits:
+        kept, limit = min(limits, key=lambda fv: fv[1])
+        out["max-tokens"] = int(limit)
+        for field, value in limits:
+            if field != kept and value != limit:
+                label = (
+                    "Max Tokens" if field == "max_tokens" else "Max Completion Tokens"
+                )
+                say(
+                    "left_out",
+                    "max-tokens",
+                    f"{label} ({value})",
+                    f"Bud sends one limit, the smaller of the two, so max-tokens is {int(limit)}.",
+                    field=field,
+                    value=value,
+                )
     elif most is not None:
         out["max-tokens"] = most
     for bud, pact in (

@@ -1199,16 +1199,26 @@ def test_an_earlier_exports_settings_still_come_back():
         s["stream"],
         s["timeout"],
     ) == (2048, 0.2, True, 30)
-    assert (s["max_completion_tokens"], s["logprobs"], s["allow_multiple_calls"]) == (
-        400,
-        True,
-        False,
-    )
+    assert "max_completion_tokens" not in s
+    assert (s["logprobs"], s["allow_multiple_calls"]) == (True, False)
     assert (s["llm_retry_limit"], s["tool_retry_limit"]) == (3, 2)
     assert (
         s["compact_at"] == {"unit": "tokens", "value": 9000}
         and s["fold_style"] == "gist"
     )
+
+
+def test_an_earlier_exports_max_completion_tokens_is_the_one_limit():
+    for written, expected in (
+        ({}, 400),
+        ({"max-tokens": 600}, 400),
+        ({"max-tokens": 300}, 300),
+    ):
+        doc = _old_export(
+            settings=written, **{"x-bud": {"settings": {"max_completion_tokens": 400}}}
+        )
+        s = bud.drafts(doc)["payload"]["agents"]["desk"]["settings"]
+        assert s["max_tokens"] == expected and "max_completion_tokens" not in s
 
 
 def test_p24_fields_win_over_an_earlier_exports_x_bud():

@@ -141,7 +141,7 @@ def test_every_value_bud_holds_lands_in_a_pact_field_and_comes_back(
     assert b"x-bud" not in b"".join(bud.serialise(p).values())
     a = p["files"]["agents/desk.yaml"]
     assert a["settings"] == {
-        "max-tokens": 900,
+        "max-tokens": 500,
         "temperature": 0.4,
         "thinking": "very-high",
         "thinking-at-most": 4096,
@@ -218,7 +218,7 @@ def test_every_value_bud_holds_lands_in_a_pact_field_and_comes_back(
         s["allow_multiple_calls"],
         s["llm_retry_limit"],
         s["tool_retry_limit"],
-    ) == (900, False, 5, 3)
+    ) == (500, False, 5, 3)
     assert (s["stream"], s["compact_at"], s["fold_style"]) == (
         True,
         {"unit": "tokens", "value": 24000},
