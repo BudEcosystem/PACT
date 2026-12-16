@@ -43,13 +43,25 @@ def test_publishing_needs_a_tag_the_owner_s_approval_and_no_stored_token() -> No
     said = _workflow()
     publish = said["jobs"]["publish"]
     assert publish["needs"] == "build"
-    assert publish["if"] == "startsWith(github.ref, 'refs/tags/v')"
+    # Until the owner sets PYPI_PUBLISH, a tag runs no publish job, so it cannot create the `pypi`
+    # environment with no reviewer.
+    assert publish["if"] == "startsWith(github.ref, 'refs/tags/v') && vars.PYPI_PUBLISH == 'true'"
     assert publish["environment"] == "pypi", "the environment whose required reviewer is the owner"
     assert publish["permissions"] == {"id-token": "write"}, "trusted publishing, nothing else"
     assert said["permissions"] == {"contents": "read"}
     text = WORKFLOW.read_text()
     assert "secrets." not in text and "password" not in text, "a stored token is back"
     assert any(s.get("uses", "").startswith("pypa/gh-action-pypi-publish@") for s in publish["steps"])
+
+
+def test_a_tag_attaches_the_built_files_to_its_release_with_the_run_s_own_token() -> None:
+    release = _workflow()["jobs"]["release"]
+    assert release["needs"] == "build"
+    assert release["if"] == "startsWith(github.ref, 'refs/tags/v')"
+    assert release["permissions"] == {"contents": "write"}, "a release, nothing else"
+    runs = " ".join(s["run"] for s in release["steps"] if "run" in s)
+    assert "gh release create" in runs and "--verify-tag" in runs, "a release only for a tag that exists"
+    assert any(s.get("env", {}).get("GH_TOKEN") == "${{ github.token }}" for s in release["steps"])
 
 
 def test_the_script_proves_the_installed_wheels_and_a_build_from_the_source() -> None:

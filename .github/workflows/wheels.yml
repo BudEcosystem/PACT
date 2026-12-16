@@ -8,11 +8,18 @@
 # into a fresh environment where `pact check examples/refund-desk` runs. A contributor runs the
 # same command.
 #
-# **Publishing** is the `publish` job: on a tag `v<version>` only, inside the GitHub environment
-# `pypi`, whose required reviewer is the owner, through PyPI trusted publishing (OpenID Connect).
-# No token is stored anywhere. Before the first release the owner registers this repository and
-# this workflow as the trusted publisher of `pact-loader` and `pact-adapters` on PyPI, and creates
-# the `pypi` environment with themselves as its required reviewer.
+# **Releasing** is the `release` job: on a tag `v<version>` only, it attaches every file the build
+# made to the GitHub Release of that tag, which the job creates. Each file then has a lasting public
+# address pip installs from with no token:
+# `https://github.com/BudEcosystem/PACT/releases/download/v<version>/<file>`.
+#
+# **Publishing** is the `publish` job: on a tag `v<version>` only, and only once the repository
+# variable `PYPI_PUBLISH` is `true`, inside the GitHub environment `pypi`, whose required reviewer is
+# the owner, through PyPI trusted publishing (OpenID Connect). No token is stored anywhere. Before
+# setting the variable the owner registers this repository and this workflow as the trusted
+# publisher of `pact-loader` and `pact-adapters` on PyPI, and creates the `pypi` environment with
+# themselves as its required reviewer. Until then a tag runs no `publish` job, so it cannot create
+# that environment with no reviewer.
 
 name: wheels
 
@@ -69,9 +76,29 @@ jobs:
           path: ${{ matrix.files }}
           if-no-files-found: error
 
-  publish:
+  release:
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+
+      - name: Attach the files to the tag's GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release create "$GITHUB_REF_NAME" dist/*
+          --repo "$GITHUB_REPOSITORY" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+
+  publish:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v') && vars.PYPI_PUBLISH == 'true'
     runs-on: ubuntu-latest
     environment: pypi
     permissions:
