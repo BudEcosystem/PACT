@@ -793,13 +793,10 @@ def card_draft(
 ) -> dict[str, Any]:
     """The A2A card as Bud's `A2ACardConfigData`: the agent's description, and `card:`'s skills (each
     `{id, name, description, tags, examples, input_modes, output_modes}`), provider, documentation and
-    icon. With no `card:`, an earlier export's `x-bud.a2a-card` gives them."""
+    icon. With no `card:`, only the description."""
     out: dict[str, Any] = {"description": a2a_description(document, agent, reserved)}
     card = agent.get("card")
     if not isinstance(card, Mapping):
-        earlier = agent.get("x-bud") if isinstance(agent.get("x-bud"), Mapping) else {}
-        old = earlier.get("a2a-card") if isinstance(earlier.get("a2a-card"), Mapping) else {}
-        out.update({k: old[k] for k in ("skills", "provider", "documentation_url", "icon_url") if old.get(k)})
         return out
     skills = []
     for sid, skill in (card.get("skills") or {}).items():

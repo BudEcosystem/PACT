@@ -13,8 +13,7 @@ grammar it follows, so a change to PACT's fields changes the translation in the 
   block, the Knowledge tool's config — and `notes`, one per value left out or changed.
 * `entries(bundles, original)`: the reverse, for export. It writes no `x-bud` (P24's fields
   hold what it carried), and returns `not_carried`, one line per value the export moved,
-  left out or couldn't carry. Import still reads an earlier export's `x-bud` where a field
-  is absent.
+  left out or couldn't carry. Import reads no `x-bud` either.
 
 Like every adapter it reads only the loaded document (`pact show`), never an author's files
 (docs/00-THESIS.md, P-1): skill bytes are handed to `entries`. It imports nothing from Bud,

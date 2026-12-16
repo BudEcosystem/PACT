@@ -4,8 +4,8 @@ What an earlier export kept under `x-bud` — how hard the model thinks and for 
 call's timeout, serving, the A2A card, voice, validation prompts, a trigger's grouping and
 join — now goes to PACT's own fields, or to a `not_carried` line the Export drawer shows.
 Each mapping is checked the way Bud uses it: export a bundle, write the tree, let the real
-loader check it, and read the drafts back from what `pact show` prints. Import still reads
-an earlier export's `x-bud` where a P24 field is absent.
+loader check it, and read the drafts back from what `pact show` prints. Import reads no
+`x-bud`.
 """
 
 from __future__ import annotations
@@ -506,7 +506,7 @@ def _notes(doc: dict[str, Any]) -> list[dict[str, Any]]:
 
 
 def test_each_try_count_says_bud_counts_retries():
-    doc = _old_export(**{"checks-at-most": 6, "tool-tries-at-most": 2})
+    doc = _desk(**{"checks-at-most": 6, "tool-tries-at-most": 2})
     notes = [n for n in _notes(doc) if n["row"] == "tries-to-retries"]
     assert [(n["field"], n["line"]) for n in notes] == [
         (
@@ -520,12 +520,12 @@ def test_each_try_count_says_bud_counts_retries():
             "the retries after the first, so that's 1 retry.",
         ),
     ]
-    assert not [n for n in _notes(_old_export()) if n["row"] == "tries-to-retries"]
+    assert not [n for n in _notes(_desk()) if n["row"] == "tries-to-retries"]
 
 
 def test_tool_tries_outside_the_hosts_range_are_left_for_the_host_to_clamp():
     for tries, limit in ((15, 14), (1, 0)):
-        doc = _old_export(**{"tool-tries-at-most": tries})
+        doc = _desk(**{"tool-tries-at-most": tries})
         s = bud.drafts(doc)["payload"]["agents"]["desk"]["settings"]
         assert s["tool_retry_limit"] == limit
 
@@ -1145,10 +1145,10 @@ def test_knowledge_skill_and_governance_lines():
     assert set(agent["policy-settings"]) >= {"careful", "preset"}
 
 
-# ── 6. an earlier export's x-bud still reads back ─────────────────────────────────────────
+# ── 6. an x-bud block is read by nobody ───────────────────────────────────────────────────
 
 
-def _old_export(**agent: Any) -> dict[str, Any]:
+def _desk(**agent: Any) -> dict[str, Any]:
     return {
         "name": "desk",
         "workspace-id": "w-1",
@@ -1156,148 +1156,37 @@ def _old_export(**agent: Any) -> dict[str, Any]:
     }
 
 
-def test_an_earlier_exports_settings_still_come_back():
-    doc = {
-        **_old_export(
-            settings={"thinking": "none", "max-tokens": 300},
-            **{
-                "context-policy": "c",
-                "checks-at-most": 4,
-                "x-bud": {
-                    "settings": {
-                        "reasoning": True,
-                        "reasoning_effort": "auto",
-                        "reasoning_budget_tokens": 2048,
-                        "temperature": 0.2,
-                        "stream": True,
-                        "timeout": 30,
-                        "max_completion_tokens": 400,
-                        "logprobs": True,
-                        "allow_multiple_calls": False,
-                        "llm_retry_limit": 3,
-                        "tool_retry_limit": 2,
-                        "compact_at": {"unit": "tokens", "value": 9000},
-                        "fold_style": "gist",
-                    }
-                },
-            },
-        ),
-        "context-policies": {"c": {"when-full": "80%"}},
-    }
-    s = bud.drafts(doc)["payload"]["agents"]["desk"]["settings"]
-    assert s["reasoning"] is False and s["max_tokens"] == 300
-    assert (
-        s["reasoning_budget_tokens"],
-        s["temperature"],
-        s["stream"],
-        s["timeout"],
-    ) == (2048, 0.2, True, 30)
-    assert "max_completion_tokens" not in s
-    assert (s["logprobs"], s["allow_multiple_calls"]) == (True, False)
-    assert (s["llm_retry_limit"], s["tool_retry_limit"]) == (3, 2)
-    assert (
-        s["compact_at"] == {"unit": "tokens", "value": 9000}
-        and s["fold_style"] == "gist"
-    )
-
-
-def test_an_earlier_exports_max_completion_tokens_is_the_one_limit():
-    for written, expected in (
-        ({}, 400),
-        ({"max-tokens": 600}, 400),
-        ({"max-tokens": 300}, 300),
-    ):
-        doc = _old_export(
-            settings=written, **{"x-bud": {"settings": {"max_completion_tokens": 400}}}
-        )
-        s = bud.drafts(doc)["payload"]["agents"]["desk"]["settings"]
-        assert s["max_tokens"] == expected and "max_completion_tokens" not in s
-
-
-def test_p24_fields_win_over_an_earlier_exports_x_bud():
-    doc = {
-        **_old_export(
-            settings={
-                "thinking": "very-high",
-                "thinking-at-most": 1024,
-                "call-times-out-after": "45s",
-                "logprobs": "no",
-            },
-            **{
-                "context-policy": "c",
-                "tool-tries-at-most": 5,
-                "limits": {"steps-at-most": 1},
-                "serving": {"streams-the-answer": "no"},
-                "x-bud": {
-                    "settings": {
-                        "reasoning_effort": "low",
-                        "reasoning_budget_tokens": 2048,
-                        "timeout": 30,
-                        "logprobs": True,
-                        "tool_retry_limit": 1,
-                        "allow_multiple_calls": True,
-                        "stream": True,
-                        "compact_at": {"unit": "tokens", "value": 9000},
-                        "fold_style": "gist",
-                    }
-                },
-            },
-        ),
-        "context-policies": {
-            "c": {"when-longer-than": "12k", "then": [{"what": "quote-older"}]}
-        },
-    }
-    s = bud.drafts(doc)["payload"]["agents"]["desk"]["settings"]
-    assert (
-        s["reasoning_effort"],
-        s["reasoning_budget_tokens"],
-        s["timeout"],
-        s["logprobs"],
-    ) == ("xhigh", 1024, 45.0, False)
-    assert (s["tool_retry_limit"], s["allow_multiple_calls"], s["stream"]) == (
-        4,
-        False,
-        False,
-    )
-    assert (
-        s["compact_at"] == {"unit": "tokens", "value": 12000}
-        and s["fold_style"] == "extractive"
-    )
-
-
-def test_an_earlier_exports_port_join_and_lifetime_still_come_back_and_p24_wins():
-    old = {"require_all": ["a.created"], "timeout_seconds": 60, "on_timeout": "partial"}
+def test_an_x_bud_block_changes_no_draft():  # D-53
     port = {
         "kind": "event",
         "through": "github",
         "answers": "desk",
         "arrives-as": ["a.created", "b.created"],
         "same-conversation-when": ["thread"],
-        "x-bud": {"join": old, "ttl_seconds": 600, "grouping": "$.a.id"},
     }
-    doc = {**_old_export(), "ports": {"hook": port}}
-    t = bud.drafts(doc)["payload"]["agents"]["desk"]["triggers"]["hook"]
-    assert (t["join"], t["ttl_seconds"], t["same_conversation_when"]) == (
-        old,
-        600,
-        ["thread"],
-    )
-    port = {
-        **port,
-        "same-conversation-when": ["event.a.id"],
-        "conversation-ends-after": "2 hours",
-        "gathers": {
-            "arrivals": ["a.created", "b.created"],
-            "within": "5m",
-            "if-some-never-come": "start-nothing",
+    plain = {**_desk(settings={"max-tokens": 300}), "ports": {"hook": port}}
+    old = {
+        **_desk(
+            settings={"max-tokens": 300},
+            **{
+                "x-bud": {
+                    "settings": {"stream": True, "timeout": 30, "max_completion_tokens": 200},
+                    "concurrency": [1, 4],
+                    "auto-scale": True,
+                    "rate-limit": 60,
+                    "knowledge-tool": {"exposed_tools": ["search"], "max_passages": 7},
+                    "a2a-card": {"skills": [{"id": "s", "name": "S"}], "provider": {"organization": "o"}},
+                }
+            },
+        ),
+        "ports": {
+            "hook": {
+                **port,
+                "x-bud": {"join": {"require_all": ["a.created"]}, "ttl_seconds": 600, "grouping": "$.a.id"},
+            }
         },
     }
-    t = bud.drafts({**_old_export(), "ports": {"hook": port}})["payload"]["agents"][
-        "desk"
-    ]["triggers"]["hook"]
-    assert t["ttl_seconds"] == 7200 and t["same_conversation_when"] == ["event.a.id"]
-    assert t["join"] == {
-        "require_all": ["a.created", "b.created"],
-        "timeout_seconds": 300,
-        "on_timeout": "cancel",
-    }
+    assert bud.drafts(old)["payload"] == bud.drafts(plain)["payload"]
+    desk = bud.drafts(old)["payload"]["agents"]["desk"]
+    assert "stream" not in desk["settings"] and desk["settings"]["max_tokens"] == 300
+    assert (desk["triggers"]["hook"]["join"], desk["triggers"]["hook"]["ttl_seconds"]) == (None, None)

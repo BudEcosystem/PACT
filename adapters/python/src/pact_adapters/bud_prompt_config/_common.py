@@ -169,9 +169,3 @@ def agents_of(document: Mapping[str, Any]) -> dict[str, Mapping[str, Any]]:
         for k, a in agents.items()
         if isinstance(a, Mapping) and not a.get("abstract")
     }
-
-
-def x_bud(entity: Mapping[str, Any]) -> dict[str, Any]:
-    """An entity's `x-bud` map, written by an earlier export."""
-    value = entity.get("x-bud") if isinstance(entity, Mapping) else None
-    return dict(value) if isinstance(value, Mapping) else {}

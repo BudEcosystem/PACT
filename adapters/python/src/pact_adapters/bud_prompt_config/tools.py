@@ -16,7 +16,6 @@ from ._common import (
     normalise_url,
     note,
     said_yes,
-    x_bud,
 )
 from .instructions import shape_schema
 
@@ -351,12 +350,7 @@ def knowledge_tool(
     document: Mapping[str, Any], agent: Mapping[str, Any]
 ) -> "dict[str, Any] | None":
     """The Knowledge tool's config: on for an agent with a knowledge set, Max Passages the
-    largest `passages-at-most`; or an earlier export's `x-bud.knowledge-tool`. Export no longer
-    writes that block (a knowledge tool with no set is a `not_carried` line), so only a tree
-    exported before P24 carries it."""
-    earlier = x_bud(agent).get("knowledge-tool")
-    if isinstance(earlier, Mapping):
-        return dict(earlier)
+    largest `passages-at-most`."""
     sets = document.get("knowledge") or {}
     used = [
         sets[u]

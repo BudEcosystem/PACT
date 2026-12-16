@@ -398,35 +398,6 @@ def test_sampling_stays_while_thinking_unless_the_rows_model_ignores_it(
     assert line["kind"] == "left_out" and "emperature" in line["what"]
 
 
-def test_an_older_exports_x_bud_still_imports_and_p24_wins_when_both_are_there(
-    tmp_path: Path,
-):  # TC-RT-15
-    doc = {
-        **ORIGINAL,
-        "agents": {
-            "desk": {
-                **ORIGINAL["agents"]["desk"],
-                "settings": {"call-times-out-after": "45s"},
-                "x-bud": {
-                    "settings": {
-                        "stream": True,
-                        "timeout": 30,
-                        "logprobs": True,
-                        "tool_retry_limit": 4,
-                    }
-                },
-            }
-        },
-    }
-    s = bud.drafts(doc)["payload"]["agents"]["desk"]["settings"]
-    assert (s["timeout"], s["stream"], s["logprobs"], s["tool_retry_limit"]) == (
-        45,
-        True,
-        True,
-        4,
-    )
-
-
 def _act(*patterns: str) -> list:
     return [{"kind": "action", "patterns": list(patterns)}]
 

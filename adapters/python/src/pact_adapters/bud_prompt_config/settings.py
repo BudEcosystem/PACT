@@ -13,7 +13,7 @@ from typing import Any
 
 from .. import yes_no
 from ..resolve import _tokens
-from ._common import as_list, duration_seconds, note, said_yes, x_bud
+from ._common import as_list, duration_seconds, note, said_yes
 
 _GROUP = "Settings"
 
@@ -98,14 +98,9 @@ def settings_draft(
     """`{values, from_workspace, tool_choice, notes}` for one agent.
 
     `values` holds only what the workspace decides, plus `compaction`, which is always
-    written: with no context policy Bud must say `off`, because leaving it out compacts.
-
-    Two layers: the PACT fields (P24's among them), then an earlier export's `x-bud.settings`,
-    which fills only what they didn't set. A Compact at read from `when-full:` and the default
-    summary style count as unset there: that export wrote both beside its own value."""
+    written: with no context policy Bud must say `off`, because leaving it out compacts."""
     notes: list[dict[str, Any]] = []
     values: dict[str, Any] = {}
-    soft: set[str] = set()
     settings = agent.get("settings") or {}
     for pact, field in _DIRECT.items():
         if pact in settings:
@@ -126,7 +121,6 @@ def settings_draft(
     elif str(reasoning_level or "").lower() in ("careful", "deep"):
         values["reasoning"] = True
         values["reasoning_effort"] = "auto"
-        soft |= {"reasoning", "reasoning_effort"}
         notes.append(
             note(
                 "reasoning-from-needs",
@@ -218,11 +212,8 @@ def settings_draft(
                 "unit": "percent",
                 "value": pct if pct is not None else 80,
             }
-            soft.add("compact_at")
         style = _fold_style(policy.get("then"))
         values["fold_style"] = style or "briefing"
-        if style is None:
-            soft.add("fold_style")
         others = sorted(
             {
                 str(s.get("what"))
@@ -254,20 +245,6 @@ def settings_draft(
                 value=tool_choice,
             )
         )
-    earlier_settings = x_bud(agent).get("settings") or {}
-    for field, value in earlier_settings.items():
-        if field in SECTION_OF and (field not in values or field in soft):
-            values[field] = value
-    completion = earlier_settings.get("max_completion_tokens")
-    if (
-        isinstance(completion, int)
-        and not isinstance(completion, bool)
-        and completion > 0
-    ):
-        most = values.get("max_tokens")
-        values["max_tokens"] = (
-            min(most, completion) if isinstance(most, int) and most > 0 else completion
-        )
     from_workspace = [
         s
         for s in SECTION_ORDER
@@ -287,20 +264,10 @@ def settings_draft(
 
 def serving_draft(agent: Mapping[str, Any]) -> dict[str, Any]:
     """`serving:` as the agent's `{concurrency: [min, max], auto_scale, rate_limit_value}`, each only when
-    written; concurrency only with `runs-at-once-at-most:`. Else an earlier export's `x-bud`."""
+    written; concurrency only with `runs-at-once-at-most:`."""
     serving = agent.get("serving")
     if not isinstance(serving, Mapping):
-        earlier = x_bud(agent)
-        serving = {
-            k: v
-            for k, v in (
-                ("runs-at-once-at-most", (as_list(earlier.get("concurrency")) + [None, None])[1]),
-                ("kept-ready-for", (as_list(earlier.get("concurrency")) + [None])[0]),
-                ("grows-with-demand", earlier.get("auto-scale")),
-                ("runs-per-minute-at-most", earlier.get("rate-limit")),
-            )
-            if v is not None
-        }
+        return {}
     out: dict[str, Any] = {}
     try:
         if serving.get("runs-at-once-at-most") is not None:

@@ -564,7 +564,7 @@ def test_ports_become_trigger_and_channel_drafts():
                 "answers": "desk",
                 "category": "tickets",
                 "arrives-as": ["ticket.created"],
-                "x-bud": {"join": {"require_all": True}, "ttl_seconds": 60},
+                "conversation-ends-after": "60s",
             },
             "chat": {
                 "kind": "conversation",
@@ -578,7 +578,7 @@ def test_ports_become_trigger_and_channel_drafts():
     d = _draft(doc)
     assert d["triggers"]["tickets"]["arrives_as"] == ["ticket.created"]
     assert (
-        d["triggers"]["tickets"]["join"] == {"require_all": True}
+        d["triggers"]["tickets"]["join"] is None
         and d["triggers"]["tickets"]["ttl_seconds"] == 60
     )
     assert d["channels"] == {

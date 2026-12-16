@@ -5,14 +5,14 @@ only what the port says. A `same-conversation-when:` entry `event.<path>` is pas
 written: the host reads the grouping key from it.
 
 A trigger draft's `join` and `ttl_seconds` come from P24's `gathers:` and
-`conversation-ends-after:`, else from an earlier export's `x-bud`."""
+`conversation-ends-after:`."""
 
 from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Any
 
-from ._common import as_list, duration_seconds, x_bud
+from ._common import as_list, duration_seconds
 
 TRIGGER_KINDS = ("inbound-call", "event")
 CHANNEL_KINDS = ("conversation",)
@@ -27,7 +27,6 @@ def port_facts(document: Mapping[str, Any]) -> list[dict[str, Any]]:
     for key, port in (document.get("ports") or {}).items():
         if not isinstance(port, Mapping):
             continue
-        xb = x_bud(port)
         out.append(
             {
                 "key": key,
@@ -42,7 +41,6 @@ def port_facts(document: Mapping[str, Any]) -> list[dict[str, Any]]:
                 ],
                 "description": port.get("description"),
                 "alias": port.get("alias"),
-                "x_bud": xb or None,
             }
         )
     return out
@@ -71,7 +69,6 @@ def trigger_drafts(document: Mapping[str, Any], key: str) -> dict[str, Any]:
     for fact in port_facts(document):
         if key not in fact["answers"] or fact["kind"] not in TRIGGER_KINDS:
             continue
-        xb = fact["x_bud"] or {}
         port = ports.get(fact["key"]) if isinstance(ports.get(fact["key"]), Mapping) else {}
         ttl = _whole_seconds(port.get("conversation-ends-after"))
         join = _join(port.get("gathers"))
@@ -84,8 +81,8 @@ def trigger_drafts(document: Mapping[str, Any], key: str) -> dict[str, Any]:
             "arrives_as": fact["arrives_as"],
             "same_conversation_when": fact["same_conversation_when"],
             "reached_in": fact["reached_in"],
-            "join": join if join is not None else xb.get("join"),
-            "ttl_seconds": ttl if ttl is not None else xb.get("ttl_seconds"),
+            "join": join,
+            "ttl_seconds": ttl,
             "alias": fact["alias"],
         }
     return out
