@@ -28,13 +28,6 @@ from .models import WORDS_PER_TOKEN, catalogue_id_for, default_model, rows_by_na
 from .tools import CODE_INTERPRETER_DEFAULT
 
 #: The inverse of the §5.12 hook table, for interceptors.
-HOOK_MOMENTS = {
-    "pre_request": "step.message.before",
-    "pre_tool": "step.tool.before",
-    "post_tool": "step.tool.completed",
-    "post_request": "step.message.after",
-    "after_agent": "turn.message.after",
-}
 NATIVE_CAPABILITY = {
     "web_search": "web-search",
     "web_fetch": "web-fetch",
@@ -583,7 +576,7 @@ def _skill_bytes(skill: Mapping[str, Any]) -> tuple[dict[str, bytes], list[str]]
 
 
 def _policy_settings(
-    binding: Mapping[str, Any], say: Say, policy_label: str
+    binding: Mapping[str, Any], say: Say, policy_label: str, asks: "str | None" = None
 ) -> dict[str, Any]:
     out: dict[str, Any] = {}
     mode = {"active": "enforce", "shadow": "observe"}.get(
@@ -619,58 +612,71 @@ def _policy_settings(
         when.append(entry)
     if when:
         out["when"] = when
-    if binding.get("sticky_approval") is not None:
-        out["remember-approval"] = "yes" if binding.get("sticky_approval") else "no"
+    if asks:
+        out["asks"] = asks
     return out
 
 
-#: How each PII thing is named in an interceptor sentence.
+#: How each PII thing is named in a rule's `detects:` (P26).
 PII_WORDS = {
-    "card_number": "a card number",
-    "bank_account": "a bank account",
-    "email_address": "an email address",
-    "phone_number": "a phone number",
-    "social_security_number": "a social security number",
+    "card_number": "card number",
+    "bank_account": "bank account",
+    "email_address": "email address",
+    "phone_number": "phone number",
+    "social_security_number": "social security number",
 }
-_TOOL_MOMENTS = ("step.tool.before", "step.tool.completed")
 #: What a Bud approval policy says that PACT has no words for (Bud spec 035 §5.16).
 _APPROVAL_EXTRAS = ("roles", "ordered_tiers", "distinct_approvers", "store_content")
+#: Bud's guard types and P26 `runs-at:` words.
+GUARD_MOMENTS = {
+    "before_agent": "run-start",
+    "pre_request": "model-input",
+    "post_request": "model-output",
+    "pre_tool": "tool-call",
+    "post_tool": "tool-result",
+    "after_agent": "run-end",
+}
+#: Bud's verdicts and the P26 list each rule is written on.
+VERDICT_LISTS = {
+    "require_approval": "ask-a-person",
+    "deny": "refuse",
+    "notify": "tell-a-person",
+    "allow": "allow",
+    "transform": "hide-values",
+}
+#: Bud's conflict strategies and P26 `when-rules-conflict:` words.
+CONFLICT_WORDS = {
+    "deny_overrides": "deny-wins",
+    "priority_first_match": "highest-priority",
+    "allow_overrides": "allow-wins",
+    "most_specific_wins": "most-specific",
+}
+_DEFAULT_PRIORITY = 50
+_CALLER_BY_VOICE = "the-caller-by-voice"
 
 
-def _question(
-    qkey: str, binding: Mapping[str, Any], rules: list[Mapping[str, Any]], waits: bool
-) -> dict[str, Any]:
-    """The question a policy's rules put to a person: who answers, and, when somebody waits,
-    how long they have and what happens when nobody does."""
+def _question(binding: Mapping[str, Any]) -> dict[str, Any]:
+    """The escalation one agent's binding holds, as the question its `policy-settings` names
+    (P26): who answers, how many must agree, and whether a yes is remembered. The wait is not
+    carried, and silence is the runtime's (the question is named only by `asks:`)."""
     target = binding.get("escalation_target") or {}
-    asked_of = [str(e) for e in as_list(binding.get("approver_emails"))]
-    if target.get("include_invoker") or not asked_of:
-        asked_of.append("the-requester")
-    name = binding.get("policy_name") or qkey
+    name = binding.get("policy_name") or "the policy"
+    if binding.get("caller_by_voice"):
+        asked_of = [_CALLER_BY_VOICE]
+    else:
+        asked_of = [str(e) for e in as_list(binding.get("approver_emails"))]
+        if target.get("include_invoker") or not asked_of:
+            asked_of.append("the-requester")
     q: dict[str, Any] = {
-        "description": f"{'Approval' if waits else 'Notice'} for {name}.",
-        "says": "Approve this call?" if waits else "This happened.",
+        "description": f"Who approves for {name}.",
+        "says": "Approve this?",
         "answer": {"approved": "yes or no"},
         "asked-of": asked_of,
     }
-    if not waits:
-        return q
-    ttl = target.get("ttl_secs") or next(
-        (
-            (r.get("approval_policy") or {}).get("ttl_secs")
-            for r in rules
-            if (r.get("approval_policy") or {}).get("ttl_secs")
-        ),
-        None,
-    )
-    if ttl:
-        q["answer-within"] = f"{int(ttl)}s"
-    # Bud's `on_expiry` is `deny` unless a rule says otherwise, and PACT's word for it is
-    # `decline`; a question a rule waits on must say it (FRD §5.16).
-    q["if-nobody-answers"] = "decline"
     n = int(binding.get("min_approvals") or 1)
     if n > 1:
         q.update({"answered-by": "enough-of-them", "enough-is": n})
+    q["remember-approval"] = "yes" if binding.get("sticky_approval") else "no"
     return q
 
 
@@ -717,8 +723,8 @@ def _merge_into(files: dict[str, Any], path: str, new: dict[str, Any]) -> None:
 
 
 def _thing(check: Mapping[str, Any], files: dict[str, Any]) -> "str | None":
-    """What a content rule names: a PII thing's words, else a detector the runtime keeps
-    (written once, by its catalogue name only)."""
+    """What a detector check names in `detects:`: a PII thing's words, else a detector the
+    runtime keeps, written once by its catalogue name, kind and level (P26)."""
     pii = check.get("pii_entity") or _thing_of(str(check.get("ref_name") or ""))
     if pii in PII_WORDS:
         return PII_WORDS[str(pii)]
@@ -726,37 +732,32 @@ def _thing(check: Mapping[str, Any], files: dict[str, Any]) -> "str | None":
     if not name:
         return None
     key = _kebab(name)
-    files.setdefault(
-        f"detectors/{key}.yaml",
-        {
-            "description": f"{name}, as the runtime recognises it.",
-            "provided-by": "the-runtime",
-            "alias": name,
-        },
-    )
+    detector: dict[str, Any] = {
+        "description": f"{name}, as the runtime recognises it.",
+        "provided-by": "the-runtime",
+        "alias": name,
+    }
+    if check.get("ref_scanner"):
+        detector["scanner"] = str(check["ref_scanner"])
+    if check.get("ref_level") in ("probe", "rule"):
+        detector["level"] = str(check["ref_level"])
+    files.setdefault(f"detectors/{key}.yaml", detector)
     return key
 
 
-def _content_sentence(
-    verdict: str, thing: str, moment: str, because: str, ask_q: str, tell_q: str
-) -> "tuple[str, str] | None":
-    """`(sentence, power)` for a content rule at one moment, or `None` when PACT has none."""
-    why = because.replace('"', "'")
-    if verdict == "transform":
-        removed = thing[2:] if thing.startswith("a ") else thing[3:] if thing.startswith("an ") else thing
-        return f'replace anything that looks like {thing} with "[{removed} removed]"', "hide-values"
-    if verdict == "deny":
-        if moment in _TOOL_MOMENTS:
-            return (
-                f'if anything looks like {thing}, refuse the call and tell the model "{why}"',
-                "refuse-the-call",
-            )
-        return f'if anything looks like {thing}, stop and say "{why}"', "stop-the-run"
-    if verdict == "require_approval":
-        return f"if anything looks like {thing}, put {ask_q} to a person and wait", "ask-a-person"
-    if verdict == "notify":
-        return f"if anything looks like {thing}, put {tell_q} to a person and carry on", "tell-a-person"
-    return None
+def _question_file(files: dict[str, Any], pkey: str, question: dict[str, Any]) -> str:
+    """The question's name: one file per distinct escalation, shared by the agents that hold
+    the same one (`<policy>-approvers`, then `-2`, `-3`…)."""
+    n = 1
+    while True:
+        qkey = f"{pkey}-approvers" if n == 1 else f"{pkey}-approvers-{n}"
+        path = f"questions/{qkey}.yaml"
+        if path not in files:
+            files[path] = question
+            return qkey
+        if files[path] == question:
+            return qkey
+        n += 1
 
 
 def _governance(
@@ -770,180 +771,113 @@ def _governance(
     tool_names: Mapping[str, str],
     existing: "set[str] | None" = None,
 ) -> None:
-    """The bindings as P24 governance (Bud spec 035 §5.16, D-53): rules about calls in the
-    policy file (`ask-a-person`, `refuse`, `tell-a-person`), rules about what a message or an
-    answer carries as interceptor sentences, a preset (or a policy with no rule PACT can say)
-    as a policy the runtime keeps. What PACT can't say is a `not_carried` line."""
-    names = dict(tool_names)
+    """The bindings as P26 governance (Bud spec 035 §5.16): each Bud policy as one policy file
+    whose rules are written in the runtime's own words (name, `patterns:`, `detects:`,
+    `runs-at:`, `priority:`, `enabled:`), on the list of its verdict; each binding as the
+    agent's `policy-settings:` entry, its escalation as the question that entry `asks:`. A
+    preset is a policy the runtime keeps. What PACT can't say is a `not_carried` line."""
     policies: list[str] = [str(p) for p in as_list(agent.get("policy"))]
-    interceptors: list[str] = [str(i) for i in as_list(agent.get("interceptors"))]
     policy_settings: dict[str, Any] = {}
     for binding in bundle.get("bindings") or []:
         name = str(binding.get("policy_name") or "policy")
         mapped = (keys.get("governance") or {}).get(str(binding.get("policy_id"))) or {}
         pkey = str(mapped.get("key") or _kebab(name))
         entity = f"policies/{pkey}.yaml"
-        shared = name in every
         config = binding.get("config") or {}
         rules = [r for r in ((config.get("policy") or {}).get("rules")) or [] if isinstance(r, Mapping)]
-        ask_q, tell_q = f"{pkey}-approval", f"{pkey}-review"
-        asks: list[dict[str, Any]] = []
-        refuse: list[dict[str, Any]] = []
-        tell: list[dict[str, Any]] = []
-        content: dict[str, dict[str, Any]] = {}
+        description = str(binding["description"]) if binding.get("description") else None
+        lists: dict[str, list[dict[str, Any]]] = {}
         lost: list[str] = []
-        unmapped: list[str] = []
-        waits_on = []
+        escalates = False
         for rule in rules:
             label = str(rule.get("name") or rule.get("verdict") or "rule")
-            if rule.get("enabled") is False:
-                say("not_carried", "governance-rule-off", f"{name}: {label}", "It is switched off in Bud.",
-                    entity=entity)
-                continue
             verdict = str(rule.get("verdict") or "")
-            if verdict == "allow":
-                lost.append(f"{label} (Allow)")
+            field = VERDICT_LISTS.get(verdict)
+            if field is None:
+                lost.append(f"{label} ({verdict})")
                 continue
             ap = rule.get("approval_policy") or {}
             extras = [k for k in _APPROVAL_EXTRAS if ap.get(k)]
             if ap.get("on_expiry") == "safe_default":
                 extras.append("safe default when nobody answers")
+            if ap.get("ttl_secs"):
+                extras.append("its wait")
             if rule.get("require_ack"):
                 extras.append("acknowledgement")
+            if int(rule.get("min_approvals") or 1) > 1:
+                extras.append(f"its floor of {int(rule['min_approvals'])} approvals")
             if extras:
                 say("not_carried", "approval-extras", f"{name}: {label}'s {', '.join(extras)}",
-                    "PACT asks one question with one deadline; tiers, roles and safe defaults stay in Bud.",
-                    entity=entity)
-            applies = _applies_when(rule, say, name)
-            hooks = [str(g) for g in as_list(rule.get("guard_types"))] or ["pre_tool"]
-            for g in hooks:
-                if g not in HOOK_MOMENTS:
-                    lost.append(f"{label} ({g.replace('_', ' ')})")
-            because = str(rule.get("guidance") or label)
+                    "No Bud screen sets these; they stay in Bud.", entity=entity)
+            entry: dict[str, Any] = {"name": label}
+            patterns: list[str] = []
+            detects: list[str] = []
             for check in rule.get("checks") or []:
                 kind = check.get("kind")
                 if kind == "action":
-                    for pattern in as_list(check.get("patterns")):
-                        tool = names.get(str(pattern))
-                        if tool is None:
-                            unmapped.append(str(pattern))
-                            continue
-                        for hook in hooks:
-                            if hook not in ("pre_tool", "post_tool"):
-                                continue
-                            entry: dict[str, Any] = {"when": [{"tool": tool}], "because": because}
-                            if hook == "post_tool":
-                                entry["about"] = "what-it-answered"
-                            if applies:
-                                entry["applies-when"] = applies
-                            if verdict == "require_approval":
-                                asks.append({**entry, "question": ask_q})
-                                waits_on.append(rule)
-                            elif verdict == "deny":
-                                refuse.append(entry)
-                            elif verdict == "notify":
-                                tell.append({**entry, "question": tell_q})
-                            elif f"{label} ({verdict})" not in lost:
-                                lost.append(f"{label} ({verdict})")
+                    patterns += [str(p) for p in as_list(check.get("patterns")) if str(p) not in patterns]
                 elif kind == "detector":
                     thing = _thing(check, files)
                     if thing is None:
                         lost.append(f"{label} (a detector with no name)")
-                        continue
-                    for hook in hooks:
-                        moment = HOOK_MOMENTS.get(hook)
-                        said = _content_sentence(verdict, thing, moment, because, ask_q, tell_q) if moment else None
-                        if said is None:
-                            continue
-                        sentence, power = said
-                        if power == "ask-a-person":
-                            waits_on.append(rule)
-                        group = "hiding" if power == "hide-values" else moment.replace(".", "-")
-                        cond = json.dumps(applies, sort_keys=True)
-                        slot = content.setdefault(
-                            f"{group}|{cond}", {"when": [], "may": [], "rules": [], "applies-when": applies}
-                        )
-                        for field, value in (("when", moment), ("may", power), ("rules", sentence)):
-                            if value not in slot[field]:
-                                slot[field].append(value)
-                elif f"{label} ({kind})" not in lost:
+                    elif thing not in detects:
+                        detects.append(thing)
+                else:
                     lost.append(f"{label} ({kind})")
-        if (config.get("conflict_strategy") or "deny_overrides") != "deny_overrides" or any(
-            r.get("priority") for r in rules
-        ):
-            lost.append("rule order")
+            if not patterns and not detects:
+                continue
+            if patterns:
+                entry["patterns"] = patterns
+            if detects:
+                entry["detects"] = detects
+            hooks = [str(g) for g in as_list(rule.get("guard_types"))] or ["pre_tool"]
+            at = [GUARD_MOMENTS[g] for g in hooks if g in GUARD_MOMENTS]
+            for g in hooks:
+                if g not in GUARD_MOMENTS:
+                    lost.append(f"{label} ({g.replace('_', ' ')})")
+            if at and not (at == ["tool-call"] and not detects):
+                entry["runs-at"] = at
+            applies = _applies_when(rule, say, name)
+            if applies:
+                entry["applies-when"] = applies
+            if rule.get("guidance"):
+                entry["because"] = str(rule["guidance"])
+            priority = rule.get("priority")
+            if isinstance(priority, int) and priority != _DEFAULT_PRIORITY:
+                entry["priority"] = priority
+            if rule.get("enabled") is False:
+                entry["enabled"] = "no"
+            lists.setdefault(field, []).append(entry)
+            escalates = escalates or verdict == "require_approval"
         if config.get("domain_context_schema"):
             lost.append("its domain facts")
         if lost:
             say("not_carried", "governance-rules", f"{name}: {', '.join(lost)}",
                 "PACT has no words for these; Bud keeps them.", entity=entity)
-        if unmapped:
-            say("left_out", "approval-tool-not-exported", f"{name}: rules about {', '.join(sorted(set(unmapped)))}",
-                "No agent in this export has these tools.", entity=entity)
-
-        written: list[tuple[str, str]] = []
-        description = str(binding["description"]) if binding.get("description") else None
-        if asks or refuse or tell:
-            policy: dict[str, Any] = {}
+        if lists:
+            policy: dict[str, Any] = {"alias": name}
             if description:
                 policy["description"] = description
-            for field, value in (("ask-a-person", asks), ("refuse", refuse), ("tell-a-person", tell)):
-                if value:
-                    policy[field] = value
-            policy["alias"] = name
-            if shared:
-                policy["applies-to"] = "every-agent"
+            conflict = CONFLICT_WORDS.get(str(config.get("conflict_strategy") or ""))
+            if conflict and conflict != "deny-wins":
+                policy["when-rules-conflict"] = conflict
+            for field in VERDICT_LISTS.values():
+                if lists.get(field):
+                    policy[field] = lists[field]
             _merge_into(files, entity, policy)
-            written.append(("policy", pkey))
-        many = len(content) > 1
-        for slot_key, slot in content.items():
-            group = slot_key.split("|", 1)[0]
-            if group == "hiding":
-                ikey = pkey if not written else f"{pkey}-hiding"
-            else:
-                ikey = f"{pkey}-{group}"
-            if many and slot["applies-when"]:
-                ikey = f"{ikey}-{len([w for w in written if w[0] == 'interceptor']) + 1}"
-            icp: dict[str, Any] = {
-                "description": description or f"Imported from Bud policy {name}.",
-                "when": slot["when"],
-                "may": slot["may"],
-                "rules": slot["rules"],
-                "alias": name,
-            }
-            if slot["applies-when"]:
-                icp["applies-when"] = slot["applies-when"]
-            if shared:
-                icp["applies-to"] = "every-agent"
-            _merge_into(files, f"interceptors/{ikey}.yaml", icp)
-            written.append(("interceptor", ikey))
-        if not written:
+        else:
             # A preset, or a policy with no rule PACT can say: the runtime keeps it, by name.
-            policy = {"description": description or f"{name}, kept by the runtime.", "alias": name,
-                      "provided-by": "the-runtime"}
-            if binding.get("approver_emails") or (binding.get("escalation_target") or {}):
-                policy["asks"] = ask_q
-                files.setdefault(f"questions/{ask_q}.yaml", _question(ask_q, binding, rules, True))
-            if shared:
-                policy["applies-to"] = "every-agent"
-            files.setdefault(entity, policy)
-            written.append(("policy", pkey))
-        if waits_on:
-            files.setdefault(f"questions/{ask_q}.yaml", _question(ask_q, binding, waits_on, True))
-        if tell or any(tell_q in r for slot in content.values() for r in slot["rules"]):
-            files.setdefault(f"questions/{tell_q}.yaml", _question(tell_q, binding, rules, False))
-        ps = _policy_settings(binding, say, name)
-        for kind, key in written:
-            if not shared:
-                target = policies if kind == "policy" else interceptors
-                if key not in target:
-                    target.append(key)
-            if ps:
-                policy_settings[key] = ps
+            files.setdefault(entity, {"description": description or f"{name}, kept by the runtime.",
+                                      "alias": name, "provided-by": "the-runtime"})
+            escalates = bool(binding.get("approver_emails") or binding.get("escalation_target"))
+        asks = _question_file(files, pkey, _question(binding)) if escalates else None
+        if pkey not in policies:
+            policies.append(pkey)
+        ps = _policy_settings(binding, say, name, asks)
+        if ps:
+            policy_settings[pkey] = ps
     if policies:
         agent["policy"] = policies[0] if len(policies) == 1 else policies
-    if interceptors:
-        agent["interceptors"] = interceptors
     if policy_settings:
         agent["policy-settings"] = {**(agent.get("policy-settings") or {}), **policy_settings}
 

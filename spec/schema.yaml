@@ -1436,13 +1436,21 @@ groups:
           each `{fact, op, value}` or `{fact, presence}` in the runtime's own
           words. Leave it out for always. The facts and the comparisons are the
           runtime's: it takes those it knows and says which it does not.
-      remember-approval:
-        type: yes-no
+      asks:
+        # P26. Who is asked, how many must agree and whether a yes is
+        # remembered are facts about the agent a policy covers, not about the
+        # policy: two agents under one policy may route to different people.
+        # The question says them; this names the one for this agent.
+        type: text
+        names: questions
         surface: S-EXEC
         tier: expert
+        kernel-op: actor.person
         help: >
-          whether a person's yes is remembered for the same call later in the
-          conversation, so they are not asked again. Leave it out for no.
+          the question this agent's `ask-a-person:` rules under this policy put
+          to a person: who answers, how many must agree, whether a yes is
+          remembered. A rule that names its own `question:` keeps it. Leave it
+          out and the runtime asks whoever is running this.
 
   # P21. One condition on a run, in the runtime's own words.
   run-condition:
@@ -4265,6 +4273,24 @@ groups:
           the name the system that runs this gives the detector this file
           stands for in its own records, so the tree finds it again when it
           goes back there. PACT keeps it as written and resolves nothing by it.
+      scanner:
+        # P26. A runtime's catalogue groups what it recognises by kind, and two
+        # entries of different kinds may share a name.
+        type: text
+        surface: S-GOV
+        tier: expert
+        help: >
+          on a detector the runtime keeps, the kind of scanner it is in the
+          runtime's own catalogue (`pii`, `jailbreak`), so `alias:` finds the
+          right one. PACT keeps it as written.
+      level:
+        type: one-of
+        choices: [probe, rule]
+        surface: S-GOV
+        tier: expert
+        help: >
+          on a detector the runtime keeps, whether `alias:` names a whole probe
+          or one rule inside a probe, in a runtime whose catalogue has both.
       looks-like:
         type: list of text
         surface: S-GOV
@@ -5052,15 +5078,20 @@ groups:
           (`applies-to:`, each agent's `policy-settings:`) and writes no rules.
           PACT checks nothing inside it; a runtime with no policy by that name
           says so before the first run.
-      asks:
-        type: text
-        names: questions
+      when-rules-conflict:
+        # P26. Two rules can both match one call: one refuses it and another
+        # lets it through. Which one decides was the runtime's guess.
+        type: one-of
+        choices: [deny-wins, highest-priority, allow-wins, most-specific]
         surface: S-EXEC
         tier: expert
-        kernel-op: actor.person
         help: >
-          on a policy the runtime keeps, the question its rules put to a person
-          — who answers, how long they have, what happens when nobody does.
+          what decides when two of this policy's rules match the same moment.
+          `deny-wins`, what you get if you leave it out: a refusal beats an ask,
+          and an ask beats letting it through. `highest-priority`: the matching
+          rule with the highest `priority:` decides. `allow-wins`: an `allow:`
+          rule beats the others. `most-specific`: the rule that names the call
+          most narrowly decides.
       ask-a-person:
         type: list of group:question-rule
         surface: S-EXEC
@@ -5088,6 +5119,25 @@ groups:
           calls a person hears about while the run goes on. They are put the
           rule's question and nothing waits; a `no` from them stops the run from
           then on. For a person to decide first, use `ask-a-person:`.
+      allow:
+        # P26. A runtime that lets rules disagree needs to be told what is let
+        # through on purpose; without it the only words were the ones that stop
+        # something.
+        type: list of group:plain-rule
+        surface: S-EXEC
+        tier: expert
+        help: >
+          what is let through on purpose, even when another rule of this policy
+          would stop it — read with `when-rules-conflict:`.
+      hide-values:
+        # P26. The same power an interceptor's `may: [hide-values]` grants, on
+        # a policy rule, so one policy file can say all a runtime's policy says.
+        type: list of group:plain-rule
+        surface: S-EXEC
+        tier: expert
+        help: >
+          values hidden before they go further: what `detects:` finds is
+          replaced at the moments in `runs-at:`, and the run goes on.
 
   # `redaction` — the other half of what a policy used to hold — is no longer
   # here. It moved down beside `interceptor`, because it now takes that kind's
@@ -5108,7 +5158,6 @@ groups:
         # shape is discriminated by which keys are present — and deleting it from
         # all three rules of the worked example gave byte-identical gate output.
         type: list of group:when-this
-        required: yes
         surface: S-EXEC
         tier: core
         kernel-op: check.combine
@@ -5122,7 +5171,6 @@ groups:
           refused here rather than silently gating nothing.
       because:
         type: text
-        required: yes
         surface: S-GEN
         tier: core
         help: >
@@ -5130,7 +5178,6 @@ groups:
           asked, so write it for them.
       question:
         type: text
-        required: yes
         names: questions
         surface: S-EXEC
         tier: core
@@ -5148,19 +5195,65 @@ groups:
           ask only for the first N times this rule matches, counted per
           workspace — the user's "for the first N times". After that, no one is
           asked.
-      about:
-        # P24. A rule could only act before a call. What a tool hands back can
-        # be what needs a person — a record that turned out to be someone
-        # else's — and a call already made cannot be asked about first.
-        type: one-of
-        choices: [the-call, what-it-answered]
+      name:
+        # P26. A runtime lists, switches and orders rules by name.
+        type: text
         surface: S-EXEC
         tier: expert
         help: >
-          `the-call`, the default, acts before it is made. `what-it-answered`
-          lets it run and holds what came back: an ask keeps it from the model
-          until somebody says yes, a refusal never lets the model see it, and a
-          tell lets it through.
+          the rule's name, so a runtime can list it, switch it off and order it.
+          Unique within the file. Writing it makes this a rule a runtime
+          builds from its own words: it then names its calls with `patterns:`
+          or `detects:`.
+      patterns:
+        # P26. The runtime's own names for the calls a rule is about, written as
+        # its editor takes them. PACT checks none of them: they name the
+        # runtime's tools, not this workspace's.
+        type: list of text
+        surface: S-EXEC
+        tier: expert
+        help: >
+          the tool calls this rule is about, in the runtime's own words: a
+          tool's name, `*` for every call, or a name ending in `*` for every
+          name that starts that way. Only a call has a name, so these match at
+          `tool-call` and `tool-result` only.
+      detects:
+        # P26. A runtime's rule can look at what is said, not only at which
+        # call is made.
+        type: list of text
+        surface: S-EXEC
+        tier: expert
+        help: >
+          things this rule looks for in what passes at its moments: one of the
+          things PACT recognises (`card number`, `email address`, `phone
+          number`, `bank account`, `social security number`) or the name of a
+          `detectors:` entry.
+      runs-at:
+        # P26. Replaces `about:`, which could say only before or after a call.
+        type: list of one-of
+        choices: [run-start, model-input, model-output, tool-call, tool-result, run-end]
+        surface: S-EXEC
+        tier: expert
+        help: >
+          the moments this rule acts at: `run-start` (once, before any model
+          call), `model-input` (before each request to the model),
+          `model-output` (after each reply), `tool-call` (before a tool runs),
+          `tool-result` (after it runs, before the model sees it) and `run-end`
+          (once, after the agent finishes). Leave it out for `tool-call`; a rule
+          that only `detects:` writes it.
+      priority:
+        type: integer
+        at-least: 0
+        surface: S-EXEC
+        tier: expert
+        help: >
+          the order this rule is weighed in, higher first, read by
+          `when-rules-conflict: highest-priority`. Leave it out for 50.
+      enabled:
+        type: yes-no
+        surface: S-EXEC
+        tier: expert
+        help: whether the rule is on. Leave it out for yes.
       applies-when:
         # P24. The conditions a runtime writes on one rule of a policy, in its
         # own words — the same group `policy-settings.when` takes for a whole
@@ -5183,7 +5276,6 @@ groups:
     fields:
       when:
         type: list of group:when-this
-        required: yes
         surface: S-EXEC
         tier: core
         kernel-op: check.combine
@@ -5193,22 +5285,70 @@ groups:
           comparison to refuse only some of them. Every line must hold.
       because:
         type: text
-        required: yes
         surface: S-GEN
         tier: core
         help: >
           what the model is told instead — what it may not do, and what to do
           instead.
-      about:
-        type: one-of
-        choices: [the-call, what-it-answered]
+      name:
+        # P26. A runtime lists, switches and orders rules by name.
+        type: text
         surface: S-EXEC
         tier: expert
         help: >
-          `the-call`, the default, acts before it is made. `what-it-answered`
-          lets it run and holds what came back: an ask keeps it from the model
-          until somebody says yes, a refusal never lets the model see it, and a
-          tell lets it through.
+          the rule's name, so a runtime can list it, switch it off and order it.
+          Unique within the file. Writing it makes this a rule a runtime
+          builds from its own words: it then names its calls with `patterns:`
+          or `detects:`.
+      patterns:
+        # P26. The runtime's own names for the calls a rule is about, written as
+        # its editor takes them. PACT checks none of them: they name the
+        # runtime's tools, not this workspace's.
+        type: list of text
+        surface: S-EXEC
+        tier: expert
+        help: >
+          the tool calls this rule is about, in the runtime's own words: a
+          tool's name, `*` for every call, or a name ending in `*` for every
+          name that starts that way. Only a call has a name, so these match at
+          `tool-call` and `tool-result` only.
+      detects:
+        # P26. A runtime's rule can look at what is said, not only at which
+        # call is made.
+        type: list of text
+        surface: S-EXEC
+        tier: expert
+        help: >
+          things this rule looks for in what passes at its moments: one of the
+          things PACT recognises (`card number`, `email address`, `phone
+          number`, `bank account`, `social security number`) or the name of a
+          `detectors:` entry.
+      runs-at:
+        # P26. Replaces `about:`, which could say only before or after a call.
+        type: list of one-of
+        choices: [run-start, model-input, model-output, tool-call, tool-result, run-end]
+        surface: S-EXEC
+        tier: expert
+        help: >
+          the moments this rule acts at: `run-start` (once, before any model
+          call), `model-input` (before each request to the model),
+          `model-output` (after each reply), `tool-call` (before a tool runs),
+          `tool-result` (after it runs, before the model sees it) and `run-end`
+          (once, after the agent finishes). Leave it out for `tool-call`; a rule
+          that only `detects:` writes it.
+      priority:
+        type: integer
+        at-least: 0
+        surface: S-EXEC
+        tier: expert
+        help: >
+          the order this rule is weighed in, higher first, read by
+          `when-rules-conflict: highest-priority`. Leave it out for 50.
+      enabled:
+        type: yes-no
+        surface: S-EXEC
+        tier: expert
+        help: whether the rule is on. Leave it out for yes.
       applies-when:
         type: list of group:run-condition
         surface: S-EXEC
@@ -5218,6 +5358,93 @@ groups:
           in the runtime's own words — as `policy-settings` writes them. The
           same for every agent it covers; for one agent, use that agent's
           `policy-settings:`. Leave it out for always.
+
+  # P26. A rule nobody is asked about: let through (`allow:`) or hidden
+  # (`hide-values:`). The fields of a refusal, read the same way.
+  plain-rule:
+    describe: something a rule can have
+    fields:
+      when:
+        type: list of group:when-this
+        surface: S-EXEC
+        tier: core
+        kernel-op: check.combine
+        help: >
+          the calls this rule is about, written as an `ask-a-person:` rule's
+          `when:` is. Every line must hold.
+      because:
+        type: text
+        surface: S-GEN
+        tier: core
+        help: >
+          what the model is told when the rule acts, in one sentence.
+      name:
+        # P26. A runtime lists, switches and orders rules by name.
+        type: text
+        surface: S-EXEC
+        tier: expert
+        help: >
+          the rule's name, so a runtime can list it, switch it off and order it.
+          Unique within the file. Writing it makes this a rule a runtime
+          builds from its own words: it then names its calls with `patterns:`
+          or `detects:`.
+      patterns:
+        # P26. The runtime's own names for the calls a rule is about, written as
+        # its editor takes them. PACT checks none of them: they name the
+        # runtime's tools, not this workspace's.
+        type: list of text
+        surface: S-EXEC
+        tier: expert
+        help: >
+          the tool calls this rule is about, in the runtime's own words: a
+          tool's name, `*` for every call, or a name ending in `*` for every
+          name that starts that way. Only a call has a name, so these match at
+          `tool-call` and `tool-result` only.
+      detects:
+        # P26. A runtime's rule can look at what is said, not only at which
+        # call is made.
+        type: list of text
+        surface: S-EXEC
+        tier: expert
+        help: >
+          things this rule looks for in what passes at its moments: one of the
+          things PACT recognises (`card number`, `email address`, `phone
+          number`, `bank account`, `social security number`) or the name of a
+          `detectors:` entry.
+      runs-at:
+        # P26. Replaces `about:`, which could say only before or after a call.
+        type: list of one-of
+        choices: [run-start, model-input, model-output, tool-call, tool-result, run-end]
+        surface: S-EXEC
+        tier: expert
+        help: >
+          the moments this rule acts at: `run-start` (once, before any model
+          call), `model-input` (before each request to the model),
+          `model-output` (after each reply), `tool-call` (before a tool runs),
+          `tool-result` (after it runs, before the model sees it) and `run-end`
+          (once, after the agent finishes). Leave it out for `tool-call`; a rule
+          that only `detects:` writes it.
+      priority:
+        type: integer
+        at-least: 0
+        surface: S-EXEC
+        tier: expert
+        help: >
+          the order this rule is weighed in, higher first, read by
+          `when-rules-conflict: highest-priority`. Leave it out for 50.
+      enabled:
+        type: yes-no
+        surface: S-EXEC
+        tier: expert
+        help: whether the rule is on. Leave it out for yes.
+      applies-when:
+        type: list of group:run-condition
+        surface: S-EXEC
+        tier: expert
+        help: >
+          the conditions on the run under which this rule applies, every one,
+          in the runtime's own words — as `policy-settings` writes them. Leave
+          it out for always.
 
   # One condition, wherever a condition is written (02W §2.6): an approval
   # rule's `when:`, a routing rule's `when:`, a repeat's `until:` and a port's
@@ -5532,8 +5759,10 @@ groups:
           can, so this line is never left out — write the team or the person who
           really decides. Besides a person, team or channel (a channel is
           written with its `#`, quoted — `"#social-approvals"` — and anyone in
-          it may answer, and who did is recorded): `the-requester`; a binding to
-          a person or an outside contact (`steps.po.budget-owner`,
+          it may answer, and who did is recorded): `the-requester`;
+          `the-caller-by-voice`, the person on a voice call, who answers out
+          loud and alone (an agent with `voice:` only, and nobody else on the
+          list); a binding to a person or an outside contact (`steps.po.budget-owner`,
           `input.phone`); and, in a question a workflow asks, a port of this
           workspace, for an event, or `the-clock`, a time-only wait whose time
           is `answer-within:` and whose exit is `nobody-answered`. A list mixing
@@ -5573,6 +5802,16 @@ groups:
         summary: how many answers count as enough
         help: >
           with `answered-by: enough-of-them`, how many
+      remember-approval:
+        # P26. Moved here from `policy-settings` with the rest of who is asked
+        # and how: whether a yes is kept is part of the answer, not of the
+        # policy.
+        type: yes-no
+        surface: S-EXEC
+        tier: expert
+        help: >
+          whether a yes is remembered for the same call later in the
+          conversation, so the person is not asked again. Leave it out for no.
       asked-in:
         type: text
         surface: S-EXEC

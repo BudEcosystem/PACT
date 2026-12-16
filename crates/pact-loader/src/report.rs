@@ -649,8 +649,14 @@ pub(crate) fn asking_lines(
             let Some(rules) = entry.node.get(crate::approvals::ASK).and_then(Node::as_list) else {
                 continue;
             };
+            // P26: a rule that names no question puts the one this agent's
+            // `policy-settings:` names for the policy.
+            let asked = agent
+                .get("policy-settings")
+                .and_then(|s| s.get(key.as_str()))
+                .and_then(|e| named(e, "asks"));
             for rule in rules {
-                if let Some((name, span)) = named(rule, "question") {
+                if let Some((name, span)) = named(rule, "question").or_else(|| asked.clone()) {
                     // The action's own `takes:`, not `OPEN`. This is the park
                     // that stops money, and it was the one with no check.
                     found.push((

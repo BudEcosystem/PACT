@@ -111,8 +111,10 @@ cycle-limits.per-month	money | S-GOV | core | optional
 detector.alias	text | S-GOV | expert | optional
 detector.description	text | S-GEN | core | required
 detector.examples	list of text | S-GEN | expert | optional
+detector.level	one-of | S-GOV | expert | optional
 detector.looks-like	list of text | S-GOV | expert | optional
 detector.provided-by	one-of | S-GOV | expert | optional
+detector.scanner	text | S-GOV | expert | optional
 drift.at-most	percent | S-GOV | core | optional
 eval-rule.about	text | S-GOV | expert | optional
 eval-rule.because	text | S-GEN | core | optional
@@ -291,6 +293,15 @@ outcome.used-a-tool	text | S-CTRL | expert | optional
 ownership.locked	one-of | S-GOV | core | optional
 ownership.locked-until	moment | S-GOV | core | optional
 ownership.owned-by	text | S-GOV | core | optional
+plain-rule.applies-when	list of group:run-condition | S-EXEC | expert | optional
+plain-rule.because	text | S-GEN | core | optional
+plain-rule.detects	list of text | S-EXEC | expert | optional
+plain-rule.enabled	yes-no | S-EXEC | expert | optional
+plain-rule.name	text | S-EXEC | expert | optional
+plain-rule.patterns	list of text | S-EXEC | expert | optional
+plain-rule.priority	integer | S-EXEC | expert | optional
+plain-rule.runs-at	list of one-of | S-EXEC | expert | optional
+plain-rule.when	list of group:when-this | S-EXEC | core | optional
 plugin.applies-to	one-of | S-EXEC | expert | optional
 plugin.config	map of anything | S-EXEC | expert | optional
 plugin.description	text | S-GEN | core | required
@@ -298,18 +309,20 @@ plugin.if-it-cannot-be-loaded	one-of | S-GOV | core | optional
 plugin.implements	list of text | S-CAP | expert | optional
 plugin.package	text | S-EXEC | expert | required
 plugin.version	text | S-EXEC | expert | required
+policy-setting.asks	text | S-EXEC | expert | optional
 policy-setting.callers	list of one-of | S-EXEC | expert | optional
 policy-setting.mode	one-of | S-EXEC | expert | optional
-policy-setting.remember-approval	yes-no | S-EXEC | expert | optional
 policy-setting.when	list of group:run-condition | S-EXEC | expert | optional
 policy.alias	text | S-EXEC | expert | optional
+policy.allow	list of group:plain-rule | S-EXEC | expert | optional
 policy.applies-to	one-of | S-EXEC | core | optional
 policy.ask-a-person	list of group:question-rule | S-EXEC | core | optional
-policy.asks	text | S-EXEC | expert | optional
 policy.description	text | S-GEN | core | optional
+policy.hide-values	list of group:plain-rule | S-EXEC | expert | optional
 policy.provided-by	one-of | S-EXEC | expert | optional
 policy.refuse	list of group:refusal-rule | S-EXEC | core | optional
 policy.tell-a-person	list of group:question-rule | S-EXEC | core | optional
+policy.when-rules-conflict	one-of | S-EXEC | expert | optional
 port.accepts	map of answer-shape | S-CAP | core | optional
 port.alias	text | S-CAP | expert | optional
 port.answer-within	duration | S-GOV | core | optional
@@ -367,12 +380,17 @@ published.instructions	text | S-GEN | expert | optional
 published.server-version	text | S-GEN | expert | optional
 published.taken-at	text | S-GOV | expert | required
 published.tools	map of group:published-tool | S-CAP | expert | required
-question-rule.about	one-of | S-EXEC | expert | optional
 question-rule.applies-when	list of group:run-condition | S-EXEC | expert | optional
-question-rule.because	text | S-GEN | core | required
+question-rule.because	text | S-GEN | core | optional
+question-rule.detects	list of text | S-EXEC | expert | optional
+question-rule.enabled	yes-no | S-EXEC | expert | optional
 question-rule.first-times	integer | S-EXEC | core | optional
-question-rule.question	text | S-EXEC | core | required
-question-rule.when	list of group:when-this | S-EXEC | core | required
+question-rule.name	text | S-EXEC | expert | optional
+question-rule.patterns	list of text | S-EXEC | expert | optional
+question-rule.priority	integer | S-EXEC | expert | optional
+question-rule.question	text | S-EXEC | core | optional
+question-rule.runs-at	list of one-of | S-EXEC | expert | optional
+question-rule.when	list of group:when-this | S-EXEC | core | optional
 question.answer	map of answer-shape | S-EXEC | core | optional
 question.answer-within	moment | S-GOV | core | optional
 question.answered-by	one-of | S-EXEC | core | optional
@@ -388,6 +406,7 @@ question.needs-signature	yes-no | S-EXEC | core | optional
 question.not-the-same-as	list of text | S-EXEC | core | optional
 question.only-when	list of group:when-this | S-CTRL | core | optional
 question.ordered-by	text | S-CTRL | core | optional
+question.remember-approval	yes-no | S-EXEC | expert | optional
 question.reminds-at	list of group:reminder | S-EXEC | core | optional
 question.says	text | S-EXEC | core | optional
 question.shows	list of text | S-EXEC | core | optional
@@ -409,10 +428,15 @@ reaction.topic	text | S-EXEC | core | optional
 reaction.when-this	list of group:when-this | S-EXEC | core | optional
 redaction.description	text | S-GEN | core | optional
 redaction.hide	list of text | S-EXEC | core | required
-refusal-rule.about	one-of | S-EXEC | expert | optional
 refusal-rule.applies-when	list of group:run-condition | S-EXEC | expert | optional
-refusal-rule.because	text | S-GEN | core | required
-refusal-rule.when	list of group:when-this | S-EXEC | core | required
+refusal-rule.because	text | S-GEN | core | optional
+refusal-rule.detects	list of text | S-EXEC | expert | optional
+refusal-rule.enabled	yes-no | S-EXEC | expert | optional
+refusal-rule.name	text | S-EXEC | expert | optional
+refusal-rule.patterns	list of text | S-EXEC | expert | optional
+refusal-rule.priority	integer | S-EXEC | expert | optional
+refusal-rule.runs-at	list of one-of | S-EXEC | expert | optional
+refusal-rule.when	list of group:when-this | S-EXEC | core | optional
 release.asks	text | S-GOV | core | optional
 reminder.at	moment | S-GOV | core | required
 reminder.hands-over-to	list of text | S-EXEC | core | optional

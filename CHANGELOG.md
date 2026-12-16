@@ -3,6 +3,51 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-12 — P26: a policy a runtime can build from the file (15 December)
+
+A policy file could say only part of what a runtime's own policy holds: rules on a tool call that ask,
+refuse or tell. A runtime's policy also lets things through on purpose, hides values, acts at any
+moment of a run, looks for things in what is said, weighs its rules against each other and switches
+them off, and its escalation belongs to each agent it covers, not to the policy. A tree exported from
+such a runtime lost all of that, and the runtime could not build the policy again from the file.
+
+### What an author can write now
+
+- **`allow:` and `hide-values:`** beside `ask-a-person:`, `refuse:` and `tell-a-person:`, and
+  **`when-rules-conflict: deny-wins | highest-priority | allow-wins | most-specific`** on the policy.
+- **A rule in a runtime's own words**: `name:`, `patterns:` (the runtime's tool names, `*` and a
+  trailing `*` allowed, carried as written), `detects:` (a thing PACT recognises or a `detectors:`
+  entry), `runs-at: [run-start, model-input, model-output, tool-call, tool-result, run-end]`,
+  `priority:` (50 when unwritten) and `enabled:`.
+- **`policy-settings.<policy>.asks: <question>`**: who is asked, how many must agree and whether a
+  yes is remembered, for that agent. **`remember-approval:`** is now a question's line, and
+  **`asked-of: [the-caller-by-voice]`** names the person on a voice call.
+- **`scanner:` and `level: probe | rule`** on a detector the runtime keeps, so `alias:` finds the
+  right entry of a catalogue that has both.
+
+### What holds now
+
+- **Master's shape is unchanged.** A rule writing none of the new lines still needs `when:`,
+  `because:` and (to ask or tell) `question:` — held by `budrules.rs` instead of the schema, which is
+  why `schema-fields.txt` shows those three as optional. A rule in a runtime's words needs `patterns:`
+  or `detects:`, names calls only at `tool-call` / `tool-result`, writes `runs-at:` when it only
+  detects, and names no `question:` (`loader/a-rule-that-checks-nothing`,
+  `loader/patterns-outside-a-call`, `loader/detects-with-no-moment`,
+  `loader/a-question-on-a-runtime-rule`, `loader/two-rules-one-name`, `loader/not-a-detector`).
+- **`the-caller-by-voice` answers alone, once, on an agent with `voice:`**
+  (`loader/the-caller-with-company`, `loader/a-caller-with-no-voice`).
+- **A question named only by `policy-settings.<policy>.asks` leaves silence to the runtime**, as a
+  workflow stage's `nobody-answered:` exit does, so it needs no `if-nobody-answers:`.
+- **Removed, both branch-only (P21, P24):** a rule's `about:` (now `runs-at: [tool-result]`), a
+  policy's `asks:` (now each agent's `policy-settings.<policy>.asks`) and
+  `policy-settings.<policy>.remember-approval` (now the question's). The worked example's
+  `refund-desk` moved its `remember-approval: no` to `questions/is-this-ok.yaml`; that tree's digest
+  and golden document moved with it, and no other tree's did.
+- **The Bud adapter** builds each Bud policy from the file and writes each Bud policy back as one
+  policy file; patterns, detectors (by alias, scanner and level), stages, priorities and switched-off
+  rules make the round trip. The wait (`answer-within:`) and what silence does are Bud's and are
+  listed as Can't convert.
+
 ## 2026-12 — a turn can carry the file itself (12 December)
 
 A turn could attach only a run input by name, so a worked example that shows the model a picture or

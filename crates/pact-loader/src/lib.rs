@@ -172,6 +172,7 @@ pub mod picked;
 pub mod pins;
 pub mod plugins;
 pub mod policy;
+pub mod budrules;
 pub mod policysettings;
 pub mod ports;
 pub mod pots;

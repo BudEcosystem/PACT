@@ -482,7 +482,6 @@ def test_governance_sources_and_policy_settings():
                         "mode": "observe",
                         "callers": ["end-users", "events"],
                         "when": [{"fact": "channel", "op": "eq", "value": "slack"}],
-                        "remember-approval": "yes",
                     }
                 }
             },
@@ -512,6 +511,7 @@ def test_governance_sources_and_policy_settings():
                 "if-nobody-answers": "stop-and-say-so",
                 "answered-by": "enough-of-them",
                 "enough-is": 2,
+                "remember-approval": "yes",
             }
         },
         "interceptors": {
@@ -527,10 +527,8 @@ def test_governance_sources_and_policy_settings():
     approval = by_key["approvals"]
     rule = approval["config"]["policy"]["rules"][0]
     assert rule["verdict"] == "require_approval" and rule["guard_types"] == ["pre_tool"]
-    assert (
-        rule["approval_policy"] == {"on_expiry": "deny", "ttl_secs": 7200}
-        and rule["min_approvals"] == 2
-    )
+    # P26: the rule is created as Bud's editor creates one — one approval, no expiry, priority 50.
+    assert "approval_policy" not in rule and "min_approvals" not in rule and rule["priority"] == 50
     assert approval["binding"] == {
         "mode": "observe",
         "applies_to": ["end_user", "trigger"],
@@ -542,11 +540,13 @@ def test_governance_sources_and_policy_settings():
         hide["guard_types"] == ["pre_request"]
         and hide["checks"][0]["pii_entity"] == "card_number"
     )
-    assert "stop-and-say-so" in _rows(d)
+    # P26: the wait and what silence does are the loss table's Can't convert, not a note.
+    assert "stop-and-say-so" not in _rows(d)
     facts = bud.facts(doc)["payload"]["agents"]["desk"]["governance"]
     recipients = next(g for g in facts if g["key"] == "approvals")["recipients"]
     assert recipients == {
         "invoker": True,
+        "caller_by_voice": False,
         "names": ["lead@example.com"],
         "teams": [],
         "channels": ["#ops"],

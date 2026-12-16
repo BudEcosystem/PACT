@@ -440,6 +440,10 @@ fields:
     outcome: loss
     review_group: Governance
     review_line: Your own detectors
+  detector.level:
+    outcome: mapped
+    how: finds the Bud catalog probe or rule with alias and scanner (P26)
+    review_group: Governance
   detector.looks-like:
     outcome: loss
     review_group: Governance
@@ -447,6 +451,10 @@ fields:
   detector.provided-by:
     outcome: mapped
     how: a detector the runtime keeps becomes a detector check by its alias (P24)
+    review_group: Governance
+  detector.scanner:
+    outcome: mapped
+    how: finds the Bud catalog probe or rule with alias and level (P26)
     review_group: Governance
   drift.at-most:
     outcome: loss
@@ -1133,6 +1141,42 @@ fields:
     outcome: loss
     review_group: Whole workspace
     review_line: Owners and releases
+  plain-rule.applies-when:
+    outcome: mapped
+    how: the rule's conditions (P26)
+    review_group: Governance
+  plain-rule.because:
+    outcome: mapped
+    how: the rule's guidance (P26)
+    review_group: Governance
+  plain-rule.detects:
+    outcome: mapped
+    how: the rule's detector checks, found by alias, scanner and level (P26)
+    review_group: Governance
+  plain-rule.enabled:
+    outcome: mapped
+    how: the rule on or off (P26)
+    review_group: Governance
+  plain-rule.name:
+    outcome: mapped
+    how: the rule's name (P26)
+    review_group: Governance
+  plain-rule.patterns:
+    outcome: mapped
+    how: the rule's tool patterns, as written (P26)
+    review_group: Governance
+  plain-rule.priority:
+    outcome: mapped
+    how: the rule's priority; 50 when unwritten (P26)
+    review_group: Governance
+  plain-rule.runs-at:
+    outcome: mapped
+    how: the rule's Runs at (P26)
+    review_group: Governance
+  plain-rule.when:
+    outcome: mapped
+    how: the rule's action checks (P26)
+    review_group: Governance
   plugin.applies-to:
     outcome: loss
     review_group: Instructions
@@ -1161,17 +1205,17 @@ fields:
     outcome: loss
     review_group: Instructions
     review_line: Plugins
+  policy-setting.asks:
+    outcome: mapped
+    how: "the binding's Escalation (Routes to, Approvals, Allow always), from that question (P26)"
+    review_group: Governance
   policy-setting.callers:
     outcome: mapped
-    how: the binding's mode, Applies to and Allow always
+    how: the binding's mode and Applies to
     review_group: Governance
   policy-setting.mode:
     outcome: mapped
-    how: the binding's mode, Applies to and Allow always
-    review_group: Governance
-  policy-setting.remember-approval:
-    outcome: mapped
-    how: the binding's mode, Applies to and Allow always
+    how: the binding's mode and Applies to
     review_group: Governance
   policy-setting.when:
     outcome: mapped
@@ -1182,6 +1226,10 @@ fields:
     outcome: mapped
     how: names the Bud resource; ranks it first on re-import
     review_group: Whole workspace
+  policy.allow:
+    outcome: mapped
+    how: allow rules (P26)
+    review_group: Governance
   policy.applies-to:
     outcome: loss
     review_group: Governance
@@ -1190,15 +1238,14 @@ fields:
     outcome: mapped
     how: a synthesized policy; a covering deployed one is attached
     review_group: Governance
-  policy.asks:
-    outcome: mapped
-    how: the approvers of a policy the runtime keeps (P24)
-    review_group: Governance
   policy.description:
-    outcome: loss
-    how: "P24: the Bud module doesn't write this yet"
+    outcome: mapped
+    how: the Bud policy's description (P26)
     review_group: Governance
-    review_line: Policy description
+  policy.hide-values:
+    outcome: mapped
+    how: redact rules (P26)
+    review_group: Governance
   policy.provided-by:
     outcome: mapped
     how: a policy the runtime keeps is matched by its alias (P24)
@@ -1210,6 +1257,10 @@ fields:
   policy.tell-a-person:
     outcome: mapped
     how: notify rules on the call or its answer (P24)
+    review_group: Governance
+  policy.when-rules-conflict:
+    outcome: mapped
+    how: the policy's When rules conflict (P26)
     review_group: Governance
   port.accepts:
     outcome: loss
@@ -1434,40 +1485,60 @@ fields:
     outcome: loss
     review_group: Tools
     review_line: Tool snapshots and drift
-  question-rule.about:
-    outcome: mapped
-    how: Tool result (what-it-answered) or the call (P24)
-    review_group: Governance
   question-rule.applies-when:
     outcome: mapped
     how: the rule's conditions (P24)
     review_group: Governance
   question-rule.because:
-    outcome: loss
-    how: kept for export
+    outcome: mapped
+    how: the rule's guidance
     review_group: Governance
-    review_line: Rule file notes
+  question-rule.detects:
+    outcome: mapped
+    how: the rule's detector checks, found by alias, scanner and level (P26)
+    review_group: Governance
+  question-rule.enabled:
+    outcome: mapped
+    how: the rule on or off (P26)
+    review_group: Governance
   question-rule.first-times:
     outcome: loss
     review_group: Governance
     review_line: Approval amounts
+  question-rule.name:
+    outcome: mapped
+    how: the rule's name (P26)
+    review_group: Governance
+  question-rule.patterns:
+    outcome: mapped
+    how: the rule's tool patterns, as written (P26)
+    review_group: Governance
+  question-rule.priority:
+    outcome: mapped
+    how: the rule's priority; 50 when unwritten (P26)
+    review_group: Governance
   question-rule.question:
     outcome: mapped
     how: a synthesized policy; a covering deployed one is attached
+    review_group: Governance
+  question-rule.runs-at:
+    outcome: mapped
+    how: the rule's Runs at (P26)
     review_group: Governance
   question-rule.when:
     outcome: mapped
     how: a synthesized policy; a covering deployed one is attached
     review_group: Governance
   question.answer:
-    outcome: loss
-    how: only when an answer field isn't yes or no
+    outcome: mapped
+    how: a yes-or-no field is the approver's allow or deny; any other field is noted
     review_group: Governance
     review_line: Set-the-figure question
   question.answer-within:
-    outcome: mapped
-    how: a synthesized policy; a covering deployed one is attached
+    outcome: loss
+    how: "P26: no Bud screen sets the wait"
     review_group: Governance
+    review_line: Approval details
   question.answered-by:
     outcome: mapped
     how: a synthesized policy; a covering deployed one is attached
@@ -1502,10 +1573,10 @@ fields:
     review_group: Governance
     review_line: Escalation after the wait
   question.if-nobody-answers:
-    outcome: mapped
-    how: decline and stop-and-say-so deny the call
+    outcome: loss
+    how: "P26: no Bud screen sets what silence does"
     review_group: Governance
-    review_line: stop-and-say-so
+    review_line: Approval details
   question.needs-signature:
     outcome: loss
     review_group: Governance
@@ -1522,6 +1593,10 @@ fields:
     outcome: loss
     review_group: Governance
     review_line: Approval details
+  question.remember-approval:
+    outcome: mapped
+    how: the binding's Allow always (P26)
+    review_group: Governance
   question.reminds-at:
     outcome: loss
     review_group: Governance
@@ -1607,10 +1682,6 @@ fields:
     outcome: mapped
     how: a synthesized policy; a covering deployed one is attached
     review_group: Governance
-  refusal-rule.about:
-    outcome: mapped
-    how: Tool result (what-it-answered) or the call (P24)
-    review_group: Governance
   refusal-rule.applies-when:
     outcome: mapped
     how: the rule's conditions (P24)
@@ -1618,6 +1689,30 @@ fields:
   refusal-rule.because:
     outcome: mapped
     how: the deny rule's guidance (P24)
+    review_group: Governance
+  refusal-rule.detects:
+    outcome: mapped
+    how: the rule's detector checks, found by alias, scanner and level (P26)
+    review_group: Governance
+  refusal-rule.enabled:
+    outcome: mapped
+    how: the rule on or off (P26)
+    review_group: Governance
+  refusal-rule.name:
+    outcome: mapped
+    how: the rule's name (P26)
+    review_group: Governance
+  refusal-rule.patterns:
+    outcome: mapped
+    how: the rule's tool patterns, as written (P26)
+    review_group: Governance
+  refusal-rule.priority:
+    outcome: mapped
+    how: the rule's priority; 50 when unwritten (P26)
+    review_group: Governance
+  refusal-rule.runs-at:
+    outcome: mapped
+    how: the rule's Runs at (P26)
     review_group: Governance
   refusal-rule.when:
     outcome: mapped

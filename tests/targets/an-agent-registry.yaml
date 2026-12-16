@@ -44,7 +44,7 @@ fields:
   policy-setting.mode: {outcome: carried, how: the binding's mode}
   policy-setting.callers: {outcome: mapped, how: applies to}
   policy-setting.when: {outcome: mapped, how: applies when}
-  policy-setting.remember-approval: {outcome: mapped, how: allow always}
+  policy-setting.asks: {outcome: mapped, how: the binding's escalation question}
   run-condition.fact: {outcome: mapped, how: the condition's key}
   run-condition.op: {outcome: carried, how: the condition's operator}
   run-condition.value: {outcome: carried, how: the condition's value}
@@ -93,6 +93,7 @@ fields:
   question.answer-within: {outcome: mapped, how: the wait}
   question.if-nobody-answers: {outcome: mapped, how: on expiry}
   question.escalates-to: {outcome: loss, how: no escalation}
+  question.remember-approval: {outcome: mapped, how: allow always}
   interceptor.description: {outcome: carried, how: the policy's description}
   interceptor.applies-to: {outcome: mapped, how: bound on every agent}
   interceptor.when: {outcome: mapped, how: hooks}

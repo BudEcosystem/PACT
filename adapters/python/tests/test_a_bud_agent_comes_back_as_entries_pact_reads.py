@@ -154,25 +154,26 @@ def test_settings_and_the_model_carry_their_aliases():
 def test_policy_settings_leave_out_conditions_on_bud_ids():
     p = _payload([_bundle()], {"document": ORIGINAL, "keys": {}})
     agent = p["files"]["agents/desk.yaml"]
+    # P26: the binding's escalation is the question its settings name.
     assert agent["policy-settings"]["approvals"] == {
         "mode": "observe",
         "callers": ["end-users"],
         "when": [{"fact": "channel", "op": "eq", "value": "slack"}],
-        "remember-approval": "yes",
+        "asks": "approvals-approvers",
     }
+    assert p["files"]["questions/approvals-approvers.yaml"]["remember-approval"] == "yes"
+    assert p["files"]["questions/approvals-approvers.yaml"]["asked-of"] == ["lead@example.com", "the-requester"]
     assert "x-bud" not in agent
     assert any(
         line["row"] == "bud-id-condition" and line["kind"] == "left_out" and "project_id" in line["what"]
         for line in p["not_carried"]
     )
-    assert p["files"]["policies/approvals.yaml"]["ask-a-person"][0]["when"] == [
-        {"tool": "zendesk/reply"}
-    ]
-    q = p["files"]["questions/approvals-approval.yaml"]
-    assert (
-        q["asked-of"] == ["lead@example.com", "the-requester"]
-        and q["answer-within"] == "600s"
-    )
+    # P26: the rule names its calls with Bud's own patterns, as written.
+    assert p["files"]["policies/approvals.yaml"]["ask-a-person"][0]["patterns"] == ["zendesk__reply"]
+    # P26: the wait is not carried; silence is the runtime's, so the question writes neither.
+    q = p["files"]["questions/approvals-approvers.yaml"]
+    assert q["asked-of"] == ["lead@example.com", "the-requester"]
+    assert "answer-within" not in q and "if-nobody-answers" not in q
 
 
 def test_a_skill_keeps_its_bytes_but_two_frontmatter_edits():
@@ -234,13 +235,14 @@ def test_a_bud_agent_as_bud_keeps_it_still_writes_a_tree_the_loader_reads_clean(
     agent = p["files"]["agents/desk.yaml"]
     assert "instructions" not in agent
     assert "gone" not in agent.get("uses", []) and "extras" in agent["uses"]
-    # P24: a preset is a policy the runtime keeps, by name, and its settings name it.
+    # P24: a preset is a policy the runtime keeps, by name, and its settings name it; P26: the
+    # settings name its escalation as well.
     assert agent["policy-settings"]["tool-escalation"]["mode"] == "observe"
+    assert agent["policy-settings"]["tool-escalation"]["asks"] == "tool-escalation-approvers"
     assert p["files"]["policies/tool-escalation.yaml"] == {
         "description": "tool-escalation, kept by the runtime.",
         "alias": "tool-escalation",
         "provided-by": "the-runtime",
-        "asks": "tool-escalation-approval",
     }
     assert "tool-escalation" in agent["policy"] and "x-bud" not in agent
     assert any(line["row"] == "skill-unreadable" and line["entity"] == "skills/gone" for line in p["not_carried"])

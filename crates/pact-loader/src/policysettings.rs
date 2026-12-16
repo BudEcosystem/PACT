@@ -1,10 +1,10 @@
 //! **How a rule file is applied to one agent** (P21).
 //!
 //! A policy and an interceptor say WHAT they hold. How hard (`mode:`), for
-//! whose runs (`callers:`), under which conditions (`when:`) and whether a
-//! person's yes is remembered (`remember-approval:`) is a fact about the agent
-//! they cover, so it is written on the agent: `policy-settings:`, keyed by the
-//! rule file's name.
+//! whose runs (`callers:`), under which conditions (`when:`) and which question
+//! its rules put to a person (`asks:`, P26) is a fact about the agent they
+//! cover, so it is written on the agent: `policy-settings:`, keyed by the rule
+//! file's name.
 //!
 //! `key-names: [policies, interceptors]` holds each key to a file that exists.
 //! What it cannot hold is whether that file covers THIS agent, which is a fact

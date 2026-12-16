@@ -1968,6 +1968,9 @@ fn validate_leaving_out(
         // P24: a policy or a detector the runtime keeps writes nothing the
         // runtime keeps, and one in this file writes nothing only it reads.
         pact_loader::runtimekept::check(root, &mut diags);
+        // P26: a policy rule written in a runtime's own words, held line against
+        // line; master's shape keeps its three required lines.
+        pact_loader::budrules::check(root, &mut diags);
         // P24: how an agent is served, held line against line; a tidying step
         // that folds nothing; and a rule about one line, held to the lines an
         // agent says it answers with or is sent.

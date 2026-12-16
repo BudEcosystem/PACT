@@ -957,14 +957,11 @@ def test_a_policys_description_is_its_own_line_and_the_interceptors(tmp_path: Pa
         "tools": [{"name": "update", "bud_tool_name": "crm__update"}],
     }
     payload = _export([_bundle(bindings=[binding], connections=[connection])])
-    assert (
-        payload["files"]["policies/careful.yaml"]["description"]
-        == "Ask before changing a customer."
-    )
-    assert (
-        payload["files"]["interceptors/careful-hiding.yaml"]["description"]
-        == "Ask before changing a customer."
-    )
+    policy = payload["files"]["policies/careful.yaml"]
+    assert policy["description"] == "Ask before changing a customer."
+    # P26: one Bud policy is one policy file; its Redact rule is on `hide-values:`, not an interceptor.
+    assert policy["hide-values"] == [{"name": "hide", "detects": ["email address"], "runs-at": ["model-input"]}]
+    assert not any(k.startswith("interceptors/") for k in payload["files"])
     errors, _ = _tree(tmp_path / "tree", payload)
     assert errors == []
 
@@ -1131,23 +1128,19 @@ def test_knowledge_skill_and_governance_lines():
         rows["skill-frontmatter"]["kind"] == "moved"
         and "version, core" in rows["skill-frontmatter"]["what"]
     )
-    assert (
-        rows["approval-tool-not-exported"]["kind"] == "left_out"
-        and "gone__tool" in rows["approval-tool-not-exported"]["what"]
-    )
-    assert (
-        rows["governance-rules"]["kind"] == "not_carried"
-        and "block-refunds" in rows["governance-rules"]["what"]
-    )
+    # P26: a rule's patterns are Bud's own words, carried as written whatever the agent has,
+    # and an Allow rule is on `allow:`.
+    assert "approval-tool-not-exported" not in rows and "governance-rules" not in rows
+    careful = payload["files"]["policies/careful.yaml"]
+    assert careful["ask-a-person"] == [{"name": "ask", "patterns": ["gone__tool"]}]
+    assert careful["allow"] == [{"name": "block-refunds", "patterns": ["gone__tool"]}]
     assert (
         rows["bud-id-condition"]["kind"] == "left_out"
         and "connection_id" in rows["bud-id-condition"]["what"]
     )
-    # P24: a preset, and a policy left with no rule PACT can say, are kept by the runtime by name,
-    # and their settings name them.
-    for key in ("careful", "preset"):
-        policy = payload["files"][f"policies/{key}.yaml"]
-        assert (policy["provided-by"], policy["alias"]) == ("the-runtime", key)
+    # P24: a preset is kept by the runtime by name, and its settings name it.
+    policy = payload["files"]["policies/preset.yaml"]
+    assert (policy["provided-by"], policy["alias"]) == ("the-runtime", "preset")
     agent = payload["files"]["agents/desk.yaml"]
     assert set(agent["policy-settings"]) >= {"careful", "preset"}
 

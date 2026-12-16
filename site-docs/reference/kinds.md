@@ -1,11 +1,11 @@
-# The 84 kinds
+# The 85 kinds
 
 Generated from `spec/schema.yaml`. Every kind, what it is for, and how
 many fields it has. You do not need to learn these — `pact check` names the
 right one when you need it.
 
 
-**84 kinds.** A kind is a *shape a document can take*, not a file you must
+**85 kinds.** A kind is a *shape a document can take*, not a file you must
 write: most workspaces use a dozen.
 
 
@@ -64,12 +64,13 @@ write: most workspaces use a dozen.
 |---|---:|---|
 | `credential-reference` | 1 | `by-reference` |
 | `interceptor` | 8 | `description`, `when`, `applies-to`, `may`, `rules` |
-| `policy` | 8 | `description`, `applies-to`, `ask-a-person`, `refuse`, `tell-a-person` |
-| `question` | 20 | `description`, `says`, `answer`, `shows`, `asked-of` |
-| `question-rule` | 6 | `when`, `because`, `question`, `first-times` |
-| `refusal-rule` | 4 | `when`, `because` |
+| `policy` | 10 | `description`, `applies-to`, `ask-a-person`, `refuse`, `tell-a-person` |
+| `question` | 21 | `description`, `says`, `answer`, `shows`, `asked-of` |
+| `question-rule` | 11 | `when`, `because`, `question`, `first-times` |
+| `refusal-rule` | 9 | `when`, `because` |
+| `plain-rule` | 9 | `when`, `because` |
 | `redaction` | 2 | `description`, `hide` |
-| `detector` | 5 | `description` |
+| `detector` | 7 | `description` |
 
 ## Limits and models
 

@@ -70,15 +70,18 @@ pub fn check(document: &Node, diags: &mut Diagnostics) {
     }
 }
 
-/// The three lists of rules about a call (P24): a person asked first, a call
-/// never made, a person told while the run goes on.
+/// The lists of rules a policy writes (P24, P26): a person asked first, a call
+/// never made, a person told while the run goes on, something let through on
+/// purpose, and values hidden.
 pub const ASK: &str = "ask-a-person";
 pub const REFUSE: &str = "refuse";
 pub const TELL: &str = "tell-a-person";
-pub const CALL_RULES: [&str; 3] = [ASK, REFUSE, TELL];
+pub const ALLOW: &str = "allow";
+pub const HIDE: &str = "hide-values";
+pub const CALL_RULES: [&str; 5] = [ASK, REFUSE, TELL, ALLOW, HIDE];
 
-/// Every rule a policy writes about a call, with the list it is on. Each one
-/// names a call the same way, so every check on that naming reads all three.
+/// Every rule a policy writes, with the list it is on. Each one names a call
+/// the same way, so every check on that naming reads all of them.
 pub fn call_rules(policy: &Node) -> Vec<(&'static str, &Node)> {
     CALL_RULES
         .iter()
@@ -93,12 +96,13 @@ pub fn call_rules(policy: &Node) -> Vec<(&'static str, &Node)> {
         .collect()
 }
 
-/// Whether a rule acts before its call is made: `about: the-call`, or no
-/// `about:` line.
+/// Whether a rule acts before its call is made: no `runs-at:` line (P26), or
+/// one that names `tool-call`.
 pub fn about_the_call(rule: &Node) -> bool {
-    rule.get("about")
-        .and_then(Node::as_str)
-        .is_none_or(|a| a.trim() != "what-it-answered")
+    match rule.get("runs-at").and_then(Node::as_list) {
+        None => true,
+        Some(at) => at.iter().any(|m| m.as_str().map(str::trim) == Some("tool-call")),
+    }
 }
 
 /// The tools whose `connect:` names one of the runtime's own tools (P20): the

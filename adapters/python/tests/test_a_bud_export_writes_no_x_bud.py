@@ -461,23 +461,39 @@ def test_bud_governance_comes_out_as_p24_and_back_as_the_same_rules(tmp_path: Pa
     p = _payload([b], None)
     f = p["files"]
     pol = f["policies/desk-rules.yaml"]
-    assert pol["refuse"] == [{"when": [{"tool": "zendesk/reply"}], "because": "Replies go out through the desk.",
-                              "applies-when": [{"fact": "channel", "op": "is", "value": "slack"}]}]
-    assert pol["tell-a-person"][0]["question"] == "desk-rules-review"
-    assert {"tool": "desk-web-search"} in [w for r in pol["ask-a-person"] for w in r["when"]]
-    assert any(r.get("about") == "what-it-answered" for r in pol["ask-a-person"])
+    # P26: one Bud policy is one file; each rule on its verdict's list, in the runtime's own words.
+    assert pol["refuse"] == [
+        {"name": "no-reply-on-slack", "patterns": ["zendesk__reply"],
+         "applies-when": [{"fact": "channel", "op": "is", "value": "slack"}], "because": "Replies go out through the desk."},
+        {"name": "no-injection", "detects": ["prompt-injection"], "runs-at": ["model-input"],
+         "because": "That looks like a takeover."},
+        {"name": "card-in-calls", "detects": ["card number"], "runs-at": ["tool-call"], "because": "No card numbers."},
+        {"name": "off", "patterns": ["zendesk__reply"], "enabled": "no"},
+    ]
+    assert pol["tell-a-person"] == [{"name": "tell-replies", "patterns": ["zendesk__reply"]}]
+    assert pol["ask-a-person"] == [
+        {"name": "review-answers", "patterns": ["zendesk__reply"], "runs-at": ["tool-result"],
+         "because": "Check the reply before it goes."},
+        {"name": "search-needs-yes", "patterns": ["web_search"]},
+        {"name": "ask-on-ssn", "detects": ["social security number"], "runs-at": ["model-output"]},
+    ]
+    assert pol["allow"] == [{"name": "exempt", "patterns": ["zendesk__reply"]}]
+    assert f["policies/pii-shadow.yaml"]["hide-values"] == [
+        {"name": "hide-email", "detects": ["email address"], "runs-at": ["tool-result", "run-end"]}]
     assert f["policies/tool-escalation.yaml"]["provided-by"] == "the-runtime"
     assert f["detectors/prompt-injection.yaml"] == {
         "description": "Prompt injection, as the runtime recognises it.", "provided-by": "the-runtime",
         "alias": "Prompt injection"}
-    assert f["interceptors/desk-rules-step-tool-before.yaml"]["may"] == ["refuse-the-call"]
-    assert f["interceptors/pii-shadow.yaml"]["when"] == ["step.tool.completed", "turn.message.after"]
+    assert not any(k.startswith("interceptors/") for k in f)
     agent = f["agents/desk.yaml"]
-    assert agent["policy"] == ["desk-rules", "tool-escalation"]
-    assert agent["policy-settings"]["pii-shadow"]["mode"] == "observe"
+    assert agent["policy"] == ["desk-rules", "tool-escalation", "pii-shadow"]
+    settings = agent["policy-settings"]
+    assert settings["pii-shadow"]["mode"] == "observe" and "asks" not in settings["pii-shadow"]
+    assert settings["desk-rules"]["asks"] == "desk-rules-approvers"
+    assert f["questions/desk-rules-approvers.yaml"]["asked-of"] == ["lead@example.com"]
+    assert settings["tool-escalation"]["asks"] == "tool-escalation-approvers"
     rows = {n["row"] for n in p["not_carried"]}
-    assert {"governance-rule-off", "governance-rules"} <= rows
-    assert "card number" in " ".join(f["interceptors/desk-rules-step-tool-before.yaml"]["rules"])
+    assert not {"governance-rule-off", "governance-rules"} & rows
 
     doc = _write(tmp_path / "w", p)
     assert _check(tmp_path / "w") == []
@@ -485,19 +501,18 @@ def test_bud_governance_comes_out_as_p24_and_back_as_the_same_rules(tmp_path: Pa
     facts = {g["key"]: g for g in bud.facts(doc)["payload"]["agents"]["desk"]["governance"]}
     back = {(r["verdict"], tuple(r["guard_types"])) for g in drafts.values() for r in g["config"]["policy"]["rules"]}
     assert back >= {("deny", ("pre_tool",)), ("notify", ("pre_tool",)), ("require_approval", ("post_tool",)),
-                    ("deny", ("pre_request",)), ("require_approval", ("post_request",)),
+                    ("deny", ("pre_request",)), ("require_approval", ("post_request",)), ("allow", ("pre_tool",)),
                     ("transform", ("post_tool", "after_agent"))}
-    deny = next(r for r in drafts["desk-rules"]["config"]["policy"]["rules"] if r["verdict"] == "deny")
-    assert deny["conditions"] == [{"key": "bud.channel", "op": "is", "value": "slack"}]
-    injection = drafts["desk-rules-step-message-before"]["config"]["policy"]["rules"][0]
-    assert injection["checks"] == [{"kind": "detector", "ref": None, "detector_alias": "Prompt injection"}]
+    desk = {r["name"]: r for r in drafts["desk-rules"]["config"]["policy"]["rules"]}
+    assert desk["no-reply-on-slack"]["conditions"] == [{"key": "bud.channel", "op": "is", "value": "slack"}]
+    assert desk["no-injection"]["checks"] == [{"kind": "detector", "ref": None, "detector_alias": "Prompt injection"}]
+    assert desk["off"]["enabled"] is False and desk["exempt"]["verdict"] == "allow"
     assert facts["tool-escalation"]["provided_by"] == "the-runtime"
     assert drafts["pii-shadow"]["binding"]["mode"] == "observe"
-    desk = drafts["desk-rules"]["config"]["policy"]["rules"]
-    patterns = {p for r in desk for c in r["checks"] if c["kind"] == "action" for p in c["patterns"]}
+    patterns = {p for r in desk.values() for c in r["checks"] if c["kind"] == "action" for p in c["patterns"]}
     assert "web_search" in patterns and "desk-web-search" not in patterns
-    review = next(r for r in desk if r["verdict"] == "require_approval" and r["guard_types"] == ["post_tool"])
-    assert review["guidance"] == "Check the reply before it goes."
+    assert desk["review-answers"]["guidance"] == "Check the reply before it goes."
+    assert facts["desk-rules"]["recipients"]["names"] == ["lead@example.com"]
 
 
 def test_a_policy_shared_by_two_agents_is_one_file_with_both_their_tools():  # TC-EXPORT-28
@@ -509,8 +524,11 @@ def test_a_policy_shared_by_two_agents_is_one_file_with_both_their_tools():  # T
                   connections=[{"slug": "crm", "name": "CRM", "description": "Customers",
                                 "tools": [{"name": "update", "bud_tool_name": "crm__update"}]}])
     p = _payload([one, two], None)
-    tools = sorted(w["tool"] for r in p["files"]["policies/shared.yaml"]["ask-a-person"] for w in r["when"])
-    assert tools == ["crm/update", "zendesk/reply"]
+    # P26: the patterns are Bud's own words, one file for the whole team.
+    assert p["files"]["policies/shared.yaml"]["ask-a-person"] == [
+        {"name": "ask", "patterns": ["zendesk__reply", "crm__update"]}]
+    for agent in ("desk", "mate"):
+        assert "shared" in p["files"][f"agents/{agent}.yaml"]["policy"]
 
 
 def test_a_re_export_writes_over_the_native_tool_it_was_imported_from():  # TC-EXPORT-30
@@ -532,7 +550,7 @@ def test_a_re_export_writes_over_the_native_tool_it_was_imported_from():  # TC-E
         "web-search", {"max-results": 3}, "The desk's web search.")
     uses = f["agents/desk.yaml"]["uses"]
     assert uses.count("web") == 1 and "desk-web-search" not in uses
-    assert {"tool": "web"} in [w for r in f["policies/web-rules.yaml"]["ask-a-person"] for w in r["when"]]
+    assert f["policies/web-rules.yaml"]["ask-a-person"] == [{"name": "ask", "patterns": ["web_search"]}]
 
     fresh = _payload([b], None)["files"]
     assert "tools/desk-web-search.yaml" in fresh

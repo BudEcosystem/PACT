@@ -15,8 +15,7 @@
 //!
 //! | Rule | Fires when |
 //! |---|---|
-//! | `loader/rules-the-runtime-keeps` | a policy says `provided-by: the-runtime` and writes `ask-a-person:`, `refuse:` or `tell-a-person:` |
-//! | `loader/a-line-only-the-runtime-reads` | `asks:` on a policy whose rules are in the file |
+//! | `loader/rules-the-runtime-keeps` | a policy says `provided-by: the-runtime` and writes `ask-a-person:`, `refuse:`, `tell-a-person:`, `allow:` or `hide-values:` |
 //! | `loader/patterns-the-runtime-keeps` | a detector says `provided-by: the-runtime` and writes `looks-like:` |
 //! | `loader/a-detector-that-recognises-nothing` | a detector writes no `looks-like:` and does not say `provided-by: the-runtime` |
 
@@ -82,18 +81,6 @@ fn policy(name: &str, node: &Node, map: &Map, diags: &mut Diagnostics) {
                     .to_string(),
             ));
         }
-    } else if let Some(asks) = map.get("asks") {
-        diags.push(Diagnostic::error(
-            "loader/a-line-only-the-runtime-reads",
-            asks.key_span.clone(),
-            format!(
-                "'{name}' writes `asks:`, which only a policy the runtime keeps reads — the rules \
-                 in this file each name their own `question:`, so this line is read by nothing."
-            ),
-            "Delete `asks:` and name the question on each rule — or, if the system that runs \
-             this keeps these rules, write `provided-by: the-runtime` with its `alias:`."
-                .to_string(),
-        ));
     }
 }
 

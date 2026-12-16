@@ -2273,9 +2273,11 @@ def questions_for(
 
 
 def _about_of(raw: Mapping[str, Any]) -> str:
-    """A rule's `about:` (P24): `what-it-answered`, or `the-call` when unwritten."""
-    said = str(raw.get("about") or "").strip()
-    return WHAT_IT_ANSWERED if said == WHAT_IT_ANSWERED else THE_CALL
+    """When a rule acts (P26 `runs-at:`): `what-it-answered` for a rule that runs at
+    `tool-result` and not at `tool-call`, `the-call` otherwise and when unwritten."""
+    at = raw.get("runs-at")
+    said_at = {str(m).strip() for m in at} if isinstance(at, (list, tuple)) else set()
+    return WHAT_IT_ANSWERED if "tool-result" in said_at and "tool-call" not in said_at else THE_CALL
 
 
 def _applies_when(raw: Mapping[str, Any]) -> tuple[Mapping[str, Any], ...]:

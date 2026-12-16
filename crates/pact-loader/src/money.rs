@@ -784,8 +784,9 @@ struct Ungated {
 /// Every `<tool>` and `<tool>/<action>` this agent's approval policies stand in
 /// front of: an `ask-a-person` rule, or a `refuse` rule — a call that is never
 /// made moves no money and sends nothing out (P24). Only a rule about the call
-/// itself: one `about: what-it-answered` acts once the call has been made, and a
-/// `tell-a-person` rule lets it through.
+/// itself: one whose `runs-at:` leaves out `tool-call` acts once the call has
+/// been made, and `tell-a-person`, `allow` and `hide-values` rules let it
+/// through (P26).
 ///
 /// `None` means *say nothing about this agent*: its `policy:` line points at a
 /// policy this workspace has not got, which `names: policies` reports where the
@@ -808,7 +809,14 @@ pub(crate) fn guarded_by(agent: &Node, policies: Option<&Map>) -> Option<BTreeSe
             continue;
         }
         for (list, rule) in crate::approvals::call_rules(&entry.node) {
-            if list == crate::approvals::TELL || !crate::approvals::about_the_call(rule) {
+            if [
+                crate::approvals::TELL,
+                crate::approvals::ALLOW,
+                crate::approvals::HIDE,
+            ]
+            .contains(&list)
+                || !crate::approvals::about_the_call(rule)
+            {
                 continue;
             }
             let Some(whens) = rule.get("when").and_then(Node::as_list) else {

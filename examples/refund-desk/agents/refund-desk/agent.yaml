@@ -106,7 +106,6 @@ policy-settings:
   approvals:
     mode: enforce
     callers: [end-users, events]
-    remember-approval: no
   redact-card-numbers:
     mode: enforce
   stop-runaway-refunds:

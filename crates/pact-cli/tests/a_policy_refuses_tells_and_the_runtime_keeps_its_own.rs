@@ -32,7 +32,7 @@ refuse:
   - when:
       - { tool: zendesk/reply }
     because: replies go out through the reply desk only
-    about: what-it-answered
+    runs-at: [tool-result]
     applies-when:
       - { fact: channel, op: is, value: slack }
 tell-a-person:
@@ -45,7 +45,6 @@ tell-a-person:
 const PRESET: &str = "description: A preset the runtime keeps.
 alias: tool-escalation
 provided-by: the-runtime
-asks: is-this-ok
 ";
 
 const INJECTION: &str = "description: Text that tries to take over the agent.
@@ -150,10 +149,11 @@ fn a_policy_the_runtime_keeps_writes_no_rules_and_needs_its_name() {
         "schema/missing-companion",
         "error"
     ));
+    // P26: who is asked moved to each agent's `policy-settings.<policy>.asks`.
     let asks_here = "description: d.\nasks: is-this-ok\nrefuse:\n  - when:\n      - { tool: zendesk/reply }\n    because: x\n";
     assert!(has(
         &said(&[("policies/zendesk-rules.yaml", asks_here)]),
-        "loader/a-line-only-the-runtime-reads",
+        "schema/unknown-field",
         "error"
     ));
 }

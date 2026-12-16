@@ -116,8 +116,7 @@
           "callers": [
             "end-users",
             "events"
-          ],
-          "remember-approval": "no"
+          ]
         },
         "redact-card-numbers": {
           "mode": "enforce"
@@ -577,7 +576,8 @@
       "if-nobody-answers": "escalate",
       "escalates-to": [
         "support-manager"
-      ]
+      ],
+      "remember-approval": "no"
     },
     "keep-going": {
       "description": "Asked when a run reaches one of its limits before it has an answer.",

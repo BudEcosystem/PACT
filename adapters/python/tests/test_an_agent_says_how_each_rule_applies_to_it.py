@@ -1,7 +1,7 @@
 """P21: an agent's `policy-settings:`, as an adapter is handed them.
 
 How each policy or interceptor covering an agent is applied to it — `mode`, `callers`, `when`
-and `remember-approval` — read off the worked example through the real loader. The facts and
+and `asks` (P26) — read off the worked example through the real loader. The facts and
 comparisons under `when` are the runtime's own words and are carried as written.
 """
 
@@ -42,5 +42,5 @@ def test_each_agent_carries_how_each_rule_applies_to_it(document: dict) -> None:
 
 def test_what_is_left_out_reads_as_the_defaults() -> None:
     said = PolicySetting.read({})
-    assert (said.mode, said.callers, said.when, said.remember_approval) == ("enforce", POLICY_CALLERS, (), False)
-    assert PolicySetting.read({"remember-approval": "yes", "mode": "off"}).remember_approval
+    assert (said.mode, said.callers, said.when, said.asks) == ("enforce", POLICY_CALLERS, (), None)
+    assert PolicySetting.read({"asks": " is-this-ok ", "mode": "off"}).asks == "is-this-ok"

@@ -580,7 +580,8 @@ class PolicySetting:
     callers: tuple[str, ...] = POLICY_CALLERS
     #: `[{fact, op, value, presence}]`, as written; empty means always.
     when: tuple[Mapping[str, Any], ...] = ()
-    remember_approval: bool = False
+    #: P26: the question this agent's rules under the policy put to a person, by name.
+    asks: "str | None" = None
 
     @staticmethod
     def read(raw: Mapping[str, Any]) -> "PolicySetting":
@@ -594,7 +595,7 @@ class PolicySetting:
                 for w in raw.get("when") or ()
                 if isinstance(w, Mapping)
             ),
-            remember_approval=said_yes(raw.get("remember-approval")),
+            asks=_text(raw.get("asks", "")) or None,
         )
 
 

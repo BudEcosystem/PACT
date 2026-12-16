@@ -49,6 +49,9 @@ const WAITING_LINES: [&str; 4] = ["answer-within", "if-nobody-answers", "escalat
 pub(crate) const THE_CLOCK: &str = "the-clock";
 /// The person who started the run, supplied by the host.
 const THE_REQUESTER: &str = "the-requester";
+/// P26: the person on a voice call, answering out loud. The same answerer as
+/// `the-requester`, reached a different way.
+pub(crate) const THE_CALLER_BY_VOICE: &str = "the-caller-by-voice";
 /// A reminder's four actions; exactly one is written (WF-21).
 const ACTIONS: [&str; 4] = ["nudges", "tells", "hands-over-to", "runs"];
 /// `when-it-runs-out:` choices only a workflow has (02W §2.10).
@@ -87,7 +90,7 @@ impl Answerer {
             Answerer::Clock
         } else if document.get("ports").and_then(|p| p.get(w)).is_some() {
             Answerer::Port
-        } else if w == THE_REQUESTER {
+        } else if w == THE_REQUESTER || w == THE_CALLER_BY_VOICE {
             Answerer::Requester
         } else if is_binding(w) {
             Answerer::Binding
@@ -142,6 +145,7 @@ pub fn check(document: &Node, schema: &Schema, diags: &mut Diagnostics) {
     let asked = asked_by_workflows(document);
     let agents_ask = asked_by_agents(document);
     let (named, told) = who_puts_each_question(document, schema);
+    let settings_only = asked_only_through_settings(document, schema);
     let workflows_map = document.get("workflows").and_then(Node::as_map);
     for (flow, entry) in workflows_map.into_iter().flatten() {
         for (name, q) in entry
@@ -173,7 +177,8 @@ pub fn check(document: &Node, schema: &Schema, diags: &mut Diagnostics) {
             // resource's `asks-to-connect:` or `asks-to-run:` reached by a workflow's call,
             // `teamwork:`, a context policy. Every naming line counts, not a list of them.
             (None, _) if named.contains(name.as_str()) => {
-                an_agents_question(document, name, &q.node, diags);
+                let silence_is_ours = !settings_only.contains(name.as_str());
+                an_agents_question(document, name, &q.node, silence_is_ours, diags);
             }
             // Put only by lines that tell a person and wait for nobody (P24).
             (None, _) if told.contains(name.as_str()) => {
@@ -241,6 +246,45 @@ fn who_puts_each_question(document: &Node, schema: &Schema) -> (BTreeSet<String>
         }
     }
     (named, told)
+}
+
+/// Questions named only by an agent's `policy-settings.<policy>.asks` (P26):
+/// the runtime that keeps the policy keeps the wait as well, so what silence
+/// does is its to say — as a workflow stage's `nobody-answered:` exit is.
+fn asked_only_through_settings(document: &Node, schema: &Schema) -> BTreeSet<String> {
+    let mut through_settings: BTreeSet<String> = BTreeSet::new();
+    for (_, agent) in document
+        .get("agents")
+        .and_then(Node::as_map)
+        .into_iter()
+        .flatten()
+    {
+        for (_, setting) in agent
+            .node
+            .get("policy-settings")
+            .and_then(Node::as_map)
+            .into_iter()
+            .flatten()
+        {
+            if let Some(q) = setting.node.get("asks").and_then(Node::as_str) {
+                through_settings.insert(q.trim().to_string());
+            }
+        }
+    }
+    if through_settings.is_empty() {
+        return through_settings;
+    }
+    let elsewhere: BTreeSet<&str> = crate::unnamed::mentioned_outside(document, "policy-settings");
+    let in_sentences: BTreeSet<String> = schema
+        .names_in_sentences(document)
+        .into_iter()
+        .filter(|f| f.collection == "questions")
+        .map(|f| f.name.trim().to_string())
+        .collect();
+    through_settings
+        .into_iter()
+        .filter(|q| !elsewhere.contains(q.as_str()) && !in_sentences.contains(q))
+        .collect()
 }
 
 /// A question only ever put with nothing waiting for the answer: nobody is
@@ -512,11 +556,17 @@ fn a_workflows_question(
 
 /// A question no workflow asks: an agent's, held to what an agent's runtime
 /// reads — it says what silence does, and it waits only for people.
-fn an_agents_question(document: &Node, name: &str, q: &Node, diags: &mut Diagnostics) {
+fn an_agents_question(
+    document: &Node,
+    name: &str,
+    q: &Node,
+    silence_is_ours: bool,
+    diags: &mut Diagnostics,
+) {
     if unloaded(q) {
         return;
     }
-    if q.get("if-nobody-answers").is_none() && !misspelt_inside(q, diags) {
+    if silence_is_ours && q.get("if-nobody-answers").is_none() && !misspelt_inside(q, diags) {
         diags.push(Diagnostic::error(
             "schema/missing-field",
             q.span.start_of_block(),

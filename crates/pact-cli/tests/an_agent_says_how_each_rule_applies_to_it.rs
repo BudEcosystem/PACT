@@ -1,5 +1,5 @@
 //! `policy-settings:` — how each policy or interceptor covering an agent is
-//! applied to it: `mode:`, `callers:`, `when:` and `remember-approval:`, keyed
+//! applied to it: `mode:`, `callers:`, `when:` and `asks:` (P26), keyed
 //! by the rule file's name, and held to the files that really cover the agent.
 //!
 //! Each case runs the real binary over files on disk.
@@ -81,7 +81,10 @@ fn the_worked_example_says_how_each_rule_applies_to_each_agent() {
         desk["approvals"]["callers"],
         serde_json::json!(["end-users", "events"])
     );
-    assert_eq!(desk["approvals"]["remember-approval"], "no", "a yes-or-no is kept as written");
+    assert_eq!(
+        doc["questions"]["is-this-ok"]["remember-approval"], "no",
+        "whether a yes is kept is the question's, kept as written (P26)"
+    );
     assert_eq!(
         desk["stop-runaway-refunds"]["when"],
         serde_json::json!([{"fact": "channel", "op": "eq", "value": "slack"}])
@@ -128,8 +131,12 @@ fn each_line_of_a_setting_is_held_to_its_words() {
             "schema/missing-field",
         ),
         (
-            "  approvals:\n    remember-approval: maybe\n",
-            "schema/wrong-type",
+            "  approvals:\n    asks: nobody-wrote-this\n",
+            "schema/no-such-name",
+        ),
+        (
+            "  approvals:\n    remember-approval: no\n",
+            "schema/unknown-field",
         ),
         ("  approvals:\n    moed: observe\n", "schema/unknown-field"),
     ] {
