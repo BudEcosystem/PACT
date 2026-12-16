@@ -1106,7 +1106,11 @@ impl<'a> Flow<'a> {
     /// which values it may hold, the value is read here:
     ///
     /// * `one of a, b` — it must be one of them;
-    /// * a list, or a shape with parts — one figure is neither.
+    /// * `list of <shape>` — it must be written as a list, each item held
+    ///   the same way to `<shape>` (`value: []` fills a `list of text`);
+    /// * a shape with parts — one figure, a list or a single word, is not
+    ///   one; a figure written as a map is left to the run, since its parts
+    ///   are not read here.
     ///
     /// Found by PACT Core (docs/100 §17), where a statement may state a value
     /// (`answer with decision: "approved"`) and that value is such a figure.
@@ -1134,18 +1138,10 @@ impl<'a> Flow<'a> {
         else {
             return;
         };
-        let said = match held.as_str() {
-            Some(text) => text.trim().to_string(),
-            None => held.to_json().to_string(),
-        };
-        let cannot = match &want.shape {
-            Shape::OneOf(choices) => !choices.iter().any(|c| c.trim() == said),
-            Shape::ListOf(_) | Shape::Named(_) => true,
-            _ => false,
-        };
-        if !cannot {
+        if !a_figure_cannot_be(held, &want.shape) {
             return;
         }
+        let said = figure_words(held);
         let (name, takes) = (&against.name, against.takes);
         diags.push(Diagnostic::error(
             "loader/a-call-that-does-not-fit",
@@ -2297,6 +2293,34 @@ impl<'a> Flow<'a> {
             line = next;
         }
         Some(line)
+    }
+}
+
+/// The words a fixed figure is written with, as a message quotes it.
+fn figure_words(held: &Node) -> String {
+    match held.as_str() {
+        Some(text) => text.trim().to_string(),
+        None => held.to_json().to_string(),
+    }
+}
+
+/// Whether the figure `held`, written with no `shape:`, cannot be a value of
+/// `shape`. Only what the figure's own writing settles is refused: a word
+/// outside a `one of`, a single figure where a list goes, a list where one
+/// figure goes in a `one of` or a shape with parts. A plain shape, and the
+/// parts of a figure written as a map, are left to the run.
+fn a_figure_cannot_be(held: &Node, shape: &Shape) -> bool {
+    match shape {
+        Shape::OneOf(choices) => {
+            let said = figure_words(held);
+            !choices.iter().any(|c| c.trim() == said)
+        }
+        Shape::ListOf(item) => match held.as_list() {
+            Some(items) => items.iter().any(|one| a_figure_cannot_be(one, item)),
+            None => true,
+        },
+        Shape::Named(_) => held.as_map().is_none(),
+        _ => false,
     }
 }
 

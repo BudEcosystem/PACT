@@ -1,0 +1,15 @@
+# How long a purchase has left in its 30-day refund window, in TypeScript, pure:
+# the days since the purchase are given, so the same question always gets the
+# same answer.
+description: Works out how many days of the 30-day refund window are left.
+engine: typescript
+determinism: pure
+takes:
+  days: integer
+answers-with:
+  verdict: one of inside, outside
+  days-left: integer
+fuel:
+  runs-for-at-most: 2s
+  memory-at-most: 64m
+  when-it-runs-out: stop-and-say-so

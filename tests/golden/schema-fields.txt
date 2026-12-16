@@ -444,12 +444,14 @@ reminder.nudges	yes-no | S-EXEC | core | optional
 reminder.runs	text | S-EXEC | core | optional
 reminder.tells	list of text | S-EXEC | core | optional
 resource.alias	text | S-CAP | expert | optional
+resource.asks-back	text | S-EXEC | expert | optional
 resource.asks-to-connect	text | S-EXEC | core | optional
 resource.asks-to-run	text | S-EXEC | expert | optional
 resource.asks-when-it-changes	text | S-EXEC | expert | optional
 resource.auth	group:credential-reference | S-CAP | core | optional
 resource.available-when	one-of | S-ROUTE | expert | optional
 resource.capability	one-of | S-CAP | core | optional
+resource.checks-again-after	duration | S-EXEC | expert | optional
 resource.description	text | S-GEN | core | optional
 resource.endpoint	text | S-CAP | core | optional
 resource.engines	list of one-of | S-CAP | expert | optional
@@ -463,6 +465,8 @@ resource.size	group:sandbox-size | S-CAP | expert | optional
 resource.tool-snapshot-digest	text | S-GOV | expert | optional
 resource.tool-snapshot-max-age	duration | S-GOV | expert | optional
 resource.tool-snapshot-taken-at	text | S-GOV | expert | optional
+resource.waits-at-most	duration | S-GOV | expert | optional
+resource.when-it-runs-out	one-of | S-GOV | expert | optional
 route-rule.because	text | S-GEN | core | optional
 route-rule.choose	text | S-EXEC | core | required
 route-rule.when	list of group:when-this | S-EXEC | core | optional
@@ -627,6 +631,7 @@ variant.when	text | S-GEN | expert | optional
 voice.calls-last-at-most	duration | S-GOV | expert | optional
 voice.hangs-up-after	duration | S-CAP | expert | optional
 voice.hears-with	text-or-group:model-pin | S-CAP | expert | optional
+voice.holds-the-line-for	duration | S-CAP | expert | optional
 voice.keeps-the-audio	one-of | S-GOV | expert | optional
 voice.languages	list of text | S-CAP | expert | optional
 voice.may-be-interrupted	yes-no | S-CAP | expert | optional

@@ -2,5 +2,6 @@ resource-kind: sandbox
 description: The machine-local locked room for this workspace's programs.
 engines:
   - python
+  - typescript
   - wasm
 asks-to-run: may-we-run

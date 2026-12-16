@@ -32,7 +32,7 @@ write: most workspaces use a dozen.
 | `value` | 4 | `description`, `rows-are`, `value` |
 | `variant` | 6 | — |
 | `turn` | 6 | — |
-| `voice` | 16 | — |
+| `voice` | 17 | — |
 | `workspace` | 40 | `name`, `workspace-id`, `description`, `owner`, `profile` |
 
 ## Topics, events and reactions
@@ -108,7 +108,7 @@ write: most workspaces use a dozen.
 | `bundle` | 5 | `description`, `version`, `from`, `brings` |
 | `plugin` | 7 | `description`, `if-it-cannot-be-loaded` |
 | `port` | 28 | `description`, `kind`, `every`, `says`, `if-still-running` |
-| `resource` | 20 | `resource-kind`, `endpoint`, `auth`, `capability`, `asks-to-connect` |
+| `resource` | 24 | `resource-kind`, `endpoint`, `auth`, `capability`, `asks-to-connect` |
 | `sandbox-size` | 2 | — |
 | `sandbox-network` | 3 | — |
 | `gathering` | 3 | — |

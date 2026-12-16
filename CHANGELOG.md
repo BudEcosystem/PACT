@@ -68,6 +68,113 @@ a document had nothing to write the picture or the document with, and every host
 - **The Pydantic AI lowering sends the file** — `ImageUrl` or `DocumentUrl` for an address,
   `BinaryContent` for a data URI (`pydantic_ai_turns.py`).
 
+## 2026-12 — a voice agent says how long a caller is kept on hold (12 December)
+
+A voice agent can come to wait for an answer its caller cannot give out loud: an approval somebody
+else gives, or a question with several parts. The line stays open meanwhile, and nothing said how
+long. On a phone line every minute of it is paid for, and a caller hearing nothing hangs up without
+knowing why.
+
+### What an author can write now
+
+- **`holds-the-line-for: 5m`** in `voice:`: how long a caller is kept on hold while the agent waits
+  for such an answer, counted from the last reply the caller heard. Past it the agent says it is
+  ending the call and why, and hangs up. The wait is not cancelled: the approval or question keeps
+  its own `answer-within:`, and its answer continues the work in writing. Left out, the runtime
+  decides.
+
+### What holds now
+
+- **The bound reaches the host.** `pact_adapters.voice.plan_for` carries it as
+  `VoicePlan.holds_the_line_for`, in seconds, on every plan, including one PACT could not make
+  (`tests/test_a_desk_that_listens_reads_and_chooses.py`); the listening desk's tree writes it.
+
+## 2026-12 — an agent that answers in words on running out is read as having answered (12 December)
+
+`when-it-runs-out: answer-with-what-it-has` makes one more request with no tools and hands its
+reply back as the run's answer. A host that runs agents for a cell or a workflow
+(`cells.callers_of`) hands that answer back as `RanOut`, so the stage says `ended: ran-out` and goes
+on with it. It did so only when the answer had fields: an agent with no `answers-with:` answers in
+`RunResult.output` alone, its `answer` is empty, and the host read it as an agent that did not answer
+and failed the call (issue #58). An empty `answer` is also what a closing reply its checks refused
+leaves, so the run could not say which it was.
+
+### What holds now
+
+- **The run says it answered on running out.** `RunResult.answered_on_running_out` is set only when
+  the closing reply of an `answer-with-what-it-has` ceiling was handed back as the answer; it stays
+  false for a run that did not run out and for a closing reply its checks or a rule refused
+  (`adapters/python/src/pact_adapters/harness.py`).
+- **A called agent that answered on running out ran out, with its answer.** `callers_of` reads that
+  field, so an agent that answers in words comes back as `RanOut({"answer": <its reply>})`, as one
+  that answers with fields comes back as `RanOut(<its fields>)`; an agent that stops and says so, or
+  whose closing reply never fits, still did not answer
+  (`adapters/python/tests/test_an_agent_that_answers_on_running_out_is_read_as_ran_out.py`).
+
+## 2026-12 — a figure written as a list fills a list (12 December)
+
+`values.<name>` with no `shape:` is held to the place it is bound (`loader/a-call-that-does-not-fit`,
+from PACT Core). The check read every such figure as one figure, so a figure written as a list was
+refused wherever a list goes: `value: []` bound into a `list of text, optional` answer, and
+`value: [healthcare, logistics]` bound into a call that takes `list of text`, were both refused as
+"one figure", although each is exactly what the place takes. Bud Agent Flow's corpus has three trees
+that write one (a recovery round's `nobody`, a lead scorer's `target-industries`, an SMS desk's
+`health-words`).
+
+### What holds now
+
+- **A figure is read by how it is written.** Into `list of <shape>`, a figure written as a list fits
+  when each of its items fits `<shape>` by the same reading; a single word still does not. Into a
+  shape with parts, a single word or a list is refused and a figure written as a map is left to the
+  run. Into `one of a, b`, the figure must still be one of them (`a_figure_cannot_be`,
+  `crates/pact-loader/src/bindings.rs`).
+
+## 2026-12 — an agent reached over A2A says what happens while it works (11 December)
+
+An A2A task does not always end in one exchange: the remote agent can answer `input-required` (it
+asks something back before it can go on) or `submitted`/`working` (it took the task and is not
+done). No line said what a client does then, so a client could only treat both as a failure, or
+wait with nobody named to answer and no ceiling.
+
+### What an author can write now
+
+- **`asks-back: what-does-booker-need`** on a `resource-kind: a2a-agent` resource: the question put
+  to a person when that agent asks back, with that question's own `asked-of:`, `answer-within:` and
+  `if-nobody-answers:`. Left out, a task that asks back ends the call, saying what the agent asked.
+- **`checks-again-after: 30s`, `waits-at-most: 2h` and `when-it-runs-out: stop-and-say-so`** on the
+  same resource: how long to wait before reading again a task the agent has not finished (the run is
+  parked in between), how long it may go on in all, and what happens then (`stop-and-say-so`,
+  `ask-a-person` or `answer-with-what-it-has`). The three are written together or not at all; there
+  is no default.
+
+### What holds now
+
+- **The four lines are an agent's reached over A2A.** On an `mcp-server` or a `sandbox` they are
+  refused by `loader/a-line-only-a-remote-agent-has` (`crates/pact-loader/src/remote.rs`).
+- **Asking back is a wait with its own reason.** `pact waits` lists it as `x-input-required`, and
+  `suspension.PauseRule.from_document` reads its rule off the question `asks-back:` names
+  (`remote_agents_asking_back`), so a runtime that calls remote agents parks with an audience and a
+  deadline (`tests/test_a_remote_agent_that_asks_back_has_a_question.py`). The reference harness has
+  no A2A step client, so it keeps the named difference `remote-agents` and never parks under this
+  reason itself.
+
+## 2026-12 — a `typescript` program has a body contract (11 December)
+
+`engine: typescript` was a legal declaration with no contract: `pact_adapters.programs` said "no
+contract yet; a host that runs one says how", so two hosts could run one body two ways and the trace
+stopped being the portability oracle for it.
+
+### What holds now
+
+- **The body contract for `typescript`** (`pact_adapters.programs`): one `.ts` file in the body
+  folder (or `main.ts`), an ES module whose types erase without changing it, importing only its own
+  body's files by relative `.ts` paths; its default export is called once with `inputs`, keyed by
+  the program's `takes:` names, and what it returns (or what its promise settles to) is the answer.
+- **A conformance case per engine a host may supply.** `tests/trees/a-desk-whose-programs-run`
+  carries `days-left`, a `typescript` program behind the desk tool's new `left` action, its room
+  hosts `typescript`, and `tests/conformance/programs.json` holds two of its answers beside the
+  `python` and `wasm` ones (`tests/test_a_program_carries_what_a_runner_needs.py`).
+
 ## 2026-12 — a long prompt is billed at its own price (8 December)
 
 Some providers charge more for a long prompt: Anthropic bills Claude Haiku 5.5 at 0.10 USD per

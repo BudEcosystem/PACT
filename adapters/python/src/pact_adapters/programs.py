@@ -18,7 +18,13 @@ shape of a run is written down here, once, for each engine a host may supply:
 - `wasm`: the body folder holds one `.wasm` file (or `main.wasm`), a WASI command
   module. It reads the inputs as one JSON object on standard input and writes
   the answer as one JSON object on standard output, and nothing else there.
-- `typescript`: no contract yet; a host that runs one says how.
+- `typescript`: the body folder holds one `.ts` file (or `main.ts`), an ES
+  module whose types erase without changing it (annotations only: no `enum`,
+  `namespace` or parameter properties), importing only its own body's files by
+  relative paths that end in `.ts`. Its default export is a function, called
+  once with `inputs`, a plain object keyed by the program's own `takes:` names
+  exactly as written; what it returns, or what the promise it returns settles
+  to, is the answer: an object keyed by `answers-with:` names.
 
 What a run is handed back is the answer, held to `answers-with:` — a value that
 does not fit is that call's failure and never a silent wrong number.

@@ -62,6 +62,9 @@ def test_a_program_carries_its_shapes_its_fuel_and_where_its_body_is(document: d
     wasm = ProgramSpec.from_document(document, "repeat")
     assert wasm.fuel.instructions_at_most == 10_000_000
     assert body_entry(wasm.body_files, "wasm") == "repeat.wasm"
+    typescript = ProgramSpec.from_document(document, "days-left")
+    assert typescript.takes == {"days": "integer"}
+    assert body_entry(typescript.body_files, "typescript") == "days_left.ts"
 
 
 def test_the_agents_own_programs_are_read_by_the_same_reader(document: dict[str, Any]) -> None:
@@ -71,9 +74,9 @@ def test_the_agents_own_programs_are_read_by_the_same_reader(document: dict[str,
         document, "check-window", reached_by=("refund-window/check",)
     )
     (tool,) = spec.tools
-    assert tool.programs == {"check": "check-window", "repeat": "repeat"}
+    assert tool.programs == {"check": "check-window", "left": "days-left", "repeat": "repeat"}
     room = tool.reaches.resource if tool.reaches else None
-    assert room is not None and room.engines == ("python", "wasm") and room.asks_to_run == "may-we-run"
+    assert room is not None and room.engines == ("python", "typescript", "wasm") and room.asks_to_run == "may-we-run"
 
 
 def test_a_name_the_workspace_does_not_carry_is_refused(document: dict[str, Any]) -> None:
@@ -138,7 +141,7 @@ def test_every_conformance_case_fits_the_shapes_its_program_declares(document: d
         assert set(case["answer"]) == set(spec.answers_with)
         for name, value in case["answer"].items():
             Shape.parse(spec.answers_with[name]).read(value)
-    assert engines == {"python", "wasm"}  # one case per engine a host may supply
+    assert engines == {"python", "typescript", "wasm"}  # a case for every engine a host may supply
 
 
 def test_the_file_a_host_starts_is_never_a_guess() -> None:

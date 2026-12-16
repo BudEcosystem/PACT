@@ -19,6 +19,14 @@
 //! Which skills the card really lists is not knowable here: the card is the
 //! remote agent's, read when the run first calls it, and held there to what
 //! this tree declares (`pact_adapters.a2a_bridge.check_card`).
+//!
+//! The four lines that say what happens between asking such an agent and its
+//! answer (WP-100) — `asks-back:`, `checks-again-after:`, `waits-at-most:` and
+//! `when-it-runs-out:` — are refused on any other kind of resource
+//! (`loader/a-line-only-a-remote-agent-has`). An MCP server answers a call or
+//! asks within it, and a locked room runs a program to its end or its fuel;
+//! neither takes a task to come back to, so each line would load and do
+//! nothing there.
 
 use pact_diag::{Diagnostic, Diagnostics};
 use pact_doc::Node;
@@ -26,9 +34,19 @@ use pact_doc::Node;
 /// The `resource-kind:` of an agent reached over A2A.
 pub const A2A_AGENT: &str = "a2a-agent";
 
+/// The lines of a resource that only an agent reached over A2A can act on.
+pub const REMOTE_TASK_LINES: [&str; 4] = [
+    "asks-back",
+    "checks-again-after",
+    "waits-at-most",
+    "when-it-runs-out",
+];
+
 /// Refuse every tool reaching a remote agent that asks it for no skill, or
-/// promises values from one.
+/// promises values from one, and every resource of another kind that writes a
+/// line only a remote agent's task can act on.
 pub fn check(document: &Node, diags: &mut Diagnostics) {
+    only_a_remote_agent_has_a_task(document, diags);
     let Some(tools) = document.get("tools").and_then(Node::as_map) else {
         return;
     };
@@ -88,6 +106,48 @@ pub fn check(document: &Node, diags: &mut Diagnostics) {
                 format!(
                     "Delete `answers-with:` from '{name}/{action}'. To work with values, hand the \
                      reply to an agent or a program that reads it and says `answers-with:` itself."
+                ),
+            ));
+        }
+    }
+}
+
+/// Refuse `asks-back:`, `checks-again-after:`, `waits-at-most:` and
+/// `when-it-runs-out:` on a resource that is not an agent reached over A2A.
+fn only_a_remote_agent_has_a_task(document: &Node, diags: &mut Diagnostics) {
+    let Some(resources) = document.get("resources").and_then(Node::as_map) else {
+        return;
+    };
+    for (name, entry) in resources {
+        let Some(fields) = entry.node.as_map() else {
+            continue;
+        };
+        let Some(kind) = fields
+            .get("resource-kind")
+            .and_then(|k| k.node.as_str())
+            .map(str::trim)
+        else {
+            // A resource with no kind is the schema's to refuse (`required: yes`).
+            continue;
+        };
+        if kind == A2A_AGENT {
+            continue;
+        }
+        for line in REMOTE_TASK_LINES {
+            let Some(written) = fields.get(line) else {
+                continue;
+            };
+            diags.push(Diagnostic::error(
+                "loader/a-line-only-a-remote-agent-has",
+                written.key_span.clone().merge(&written.node.span),
+                format!(
+                    "'{name}' is a `{kind}` and says `{line}:`, which only an agent reached over \
+                     A2A can act on: it is about a task that agent took and has not finished, and \
+                     a `{kind}` takes no task to come back to."
+                ),
+                format!(
+                    "Delete `{line}:` from `resources/{name}.yaml`, or, if '{name}' is an agent \
+                     somewhere else, write `resource-kind: a2a-agent`."
                 ),
             ));
         }
@@ -155,6 +215,53 @@ tools:
             "{}",
             d.render()
         );
+    }
+
+    const WAITS: &str = "    asks-back: what-does-booker-need\n    checks-again-after: 30s\n    \
+                         waits-at-most: 2h\n    when-it-runs-out: stop-and-say-so\n";
+
+    #[test]
+    fn a_remote_agent_that_says_how_it_waits_on_a_task_is_left_alone() {
+        let text = WORKSPACE.replace(
+            "    endpoint: host/booker\n",
+            &format!("    endpoint: host/booker\n{WAITS}"),
+        );
+        let d = check_text(&text);
+        assert!(d.is_empty(), "{}", d.render());
+    }
+
+    #[test]
+    fn every_line_about_a_remote_task_is_refused_on_an_mcp_server() {
+        let text = WORKSPACE
+            .replace(
+                "    endpoint: host/booker\n",
+                &format!("    endpoint: host/booker\n{WAITS}"),
+            )
+            .replace("a2a-agent", "mcp-server");
+        let d = check_text(&text);
+        assert_eq!(
+            rules(&d),
+            ["loader/a-line-only-a-remote-agent-has"; 4],
+            "{}",
+            d.render()
+        );
+        assert!(
+            d.render()
+                .contains("'booker' is a `mcp-server` and says `waits-at-most:`"),
+            "{}",
+            d.render()
+        );
+    }
+
+    #[test]
+    fn a_resource_with_no_kind_is_left_to_the_schema() {
+        let text = WORKSPACE
+            .replace(
+                "    endpoint: host/booker\n",
+                &format!("    endpoint: host/booker\n{WAITS}"),
+            )
+            .replace("    resource-kind: a2a-agent\n", "");
+        assert!(check_text(&text).is_empty());
     }
 
     #[test]

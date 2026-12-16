@@ -43,6 +43,7 @@ fn the_tree_is_clean_and_every_field_reaches_the_document() {
     let desk = &doc["agents"]["front-desk"];
     assert_eq!(desk["voice"]["hears-with"], "whisper-large-v3");
     assert_eq!(desk["voice"]["speaks-as"], "af_heart");
+    assert_eq!(desk["voice"]["holds-the-line-for"], "5m");
     assert_eq!(desk["needs"]["prefer"], "fastest");
     assert_eq!(desk["turns"][0]["from"], "developer");
     assert_eq!(desk["turns"][2]["calls"], "email/search-messages");

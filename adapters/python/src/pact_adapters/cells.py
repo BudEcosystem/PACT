@@ -280,7 +280,9 @@ def callers_of(
         answer = dict(out.answer) or {"answer": out.output}
         if out.halted == "final":
             return answer
-        if out.stopped_by is not None and out.answer:
+        # An agent that answered on running out answered, whether its answer
+        # has fields (`answers-with:`) or is its reply alone.
+        if out.stopped_by is not None and out.answered_on_running_out:
             return RanOut(answer)
         raise RuntimeError(f"{name} did not answer ({out.halted}): {out.output}")
 
