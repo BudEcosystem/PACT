@@ -80,6 +80,10 @@ AUTHOR_SETS_IT: dict[str, str] = {
     "interceptors.HIDING_RUNS_AT": "`runs-at:` on the rule",
     "interceptors.REDACTION_RUNS_AT": "`runs-at:` on the rule",
     "interceptors.EVERYTHING_ELSE_RUNS_AT": "`runs-at:` on the rule",
+    "governance.DEFAULT_PRIORITY": "`priority:` on the rule (P26)",
+    "tools.CODE_INTERPRETER_DEFAULT": "the `sandbox` resource's `engines:`, `size:` "
+                                      "(`cpus`, `memory`), `idle-timeout:` and "
+                                      "`network:` (P20)",
 }
 
 #: Decides reporting or measurement. No agent can do more or less because of it.
@@ -97,6 +101,10 @@ NOT_ABOUT_CAPABILITY: dict[str, str] = {
     "interceptors.NEEDLE": "how much context a redaction diagnostic quotes",
     "loops.LIBRARY": "the shipped loop shapes; the numbers in it are each shape's "
                      "own `at-most:`, which an author forks by copying the file",
+    "models.WORDS_PER_TOKEN": "how a `limits.per-word-under` figure becomes the "
+                              "tokens-per-second target Bud's Deploy form takes, and "
+                              "back on export. A unit conversion; the author's own "
+                              "figure is what is carried",
 }
 
 #: Made once, on purpose, and an author overriding it would weaken something.
