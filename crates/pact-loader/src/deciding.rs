@@ -119,14 +119,7 @@ pub fn decision_models(builtin: &str, document: &Node) -> BTreeSet<String> {
 
 /// The models an agent names, in order (`model:` is one id or a fallback list).
 fn models_of(agent: &Node) -> Vec<&str> {
-    agent
-        .get("model")
-        .map(workflows::list)
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(Node::as_str)
-        .map(str::trim)
-        .collect()
+    agent.get("model").map(crate::pins::id_words).unwrap_or_default()
 }
 
 /// One `decide` stage, with what its checks read.

@@ -134,10 +134,22 @@ const BROKEN: &[Broken] = &[
         to: "languages: [en-GB, fr]",
         rule: "loader/a-language-it-cannot-handle",
     },
+    // P24: `transcribe-think-speak` hears and speaks for an agent that answers
+    // in words, so the pipeline goes back to PACT's choice as well.
     Broken {
         file: "agents/front-desk/agent.yaml",
-        from: "accepts:\n  message: audio\nanswers-with:\n  reply: audio",
-        to: "accepts:\n  message: text\nanswers-with:\n  reply: text",
+        from: "accepts:\n  message: audio\nanswers-with:\n  reply: audio\nuses: [email, \
+               shop-policies, refund-policy]\nneeds:\n  documents: yes\n  prefer: fastest\n  \
+               accept-when:\n    - mmmu.score > 50\n    - refund-tone.score >= 0.8\n    - \
+               pass-rate >= 90%\n    - cost < 0.05 USD\n  because: callers read their receipt \
+               out or send a photo of it, and a phone call cannot wait\nvoice:\n  pipeline: \
+               transcribe-think-speak",
+        to: "accepts:\n  message: text\nanswers-with:\n  reply: text\nuses: [email, \
+             shop-policies, refund-policy]\nneeds:\n  documents: yes\n  prefer: fastest\n  \
+             accept-when:\n    - mmmu.score > 50\n    - refund-tone.score >= 0.8\n    - \
+             pass-rate >= 90%\n    - cost < 0.05 USD\n  because: callers read their receipt \
+             out or send a photo of it, and a phone call cannot wait\nvoice:\n  pipeline: \
+             pact-picks",
         rule: "loader/a-voice-nobody-hears",
     },
     // 96 §A7: a hosted embedder is a binding, held to `allow-egress:` like any.
@@ -275,6 +287,36 @@ const BROKEN: &[Broken] = &[
         from: "attaches: [run-inputs.receipt]",
         to: "attaches: [run-inputs.brand-voice]",
         rule: "loader/an-attachment-that-is-not-there",
+    },
+    Broken {
+        file: "agents/front-desk/agent.yaml",
+        from: "    says: Thank you — the crack is clear in the photo.\n",
+        to: "    says: Thank you — the crack is clear in the photo.\n    attaches:\n      - image: https://example.com/samples/reply.png\n",
+        rule: "loader/an-attachment-on-a-turn-that-cannot-carry-one",
+    },
+    Broken {
+        file: "agents/front-desk/agent.yaml",
+        from: "      - image: https://example.com/samples/kettle.png",
+        to: "      - image: ftp://example.com/samples/kettle.png",
+        rule: "loader/an-attachment-that-is-not-a-file",
+    },
+    Broken {
+        file: "agents/front-desk/agent.yaml",
+        from: "      - document: https://example.com/samples/delivery-note.pdf",
+        to: "      - document: \"data:image/png;base64,iVBORw0KGgo=\"",
+        rule: "loader/an-attachment-that-is-not-a-file",
+    },
+    Broken {
+        file: "agents/front-desk/agent.yaml",
+        from: "      - image: \"data:image/png;base64,iVBORw0KGgo=\"",
+        to: "      - video: https://example.com/samples/kettle.mp4",
+        rule: "loader/an-attachment-that-is-not-a-file",
+    },
+    Broken {
+        file: "evals/suite.yaml",
+        from: "          - image: https://example.com/samples/kettle.png",
+        to: "          - image: not-an-address",
+        rule: "loader/an-attachment-that-is-not-a-file",
     },
     Broken {
         file: "evals/suite.yaml",

@@ -9,8 +9,11 @@ repository.workspace = true
 
 [dependencies]
 annotate-snippets = { workspace = true }
-camino = { workspace = true }
+camino = { workspace = true, features = ["serde1"] }
 serde = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
 
 [lints]
 workspace = true

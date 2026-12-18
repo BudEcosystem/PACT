@@ -11,7 +11,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.0.1"
 edition = "2024"
 rust-version = "1.92"
 license = "Apache-2.0"
@@ -26,11 +26,11 @@ author wrote held by the runtime rather than by convention."""
 # dependency with no version cannot be published, because the published copy has
 # to say which released version of its sibling it wants. Register row C6 — there
 # was no install path at all, and this was the first of the reasons.
-pact-diag = { path = "crates/pact-diag", version = "0.1.0" }
-pact-doc = { path = "crates/pact-doc", version = "0.1.0" }
-pact-lang = { path = "crates/pact-lang", version = "0.1.0" }
-pact-loader = { path = "crates/pact-loader", version = "0.1.0" }
-pact-schema = { path = "crates/pact-schema", version = "0.1.0" }
+pact-diag = { path = "crates/pact-diag", version = "0.0.1" }
+pact-doc = { path = "crates/pact-doc", version = "0.0.1" }
+pact-lang = { path = "crates/pact-lang", version = "0.0.1" }
+pact-loader = { path = "crates/pact-loader", version = "0.0.1" }
+pact-schema = { path = "crates/pact-schema", version = "0.0.1" }
 
 anyhow = "1"
 annotate-snippets = "0.12"

@@ -25,6 +25,7 @@
 //! | agent, top | `when <signal>` + body | a reaction; in an agent, one that agent names |
 //! | tool, knowledge | `about <topic>, …` | `topics:` |
 //! | policy | `before <tool>/<action>[, when <arg> is more than <x>]: ask <question>, because <why>` | one `ask-a-person:` rule |
+//! | policy | `before <tool>/<action>[, when …]: tell <question>, because <why>` · `…: refuse, because <why>` | one `tell-a-person:` rule · one `refuse:` rule |
 //! | reaction, event | `when <signal>` | the signal's fields |
 //! | reaction | `remind it: <text>` · `consult <agent>` · `tell <agent>` · `stop and say: <text>` | one step of `then:` |
 //! | reaction | `called <name>` · `every time` | its name · `fires: every-time` |
@@ -1664,18 +1665,33 @@ impl<'a> Reader<'a> {
     }
 
     /// `before payments/issue-refund, when amount is more than 200 USD: ask
-    /// is-this-ok, because a refund over 200 USD is a management decision`
+    /// is-this-ok, because a refund over 200 USD is a management decision` —
+    /// and `tell <question>` or `refuse` in place of `ask <question>`.
     fn before(&mut self, l: &Line, at: usize, map: &mut Map) {
         let rest = &l.text[at..];
         let span = self.whole(l);
         let parsed = (|| {
-            let (call, ask) = rest.split_once(": ask ")?;
-            let (question, because) = ask.split_once(", because ")?;
+            // The figure may itself hold a `: ` (`{use: large-refund}`), so the rule's verb is
+            // found by its own words, not by the first colon.
+            let (cut, _) = [": ask ", ": tell ", ": refuse,"]
+                .iter()
+                .filter_map(|m| rest.find(m).map(|i| (i, *m)))
+                .min_by_key(|(i, _)| *i)?;
+            let (call, then) = (&rest[..cut], &rest[cut + 2..]);
+            // What the rule does with the call (P24): `ask <question>`, `tell
+            // <question>` or `refuse`, then `, because <why>`.
+            let (does, because) = then.split_once(", because ")?;
+            let (list, question) = match does.trim().split_once(' ') {
+                Some(("ask", q)) => ("ask-a-person", Some(q.trim())),
+                Some(("tell", q)) => ("tell-a-person", Some(q.trim())),
+                None if does.trim() == "refuse" => ("refuse", None),
+                _ => return None,
+            };
             let (tool, compared) = match call.split_once(", when ") {
                 Some((tool, compared)) => (tool.trim(), Some(compared.trim())),
                 None => (call.trim(), None),
             };
-            if tool.is_empty() || tool.contains(' ') || question.trim().is_empty() {
+            if tool.is_empty() || tool.contains(' ') || question.is_some_and(str::is_empty) {
                 return None;
             }
             let mut atom = vec![("tool", s(tool, &span))];
@@ -1695,25 +1711,26 @@ impl<'a> Reader<'a> {
                 atom.push(("arg", s(arg, &span)));
                 atom.push((word, self.scalar(figure, &span)));
             }
-            Some(map_of(
-                vec![
-                    ("when", Node::list(vec![map_of(atom, &span)], span.clone())),
-                    ("because", s(because.trim(), &span)),
-                    ("question", s(question.trim(), &span)),
-                ],
-                &span,
-            ))
+            let mut rule = vec![
+                ("when", Node::list(vec![map_of(atom, &span)], span.clone())),
+                ("because", s(because.trim(), &span)),
+            ];
+            if let Some(question) = question {
+                rule.push(("question", s(question, &span)));
+            }
+            Some((list, map_of(rule, &span)))
         })();
         match parsed {
-            Some(rule) => self.push(map, "ask-a-person", rule),
+            Some((list, rule)) => self.push(map, list, rule),
             None => self.error(
                 "lang/not-a-line",
                 span,
-                "This does not say which call a person is asked about, which question they are \
-                 asked, and why."
+                "This does not say which call the rule is about, what it does about it, and why."
                     .to_string(),
-                "Write `before <tool>/<action>: ask <question>, because <why>` — and after the \
-                 action, `, when <argument> is more than <figure>` to ask only above a figure."
+                "Write `before <tool>/<action>: ask <question>, because <why>` — or `tell \
+                 <question>` to tell a person and carry on, or `refuse` to never make the call — \
+                 and after the action, `, when <argument> is more than <figure>` for only some \
+                 calls."
                     .to_string(),
             ),
         }

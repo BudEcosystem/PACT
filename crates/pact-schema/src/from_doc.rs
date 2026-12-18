@@ -548,6 +548,9 @@ fn parse_ty(s: &str, v: &Vocabularies) -> Option<Ty> {
     if let Some(name) = s.strip_prefix("group:") {
         return Some(Ty::Group(name.trim().to_string()));
     }
+    if let Some(name) = s.strip_prefix("text-or-group:") {
+        return Some(Ty::TextOrGroup(name.trim().to_string()));
+    }
     Some(match s {
         "text" => Ty::Text,
         "yes-no" | "yes/no" | "boolean" => Ty::YesNo,

@@ -468,7 +468,12 @@ fn ruled_on(document: &Node, target: &str) -> bool {
         .into_iter()
         .flatten();
     policies
-        .flat_map(|(_, p)| p.node.get("ask-a-person").map(names).unwrap_or_default())
+        .flat_map(|(_, p)| {
+            // A call refused outright is as guarded as one a person must approve (P24).
+            ["ask-a-person", "refuse"]
+                .into_iter()
+                .flat_map(|list| p.node.get(list).map(names).unwrap_or_default())
+        })
         .flat_map(|rule| rule.get("when").map(names).unwrap_or_default())
         .any(|when| when.get("tool").and_then(Node::as_str).map(str::trim) == Some(target))
 }

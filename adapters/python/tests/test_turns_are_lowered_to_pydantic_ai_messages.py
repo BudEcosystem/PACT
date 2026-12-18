@@ -56,6 +56,29 @@ def test_an_attachment_follows_the_words_of_its_turn() -> None:
     assert request.parts[0].content == ["Here is the receipt.", "<run-inputs.receipt>"]
 
 
+def test_a_file_written_into_a_turn_is_lowered_by_its_kind() -> None:
+    from pydantic_ai.messages import BinaryContent, DocumentUrl, ImageUrl
+
+    turns = [
+        {
+            "from": "user",
+            "says": "Photo and invoice.",
+            "attaches": [
+                {"image": "https://example.com/kettle.png"},
+                {"image": "data:image/png;base64,aGk="},
+                {"document": "https://example.com/invoice.pdf"},
+                "run-inputs.receipt",
+            ],
+        }
+    ]
+    [request] = messages_of(turns, attached=lambda name: f"<{name}>")
+    words, url, data, doc, named = request.parts[0].content
+    assert words == "Photo and invoice." and named == "<run-inputs.receipt>"
+    assert isinstance(url, ImageUrl) and url.url == "https://example.com/kettle.png"
+    assert isinstance(data, BinaryContent) and data.data == b"hi" and data.media_type == "image/png"
+    assert isinstance(doc, DocumentUrl) and doc.url == "https://example.com/invoice.pdf"
+
+
 def test_a_conversation_may_end_with_the_persons_turn() -> None:
     """A case's turns end with the person's (or a tool's): the last message is a request."""
     messages = messages_of([{"from": "agent", "says": "Hi."}, {"from": "user", "says": "Refund me."}])

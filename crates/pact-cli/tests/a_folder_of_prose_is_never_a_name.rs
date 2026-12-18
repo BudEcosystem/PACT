@@ -92,11 +92,11 @@ fn a_field_that_resolves_a_name_refuses_a_folder_of_prose() {
         both.len()
     );
 
-    // Four of them an agent can carry, driven end to end through the binary.
-    // `model:` was the fourth until it became `list of text` (02P A2); a block
-    // there is still refused, as a list written as a map, and
-    // `a_model_list_is_a_fallback_chain.rs` holds its names.
-    for field in ["loop", "policy", "context-policy", "model-for-checking"] {
+    // Three of them an agent can carry, driven end to end through the binary.
+    // `model:` and `policy:` were two more until they became `list of text`
+    // (02P A2, P24); a block there is still refused, as a list written as a
+    // map, and `a_model_list_is_a_fallback_chain.rs` holds the model names.
+    for field in ["loop", "context-policy", "model-for-checking"] {
         let root = tree(field, &format!("{field}: {{banana: purple}}"));
         let text = check(&root);
         assert!(

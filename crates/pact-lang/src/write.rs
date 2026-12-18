@@ -717,11 +717,11 @@ impl<'a> Printer<'a> {
                 }
                 Some(out)
             }
-            (Kind::Policy, "ask-a-person") => {
+            (Kind::Policy, list @ ("ask-a-person" | "tell-a-person" | "refuse")) => {
                 let rules = node.as_list().filter(|l| !l.is_empty())?;
                 let mut out = String::new();
                 for rule in rules {
-                    out.push_str(&format!("{pad}{}\n", before(rule)?));
+                    out.push_str(&format!("{pad}{}\n", before(list, rule)?));
                 }
                 Some(out)
             }
@@ -837,10 +837,19 @@ fn steps(node: &Node) -> Option<Vec<String>> {
     Some(out)
 }
 
-/// One `ask-a-person:` rule as a `before …` sentence.
-fn before(rule: &Node) -> Option<String> {
-    let m = rule.as_map().filter(|m| m.len() == 3)?;
-    let question = one_line(&m.get("question")?.node).filter(|q| a_name(q))?;
+/// One rule of `ask-a-person:`, `tell-a-person:` or `refuse:` as a `before …`
+/// sentence.
+fn before(list: &str, rule: &Node) -> Option<String> {
+    let m = rule.as_map()?;
+    let does = match list {
+        "refuse" if m.len() == 2 => "refuse".to_string(),
+        "ask-a-person" | "tell-a-person" if m.len() == 3 => {
+            let question = one_line(&m.get("question")?.node).filter(|q| a_name(q))?;
+            let verb = if list == "ask-a-person" { "ask" } else { "tell" };
+            format!("{verb} {question}")
+        }
+        _ => return None,
+    };
     let because = one_line(&m.get("because")?.node)?;
     let [atom] = m.get("when")?.node.as_list()? else { return None };
     let atom = atom.as_map()?;
@@ -856,7 +865,7 @@ fn before(rule: &Node) -> Option<String> {
         }
         _ => return None,
     };
-    Some(format!("before {tool}{compared}: ask {question}, because {because}"))
+    Some(format!("before {tool}{compared}: {does}, because {because}"))
 }
 
 // ── a folder of YAML ────────────────────────────────────────────────────────

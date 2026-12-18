@@ -137,14 +137,14 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from enum import Enum
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Callable, Mapping, Sequence
 
 from .diagnostics import locate
-from .detectors import DECLARED, declared_in, pattern_of
+from .detectors import DECLARED, KEPT, declared_in, kept_by_the_runtime_in, pattern_of
 from .placeholders import VAULT, Vault
 
 #: How much of a rule to look for when finding the line it was written on.
@@ -196,6 +196,13 @@ class Power(str, Enum):
     HIDE_VALUES = "hide-values"
     STOP = "stop-the-run"
     REDIRECT = "send-elsewhere"
+    #: P24, the three consequences a content rule may have besides hiding and
+    #: stopping: the call is not made (or what it answered is not shown), what
+    #: the moment carries waits for a person's yes, or a person is told and the
+    #: run goes on.
+    REFUSE = "refuse-the-call"
+    ASK = "ask-a-person"
+    TELL = "tell-a-person"
 
 
 #: The powers an author may write under `may:`, which is not all of them.
@@ -223,6 +230,10 @@ AUTHORABLE: frozenset[Power] = frozenset(
         # fingerprinted, declared, and refused unless it is `pure`.
         Power.CHANGE_ANSWER,
         Power.CHANGE_REQUEST,
+        # P24: each reached by one content sentence below.
+        Power.REFUSE,
+        Power.ASK,
+        Power.TELL,
     }
 )
 
@@ -230,7 +241,7 @@ AUTHORABLE: frozenset[Power] = frozenset(
 #: redirect, so nothing bound after one of these at the same moment runs at all —
 #: which is why the order between one of these and a `hide-values` rule is a
 #: safety property and not a preference.
-ENDS_THE_CHAIN: frozenset[Power] = frozenset({Power.STOP, Power.REDIRECT})
+ENDS_THE_CHAIN: frozenset[Power] = frozenset({Power.STOP, Power.REDIRECT, Power.REFUSE})
 
 #: Where a rule runs when its author wrote no `runs-at:` line, in two bands.
 #:
@@ -320,6 +331,9 @@ SAYS: Mapping[Power, str] = {
     Power.HIDE_VALUES: "hide values",
     Power.STOP: "stop the run",
     Power.REDIRECT: "send the run elsewhere",
+    Power.REFUSE: "refuse the call",
+    Power.ASK: "ask a person",
+    Power.TELL: "tell a person",
 }
 
 #: The same five, said of a rule rather than of an attempt — "this rule hides
@@ -332,6 +346,9 @@ DOES: Mapping[Power, str] = {
     Power.HIDE_VALUES: "hides values",
     Power.STOP: "stops the run",
     Power.REDIRECT: "sends the run to another stage",
+    Power.REFUSE: "refuses the call",
+    Power.ASK: "asks a person and waits",
+    Power.TELL: "tells a person and carries on",
 }
 
 
@@ -353,10 +370,23 @@ class Decision:
     #: address, so the address no longer says which power is in play and the
     #: decision has to.
     by: Power | None = None
+    #: P24. What the model is told in place of the call, or of what it
+    #: answered: the call is not made, or its answer is not shown.
+    refuse: str | None = None
+    #: P24. The questions to put to a person before what this moment carries
+    #: goes on — by name, one of the workspace's `questions:`. Gathered across
+    #: the chain rather than ending it, so the rules after one still hide what
+    #: they hide; the run waits for every one.
+    asks: tuple[str, ...] = ()
+    #: P24. The questions a person is put while the run goes on.
+    told: tuple[str, ...] = ()
 
     @property
     def is_noop(self) -> bool:
-        return self.changed is None and self.stop is None and self.redirect is None
+        return (
+            self.changed is None and self.stop is None and self.redirect is None
+            and self.refuse is None and not self.asks and not self.told
+        )
 
 
 #: An interceptor body: sees the payload, returns what to change.
@@ -391,6 +421,12 @@ class Interceptor:
     #: because `_hiding_runs_first` has to be able to tell an order that was
     #: STATED from one that fell out of which file was read first.
     runs_at: int | None = None
+    #: `applies-when:` (P24), `[{fact, op, value, presence}]` in the runtime's
+    #: own words, carried as written. Nothing here reads a run's facts, so the
+    #: rule runs on every run and the chain says so.
+    applies_when: tuple[Mapping[str, Any], ...] = ()
+    #: The questions its content sentences put to a person (P24), by name.
+    puts: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         """One address written as one string is the one-element tuple it means.
@@ -433,6 +469,16 @@ class Interceptor:
                 f"'{self.name}' tried to {SAYS[Power.REDIRECT]}, but it may only "
                 f"{self._powers()}"
             )
+        for power, used in (
+            (Power.REFUSE, decision.refuse is not None),
+            (Power.ASK, bool(decision.asks)),
+            (Power.TELL, bool(decision.told)),
+        ):
+            if used and power not in self.may:
+                raise Refused(
+                    f"'{self.name}' tried to {SAYS[power]}, but it may only "
+                    f"{self._powers()}"
+                )
         if decision.changed is not None:
             # Which of the three, not whether any of the three. A change that
             # will not say which power it used cannot be checked against `may:`
@@ -467,6 +513,7 @@ class Interceptor:
         run_program: "Callable[[str, dict[str, Any]], str] | None" = None,
         runner: "Runner | None" = None,
         unenforced: "list[str] | None" = None,
+        questions: "Mapping[str, Any] | None" = None,
     ) -> "Interceptor":
         """Build one from the document shape — `when`, `may`, `rules`.
 
@@ -506,12 +553,30 @@ class Interceptor:
 
         may = _powers(_where(source, name, "may:"), raw.get("may"))
         rules = _rule_list(where, raw.get("rules"))
+        puts: set[str] = set()
         body, goes_to = _compile_rules(
             source, name, rules, when, may,
             programs=programs,
             runner=runner if runner is not None else Runner(run_program),
             unenforced=unenforced,
+            questions=questions,
+            puts=puts,
         )
+        applies_when = tuple(
+            {k: w[k] for k in ("fact", "op", "value", "presence") if k in w}
+            for w in raw.get("applies-when") or ()
+            if isinstance(w, Mapping)
+        )
+        if applies_when and unenforced is not None:
+            facts = ", ".join(f"`{w.get('fact')}`" for w in applies_when if w.get("fact"))
+            said = (
+                f"the rule at {_where(source, name, 'applies-when')} applies only when "
+                f"{facts or 'the run'} says so, in the runtime's own words, and this run "
+                f"cannot read them — it was applied to every run. fix: nothing to type; "
+                f"the runtime that knows those facts applies it as written."
+            )
+            if said not in unenforced:
+                unenforced.append(said)
 
         return Interceptor(
             name=name,
@@ -524,6 +589,8 @@ class Interceptor:
             # filesystem's. Read here and nowhere else, so there is one place
             # that decides what an unwritten `runs-at:` means.
             runs_at=_runs_at(_where(source, name, "runs-at"), raw.get("runs-at")),
+            applies_when=applies_when,
+            puts=frozenset(puts),
         )
 
     @staticmethod
@@ -607,6 +674,10 @@ class Chain:
     #: Where this run keeps what it hid, when one of its actions says
     #: `gets-hidden-values: yes` (docs/98 WP-11). `None`: hide one-way.
     vault: "Vault | None" = None
+    #: The questions this chain's content rules put to a person (P24), by name,
+    #: built from the workspace's `questions:` when the chain is — so the run
+    #: that parks on one shows the author's wording, deadline and audience.
+    questions: dict[str, Any] = field(default_factory=dict)
 
     def use_runner(self, run_program: "Callable[[str, dict[str, Any]], str] | None") -> None:
         """Hand this chain the host's program runner, at the start of a run.
@@ -680,9 +751,20 @@ class Chain:
         """
         held = VAULT.set(self.vault)
         try:
-            return self._run(address, payload)
+            out, decision = self._run(address, payload)
         finally:
             VAULT.reset(held)
+        # P24: this runtime has no person to put a content rule's question to at
+        # this moment, so an ask or a tell is said, never silently skipped.
+        for q in decision.asks:
+            said = f"put {q} to a person and wait, at {address}: this runtime holds nothing for it"
+            if said not in self.unenforced:
+                self.unenforced.append(said)
+        for q in decision.told:
+            said = f"put {q} to a person and carry on, at {address}: this runtime tells nobody"
+            if said not in self.unenforced:
+                self.unenforced.append(said)
+        return out, decision
 
     def _run(self, address: str, payload: dict[str, Any]) -> tuple[dict[str, Any], Decision]:
         """[`Chain.run`]'s body.
@@ -693,10 +775,21 @@ class Chain:
         """
         current = dict(payload)
         rewrote = False
+        # Gathered across the chain (P24): an ask or a tell does not end it, so
+        # every rule after one still hides what it hides, and the run puts every
+        # question the rules raised.
+        asks: list[str] = []
+        told: list[str] = []
         for i in self.at(address):
             decision = i.apply(current)
-            if decision.stop is not None or decision.redirect is not None:
-                return current, decision
+            asks.extend(q for q in decision.asks if q not in asks)
+            told.extend(q for q in decision.told if q not in told)
+            if (
+                decision.stop is not None
+                or decision.redirect is not None
+                or decision.refuse is not None
+            ):
+                return current, replace(decision, asks=tuple(asks), told=tuple(told))
             if decision.changed is not None:
                 current = decision.changed
             if decision.by in (Power.CHANGE_ANSWER, Power.CHANGE_REQUEST):
@@ -724,7 +817,7 @@ class Chain:
                 again = i.apply(current)
                 if again.changed is not None:
                     current = again.changed
-        return current, Decision()
+        return current, Decision(asks=tuple(asks), told=tuple(told))
 
     @staticmethod
     def from_document(
@@ -737,9 +830,11 @@ class Chain:
         read with the workspace's own `detectors:` known (docs/98 WP-12), so a
         sentence may name one. See [`Chain._from_document`]."""
         held = DECLARED.set(declared_in(doc))
+        kept = KEPT.set(kept_by_the_runtime_in(doc))
         try:
             return Chain._from_document(doc, agent_key, source, run_program)
         finally:
+            KEPT.reset(kept)
             DECLARED.reset(held)
 
     @staticmethod
@@ -814,6 +909,7 @@ class Chain:
                         programs=doc.get("programs"),
                         runner=chain.runner,
                         unenforced=chain.unenforced,
+                        questions=doc.get("questions") or {},
                     )
                 )
         for name in named:
@@ -832,9 +928,17 @@ class Chain:
                     programs=doc.get("programs"),
                     runner=chain.runner,
                     unenforced=chain.unenforced,
+                    questions=doc.get("questions") or {},
                 )
             )
         _hiding_runs_first(chain, source)
+        # Imported here: `questions` reads conditions, which reads detectors,
+        # which reads this module.
+        from .questions import Question
+
+        for i in chain.interceptors:
+            for named in i.puts:
+                chain.questions.setdefault(named, Question.from_document(doc, named))
         return chain
 
 
@@ -978,6 +1082,12 @@ class Carries:
     #: the customer's, so a rule about what the agent says would fire on what
     #: was said TO it.
     an_answer: bool = False
+    #: P24. There is a call here to refuse: before it is made, or once it has
+    #: answered and before the model reads what came back.
+    a_call: bool = False
+    #: P24. Words on their way to or from the model, which a content rule may
+    #: end the run over.
+    a_message: bool = False
 
 
 #: Every address the reference harness hands to `Chain.run`, and what it carries.
@@ -995,10 +1105,10 @@ class Carries:
 #: `step.delegate.before` carries only the members being asked; masking a
 #: teammate's NAME would rename them, so it carries nothing a rule can hide.
 WIRED: Mapping[str, Carries] = {
-    "step.message.before": Carries(values=True),
-    "step.message.after": Carries(values=True, an_answer=True),
-    "turn.message.after": Carries(values=True, an_answer=True),
-    "step.tool.before": Carries(values=True, which_tool=True, somewhere_else=True),
+    "step.message.before": Carries(values=True, a_message=True),
+    "step.message.after": Carries(values=True, an_answer=True, a_message=True),
+    "turn.message.after": Carries(values=True, an_answer=True, a_message=True),
+    "step.tool.before": Carries(values=True, which_tool=True, somewhere_else=True, a_call=True),
     # What a tool handed back. `values=True` and nothing else.
     #
     # NOT `which_tool`, even though the payload carries `name`: that flag's
@@ -1012,7 +1122,7 @@ WIRED: Mapping[str, Carries] = {
     # left to send elsewhere. NOT `an_answer`: a tool result is not something the
     # agent said, and a rule about what the agent says must not fire on what a
     # tool told it.
-    "step.tool.completed": Carries(values=True),
+    "step.tool.completed": Carries(values=True, a_call=True),
     "step.delegate.before": Carries(),
 }
 
@@ -1055,6 +1165,16 @@ WHERE_REDIRECTING_WORKS = (
 WHERE_READING_AN_ANSWER_WORKS = (
     "`turn.message.after` for the reply the customer reads, or "
     "`step.message.after` for every answer along the way"
+)
+
+WHERE_REFUSING_WORKS = (
+    "`step.tool.before`, before the call is made, or `step.tool.completed`, "
+    "before the model reads what it answered"
+)
+
+WHERE_STOPPING_ON_A_THING_WORKS = (
+    "a moment that carries words: `step.message.before`, `step.message.after` "
+    "or `turn.message.after`"
 )
 
 WHERE_COUNTING_WORKS = (
@@ -1117,6 +1237,19 @@ _REWRITE_REQUEST = re.compile(
     r"(?P<program>[A-Za-z0-9-]+)\s+returns$",
     re.IGNORECASE,
 )
+
+#: P24. The four content sentences: the hiding sentences' condition, with a
+#: consequence other than hiding. "Anything" is what the moment carries —
+#: `VALUE_FIELDS` of the payload, as for the hiding sentences.
+_LOOKS = rf"^if\s+anything\s+looks\s+like\s+(?:{_A})?(?P<thing>.+?),\s+"
+_STOP_ON = re.compile(_LOOKS + r'stop\s+and\s+say\s+"(?P<why>.*)"$', re.IGNORECASE)
+_REFUSE_ON = re.compile(
+    _LOOKS + r'refuse\s+the\s+call\s+and\s+tell\s+the\s+model\s+"(?P<why>.*)"$',
+    re.IGNORECASE,
+)
+_PUT = rf"put\s+(?:{_A})?(?P<question>[\w.-]+)\s+to\s+a\s+person\s+and\s+"
+_ASK_ON = re.compile(_LOOKS + _PUT + r"wait$", re.IGNORECASE)
+_TELL_ON = re.compile(_LOOKS + _PUT + r"carry\s+on$", re.IGNORECASE)
 
 _MENTIONS = re.compile(
     r'^if\s+the\s+answer\s+mentions\s+(?P<words>.+?)\s*,\s*'
@@ -1209,6 +1342,10 @@ FORMS: tuple[str, ...] = (
     "if <a tool> is called more than <n> times in one run, go to the <stage> "
     "stage instead",
     'if the answer mentions "<word>", "<word>", stop and say "<why>"',
+    'if anything looks like a <thing>, stop and say "<why>"',
+    'if anything looks like a <thing>, refuse the call and tell the model "<why>"',
+    "if anything looks like a <thing>, put <a question> to a person and wait",
+    "if anything looks like a <thing>, put <a question> to a person and carry on",
 )
 
 #: Which power each of those sentences needs, so a refusal can offer the ones a
@@ -1224,6 +1361,10 @@ NEEDED_BY: Mapping[str, Power] = {
     FORMS[3]: Power.STOP,
     FORMS[4]: Power.REDIRECT,
     FORMS[5]: Power.STOP,
+    FORMS[6]: Power.STOP,
+    FORMS[7]: Power.REFUSE,
+    FORMS[8]: Power.ASK,
+    FORMS[9]: Power.TELL,
 }
 
 
@@ -1261,6 +1402,8 @@ def _compile_rules(
     programs: "Mapping[str, Any] | None" = None,
     runner: "Runner | None" = None,
     unenforced: "list[str] | None" = None,
+    questions: "Mapping[str, Any] | None" = None,
+    puts: "set[str] | None" = None,
 ) -> tuple[Body, frozenset[str]]:
     """Turn an interceptor's sentences into one body, and name where it may go.
 
@@ -1297,7 +1440,25 @@ def _compile_rules(
     #: before the guards — a rewriter should see what the redactions left, and a
     #: guard should read what will actually be said.
     rewriters: list[tuple[str, Power]] = []
+    #: P24. The content rules: `(pattern, power, why or question)`, read after
+    #: any rewriting and before the hiding, so they see what will be said and
+    #: not `[removed]`.
+    on_a_thing: list[tuple[re.Pattern[str], Power, str]] = []
     last_replacement: str | None = None
+
+    def not_carried_out(at: str, thing: str) -> None:
+        """A sentence naming a thing the RUNTIME recognises (P24): it loads, and
+        this harness, which has no such detector, says so rather than refusing."""
+        alias = KEPT.get().get(thing, "")
+        said = (
+            f"{at}: this rule looks for {thing!r}, which the runtime that runs this "
+            f"recognises itself{f' (as {alias!r})' if alias else ''}, and this run has no "
+            f"detector by that name — so the rule was not carried out. fix: run this "
+            f"agent where {thing!r} is recognised, or write `looks-like:` patterns for "
+            f"it in `detectors/` and take `provided-by: the-runtime` off."
+        )
+        if unenforced is not None and said not in unenforced:
+            unenforced.append(said)
 
     for n, sentence in enumerate(rules, start=1):
         text = " ".join(str(sentence).strip().split())
@@ -1332,6 +1493,13 @@ def _compile_rules(
             # first.
             # Built in, or declared under `detectors:` (docs/98 WP-12).
             looks_like = pattern_of(thing)
+            if looks_like is None and thing in KEPT.get():
+                if spelled_out is not None:
+                    last_replacement = spelled_out.group("text")
+                elif bare is not None:
+                    last_replacement = REMOVED
+                not_carried_out(at, thing)
+                continue
             if looks_like is None:
                 raise InterceptorError(
                     f"{at}: nothing here knows what {thing!r} looks like. "
@@ -1386,6 +1554,59 @@ def _compile_rules(
                     f"{WHERE_HIDING_WORKS}."
                 )
             patterns.append((re.compile(looks_like), last_replacement, thing))
+            continue
+
+        content = None
+        for rx, power in (
+            (_STOP_ON, Power.STOP), (_REFUSE_ON, Power.REFUSE),
+            (_ASK_ON, Power.ASK), (_TELL_ON, Power.TELL),
+        ):
+            if found_it := rx.match(text):
+                content = (found_it, power)
+                break
+        if content is not None:
+            found_it, power = content
+            if power not in may:
+                raise InterceptorError(_lacks(at, doc, may, power, fixed_powers))
+            # Where the moment carries what this rule needs: words to end the run
+            # over, a call to refuse, or anything at all to hold or tell about.
+            needed, works = {
+                Power.STOP: ("a_message", WHERE_STOPPING_ON_A_THING_WORKS),
+                Power.REFUSE: ("a_call", WHERE_REFUSING_WORKS),
+            }.get(power, ("values", WHERE_HIDING_WORKS))
+            if not _carries(when, needed):
+                raise InterceptorError(
+                    f"{at}: nothing at {_spell(when)} carries what this rule looks at "
+                    f"and acts on, so it would do nothing. Fix: change `when:` to "
+                    f"{works}."
+                )
+            thing = found_it.group("thing").strip().lower()
+            if power in (Power.ASK, Power.TELL):
+                asked = found_it.group("question").strip()
+                if questions is not None and asked not in questions:
+                    raise InterceptorError(
+                        f"{at}: this rule puts '{asked}' to a person, and '{asked}' is not "
+                        f"a question this workspace has. Fix: write it in "
+                        f"`questions/{asked}.yaml`, or name one of: "
+                        f"{', '.join(sorted(questions)) or 'nothing here yet'}."
+                    )
+                if puts is not None:
+                    puts.add(asked)
+                said_or_asked = asked
+            else:
+                said_or_asked = found_it.group("why")
+            looks_like = pattern_of(thing)
+            if looks_like is None and thing in KEPT.get():
+                not_carried_out(at, thing)
+                continue
+            if looks_like is None:
+                raise InterceptorError(
+                    f"{at}: nothing here knows what {thing!r} looks like. "
+                    f"The things that can be recognised are: "
+                    f"{', '.join(sorted({*RECOGNISES, *DECLARED.get()}))}. "
+                    f"Fix: use one of those, or declare it under `detectors:`."
+                )
+            on_a_thing.append((re.compile(looks_like), power, said_or_asked))
             continue
 
         rewrite = _REWRITE_ANSWER.match(text)
@@ -1580,8 +1801,24 @@ def _compile_rules(
             decided = check(payload)
             if decided is not None:
                 return decided
+        # The content rules (P24), on what the moment carries before anything is
+        # hidden: a rule that acts on a card number must see the card number.
+        asks: list[str] = []
+        told: list[str] = []
+        for rx, power, said in on_a_thing:
+            if not any(name in payload and _finds(payload[name], rx) for name in VALUE_FIELDS):
+                continue
+            if power is Power.STOP:
+                return Decision(stop=said)
+            if power is Power.REFUSE:
+                return Decision(refuse=said)
+            bucket = asks if power is Power.ASK else told
+            if said not in bucket:
+                bucket.append(said)
         if not patterns:
-            return Decision(changed=payload, by=rewritten) if rewritten else Decision()
+            if rewritten:
+                return Decision(changed=payload, by=rewritten, asks=tuple(asks), told=tuple(told))
+            return Decision(asks=tuple(asks), told=tuple(told))
         # Which field to mask comes from the payload in hand, not from how the
         # binding was spelled. `step.message` and `step.message.before` are the
         # same rule to the chain, and they used to be different rules here.
@@ -1598,8 +1835,10 @@ def _compile_rules(
             # `hide-values` is the power reported when both happened: it is the
             # one a reviewer cares that the chain still had, and the rewrite is
             # visible in the words themselves.
-            return Decision(changed=out, by=Power.HIDE_VALUES)
-        return Decision(changed=payload, by=rewritten) if rewritten else Decision()
+            return Decision(changed=out, by=Power.HIDE_VALUES, asks=tuple(asks), told=tuple(told))
+        if rewritten:
+            return Decision(changed=payload, by=rewritten, asks=tuple(asks), told=tuple(told))
+        return Decision(asks=tuple(asks), told=tuple(told))
 
     return body, frozenset(destinations)
 
@@ -1650,6 +1889,25 @@ def _mask(value: Any, patterns: Sequence[Hiding]) -> Any:
         after = _substitute(spelled, patterns)
         return after if after != spelled else value
     return value
+
+
+def _finds(value: Any, rx: re.Pattern[str]) -> bool:
+    """Whether `rx` recognises anything in this value or inside it (P24).
+
+    The walk `_mask` makes, asking rather than replacing — so finding a value
+    never mints a placeholder in the run's vault — and counting a match only
+    where `_hides` would hide it, so a date is no phone number here either."""
+    if isinstance(value, str):
+        return any(_hides(rx.pattern, m.group()) > 0 for m in rx.finditer(value))
+    if isinstance(value, Mapping):
+        return any(_finds(v, rx) for v in value.values())
+    if isinstance(value, (list, tuple)):
+        return any(_finds(v, rx) for v in value)
+    if isinstance(value, bool) or value is None:
+        return False
+    if isinstance(value, (int, float)):
+        return _finds(str(value), rx)
+    return False
 
 
 @lru_cache(maxsize=None)

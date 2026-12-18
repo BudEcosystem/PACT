@@ -116,7 +116,7 @@ fn the_wait_a_short_gate_makes_carries_the_same_deadline_and_audience_a_written_
         !wait.asked_of.is_empty(),
         "a wait nobody can answer runs its deadline down and decides by itself"
     );
-    assert_eq!(wait.asked_of, vec!["whoever-is-running-this"]);
+    assert_eq!(wait.asked_of, vec!["the-requester"]);
     assert_eq!(wait.if_nobody_answers, "stop-and-say-so");
     assert_eq!(wait.agent, "desk", "a wait belongs to the run of one agent");
 }

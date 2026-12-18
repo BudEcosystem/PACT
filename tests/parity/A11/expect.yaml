@@ -1,6 +1,6 @@
-# 02P A11: `minimal` and `xhigh` thinking are rounded to `low` and `high`, and the rounding is named.
+# 02P A11: every thinking level comes across as it was set: `xhigh` is `very-high` (P24).
 row: A11
-says: '`minimal` and `xhigh` thinking are rounded to `low` and `high`, and the rounding is named'
+says: every thinking level comes across as it was set, `xhigh` as `very-high`
 import:
   mapped:
   - capabilities
@@ -8,5 +8,6 @@ import:
   - description
   - instructions
   - name
-  not-portable:
-  - capabilities.Thinking.rounded
+  block:
+    settings:
+      thinking: very-high

@@ -13,13 +13,14 @@
 //! so it is impossible to construct a diagnostic that leaves the reader stuck.
 
 use camino::{Utf8Path, Utf8PathBuf};
+use serde::Serialize;
 use std::fmt;
 
 /// A byte-and-line addressed region of a source file.
 ///
 /// Lines and columns are 1-based (what an editor shows); `byte_start`/`byte_end`
 /// are 0-based offsets into the file's UTF-8 bytes.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Span {
     pub file: Utf8PathBuf,
     pub line: usize,
@@ -162,7 +163,8 @@ impl fmt::Display for Span {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Severity {
     /// The document cannot be loaded or is not valid. Nothing will run.
     Error,
@@ -184,14 +186,14 @@ impl Severity {
 
 /// An additional location that helps explain a diagnostic — for example, the
 /// *other* file involved in an ambiguity.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Related {
     pub span: Span,
     pub message: String,
 }
 
 /// A single problem, in the four-part form described at the module level.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize)]
 pub struct Diagnostic {
     pub severity: Severity,
     /// Stable machine-readable rule id, e.g. `loader/ambiguous-field`.
@@ -352,6 +354,13 @@ impl Diagnostics {
             .count()
     }
 
+    pub fn note_count(&self) -> usize {
+        self.items
+            .iter()
+            .filter(|d| d.severity == Severity::Note)
+            .count()
+    }
+
     pub fn is_empty(&self) -> bool {
         self.items.is_empty()
     }
@@ -432,6 +441,122 @@ impl Diagnostics {
         out.push_str(&format!("  fix: {}\n", d.fix));
         out.push_str(&format!("  rule: {}\n", d.rule));
         out
+    }
+}
+
+/// Every diagnostic as data, for a host that reads `--json` rather than a
+/// terminal (`site-docs/reference/cli.md`, "Diagnostics as data").
+///
+/// The rendered text is for the D13 reader; this is for the program standing
+/// between that reader and PACT. A host that parsed the text would break the
+/// day a sentence was reworded, and the sentences here are reworded whenever
+/// one reads badly — that is how they come to read well. `rule` is the stable
+/// part, and it is a field of its own.
+#[derive(Debug, Clone, Serialize)]
+pub struct Report {
+    pub diagnostics: Vec<Reported>,
+    pub errors: usize,
+    pub warnings: usize,
+    pub notes: usize,
+}
+
+/// One diagnostic, flat: the same four parts the renderer refuses to omit, and
+/// the agent it belongs to.
+#[derive(Debug, Clone, Serialize)]
+pub struct Reported {
+    pub severity: Severity,
+    pub rule: &'static str,
+    pub message: String,
+    pub fix: String,
+    /// Relative to the folder the report was made for, when the file is inside
+    /// it (`.` for that folder itself); otherwise as the loader read it (`the
+    /// command line`, a file outside).
+    pub file: String,
+    /// `None` for a folder, which has no lines — the same rule the renderer
+    /// keeps when it names a folder and no line in it.
+    pub line: Option<usize>,
+    pub column: Option<usize>,
+    pub related: Vec<ReportedPlace>,
+    /// The key under `agents:` of the agent this is about, or `None` when it is
+    /// about something no one agent owns.
+    pub agent: Option<String>,
+}
+
+/// A `related` place, flat.
+#[derive(Debug, Clone, Serialize)]
+pub struct ReportedPlace {
+    pub message: String,
+    pub file: String,
+    pub line: Option<usize>,
+    pub column: Option<usize>,
+}
+
+impl Span {
+    /// The file as a report names it: relative to `root` when inside it.
+    fn file_relative_to(&self, root: Option<&Utf8Path>) -> String {
+        match root.and_then(|r| self.file.strip_prefix(r).ok()) {
+            Some(rest) if rest.as_str().is_empty() => ".".to_string(),
+            Some(rest) => rest.to_string(),
+            None => self.file.to_string(),
+        }
+    }
+
+    fn line_and_column(&self) -> (Option<usize>, Option<usize>) {
+        if self.is_folder() {
+            (None, None)
+        } else {
+            (Some(self.line), Some(self.col))
+        }
+    }
+}
+
+impl Diagnostics {
+    /// Every diagnostic, flat, in the order [`Diagnostics::sort`] left them.
+    ///
+    /// `root` is the folder file names are made relative to. `agent_of` says
+    /// which agent a diagnostic belongs to; it is the caller's, because only
+    /// the caller holds the loaded document that says which agents there are.
+    pub fn report(
+        &self,
+        root: Option<&Utf8Path>,
+        agent_of: impl Fn(&Diagnostic) -> Option<String>,
+    ) -> Report {
+        let diagnostics = self
+            .items
+            .iter()
+            .map(|d| {
+                let (line, column) = d.span.line_and_column();
+                Reported {
+                    severity: d.severity,
+                    rule: d.rule,
+                    message: d.message.clone(),
+                    fix: d.fix.clone(),
+                    file: d.span.file_relative_to(root),
+                    line,
+                    column,
+                    related: d
+                        .related
+                        .iter()
+                        .map(|r| {
+                            let (line, column) = r.span.line_and_column();
+                            ReportedPlace {
+                                message: r.message.clone(),
+                                file: r.span.file_relative_to(root),
+                                line,
+                                column,
+                            }
+                        })
+                        .collect(),
+                    agent: agent_of(d),
+                }
+            })
+            .collect();
+        Report {
+            diagnostics,
+            errors: self.error_count(),
+            warnings: self.warning_count(),
+            notes: self.note_count(),
+        }
     }
 }
 
@@ -711,6 +836,47 @@ mod tests {
                 rows[i]
             );
         }
+    }
+
+    #[test]
+    fn a_report_is_flat_relative_and_counts_each_severity() {
+        let mut diags = Diagnostics::new();
+        diags.push(
+            Diagnostic::error(
+                "loader/test",
+                Span::new("/w/agents/desk/agent.yaml", 3, 5, 30, 34),
+                "something is wrong",
+                "do this instead",
+            )
+            .with_related(Span::new("/w/tools/pay.yaml", 1, 1, 0, 3), "the other one"),
+        );
+        diags.push(Diagnostic::note(
+            "loader/a-fact",
+            Span::in_folder("/w/agents/hello", "/w/agents/hello/agent.yaml"),
+            "a fact",
+            "nothing to do",
+        ));
+        diags.push(Diagnostic::warning("cli/x", Span::whole_file("the command line"), "m", "f"));
+        let report = diags.report(Some(Utf8Path::new("/w")), |d| {
+            (d.rule == "loader/test").then(|| "desk".to_string())
+        });
+        assert_eq!((report.errors, report.warnings, report.notes), (1, 1, 1));
+        let first = &report.diagnostics[0];
+        assert_eq!(first.file, "agents/desk/agent.yaml");
+        assert_eq!((first.line, first.column), (Some(3), Some(5)));
+        assert_eq!(first.agent.as_deref(), Some("desk"));
+        assert_eq!(first.related[0].file, "tools/pay.yaml");
+        assert_eq!(report.diagnostics[1].file, "agents/hello");
+        assert_eq!(
+            (report.diagnostics[1].line, report.diagnostics[1].column),
+            (None, None),
+            "a folder has no line"
+        );
+        assert_eq!(report.diagnostics[2].file, "the command line");
+        let json = serde_json::to_value(&report).unwrap();
+        assert_eq!(json["diagnostics"][0]["severity"], "error");
+        assert_eq!(json["diagnostics"][1]["line"], serde_json::Value::Null);
+        assert_eq!(json["notes"], 1);
     }
 
     #[test]

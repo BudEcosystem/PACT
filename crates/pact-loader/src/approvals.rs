@@ -32,6 +32,15 @@
 //! and nothing else. [`arguments_exist`] is the check-time half: a rule that
 //! looks at an argument the action does not declare, or that is not on its
 //! `inspects:` list, is refused where the author is.
+//!
+//! # Three lists, one way of naming a call (P24)
+//!
+//! A policy asks a person (`ask-a-person:`), refuses a call (`refuse:`) or
+//! tells a person (`tell-a-person:`), and all three name the call with the
+//! same `when:` lines, so every check here reads all three ([`call_rules`]).
+//! A tool whose `connect:` is a `host-tool` writes no actions — the runtime
+//! supplies them — so `tool: <name>` alone guards every call to it, and
+//! `tool: <name>/<action>` there is `loader/no-such-action-to-guard`.
 
 use pact_diag::{Diagnostic, Diagnostics, Span};
 use pact_doc::{Entry, Map, Node};
@@ -48,19 +57,80 @@ pub fn check(document: &Node, diags: &mut Diagnostics) {
         return;
     };
     let tools = document.get("tools").and_then(Node::as_map);
+    let hosted = host_tools(document);
     for (_, policy) in policies {
-        let Some(rules) = policy.node.get("ask-a-person").and_then(Node::as_list) else {
-            continue;
-        };
-        for rule in rules {
+        for (_, rule) in call_rules(&policy.node) {
             let Some(whens) = rule.get("when").and_then(Node::as_list) else {
                 continue;
             };
             for when in whens {
-                one(when, tools, diags);
+                one(when, tools, &hosted, diags);
             }
         }
     }
+}
+
+/// The lists of rules a policy writes (P24, P26): a person asked first, a call
+/// never made, a person told while the run goes on, something let through on
+/// purpose, and values hidden.
+pub const ASK: &str = "ask-a-person";
+pub const REFUSE: &str = "refuse";
+pub const TELL: &str = "tell-a-person";
+pub const ALLOW: &str = "allow";
+pub const HIDE: &str = "hide-values";
+pub const CALL_RULES: [&str; 5] = [ASK, REFUSE, TELL, ALLOW, HIDE];
+
+/// Every rule a policy writes, with the list it is on. Each one names a call
+/// the same way, so every check on that naming reads all of them.
+pub fn call_rules(policy: &Node) -> Vec<(&'static str, &Node)> {
+    CALL_RULES
+        .iter()
+        .flat_map(|list| {
+            policy
+                .get(list)
+                .and_then(Node::as_list)
+                .into_iter()
+                .flatten()
+                .map(move |rule| (*list, rule))
+        })
+        .collect()
+}
+
+/// Whether a rule acts before its call is made: no `runs-at:` line (P26), or
+/// one that names `tool-call`.
+pub fn about_the_call(rule: &Node) -> bool {
+    match rule.get("runs-at").and_then(Node::as_list) {
+        None => true,
+        Some(at) => at.iter().any(|m| m.as_str().map(str::trim) == Some("tool-call")),
+    }
+}
+
+/// The tools whose `connect:` names one of the runtime's own tools (P20): the
+/// runtime supplies their actions, so a rule names the tool alone.
+pub(crate) fn host_tools(document: &Node) -> Vec<String> {
+    let hosted: Vec<&str> = document
+        .get("resources")
+        .and_then(Node::as_map)
+        .into_iter()
+        .flatten()
+        .filter(|(_, e)| {
+            e.node.get("resource-kind").and_then(Node::as_str).map(str::trim) == Some("host-tool")
+        })
+        .map(|(n, _)| n.as_str())
+        .collect();
+    document
+        .get("tools")
+        .and_then(Node::as_map)
+        .into_iter()
+        .flatten()
+        .filter(|(_, e)| {
+            e.node
+                .get("connect")
+                .and_then(Node::as_str)
+                .is_some_and(|c| hosted.contains(&c.trim()))
+        })
+        .map(|(n, _)| n.clone())
+        .collect()
 }
 
 /// `bind:` — the field whose help says it is *"how 'whose order' stops being
@@ -272,7 +342,7 @@ fn bindings_resolve(document: &Node, diags: &mut Diagnostics) {
     }
 }
 
-fn one(when: &Node, tools: Option<&Map>, diags: &mut Diagnostics) {
+fn one(when: &Node, tools: Option<&Map>, hosted: &[String], diags: &mut Diagnostics) {
     let Some(entry) = when.as_map().and_then(|m| m.get("tool")) else {
         return;
     };
@@ -307,6 +377,28 @@ fn one(when: &Node, tools: Option<&Map>, diags: &mut Diagnostics) {
         ));
         return;
     };
+
+    // A tool on one of the runtime's own tools is guarded whole (P24): the
+    // runtime supplies its actions and this workspace writes none, so there is
+    // no action to name and `tool: <name>` is every call to it.
+    if hosted.iter().any(|h| h == tool) {
+        if !action.is_empty() {
+            diags.push(Diagnostic::error(
+                "loader/no-such-action-to-guard",
+                entry.node.span.clone(),
+                format!(
+                    "This rule guards '{action}' on '{tool}', and '{tool}' is one of the \
+                     runtime's own tools, whose actions this workspace never names — so the \
+                     rule could not tell which calls it was written about."
+                ),
+                format!(
+                    "Write `tool: {tool}`; the runtime supplies its actions, so a rule guards \
+                     every call to it."
+                ),
+            ));
+        }
+        return;
+    }
 
     let actions = found.node.get("actions").and_then(Node::as_map);
     let names: Vec<&str> = actions

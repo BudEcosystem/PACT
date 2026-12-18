@@ -22,6 +22,8 @@
 //! | `loader/an-answer-nobody-asked-for` | a `tool` turn that does not follow an `agent` turn that `calls:` something |
 //! | `loader/a-call-to-something-it-cannot-use` | `calls:` names a tool the agent does not use, or an action that tool does not have |
 //! | `loader/an-attachment-that-is-not-there` | `attaches:` names something the agent (or the case) does not have |
+//! | `loader/an-attachment-that-is-not-a-file` | an `image:` or `document:` attachment that is not an `http(s)://` address or a base64 `data:` URI of its kind, or an attachment that is neither a name nor one of those two |
+//! | `loader/an-attachment-on-a-turn-that-cannot-carry-one` | an `image:` or `document:` attachment on a turn that is not the person's |
 //! | `loader/a-case-that-ends-with-the-agent` | an eval case's last turn is not the person's or a tool's — there is no next reply to grade |
 
 use pact_diag::{Diagnostic, Diagnostics, Span};
@@ -195,7 +197,7 @@ fn conversation(document: &Node, owner: &Owner, written: &Node, diags: &mut Diag
                 ));
             }
         }
-        attachments(owner, turn, i, &who, diags);
+        attachments(owner, turn, from, i, &who, diags);
     }
     if let Owner::Case { .. } = owner {
         let last = turns.iter().rev().find_map(|t| word(t, "from"));
@@ -328,7 +330,14 @@ fn reachable(
     }
 }
 
-fn attachments(owner: &Owner, turn: &Node, i: usize, who: &str, diags: &mut Diagnostics) {
+fn attachments(
+    owner: &Owner,
+    turn: &Node,
+    from: &str,
+    i: usize,
+    who: &str,
+    diags: &mut Diagnostics,
+) {
     for item in turn
         .get("attaches")
         .map(crate::workflows::list)
@@ -336,6 +345,7 @@ fn attachments(owner: &Owner, turn: &Node, i: usize, who: &str, diags: &mut Diag
         .flatten()
     {
         let Some(written) = item.as_str().map(str::trim) else {
+            fixed_file(item, from, i, who, diags);
             continue;
         };
         let (fits, fix) = match owner {
@@ -396,6 +406,100 @@ fn attachments(owner: &Owner, turn: &Node, i: usize, who: &str, diags: &mut Diag
             ));
         }
     }
+}
+
+/// An `image:` or `document:` attachment written into the conversation itself: an `http(s)://`
+/// address, or a base64 `data:` URI of its kind. Only the person's turn carries one, because a
+/// file shown to a model arrives with what somebody sent it.
+fn fixed_file(item: &Node, from: &str, i: usize, who: &str, diags: &mut Diagnostics) {
+    let entries: Vec<(&str, &Node)> = item
+        .as_map()
+        .into_iter()
+        .flatten()
+        .map(|(k, e)| (k.as_str(), &e.node))
+        .collect();
+    let (kind, value) = match entries.as_slice() {
+        [(kind @ ("image" | "document"), value)] => (*kind, value.as_str().map(str::trim)),
+        _ => {
+            diags.push(Diagnostic::error(
+                "loader/an-attachment-that-is-not-a-file",
+                item.span.clone(),
+                format!(
+                    "Turn {} of {who} attaches something that is neither a name nor one \
+                     `image:` or `document:` line.",
+                    i + 1
+                ),
+                "Write `run-inputs.<name>`, or `image: <address or data URI>`, or \
+                 `document: <address or data URI>`.",
+            ));
+            return;
+        }
+    };
+    if from != "user" {
+        diags.push(Diagnostic::error(
+            "loader/an-attachment-on-a-turn-that-cannot-carry-one",
+            item.span.clone(),
+            format!(
+                "Turn {} of {who} is from `{from}` and attaches a {kind}: a file shown to a \
+                 model arrives with what the person sent.",
+                i + 1
+            ),
+            "Move the attachment to a `from: user` turn.",
+        ));
+        return;
+    }
+    let ok = value.is_some_and(|v| is_file_value(kind, v));
+    if !ok {
+        diags.push(Diagnostic::error(
+            "loader/an-attachment-that-is-not-a-file",
+            item.span.clone(),
+            format!(
+                "Turn {} of {who} attaches the {kind} '{}', which is neither an `http(s)://` \
+                 address nor a base64 `data:` URI of {}.",
+                i + 1,
+                value.unwrap_or(""),
+                if kind == "image" {
+                    "an image"
+                } else {
+                    "a document"
+                }
+            ),
+            if kind == "image" {
+                "Write an address (`https://…/photo.png`) or `data:image/png;base64,…`."
+            } else {
+                "Write an address (`https://…/invoice.pdf`) or `data:application/pdf;base64,…`."
+            },
+        ));
+    }
+}
+
+/// Whether `value` is an `http(s)://` address, or a `data:<mime>;base64,<data>` URI whose type
+/// fits `kind`: `image/*` for an image, a PDF or text for a document.
+fn is_file_value(kind: &str, value: &str) -> bool {
+    let lower = value.to_ascii_lowercase();
+    if let Some(rest) = lower
+        .strip_prefix("https://")
+        .or_else(|| lower.strip_prefix("http://"))
+    {
+        return !rest.is_empty() && !rest.contains(char::is_whitespace);
+    }
+    let Some(rest) = lower.strip_prefix("data:") else {
+        return false;
+    };
+    let Some((head, data)) = rest.split_once(',') else {
+        return false;
+    };
+    let Some(mime) = head.strip_suffix(";base64") else {
+        return false;
+    };
+    let fits = match kind {
+        "image" => mime.starts_with("image/"),
+        _ => mime == "application/pdf" || mime.starts_with("text/"),
+    };
+    fits && !data.is_empty()
+        && data
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'+' | b'/' | b'=' | b'\n' | b'\r'))
 }
 
 fn is_media(shape: &str) -> bool {

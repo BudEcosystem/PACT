@@ -108,7 +108,8 @@ def test_a_line_no_clock_can_keep_is_refused_by_the_checker_too(tmp_path: Path, 
     root = tmp_path / "w"
     (root / "agents").mkdir(parents=True)
     (root / "ports").mkdir()
-    (root / "workspace.yaml").write_text("name: timers\nallow-egress: []\n")
+    # A time of day is read in a zone, for an agent's timer as for a workflow's.
+    (root / "workspace.yaml").write_text("name: timers\nallow-egress: []\ntime-zone: Europe/London\n")
     (root / "agents" / "desk.yaml").write_text("description: helps\ninstructions: Help.\n")
     port = "description: The weekly look.\nanswers: desk\nsays: Look.\nevery: '{}'\n"
     (root / "ports" / "weekly.yaml").write_text(port.format("Friday at 4pm"))
@@ -132,7 +133,8 @@ def test_the_shipped_ports_are_read_as_written() -> None:
     assert review.schedule.line == "0 0 16 * * 5"
     slack = by_name["slack"]
     assert slack.kind == "conversation" and slack.schedule is None
-    assert slack.same_conversation_when == ("they are in the same thread",)
+    assert slack.same_conversation_when == ("thread",)
+    assert (slack.reached_in, slack.category, slack.arrives_as) == ("#support", "chat", ("message",))
     assert slack.who_can_reach_it == ("people in our Slack workspace",)
 
 

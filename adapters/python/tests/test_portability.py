@@ -472,6 +472,7 @@ NOT_SENT_TO_THE_SECOND_PORT: dict[str, str] = {
     "accepts": "C — the input shapes; this port is handed one string",
     "needs": "C — model admissibility, decided by the Rust resolver",
     "evals": "C — which suite grades it; nothing here scores",
+    "policy-settings": "C — how each rule is bound to this agent is the host's; this port runs every rule as written",
     # Identity, per §7.28's own note: two agents differing only in it produce the
     # same trace over the same script.
     "description": "identity — decides nothing about a run",

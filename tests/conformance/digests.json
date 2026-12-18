@@ -132,7 +132,7 @@
       }
     },
     "examples/refund-desk": {
-      "digest": "sha256:06ce6de675911af68ebd8026feb87cca614218c1c6d1bbb0f85df976010a23ed",
+      "digest": "sha256:fbd8a567126f80af8f1f412ab8ce83466c7784680e7e093644e57082efd39e5b",
       "workflows": {}
     },
     "examples/language/help-centre": {

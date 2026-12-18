@@ -12,7 +12,11 @@
 //! | `loader/one-model-and-three` | `pipeline: one-speech-model` beside `hears-with:` or `speaks-with:`, which name the other pipeline's models |
 //! | `loader/a-voice-the-speaker-does-not-have` | `speaks-as:` is not one of the `voices:` the speaking model's row lists |
 //! | `loader/a-language-it-cannot-handle` | a `languages:` tag the listening or speaking model's row does not list |
-//! | `loader/a-voice-nobody-hears` (warning) | `voice:` on an agent that neither takes nor gives audio |
+//! | `loader/a-voice-nobody-hears` (warning) | `voice:` on an agent that neither takes nor gives audio, and does not say `pipeline: transcribe-think-speak` — which hears and speaks for an agent that answers in words |
+//! | `loader/speaks-a-line-it-does-not-answer-with` | `speaks-field:` names no line of the agent's `answers-with:` |
+//!
+//! `hears-with:` and `speaks-with:` may be written `{id, alias}` (P24, as an
+//! entry of `model:` may), and are read through [`crate::pins`].
 //!
 //! A catalogue row that lists no voices or no languages is not judged: an
 //! unrecorded figure is unknown, never "none" (Y12), and refusing on it would
@@ -45,6 +49,15 @@ pub fn check(document: &Node, builtin: &str, diags: &mut Diagnostics) {
 
 fn word<'a>(voice: &'a Node, field: &str) -> Option<&'a str> {
     voice.get(field).and_then(Node::as_str).map(str::trim)
+}
+
+/// The id `hears-with:` or `speaks-with:` pins, however it is written.
+fn model<'a>(voice: &'a Node, field: &str) -> Option<&'a str> {
+    voice
+        .get(field)
+        .and_then(crate::pins::id_of)
+        .and_then(Node::as_str)
+        .map(str::trim)
 }
 
 fn at(voice: &Node, field: &str) -> Span {
@@ -95,7 +108,7 @@ fn one_agent(
             }
         }
     }
-    let speaker = word(voice, "speaks-with").and_then(|id| rows.get(id));
+    let speaker = model(voice, "speaks-with").and_then(|id| rows.get(id));
     if let (Some(said), Some(row)) = (word(voice, "speaks-as"), speaker)
         && !row.voices.is_empty()
         && !row.voices.iter().any(|v| v == said)
@@ -119,7 +132,7 @@ fn one_agent(
         .map(str::trim)
         .collect();
     for field in ["hears-with", "speaks-with"] {
-        let Some(row) = word(voice, field).and_then(|id| rows.get(id)) else {
+        let Some(row) = model(voice, field).and_then(|id| rows.get(id)) else {
             continue;
         };
         if row.languages.is_empty() {
@@ -151,7 +164,38 @@ fn one_agent(
         .flat_map(|m| m.values())
         .filter_map(|e| e.node.as_str())
         .any(is_audio);
-    if !takes_audio {
+    if let Some(spoken) = word(voice, "speaks-field")
+        && !agent
+            .get("answers-with")
+            .and_then(Node::as_map)
+            .is_some_and(|m| m.contains_key(spoken))
+    {
+        let lines: Vec<String> = agent
+            .get("answers-with")
+            .and_then(Node::as_map)
+            .map(|m| m.keys().map(|k| format!("`{k}`")).collect())
+            .unwrap_or_default();
+        diags.push(Diagnostic::error(
+            "loader/speaks-a-line-it-does-not-answer-with",
+            at(voice, "speaks-field"),
+            format!(
+                "'{name}' speaks the line '{spoken}' of its answer, and its `answers-with:` has \
+                 no such line — so nothing it answers with is ever said."
+            ),
+            if lines.is_empty() {
+                "Write the line under `answers-with:`, or take `speaks-field:` out and the whole \
+                 answer is spoken."
+                    .to_string()
+            } else {
+                format!(
+                    "Name one of its lines — {} — or take `speaks-field:` out and the whole \
+                     answer is spoken.",
+                    lines.join(", ")
+                )
+            },
+        ));
+    }
+    if !takes_audio && pipeline != Some("transcribe-think-speak") {
         diags.push(Diagnostic::warning(
             "loader/a-voice-nobody-hears",
             at(voice, "pipeline").merge(&voice.span),

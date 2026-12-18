@@ -260,14 +260,7 @@ fn stays_in_its_region(
         let Some(agent) = entry_in(root, "agents", target) else {
             continue;
         };
-        for pinned in agent
-            .get("model")
-            .map(list)
-            .unwrap_or_default()
-            .into_iter()
-            .filter_map(Node::as_str)
-            .map(str::trim)
-        {
+        for pinned in agent.get("model").map(crate::pins::id_words).unwrap_or_default() {
             let Some(served) = catalogue
                 .and_then(|c| c.get(pinned))
                 .and_then(|m| m.node.get("served-by"))

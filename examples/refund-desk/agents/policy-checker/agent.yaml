@@ -5,3 +5,13 @@ uses:
 answers-with:
   allowed: yes or no
   clause: text
+
+# The workspace's rules cover this agent from their own files; this says how.
+# It reads the policy and moves nothing, so the approvals are only watched.
+policy-settings:
+  approvals:
+    mode: observe
+    callers: [agents]
+  redact-card-numbers:
+    mode: enforce
+    callers: [agents]

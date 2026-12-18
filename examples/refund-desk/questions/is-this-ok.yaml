@@ -36,3 +36,6 @@ answer-within: 30m
 # become one.
 if-nobody-answers: escalate
 escalates-to: [support-manager]
+
+# P26: whether a yes is kept for the same call later in the conversation.
+remember-approval: no

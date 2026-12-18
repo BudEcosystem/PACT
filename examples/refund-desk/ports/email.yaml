@@ -2,7 +2,12 @@ description: Refund requests that arrive by email.
 kind: inbound-call
 through: helpdesk
 answers: refund-desk
+reached-in: support@
+category: email
+arrives-as:
+  - email.received
+# Replies to the same email are one thread.
 same-conversation-when:
-  - they are replies to the same email
+  - thread
 who-can-reach-it:
   - anyone who emails support@

@@ -310,6 +310,7 @@ pub fn check(node: &Node, ty: &crate::Ty) -> Option<Coerced> {
         Ty::ListOf(_)
         | Ty::MapOf(_)
         | Ty::Group(_)
+        | Ty::TextOrGroup(_)
         | Ty::Moment
         | Ty::EventAddress(..)
         | Ty::Anything => Some(Coerced::Text(String::new())),

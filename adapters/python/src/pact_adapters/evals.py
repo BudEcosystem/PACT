@@ -25,6 +25,7 @@ grade takes the same three-way care one level down — see `CaseOutcome.unenforc
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -94,6 +95,10 @@ class Rule:
     #: `_read_rules`, which is the only thing that knows — so a judged rule that
     #: could not be graded names the file it came from rather than a generic one.
     where: str = ""
+    #: `about:` (P24): the one line of the answer — or of what an agent is sent — this
+    #: rule reads, by name, `address.postcode` for a part of a named shape. Empty
+    #: reads the whole of it.
+    about: str = ""
 
     @property
     def sentence(self) -> str:
@@ -109,6 +114,12 @@ class Rule:
     @staticmethod
     def read(entry: Any) -> "Rule | None":
         """One authored entry, or `None` if it is not a rule shape at all."""
+        rule = Rule._shape(entry)
+        about = str(entry.get("about") or "").strip() if isinstance(entry, dict) else ""
+        return replace(rule, about=about) if rule is not None and about else rule
+
+    @staticmethod
+    def _shape(entry: Any) -> "Rule | None":
         if isinstance(entry, str):
             # A plain sentence is a rule written in prose — D19's second on-ramp,
             # "must cite a source", "never promise a refund". The negative form
@@ -751,16 +762,35 @@ def first_broken(
     tools' results, which `library:` reads. `run_program` runs a `program:`
     rule's grader, as `check` is given it.
     """
-    text = result.output.lower()
-    for rule in rules:
+    read = [(rule, seen) for rule in rules if (seen := _about(rule, result)) is not None]
+    for rule, seen in read:
         if rule.kind != JUDGED and (
-            broken := _breaks(rule, result, text, unenforced=unenforced, run_program=run_program)
+            broken := _breaks(
+                rule, seen, seen.output.lower(), unenforced=unenforced, run_program=run_program
+            )
         ):
             return broken
-    for rule in rules:
-        if rule.kind == JUDGED and (broken := _breaks(rule, result, text, judge, unenforced)):
+    for rule, seen in read:
+        if rule.kind == JUDGED and (
+            broken := _breaks(rule, seen, seen.output.lower(), judge, unenforced)
+        ):
             return broken
     return ""
+
+
+def _about(rule: Rule, result: RunResult) -> "RunResult | None":
+    """What `rule` reads: the whole run, or — with `about:` — the run with that one line
+    of `result.answer` as its output. `None` when the line is not there to read; a line
+    the shape requires and the answer lacks is `answers-with:`'s to refuse."""
+    if not rule.about:
+        return result
+    value: Any = result.answer
+    for part in rule.about.split("."):
+        if not isinstance(value, Mapping) or part not in value:
+            return None
+        value = value[part]
+    text = value if isinstance(value, str) else json.dumps(value, ensure_ascii=False)
+    return replace(result, output=text)
 
 
 def _scores_below(

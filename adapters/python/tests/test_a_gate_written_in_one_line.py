@@ -205,13 +205,13 @@ def test_the_screen_tells_the_person_how_long_they_have_and_who_is_being_asked(
     """
     out = _run(document, Ledger(), REFUND)
     said = out.suspension.in_words
-    assert "whoever-is-running-this" in said, said
+    assert "the-requester" in said, said
     assert "30m" in said, said
 
     rule = rule_for(PauseRule.from_document(document, "desk"), NEEDS_APPROVAL)
     assert rule is not None, "a short gate parked with no waiting rule at all"
     assert rule.waits_for == 1800.0, rule.waits_for
-    assert rule.who_can_answer == ("whoever-is-running-this",)
+    assert rule.who_can_answer == ("the-requester",)
     assert rule.if_nobody_answers == "stop-and-say-so"
 
 

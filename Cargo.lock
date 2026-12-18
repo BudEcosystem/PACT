@@ -45,6 +45,9 @@ name = "camino"
 version = "1.2.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5f2d30e4173c4026932d51d31d6b0613b1fd3014bf3f9f8943d4ba139c437ba0"
+dependencies = [
+ "serde_core",
+]
 
 [[package]]
 name = "cfg-if"
@@ -201,7 +204,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "pact-cli"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "anyhow",
  "camino",
@@ -215,16 +218,17 @@ dependencies = [
 
 [[package]]
 name = "pact-diag"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "annotate-snippets",
  "camino",
  "serde",
+ "serde_json",
 ]
 
 [[package]]
 name = "pact-doc"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "camino",
  "indexmap",
@@ -237,7 +241,7 @@ dependencies = [
 
 [[package]]
 name = "pact-fill-wasm"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "pact-loader",
  "serde_json",
@@ -245,7 +249,7 @@ dependencies = [
 
 [[package]]
 name = "pact-lang"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "camino",
  "pact-diag",
@@ -256,7 +260,7 @@ dependencies = [
 
 [[package]]
 name = "pact-loader"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "camino",
  "indexmap",
@@ -274,7 +278,7 @@ dependencies = [
 
 [[package]]
 name = "pact-schema"
-version = "0.1.0"
+version = "0.0.1"
 dependencies = [
  "camino",
  "indexmap",
