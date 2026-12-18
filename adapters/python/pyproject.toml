@@ -1,6 +1,6 @@
 [project]
 name = "pact-adapters"
-version = "0.1.0"
+version = "0.0.1"
 description = """\
 The Python adapters for PACT: seven transports, the harness that owns the loop, \
 the eval runner, the learning gate and the model resolver."""
@@ -39,7 +39,7 @@ dependencies = [
     # Exactly this package's own version: the loader writes the document these
     # adapters read, and the two are released together.
     # `test_the_core_needs_no_extra.py` holds the pin to the Cargo workspace's version.
-    "pact-loader==0.1.0",
+    "pact-loader==0.0.1",
 ]
 
 # One extra per transport, named by the framework it binds, so a workspace that

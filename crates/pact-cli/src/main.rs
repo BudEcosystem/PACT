@@ -192,7 +192,7 @@ fn main() {
 /// `pact about`: what this binary is, in three lines a script can read.
 ///
 /// ```text
-/// version: 0.1.0
+/// version: 0.0.1
 /// commit: 63a048bbbc5279feefcac453d38a8582090b29db
 /// uncommitted: no
 /// ```
