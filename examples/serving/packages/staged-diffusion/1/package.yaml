@@ -1,0 +1,31 @@
+# staged-diffusion@1 — docs/102 §5.4 (7), docs/101 §9. A picture drawn in
+# three stages on one pool: read the prompt, refine the picture over its
+# steps, decode it. Each stage uses one part of the model's row. What makes it
+# a picture deployment is the engine's record and the model's row, not a group
+# of its own.
+description: A picture drawn in three stages on one pool, each stage using one part of the model.
+roles: [painters]
+shape:
+  work:
+    encode-prompt: {kind: encode-prompt, counted-in: tokens, hands-on-every: request, uses-part: text-encoder}
+    denoise: {kind: denoise, counted-in: steps, hands-on-every: request, uses-part: denoiser}
+    decode-image: {kind: decode-image, counted-in: items, hands-on-every: request, uses-part: decoder}
+  pools:
+    painters:
+      can-run: [encode-prompt, denoise, decode-image]
+      runs: [encode-prompt, denoise, decode-image]
+  route:
+    starts-at: encode-prompt
+    then:
+      - {from: encode-prompt, to: denoise}
+      - {from: denoise, to: decode-image}
+    answers-from: decode-image
+    api: images
+fill-in:
+  - {path: pools.painters.models, type: model-name}
+  - {path: pools.painters.runs-on.devices, type: device-request}
+  - {path: route.admits.queued-at-most, type: count}
+  - {path: replicas.pools.painters, type: count-range}
+requires:
+  painters: [work-kinds.encode-prompt, work-kinds.denoise, work-kinds.decode-image]
+status: released

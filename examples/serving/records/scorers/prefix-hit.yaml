@@ -1,0 +1,4 @@
+# A scorer that sends a request to the member most likely to hold the start of
+# its prompt already, read from the block hashes the engine reports.
+description: Picks the member whose cache already holds the longest start of the prompt.
+build: {version: "1.0"}

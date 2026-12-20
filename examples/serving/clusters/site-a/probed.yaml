@@ -1,0 +1,5 @@
+# Written by a probe, never by hand (docs/101 §4.11c). Illustrative.
+probed-at: "2026-12-01T00:00:00Z"
+facts:
+  devices-seen: "64"
+  machines-seen: "8"

@@ -1,0 +1,6 @@
+# The way machines of site A reach each other's memory directly. Illustrative.
+description: Direct memory access between machines of site A.
+build: {version: "5.0"}
+tokens:
+  transports:
+    rdma: {source: "the site's network runbook, direct memory access (illustrative)"}

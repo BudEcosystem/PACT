@@ -1,0 +1,16 @@
+# streaming-asr@1 alone: listen-model-a on one device. Illustrative.
+description: streaming-asr@1 alone, listen-model-a on one device.
+cluster: site-a
+uses:
+  - {package: streaming-asr, version: 1, roles: {listeners: listeners}}
+pools:
+  listeners:
+    engine: listen-engine
+    models: [listen-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+route:
+  admits: {sessions-at-most: 32}
+replicas:
+  pools:
+    listeners: {at-least: 1, at-most: 2, follows: open-sessions}

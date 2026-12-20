@@ -1,0 +1,24 @@
+description: chat-model-a on the research arrangement.
+cluster: site-a
+uses:
+  - {package: layer-split, version: 1, digest: "sha256:396271963927b11cdde8fee67ebe43dcf0b89cc47e42b65b20d0395ae1c010f3", roles: {servers: servers}}
+work:
+  read-input: {kind: read-input, counted-in: tokens, hands-on-every: request}
+  write-output: {kind: write-output, counted-in: tokens, hands-on-every: step}
+pools:
+  servers:
+    engine: token-engine
+    can-run: [read-input, write-output]
+    runs: [read-input, write-output]
+    models: [chat-model-a]
+    unit: {devices-per-pod: 2, parallel: {tp: 2}}
+    runs-on: {devices: [{class: gpu-80g}]}
+route:
+  starts-at: read-input
+  then:
+    - {from: read-input, to: write-output}
+  answers-from: write-output
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    servers: {at-least: 1, at-most: 4, follows: queue-depth}

@@ -1,0 +1,35 @@
+# Text to speech: the other half of a voice agent, a deployment of its own.
+# The sound streams as it is made, and must keep pace with playback. Every
+# figure is illustrative.
+description: speak-model-a reading text aloud, streaming the sound.
+cluster: site-a
+work:
+  read-aloud: {kind: synthesize, counted-in: characters, hands-on-every: chunk}
+pools:
+  speakers:
+    engine: speak-engine
+    can-run: [read-aloud]
+    runs: [read-aloud]
+    models: [speak-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on:
+      devices: [{class: gpu-80g, share: 0.25}]
+      sharing: fraction
+route:
+  starts-at: read-aloud
+  answers-from: read-aloud
+  api: speech
+  admits: {queued-at-most: 64}
+replicas:
+  pools:
+    speakers: {at-least: 1, at-most: 4, follows: queue-depth}
+promises:
+  first-reply-within: 250ms
+  keeps-pace: 1.0
+  statistic: p95
+expects:
+  arrivals: {per-second: 4, pattern: poisson}
+  requests:
+    - share: 1
+      in: {characters: {typical: 200, at-most: 2000}}
+      out: {audio-seconds: {typical: 12}}

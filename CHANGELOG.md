@@ -3,6 +3,69 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-12 — a host's catalogue says how each model is served, and is checked (21 December)
+
+Phases 0 and 1 of `docs/101-SERVING-THE-MODELS-AGENTS-BIND.md` and
+`docs/102-ONE-SPEC-FROM-SILICON-TO-AGENT-GRAPH.md`. A catalogue said which models exist; nothing said
+how one is served, so nothing could check that the pools, hand-offs, caches and devices a model is
+served on fit together, or that an agent's tree never names a machine. `pact check` now reads a
+host's catalogue — a folder with `catalog.yaml` at its top and no workspace around it — as a third
+kind of tree. Nothing here runs a service: the catalogue is described and checked, and rendering,
+demand and live change are later phases (doc 102 §14).
+
+### What an author can write now
+
+- **In a host's catalogue only:** `deployments/<name>/deployment.yaml` (works, pools, kept state,
+  hand-offs, the route, replicas, changes, promises, the expected load and `decided:` bind times),
+  `engines/`, `clusters/<name>/cluster.yaml` (with a probe's `probed.yaml` beside it), `records/`
+  (engine plugins, stores, scorers, artefacts, site profiles and the rest), `packages/<name>/<version>/`
+  (architectures as entries: roles, `fill-in`, `must-hold` relations, fixtures), `measurements/` and
+  a `rewrites/` stub. `served-by.deployment` joins a model row to a deployment. Every one is
+  `host-only`: written in an agent's tree, in either language, it is `schema/a-machine-in-the-tree`.
+- **On a model row:** `parts:` (an image model's encoder and decoder), `checkpoint-precision`,
+  `facts:`, the `image-generation` kind, and `cost.per.<quantity>` prices on the sixteen quantity
+  words (`loader/two-prices-for-one-thing` refuses a per-token price beside a per-million one).
+
+### What holds now
+
+- **Every name a deployment writes is held to a record.** Work kinds, parallel axes, payloads,
+  transports, keeps, precisions, settings, verbs, parsers and metrics are looked up in the engine's
+  record and every plugin whose version range admits its build; a baseline record reports instead of
+  refusing, and a site profile refuses capabilities below its exposure level
+  (`crates/pact-loader/src/serving/capability.rs`, `records.rs`).
+- **Hand-offs are derived, not trusted.** Cut, keep and unit edges are derived from the route and
+  the pools; an edge that happens or may happen with nothing carrying it, engine state with no
+  protocol, pools joined below request cadence, a cache shared across fingerprints and a live write
+  to topology are refused (`edges.rs`, `topology.rs`).
+- **The route, the load and the promises agree.** Unreached work, unbounded cycles, forks that never
+  join, a picker fallback a multi-hop route cannot survive, a drain shorter than a session, a growing
+  cache with no memory line, an unsized load and a promise the work cannot be measured by are refused
+  (`route.rs`, `load.rs`).
+- **Devices fit.** A layout must fill its unit, replica bounds must hold together over whole numbers,
+  shares of one device sum to at most one, a unit across nodes is kept together, devices are asked
+  for by facts, and a unit is refused on the sum of its memory terms, every term printed
+  (`fit.rs`, `crates/pact-loader/src/hardware.rs`, `spec/serving-fit.yaml`, `spec/hardware-fit.yaml`).
+- **Answers say how exact they are.** A narrower precision, a lossy codec, staleness or a draft path
+  makes work approximate, and claiming better is refused; `exact` needs evidence (`answers.rs`).
+- **Packages compose without hand-merging.** Two packages setting one key differently are both
+  named; a deployment writes only what a package leaves open; a pinned package that changed, an
+  unfilled fill-in and a failed relation are refused; a research package checks and is never bound
+  (`resolve.rs`, `packages.rs`).
+- **Eleven serving operations are rows of `spec/kernel.yaml`** (87 now), admitted by doc 97 §0's test;
+  `bound-at` is narrowed in one place, `decided:`.
+- **A worked catalogue ships** in `examples/serving/`: one deployment per family, the eight phase-1
+  packages, and their five-package composite. It checks clean with `--deny-warnings`.
+- **What the review of these phases closed** (doc 102 §17.10): a deployment pins every package it
+  uses by digest; a decision carries what its `how:` needs; a catalogue row is held to the
+  deployment it names; a probed fact is never typed by hand; what a change writes is a path into the
+  deployment; a size's figures are in order and the largest is the one checked; a resolved hand-off
+  protocol is held to the site's exposures; open names (signals, scorers, codecs) are held to
+  records; and `engine.yaml` and `package.yaml` describe their folder only inside a catalogue, so an
+  agent's program and plugin can still write those fields as files of their own.
+- **A key named after nothing is told how to fix it.** A host's `measurements/<name>.yaml` named
+  after no deployment is offered "add `deployments/<name>/deployment.yaml`", and a refusal inside a
+  catalogue says "this catalogue", not "this workspace" (`crates/pact-schema/src/elsewhere.rs`).
+
 ## 2026-12 — a voice agent says how long a caller is kept on hold (12 December)
 
 A voice agent can come to wait for an answer its caller cannot give out loud: an approval somebody

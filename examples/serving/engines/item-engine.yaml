@@ -1,0 +1,51 @@
+# An engine that takes a batch of texts per call and either turns each into a
+# vector or scores each against a query. It keeps nothing between calls, so
+# it has no cache term in its memory and a deployment on it draws no memory
+# line. Each `source:` is an illustrative pointer, and every figure is
+# illustrative.
+description: An engine that turns texts into vectors, or scores texts against a query, a batch per call.
+kind: released
+build: {version: "3.2"}
+record-basis: exact
+work-kinds:
+  embed:
+    source: the engine's manual, one call of texts (illustrative)
+    counted-in: items
+    sized-by: [items, item-tokens]
+    streams: nothing
+    per-call-at-most: {items: 128}
+  rerank:
+    source: the engine's manual, one query and its candidate texts (illustrative)
+    counted-in: items
+    sized-by: [items, item-tokens]
+    streams: nothing
+    per-call-at-most: {items: 256}
+parallel-axes:
+  tp:
+    source: the engine's manual, one device per process (illustrative)
+    occupies: multiplies
+transports:
+  tcp: {source: "the engine's manual, how it is called (illustrative)"}
+precisions:
+  bf16:
+    source: the engine's manual, number formats (illustrative)
+    bits: 16
+settings:
+  batch.max-items:
+    source: the engine's manual, batching (illustrative)
+    name: --max-batch-items
+    bound-at: start
+verbs:
+  replace: {source: "the engine's manual, replacing a process (illustrative)"}
+metrics:
+  queue-depth: items_waiting
+memory:
+  terms:
+    activations:
+      source: the engine's manual, working space (illustrative)
+      amount: 2 GB
+      per: unit
+    overhead:
+      source: the engine's manual, what the process itself takes (illustrative)
+      amount: 1 GB
+      per: unit

@@ -1,0 +1,30 @@
+# draft-verify@1 — docs/102 §5.4 (4). The writing pool guesses several words
+# ahead and checks them in one step. The guess-and-check loop is the engine's
+# own, inside the one work it refines (named by the second role), bounded by a
+# round count the package tunes within a range. It sets no `starts-at` and no
+# `runs`: it augments a work another package or the deployment already runs.
+# Changes from the sketch are listed in docs/102
+# §17.8.
+description: A writing pool that guesses several words ahead and checks them in one step.
+roles: [writers, verifying]
+shape:
+  work:
+    verifying: {kind: decode, hands-on-every: step}
+  pools:
+    writers:
+      settings: {spec.drafts-per-round: "4"}
+  route:
+    rounds:
+      - {work: verifying, at-most: settings.spec.drafts-per-round}
+fill-in:
+  - {path: pools.writers.settings.spec.method, type: setting-value}
+  - {path: pools.writers.settings.spec.draft-model, type: model-name, needed-when: {setting: spec.method, is: draft-model}}
+requires:
+  writers: [work-kinds.draft, settings.spec.method, metrics.acceptance-rate]
+decided:
+  pools.writers.settings.spec.drafts-per-round:
+    how: tuned
+    law: step-bounded
+    within: [1, 8]
+    steered-by: [acceptance-rate]
+status: released

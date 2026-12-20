@@ -1,0 +1,70 @@
+# The load, admission and promise rules' catalogue: five ways of
+# serving, one per family of work, each the clean side of the refusals in
+# crates/pact-cli/tests/{a_load_says_every_quantity_its_work_is_sized_by,
+# per_word_under_is_refused_on_work_that_streams_no_tokens,
+# a_decision_call_over_the_engines_limit_is_split_or_refused,
+# an_engine_with_a_growing_cache_draws_a_memory_line,
+# a_drain_never_cuts_a_session_short}.rs. The checker knows none of these
+# engines or work kinds by name: each is read from its record. Every name is
+# neutral and every figure illustrative.
+version: 1
+models:
+  picture-model-a:
+    description: A model that draws a picture from a line of text.
+    kind: image-generation
+    served-by:
+      - {runtime: picture-engine, deployment: image-a}
+    size:
+      value: 2B
+      provenance: {source: the model card's parameter count}
+    requires:
+      memory:
+        value: 8 GB
+        provenance: {source: the model card's weights at sixteen bits}
+  decision-model-a:
+    description: A model that answers many short questions about one text.
+    kind: decision
+    served-by:
+      - {runtime: decision-engine, deployment: decision-a}
+    size:
+      value: 1B
+      provenance: {source: the model card's parameter count}
+    requires:
+      memory:
+        value: 4 GB
+        provenance: {source: the model card's weights at sixteen bits}
+  vector-model-a:
+    description: A model that turns texts into vectors.
+    kind: embedding
+    served-by:
+      - {runtime: vector-engine, deployment: vector-a}
+    size:
+      value: 500M
+      provenance: {source: the model card's parameter count}
+    requires:
+      memory:
+        value: 2 GB
+        provenance: {source: the model card's weights at sixteen bits}
+  listen-model-a:
+    description: A model that writes down what it hears, as it hears it.
+    kind: transcription
+    served-by:
+      - {runtime: listen-engine, deployment: listen-a}
+    size:
+      value: 1B
+      provenance: {source: the model card's parameter count}
+    requires:
+      memory:
+        value: 4 GB
+        provenance: {source: the model card's weights at sixteen bits}
+  chat-model-a:
+    description: A chat model.
+    served-by:
+      - {runtime: token-engine, deployment: chat-a}
+    size:
+      value: 7B
+      provenance: {source: the model card's parameter count}
+    requires:
+      memory:
+        value: 16 GB
+        provenance: {source: the model card's weights at sixteen bits}

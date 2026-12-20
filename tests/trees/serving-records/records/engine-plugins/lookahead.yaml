@@ -1,0 +1,8 @@
+description: A plugin that adds a look-ahead setting to the token engine.
+build: {version: "0.3"}
+versions:
+  - {engine: token-engine, range: ">=1.0"}
+tokens:
+  settings:
+    lookahead.depth:
+      source: the plugin's readme, settings

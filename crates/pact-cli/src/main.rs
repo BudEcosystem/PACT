@@ -1593,7 +1593,19 @@ fn validate_leaving_out(
     // got as far as being one or the other.
     &'static str,
 )> {
-    let (mut node, mut diags) = load(path)?;
+    // A host's catalogue is a whole FOLDER, even when it was named by its top
+    // file: `pact check site/catalog.yaml` checks the deployments, engines and
+    // clusters beside it, because a `served-by.deployment:` line in that file
+    // names one of them.
+    let catalogue = is_a_catalogue(path);
+    let target = match (catalogue, path.is_file()) {
+        (true, true) => path
+            .parent()
+            .filter(|p| !p.as_str().is_empty())
+            .map_or_else(|| Utf8PathBuf::from("."), Utf8Path::to_path_buf),
+        _ => path.clone(),
+    };
+    let (mut node, mut diags) = load(&target)?;
     if !left_out.is_empty()
         && let Some(agents) = node
             .as_mut()
@@ -1633,6 +1645,13 @@ fn validate_leaving_out(
     } else {
         (String::new(), pact_schema::Schema::new())
     };
+
+    // A host's catalogue is the third kind `pact check` knows (docs/101 §2):
+    // what a workspace's figures and patterns, `based-on:` and interfaces do
+    // has no meaning in it, so it takes its own path from here.
+    if catalogue && node.is_some() {
+        return validate_catalogue(node, diags, &spec, &sd, &source, &text);
+    }
 
     // Where every figure and pattern landed, recorded as it happens because it
     // cannot be recomputed afterwards: both are REMOVED once resolved, which is
@@ -2078,6 +2097,10 @@ fn validate_leaving_out(
         // What a model needs of the machine that runs it, read the way a runtime
         // holding a machine to it will read it (`spec/hardware-fit.yaml`).
         pact_loader::hardware::check(root, &mut diags);
+        // What a workspace's own catalogue rows are held to about serving
+        // (docs/101): prices written once, parts that exist. The host's half
+        // never reaches here — the schema refused it above.
+        pact_loader::serving::rows::check_workspace(root, &schema, BUILTIN_CATALOGUE, &mut diags);
         // A row of the workspace's own catalogue copied from the distribution's,
         // which the distribution has corrected since.
         pact_loader::copies::check(root, BUILTIN_CATALOGUE, &mut diags);
@@ -2086,6 +2109,129 @@ fn validate_leaving_out(
         diags.sort();
     }
     Ok((node, diags, substituted, validated_as))
+}
+
+/// The file that says a folder is a host's catalogue, in both spellings.
+const CATALOGUE_SELF_FILES: [&str; 2] = ["catalog.yaml", "catalog.yml"];
+
+/// Whether `path` is a host's catalogue (docs/101 §2): a folder whose top file
+/// is `catalog.yaml`, or that file itself — and NOT a workspace's own
+/// `models/` folder, nor a folder that also says it is a workspace or an agent.
+/// Those keep the meaning they had before catalogues were a kind: the
+/// workspace's catalogue is part of the workspace, and a folder with two self
+/// files has the loader's own refusal.
+fn is_a_catalogue(path: &Utf8PathBuf) -> bool {
+    if !path.exists() {
+        return false;
+    }
+    let folder = holding_folder(path);
+    let named = if path.is_dir() {
+        holds_self_file(&folder, &CATALOGUE_SELF_FILES)
+    } else {
+        path.file_name()
+            .is_some_and(|n| CATALOGUE_SELF_FILES.contains(&n))
+    };
+    named
+        && !holds_self_file(&folder, &WORKSPACE_SELF_FILES)
+        && !holds_self_file(&folder, &AGENT_SELF_FILES)
+        && enclosing_workspace(path).is_none()
+}
+
+/// The `pact:models` namespace of a host's catalogue: what PACT ships, plus the
+/// catalogue's own rows.
+fn models_in_catalogue(root: &pact_doc::Node) -> pact_schema::Known {
+    let mut names = catalogue_ids(BUILTIN_CATALOGUE, "models/catalog.yaml");
+    for (name, entry) in root
+        .get("models")
+        .and_then(pact_doc::Node::as_map)
+        .into_iter()
+        .flatten()
+    {
+        names.insert(name.clone());
+        if let Some(list) = entry
+            .node
+            .get("also-known-as")
+            .and_then(pact_doc::Node::as_list)
+        {
+            names.extend(list.iter().filter_map(|n| n.as_str().map(str::to_string)));
+        }
+    }
+    pact_schema::Known {
+        label: "the model catalogue".to_string(),
+        add: "add a `{}:` row under `models:` in this catalogue's `catalog.yaml`".to_string(),
+        names,
+    }
+}
+
+/// A host's catalogue, validated: the third kind `pact check` knows, beside a
+/// workspace and an agent (docs/101 §2, docs/102 §2).
+///
+/// In order: the files named after a kind inside its collections are given
+/// back their names; every deployment that `uses:` packages is merged with
+/// them, before the schema sees anything (as `based-on:` is for a workspace);
+/// the schema holds the whole catalogue in HOST mode, the one place a
+/// `host-only:` line may be written; the rows' figures are read; and then the
+/// serving rules (`pact_loader::serving`) run over the merged deployments.
+fn validate_catalogue(
+    mut node: Option<pact_doc::Node>,
+    mut diags: Diagnostics,
+    spec: &pact_schema::Schema,
+    sd: &Diagnostics,
+    source: &SpecSource,
+    text: &str,
+) -> Result<(
+    Option<pact_doc::Node>,
+    Diagnostics,
+    Vec<pact_loader::report::Substitution>,
+    &'static str,
+)> {
+    if sd.has_errors() {
+        eprintln!(
+            "The specification itself has problems ({}):",
+            source.describe()
+        );
+        eprint!("{}", sd.render());
+        bail!("cannot validate against a broken specification");
+    }
+    if let SpecSource::Unsafe(_) = source {
+        eprintln!(
+            "note: validated against {} (sha256 {}), not the built-in specification.",
+            source.describe(),
+            spec_digest(text)
+        );
+    }
+    let ungoverned = governance_is_complete(text);
+    if !ungoverned.is_empty() {
+        bail!(
+            "the specification at {} leaves {} field(s) with no `surface:` or `tier:` — \
+             {} — so nothing could say which changes to them need a person. Refusing to \
+             validate against it.",
+            source.describe(),
+            ungoverned.len(),
+            ungoverned.join(", ")
+        );
+    }
+    if let Some(root) = node.as_mut() {
+        pact_loader::kindfiles::read_as_catalogue_entries(root, spec);
+        pact_loader::serving::resolve::merge_all(root, spec, &mut diags);
+    }
+    if let Some(root) = node.as_ref() {
+        let schema = spec
+            .clone()
+            .knowing("models", models_in_catalogue(root))
+            .hosting();
+        match schema.group("catalog") {
+            Some(_) => schema.validate(root, "catalog", &mut diags),
+            None => bail!(
+                "the specification at {} describes no 'catalog' kind",
+                source.describe()
+            ),
+        }
+        pact_loader::hardware::check_catalogue(root, &mut diags);
+        pact_loader::serving::check(root, &schema, &mut diags);
+    }
+    diags.sort();
+    Ok((node, diags, Vec::new(), "catalogue"))
 }
 
 /// [`validate_as`], for a caller that does not ask what kind of document it

@@ -1,0 +1,21 @@
+# The smallest host's catalogue the serving checks run on: one model row
+# served two ways, one engine record, one cluster, two deployments. Every name
+# is neutral and every figure illustrative. Slices add only the lines their own
+# rule demands (logged beside the implementation notes).
+version: 1
+models:
+  chat-model-a:
+    description: A chat model served two ways on site A.
+    served-by:
+      - runtime: token-engine
+        deployment: chat-one
+      - runtime: token-engine
+        deployment: chat-pd
+    size:
+      value: 7B
+      provenance: {source: the model card's parameter count}
+    requires:
+      memory:
+        value: 16 GB
+        provenance: {source: the model card's weights at sixteen bits}
+    checkpoint-precision: bf16

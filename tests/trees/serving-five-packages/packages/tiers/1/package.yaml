@@ -1,0 +1,29 @@
+description: A conversation cache kept on the device and the host, and in a shared store where a deployment adds one, found again by the session's prefix.
+roles: [home]
+shape:
+  keeps:
+    conversations:
+      kind: kv
+      tiers:
+        device: {medium: device, scope: unit}
+        host: {medium: host, scope: node}
+      forgets: {by: lease}
+      found-by: session-prefix
+      kept-apart-by: tenant
+      home: home
+  hand-offs:
+    reload: {from: conversations, to: home, carries: kv, every: turn}
+  route:
+    chooses-by:
+      - {scorer: session-affinity, keeps: conversations, weight: 4}
+fill-in:
+  - {path: keeps.conversations.tiers.host.holds, type: bytes}
+  - {path: keeps.conversations.tiers.remote.store, type: store-name, needed-when: {tier-used: remote}}
+requires: {home: [keeps.kv, payloads.kv]}
+decided:
+  keeps.conversations.forgets.after:
+    how: derived
+    law: at-least-quantile
+    quantile: p95
+    inputs: [expects.turns.gap]
+status: released

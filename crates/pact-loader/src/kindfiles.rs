@@ -54,6 +54,42 @@ pub fn read_as_entries(root: &mut Node, schema: &Schema) {
     }
 }
 
+/// The same pass over a host's catalogue (docs/101 §2), whose collections are
+/// the `catalog` group's `map of group:<kind>` fields — `deployments`,
+/// `engines`, `clusters` and the rest — rather than the workspace's. So
+/// `engines/deployment.yaml` is the engine `deployment`, as any other file in
+/// that folder is an engine.
+pub fn read_as_catalogue_entries(root: &mut Node, schema: &Schema) {
+    let mut collections = std::collections::BTreeMap::new();
+    if let Some(catalog) = schema.group("catalog") {
+        for f in &catalog.fields {
+            if let pact_schema::Ty::MapOf(inner) = &f.ty
+                && let pact_schema::Ty::Group(kind) = inner.as_ref()
+            {
+                collections.insert(f.name.clone(), kind.clone());
+            }
+        }
+    }
+    let stems = Policy::default().every_kind_stem();
+    let Some(map) = root.as_map_mut() else {
+        return;
+    };
+    for (collection, kind) in &collections {
+        let Some(entry) = map.get_mut(collection) else {
+            continue;
+        };
+        // A collection written INSIDE the catalogue's own top file — the
+        // `models:` of `models/catalog.yaml` — is not a folder of files, even
+        // when the catalogue's folder happens to share the collection's name.
+        // Measured: without this, the shipped catalogue's twenty-one rows
+        // became one row called `catalog`.
+        if entry.key_span.file == entry.node.span.file {
+            continue;
+        }
+        give_back_its_name(collection, kind, &mut entry.node, &stems);
+    }
+}
+
 fn in_collections(
     holder: &mut Node,
     collections: &std::collections::BTreeMap<String, String>,

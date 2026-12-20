@@ -1,8 +1,9 @@
 //! Every kernel operation is written somewhere, and every field that says it is
 //! one names an operation that exists.
 //!
-//! `spec/kernel.yaml` lists the 76 operations of the seven primitives (docs/97
-//! §2 and §5.4). `spec/schema.yaml` says on each field which of them the field
+//! `spec/kernel.yaml` lists the 87 operations of the seven primitives (docs/97
+//! §2 and §5.4; the eleven serving operations joined on 2026-12-21, docs/102
+//! §4.1 and §17). `spec/schema.yaml` says on each field which of them the field
 //! IS, with `kernel-op:`. The two are kept in two files because they answer two
 //! questions — what the kernel can do, and where an author writes it — and a
 //! pair of hand-kept lists drifts unless something holds them to each other.
@@ -120,8 +121,9 @@ fn every_operation_says_its_primitive_what_it_does_and_its_keyword() {
     let ops = kernel(&read("kernel.yaml"));
     assert_eq!(
         ops.len(),
-        76,
-        "docs/97 §5.4 counts 76 operations; a change to that number is a change to the kernel and to the document"
+        87,
+        "docs/97 §5.4 counts 76 operations and its 2026-12-21 note adds the eleven of serving (docs/102 §17); \
+         a change to that number is a change to the kernel and to the document"
     );
     for (name, op) in &ops {
         let prefix = PRIMITIVES
@@ -160,6 +162,45 @@ fn a_field_shared_through_an_anchor_carries_its_operation_everywhere_it_is_used(
         "the schema pairs a field with an operation {pairs} times; it did more than 340 times, \
          and a list that shrinks is one that stopped being kept"
     );
+}
+
+/// The eleven operations serving brought (docs/102 §4.1, §17). Each is a row
+/// of `spec/kernel.yaml` under one of the seven, not a table of its own.
+const SERVING_OPS: [&str; 11] = [
+    "actor.pool",
+    "actor.unit",
+    "actor.precision",
+    "store.tier",
+    "store.hand-off",
+    "check.capability",
+    "check.fit",
+    "check.relation",
+    "allowance.devices",
+    "allowance.bind-time",
+    "allowance.exposure",
+];
+
+#[test]
+fn every_serving_operation_is_written_by_a_field_an_agent_tree_never_holds() {
+    // A serving operation is written in a host's catalogue. If one were
+    // written only by a field an agent's tree may hold, the kernel would have
+    // grown for the agent half too, and docs/97 would have to say so.
+    let schema = schema(&read("schema.yaml"));
+    let ops = kernel(&read("kernel.yaml"));
+    let by = named_by(&schema);
+    let agent_side: BTreeSet<String> = ["agent", "workspace", "stage", "workflow", "loop", "tool", "limits", "state"]
+        .iter()
+        .filter_map(|g| schema.group(g))
+        .flat_map(|g| g.fields.iter().map(move |f| format!("{}.{}", g.name, f.name)))
+        .collect();
+    for op in SERVING_OPS {
+        assert!(ops.contains_key(op), "`{op}` is a row of spec/kernel.yaml");
+        let fields = by.get(op).unwrap_or_else(|| panic!("`{op}` is named by some field's `kernel-op:`"));
+        assert!(
+            fields.iter().all(|f| !agent_side.contains(f)),
+            "`{op}` is written by {fields:?}, and a serving operation belongs to the catalogue's groups"
+        );
+    }
 }
 
 #[test]

@@ -1,0 +1,38 @@
+# Image: docs/101 §9's picture, in a package (staged-diffusion@1). The
+# weights are held at eight bits where the checkpoint is sixteen, so the
+# picture is approximate, and this deployment says so. Refining the picture
+# is sized by how many pictures, how large and how many steps, so the load
+# says all three. Every figure is illustrative.
+description: picture-model-a, one picture at a time per process, on half a device.
+cluster: site-a
+uses:
+  - {package: staged-diffusion, version: 1, digest: "sha256:d0e88847c2d52e0a4cb1234ae068b707df026b56eab12958fc5e1b20cd2d923b", roles: {painters: painters}}
+work:
+  denoise: {answers: approximate}
+pools:
+  painters:
+    engine: image-engine
+    models: [picture-model-a]
+    precision: {weights: q8_0}
+    unit: {devices-per-pod: 1}
+    runs-on:
+      devices: [{class: gpu-80g, share: 0.5}]
+      sharing: fraction
+route:
+  admits: {queued-at-most: 6}
+replicas:
+  pools:
+    painters: {at-least: 1, at-most: 8, follows: queue-depth}
+promises:
+  finishes-within: 4s
+  rate-at-least: {images: 20 per minute}
+  statistic: p95
+expects:
+  arrivals: {per-minute: 20, pattern: bursty}
+  requests:
+    - share: 1
+      in: {text-tokens: {typical: 60, at-most: 300}}
+      out:
+        images: {typical: 1, at-most: 1}
+        image-size: {typical: 1024x1024}
+        steps: {typical: 4, at-most: 8}

@@ -1,0 +1,7 @@
+description: One pool whose replicas follow the engine's queue depth.
+status: released
+roles: [server]
+shape:
+  replicas:
+    pools:
+      server: {follows: queue-depth}

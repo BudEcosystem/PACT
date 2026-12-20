@@ -1,0 +1,20 @@
+# Site A: racks of machines with eight 80 GB devices each. Written by the
+# people who run the site; what a probe reads off the machines is beside it,
+# in probed.yaml. Every figure is illustrative.
+description: Site A, racks of machines with eight devices each.
+region: region-1
+devices:
+  gpu-80g:
+    kind: gpu
+    per-node: 8
+    scale-up: 8
+    memory: 80 GB
+    host-memory: 1024 GB
+    facts:
+      number-formats: "bf16 fp8 q8_0"
+sharing: [exclusive, fraction]
+levels:
+  node: {contains: []}
+  rack: {contains: [node]}
+over: [rdma, tcp]
+profile: site

@@ -1,0 +1,5 @@
+description: Captured graphs of chat-model-a for the token engine at 1.0.
+compiled-for:
+  engine: token-engine
+  version: "1.0"
+  model: chat-model-a

@@ -1,0 +1,13 @@
+description: Pools that run captured graphs, loaded from a compiled file, always with whole graphs.
+roles: [target]
+shape:
+  pools:
+    target:
+      settings: {compile.graphs: full}
+fill-in:
+  - {path: pools.target.settings.compile.capture-sizes, type: count-list}
+  - {path: pools.target.settings.compile.cache-artefact, type: artefact-name}
+requires: {target: [settings.compile.graphs]}
+must-hold:
+  - compatible: {artefact: settings.compile.cache-artefact, with: target}
+status: released

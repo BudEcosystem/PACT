@@ -1,0 +1,17 @@
+# What chat-a was measured to do, published back by the host (docs/101 §5.2).
+# One figure set, with the harness and the sample it came from. Every figure is
+# illustrative: no run produced these numbers.
+provenance:
+  source: a load run against chat-a on site A (illustrative)
+  harness: a replay of recorded prompts at a fixed concurrency (illustrative)
+  sample-size: 400
+  date: "2026-12-01"
+driven-at-concurrency: 16
+statistic: p95
+input-seconds:
+  "1000": 0.12
+  "4000": 0.41
+output-per-second:
+  "1000": 48
+  "4000": 41
+prefix-reuse: none

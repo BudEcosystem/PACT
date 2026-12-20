@@ -1,0 +1,29 @@
+# One call reads a text once and asks up to 64 questions of it, the most the
+# engine takes in one call.
+description: decision-model-a answering questions about one text per call.
+cluster: site-a
+work:
+  answer: {kind: answer-questions, counted-in: items, hands-on-every: request}
+pools:
+  answerers:
+    engine: decision-engine
+    can-run: [answer]
+    runs: [answer]
+    models: [decision-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g, count: 1}]}
+route:
+  starts-at: answer
+  answers-from: answer
+  api: decisions
+promises:
+  finishes-within: 500ms
+  statistic: p95
+expects:
+  arrivals: {at-once: 40}
+  requests:
+    - share: 1
+      in:
+        state-tokens: {typical: 1024}
+        questions: {typical: 16, at-most: 64}
+        text-tokens: {typical: 48}

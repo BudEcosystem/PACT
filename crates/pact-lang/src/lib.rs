@@ -80,6 +80,26 @@ pub const COLLECTIONS: &[(&str, &str)] = &[
 /// no name: `redaction`, then its settings.
 pub const SINGLES: &[&str] = &["release", "redaction", "evals", "learning", "models"];
 
+/// Collections that live inside one of the [`SINGLES`], as `(header word,
+/// single, field)`: `deployment chat-pd` is one entry of `models:
+/// {deployments: …}`.
+///
+/// A deployment is the host's (docs/101 §2, §9), and a workspace never names a
+/// machine. The block is read into the document all the same, exactly where
+/// the YAML form would put it, so the refusal is the specification's own —
+/// `host-only: yes` on `catalog.deployments`, `schema/a-machine-in-the-tree` —
+/// and not a second rule written here.
+pub const HOSTED: &[(&str, &str, &str)] = &[("deployment", "models", "deployments")];
+
+/// Where a header word's block is filed when it lives inside a single:
+/// `(single, field)`.
+pub fn hosted_in(word: &str) -> Option<(&'static str, &'static str)> {
+    HOSTED
+        .iter()
+        .find(|(w, _, _)| *w == word)
+        .map(|(_, single, field)| (*single, *field))
+}
+
 /// The field a header word stands for.
 pub fn collection_of(word: &str) -> Option<&'static str> {
     COLLECTIONS.iter().find(|(w, _)| *w == word).map(|(_, c)| *c)
@@ -181,6 +201,7 @@ mod tests {
     fn every_header_word_is_written_once() {
         let mut words: Vec<&str> = COLLECTIONS.iter().map(|(w, _)| *w).collect();
         words.extend(SINGLES);
+        words.extend(HOSTED.iter().map(|(w, _, _)| *w));
         words.extend(["workspace", "when"]);
         let n = words.len();
         words.sort_unstable();

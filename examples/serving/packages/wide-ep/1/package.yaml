@@ -1,0 +1,38 @@
+# wide-ep@1 — docs/102 §5.4 (3). A pool's experts spread over many devices,
+# on the same ranks as its data-parallel members, the unit kept in one rack.
+# Its second role names the work the experts write, so that it and pd-split
+# refine one work rather than adding a second one. Changes from the sketch are
+# listed in docs/102 §17.8.
+description: The experts of a pool spread over many devices, the unit kept inside one rack.
+roles: [experts, generating]
+shape:
+  work:
+    generating: {kind: decode, hands-on-every: step}
+  pools:
+    experts:
+      can-run: [generating]
+      runs: [generating]
+      unit: {in-step: layer, fails-as: unit}
+      runs-on:
+        keep-together: {level: rack, mode: pack}
+      settings: {expert.placement: balanced}
+  hand-offs:
+    dispatch: {within: experts, every: layer, over: [rdma], packed-as: fp8}
+  changes:
+    - {does: rebalance-experts}
+    - {does: resize-unit}
+fill-in:
+  - {path: pools.experts.unit.parallel.dp, type: count}
+  - {path: pools.experts.unit.parallel.ep, type: count}
+  - {path: pools.experts.unit.modes.degraded.parallel, type: parallel-layout, needed-when: {record-lacks: verbs.resize}}
+requires:
+  experts: [parallel-axes.ep, parallel-axes.dp]
+must-hold:
+  - divides: {axis: ep, fact: model.routed-experts}
+  - within: {roles: [experts], level: rack}
+decided:
+  pools.experts.settings.expert.placement:
+    how: tuned
+    law: step-bounded
+    steered-by: [expert-load-skew]
+status: released

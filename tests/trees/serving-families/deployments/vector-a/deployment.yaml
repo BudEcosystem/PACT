@@ -1,0 +1,24 @@
+# The engine keeps nothing that grows with the requests in flight, so
+# admission has no memory line to draw.
+description: vector-model-a turning texts into vectors.
+cluster: site-a
+work:
+  to-vectors: {kind: to-vectors, counted-in: items, hands-on-every: request}
+pools:
+  encoders:
+    engine: vector-engine
+    can-run: [to-vectors]
+    runs: [to-vectors]
+    models: [vector-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g, count: 1}]}
+route:
+  starts-at: to-vectors
+  answers-from: to-vectors
+  api: embeddings
+  admits: {queued-at-most: 256}
+expects:
+  arrivals: {per-second: 50, pattern: poisson}
+  requests:
+    - share: 1
+      in: {items: {typical: 8, at-most: 64}, item-tokens: {typical: 200, at-most: 512}}

@@ -1,0 +1,7 @@
+description: The answer is taken from one work, named by the deployment; its role stands for a work, not a pool.
+roles: [answering]
+shape:
+  route:
+    answers-from: answering
+requires: {answering: [work-kinds.write-output]}
+status: released

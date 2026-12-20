@@ -1,0 +1,46 @@
+# Two pools on one device, half each.
+description: small-model-a with its readers and writers sharing each device.
+cluster: site-b
+work:
+  read-input: {kind: read-input, counted-in: tokens, hands-on-every: request}
+  write-output: {kind: write-output, counted-in: tokens, hands-on-every: step}
+pools:
+  readers:
+    engine: token-engine
+    can-run: [read-input]
+    runs: [read-input]
+    models: [small-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on:
+      devices: [{class: gpu-40g, share: 0.5}]
+      sharing: fraction
+      shares-devices-with: [writers]
+  writers:
+    engine: token-engine
+    can-run: [write-output]
+    runs: [write-output]
+    models: [small-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on:
+      devices: [{class: gpu-40g, share: 0.5}]
+      sharing: fraction
+      shares-devices-with: [readers]
+hand-offs:
+  kv:
+    from: readers
+    to: writers
+    carries: kv
+    every: request
+    over: [rdma]
+    protocol: kv/connector-a
+route:
+  starts-at: read-input
+  then:
+    - {from: read-input, to: write-output, carries: kv}
+  answers-from: write-output
+  admits: {memory-under: 0.9}
+  when-the-picker-is-down: refuse
+replicas:
+  pools:
+    readers: {at-least: 1, at-most: 2, follows: queue-depth}
+    writers: {at-least: 1, at-most: 2, follows: running-requests}

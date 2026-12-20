@@ -1,0 +1,30 @@
+# A fixture of five small packages, each checked alone in its own
+# fixture, and one deployment built from all five with no field merged by
+# hand. Every name is neutral and every figure illustrative.
+version: 1
+models:
+  chat-model-a:
+    description: A chat model served from five packages on site A.
+    served-by:
+      - runtime: token-engine
+        deployment: composite
+    size:
+      value: 7B
+      provenance: {source: the model card's parameter count}
+    requires:
+      memory:
+        value: 16 GB
+        provenance: {source: the model card's weights at sixteen bits}
+    checkpoint-precision: bf16
+    facts:
+      routed-experts: 256
+  chat-model-b:
+    description: A second chat model, stored at eight bits.
+    size:
+      value: 7B
+      provenance: {source: the model card's parameter count}
+    requires:
+      memory:
+        value: 8 GB
+        provenance: {source: the model card's weights at eight bits}
+    checkpoint-precision: fp8

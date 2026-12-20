@@ -1,0 +1,88 @@
+# A token engine as built at sites A and B. The record is what the engine
+# says it can do; the checker knows none of these names and reads them all
+# from here. Each `source:` is an illustrative pointer to where a reader would
+# confirm the line, and every figure is illustrative.
+description: A token engine that reads a prompt and writes its answer on one pool, and splits a model across devices and machines.
+kind: released
+build: {version: "1.4"}
+record-basis: exact
+work-kinds:
+  prefill:
+    source: the engine's manual, the chapter on serving modes (illustrative)
+    counted-in: tokens
+    sized-by: [text-tokens]
+    streams: nothing
+  decode:
+    source: the engine's manual, the chapter on serving modes (illustrative)
+    counted-in: tokens
+    sized-by: [text-tokens]
+    streams: tokens
+parallel-axes:
+  tp:
+    source: the engine's manual, splitting each layer across devices (illustrative)
+    occupies: multiplies
+    collective: all-reduce
+  pp:
+    source: the engine's manual, splitting the layers into stages (illustrative)
+    occupies: multiplies
+    collective: send-receive
+payloads:
+  kv:
+    source: the engine's manual, handing a request's cache to another instance (illustrative)
+    engine-state: yes
+    attributes: [layout, number-format, block-size]
+transports:
+  rdma: {source: "the engine's manual, the chapter on connectors (illustrative)"}
+  tcp: {source: "the engine's manual, the chapter on connectors (illustrative)"}
+keeps:
+  kv:
+    source: the engine's manual, its own paged cache, which grows with the requests in flight (illustrative)
+    grows: yes
+    in-place: yes
+precisions:
+  bf16:
+    source: the engine's manual, number formats (illustrative)
+    bits: 16
+  fp8:
+    source: the engine's manual, number formats (illustrative)
+    bits: 8
+settings:
+  batch.max-running:
+    source: the engine's manual, scheduling (illustrative)
+    name: --max-running-requests
+    bound-at: start
+  batch.max-wait:
+    source: the engine's manual, scheduling (illustrative)
+    name: --batch-wait-ms
+    bound-at: live
+verbs:
+  replace: {source: "the engine's manual, replacing a process (illustrative)"}
+  scale: {source: "the engine's manual, adding and removing instances (illustrative)"}
+  drain: {source: "the engine's manual, stopping without losing requests (illustrative)"}
+hand-off-protocol:
+  kv/connector-a:
+    dispatch: sequential-forward
+    source: the engine's manual, connector A (illustrative)
+parsers:
+  tool-calls:
+    json-calls: {source: "the engine's manual, tool calls (illustrative)"}
+  reasoning:
+    think-tags: {source: "the engine's manual, reasoning output (illustrative)"}
+metrics:
+  running-requests: requests_running
+  queue-depth: requests_waiting
+memory:
+  terms:
+    kv:
+      source: the engine's manual, how much each device sets aside for its cache (illustrative)
+      amount: 8 GB
+      per: device
+      lives-on: device
+    activations:
+      source: the engine's manual, working space (illustrative)
+      amount: 2 GB
+      per: device
+    overhead:
+      source: the engine's manual, what the process itself takes (illustrative)
+      amount: 1 GB
+      per: unit

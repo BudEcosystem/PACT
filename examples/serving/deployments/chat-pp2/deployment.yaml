@@ -1,0 +1,42 @@
+# The pp-2 example: chat-model-c is too large for one machine of site B, so it
+# is split four ways inside each machine and into two stages across two
+# machines — tp 4 × pp 2 over 2 pods × 4 devices. The two machines are one
+# unit: they fail as one and are kept inside one rack. Every figure is
+# illustrative.
+description: chat-model-c in two pipeline stages, one on each of two machines of site B, held as one unit.
+cluster: site-b
+work:
+  read-prompt: {kind: prefill, counted-in: tokens, hands-on-every: request}
+  write-answer: {kind: decode, counted-in: tokens, hands-on-every: step}
+pools:
+  stages:
+    engine: token-engine-a
+    can-run: [read-prompt, write-answer]
+    runs: [read-prompt, write-answer]
+    models: [chat-model-c]
+    unit:
+      pods: 2
+      devices-per-pod: 4
+      parallel: {tp: 4, pp: 2}
+      nesting: [pp, tp]
+      in-step: step
+      fails-as: unit
+    runs-on:
+      devices: [{class: gpu-48g}]
+      keep-together: {level: rack, mode: pack}
+    memory: {device-fraction: 0.9}
+route:
+  starts-at: read-prompt
+  then:
+    - {from: read-prompt, to: write-answer}
+  answers-from: write-answer
+  api: chat
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    stages: {at-least: 1, at-most: 4, follows: queue-depth}
+  devices-at-most: 32
+promises:
+  first-reply-within: 2s
+  per-word-under: 80ms
+  statistic: p95

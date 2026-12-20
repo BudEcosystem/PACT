@@ -1,0 +1,38 @@
+description: Reading the input and writing the output on separate pools; the cache is handed over once per request.
+roles: [readers, writers]
+shape:
+  work:
+    read-input: {kind: read-input, counted-in: tokens, hands-on-every: request}
+    write-output: {kind: write-output, counted-in: tokens, hands-on-every: step}
+  pools:
+    readers: {can-run: [read-input], runs: [read-input]}
+    writers: {can-run: [write-output], runs: [write-output]}
+  route:
+    starts-at: read-input
+    then:
+      - {from: read-input, to: write-output, carries: kv, returns: none, bills: prompt}
+    answers-from: write-output
+    chooses-by:
+      - {scorer: load, weight: 1}
+    admits: {memory-under: 0.9}
+    when-the-picker-is-down: refuse
+  hand-offs:
+    kv: {from: readers, to: writers, carries: kv, every: request, over: [rdma], protocol: kv/connector-a}
+fill-in:
+  - {path: pools.readers.engine, type: engine-name}
+  - {path: pools.writers.engine, type: engine-name}
+  - {path: pools.readers.models, type: model-name}
+  - {path: pools.writers.models, type: model-name}
+  - {path: pools.readers.runs-on.devices, type: device-request}
+  - {path: pools.writers.runs-on.devices, type: device-request}
+  - {path: replicas.pools.readers, type: count-range}
+  - {path: replicas.pools.writers, type: count-range}
+requires:
+  readers: [work-kinds.read-input, payloads.kv]
+  writers: [work-kinds.write-output, payloads.kv]
+must-hold:
+  - same: {fact: model.checkpoint-precision, across: [readers, writers]}
+  - bounded: {of: readers, to: writers, within: [0.25, 4]}
+  - listed: {token: verbs.drain, in: writers}
+pays-when: {freedom: [device-class, layout, batch-size], between: [readers, writers]}
+status: released

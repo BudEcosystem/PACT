@@ -1,0 +1,66 @@
+description: A token engine as built at site B.
+kind: released
+build: {version: "1.0"}
+record-basis: exact
+work-kinds:
+  read-input:
+    source: the engine's manual, serving modes
+    counted-in: tokens
+  write-output:
+    source: the engine's manual, serving modes
+    counted-in: tokens
+    streams: tokens
+parallel-axes:
+  tp:
+    source: the engine's manual, splitting a model across devices
+    occupies: multiplies
+  pp:
+    source: the engine's manual, splitting a model into stages
+    occupies: multiplies
+    requires:
+      - {token: settings.pipeline.depth, when-layout: "tp>1"}
+    costs:
+      idle-share:
+        value: 10%
+        provenance: {source: "the engine's manual, pipeline schedules"}
+payloads:
+  kv:
+    source: the engine's manual, handing state between instances
+    engine-state: yes
+transports:
+  rdma: {source: "the engine's manual, connectors"}
+  tcp: {source: "the engine's manual, connectors"}
+keeps:
+  kv:
+    source: the engine's manual, its own paged cache
+    grows: yes
+precisions:
+  bf16:
+    source: the engine's manual, number formats
+    bits: 16
+settings:
+  batch.max-running:
+    source: the engine's manual, scheduling
+    name: --max-running
+  kv.layout:
+    source: the engine's manual, its own paged cache
+    name: --kv-layout
+    values: [paged, flat]
+verbs:
+  scale: {source: "the engine's manual, adding and removing instances"}
+hand-off-protocol:
+  kv/connector-a:
+    dispatch: sequential-forward
+    source: the engine's manual, connector A
+  kv/connector-b:
+    dispatch: concurrent-rendezvous
+    source: the engine's manual, connector B
+    cannot-combine: [parallel-axes.pp]
+parsers:
+  tool-calls:
+    json-calls: {source: "the engine's manual, tool calls"}
+  reasoning:
+    think-tags: {source: "the engine's manual, reasoning"}
+metrics:
+  running-requests: requests_running
+  queue-depth: requests_waiting

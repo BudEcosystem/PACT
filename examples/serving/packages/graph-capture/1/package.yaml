@@ -1,0 +1,18 @@
+# graph-capture@1 — docs/102 §5.4 (6). Settings only: the pools of the role
+# replay graphs captured ahead of time and loaded from a compiled file, which
+# must have been compiled for that engine, build, platform and model. When a
+# setting may change is the engine record's word, never the package's.
+description: Pools that replay captured graphs, loaded from a compiled file.
+roles: [target]
+shape:
+  pools:
+    target: {}
+fill-in:
+  - {path: pools.target.settings.compile.graphs, type: setting-value}
+  - {path: pools.target.settings.compile.capture-sizes, type: count-list}
+  - {path: pools.target.settings.compile.cache.artefact, type: artefact-name}
+requires:
+  target: [settings.compile.graphs]
+must-hold:
+  - compatible: {artefact: settings.compile.cache.artefact, with: target}
+status: released

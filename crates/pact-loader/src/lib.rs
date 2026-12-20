@@ -180,6 +180,7 @@ pub mod remote;
 pub mod report;
 pub mod review;
 pub mod schedules;
+pub mod serving;
 pub mod settings;
 pub mod snapshots;
 pub mod stopping;
@@ -763,8 +764,7 @@ impl Loader {
             return Some(node);
         }
 
-        let dir_name = dir.file_name().unwrap_or_default().to_string();
-        let (candidates, self_file, written) = self.classify(dir, &dir_name, diags);
+        let (candidates, self_file, written) = self.classify(dir, diags);
 
         // Start from the self file's fields, if there is one.
         let mut base = match &self_file {
@@ -1244,7 +1244,6 @@ impl Loader {
     fn classify(
         &self,
         dir: &Utf8Path,
-        dir_name: &str,
         diags: &mut Diagnostics,
     ) -> (Vec<Candidate>, Option<Candidate>, Vec<Utf8PathBuf>) {
         let read = match entries_by_name(dir) {
@@ -1481,7 +1480,7 @@ impl Loader {
             let (ordinal, key) = split_ordinal(stem);
             let span = Span::whole_file(&path);
 
-            if !is_dir && self.policy.is_self_file(dir_name, key) {
+            if !is_dir && self.policy.is_self_file_in(dir, key) {
                 if let Some(prior) = &self_file {
                     diags.push(
                         Diagnostic::error(

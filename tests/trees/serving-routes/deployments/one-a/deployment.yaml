@@ -1,0 +1,21 @@
+# One pool runs every step, so a member picked at random can do all of it.
+description: text-model-a on one pool that both reads the input and writes the output.
+cluster: site-a
+work:
+  read-input: {kind: read-input, counted-in: tokens, hands-on-every: request}
+  write-output: {kind: write-output, counted-in: tokens, hands-on-every: step}
+pools:
+  together:
+    engine: token-engine
+    can-run: [read-input, write-output]
+    runs: [read-input, write-output]
+    models: [text-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g, count: 1}]}
+route:
+  starts-at: read-input
+  then:
+    - {from: read-input, to: write-output}
+  answers-from: write-output
+  admits: {memory-under: 0.9}
+  when-the-picker-is-down: any-member

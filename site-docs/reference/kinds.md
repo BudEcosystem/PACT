@@ -1,11 +1,11 @@
-# The 73 kinds
+# The 150 kinds
 
 Generated from `spec/schema.yaml`. Every kind, what it is for, and how
 many fields it has. You do not need to learn these — `pact check` names the
 right one when you need it.
 
 
-**73 kinds.** A kind is a *shape a document can take*, not a file you must
+**150 kinds.** A kind is a *shape a document can take*, not a file you must
 write: most workspaces use a dozen.
 
 
@@ -69,20 +69,20 @@ write: most workspaces use a dozen.
 |---|---:|---|
 | `call-order` | 2 | `call`, `first` |
 | `benchmark` | 5 | — |
-| `catalog` | 4 | — |
+| `catalog` | 11 | — |
 | `copied-from` | 1 | — |
 | `figure` | 2 | — |
 | `limits` | 24 | `feel`, `finishes-within`, `starts-from`, `paused-during`, `milestones` |
-| `model` | 14 | — |
+| `model` | 17 | — |
 | `model-can` | 12 | — |
-| `model-cost` | 5 | — |
+| `model-cost` | 6 | — |
 | `model-cost-tier` | 5 | — |
 | `model-requires` | 2 | — |
 | `model-speed` | 1 | — |
 | `needs` | 12 | `reasoning`, `tool-calling`, `images`, `audio`, `computer-use` |
 | `provenance` | 9 | — |
 | `figure-interval` | 3 | — |
-| `served-by` | 3 | — |
+| `served-by` | 4 | — |
 
 ## Memory and context
 
@@ -128,6 +128,90 @@ write: most workspaces use a dozen.
 | `watch` | 3 | `description`, `when`, `writes-to` |
 
 ---
+
+## Serving (a host's catalogue)
+
+These kinds are written only in a host's catalogue — the folder with `catalog.yaml` at its top that says how each model is served — never in an agent's tree (`schema/a-machine-in-the-tree`). See `docs/101-SERVING-THE-MODELS-AGENTS-BIND.md` and `docs/102-ONE-SPEC-FROM-SILICON-TO-AGENT-GRAPH.md`.
+
+| Kind | Fields | Core fields |
+|---|---:|---|
+| `model-part` | 3 | — |
+| `quantities` | 16 | — |
+| `quantity-prices` | 16 | — |
+| `quantity-counts` | 16 | — |
+| `quantity-rates` | 16 | — |
+| `distribution` | 5 | — |
+| `deployment` | 13 | — |
+| `package-use` | 4 | — |
+| `work` | 6 | — |
+| `pool` | 11 | — |
+| `unit` | 7 | — |
+| `unit-mode` | 1 | — |
+| `placement` | 6 | — |
+| `device-request` | 5 | — |
+| `keep-together` | 2 | — |
+| `pool-precision` | 3 | — |
+| `pool-memory` | 1 | — |
+| `speaks` | 3 | — |
+| `kept` | 11 | — |
+| `tier` | 4 | — |
+| `forgetting` | 2 | — |
+| `hand-off` | 12 | — |
+| `route` | 12 | — |
+| `route-edge` | 8 | — |
+| `fork` | 2 | — |
+| `join` | 1 | — |
+| `chooser` | 4 | — |
+| `admission` | 3 | — |
+| `round` | 2 | — |
+| `replicas` | 3 | — |
+| `replica-bounds` | 3 | — |
+| `ratio-bound` | 4 | — |
+| `change` | 6 | — |
+| `decision` | 11 | — |
+| `serving-promise` | 7 | — |
+| `serving-load` | 3 | — |
+| `arrivals` | 4 | — |
+| `request-shape` | 3 | — |
+| `turns` | 2 | — |
+| `engine` | 19 | — |
+| `build` | 2 | — |
+| `token` | 7 | — |
+| `work-kind-token` | 14 | — |
+| `axis-token` | 11 | — |
+| `payload-token` | 9 | — |
+| `keep-token` | 9 | — |
+| `precision-token` | 8 | — |
+| `setting-token` | 11 | — |
+| `protocol-entry` | 6 | — |
+| `parsers` | 2 | — |
+| `engine-memory` | 1 | — |
+| `memory-term` | 4 | — |
+| `token-need` | 3 | — |
+| `version-range` | 4 | — |
+| `cluster` | 9 | — |
+| `device-class` | 6 | — |
+| `level` | 1 | — |
+| `link-class` | 3 | — |
+| `probed` | 2 | — |
+| `records` | 9 | — |
+| `record` | 9 | — |
+| `record-tokens` | 8 | — |
+| `compiled-for` | 4 | — |
+| `package` | 10 | — |
+| `fill-in` | 3 | — |
+| `fill-in-condition` | 4 | — |
+| `atom` | 7 | — |
+| `atom-same` | 2 | — |
+| `atom-within` | 2 | — |
+| `atom-bounded` | 3 | — |
+| `atom-compatible` | 2 | — |
+| `atom-divides` | 2 | — |
+| `atom-at-least` | 2 | — |
+| `atom-listed` | 2 | — |
+| `pays-when` | 2 | — |
+| `rewrite` | 2 | — |
+| `measurement` | 7 | — |
 
 ## How to read a kind
 

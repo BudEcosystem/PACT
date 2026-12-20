@@ -1,0 +1,39 @@
+description: A token engine as built at site A, with two settings and one verb.
+kind: released
+build: {version: "1.0"}
+record-basis: exact
+work-kinds:
+  read-input:
+    source: the engine's manual, serving modes
+    counted-in: tokens
+  write-output:
+    source: the engine's manual, serving modes
+    counted-in: tokens
+    streams: tokens
+parallel-axes:
+  tp:
+    source: the engine's manual, splitting a model across devices
+    occupies: multiplies
+keeps:
+  kv:
+    source: the engine's manual, its own paged cache
+    grows: yes
+precisions:
+  bf16:
+    source: the engine's manual, number formats
+    bits: 16
+settings:
+  memory.device-fraction:
+    source: the engine's manual, memory, read once when it starts
+    bound-at: start
+  requests.at-once:
+    source: the engine's manual, batching, changed by a call while serving
+    bound-at: live
+  queue.order:
+    source: the engine's manual, scheduling
+verbs:
+  resize-batch:
+    source: the engine's manual, the call that changes the batch while serving
+metrics:
+  running-requests: requests_running
+  queue-depth: requests_waiting

@@ -1,0 +1,36 @@
+# One pool on two kinds of device at once: it is chosen by load, and promises
+# what two members on the slower kind keep.
+description: chat-model-a on both generations of machine at once.
+cluster: site-d
+work:
+  read-input: {kind: read-input, counted-in: tokens, hands-on-every: request}
+  write-output: {kind: write-output, counted-in: tokens, hands-on-every: step}
+pools:
+  mixed:
+    engine: token-engine
+    can-run: [read-input, write-output]
+    runs: [read-input, write-output]
+    models: [chat-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on:
+      devices: [{class: gpu-80g}, {class: gpu-48g}]
+      alternatives: mix
+keeps:
+  conversations:
+    kind: kv
+    tiers:
+      device: {medium: device, scope: unit}
+    kept-apart-by: tenant
+route:
+  starts-at: read-input
+  then:
+    - {from: read-input, to: write-output}
+  answers-from: write-output
+  chooses-by:
+    - {scorer: load, at: mixed}
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    mixed: {at-least: 2, at-most: 8, follows: queue-depth}
+promises:
+  sessions-at-once-at-least: 40

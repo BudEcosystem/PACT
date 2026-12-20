@@ -1,0 +1,19 @@
+description: The split package alone, its two roles played by two pools.
+cluster: site-a
+uses:
+  - {package: split, version: 1, roles: {readers: front, writers: back}}
+pools:
+  front:
+    engine: token-engine
+    models: [chat-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+  back:
+    engine: token-engine
+    models: [chat-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+replicas:
+  pools:
+    front: {at-least: 1, at-most: 2, follows: queue-depth}
+    back: {at-least: 1, at-most: 2, follows: running-requests}

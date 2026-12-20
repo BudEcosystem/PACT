@@ -1,0 +1,48 @@
+# An engine that writes down what it hears while the caller is still
+# speaking, one open session per caller. Each session keeps a small state of
+# a fixed size. Each `source:` is an illustrative pointer, and every figure is
+# illustrative.
+description: An engine that writes down live speech, a session per caller.
+kind: released
+build: {version: "1.1"}
+record-basis: exact
+work-kinds:
+  transcribe:
+    source: the engine's manual, live sessions (illustrative)
+    counted-in: seconds
+    sized-by: [audio-seconds, session-seconds]
+    streams: tokens
+parallel-axes:
+  tp:
+    source: the engine's manual, one device per process (illustrative)
+    occupies: multiplies
+transports:
+  tcp: {source: "the engine's manual, how a session is opened (illustrative)"}
+keeps:
+  stream-state:
+    source: the engine's manual, what a session remembers between chunks, of a fixed size (illustrative)
+    grows: no
+    in-place: yes
+precisions:
+  bf16:
+    source: the engine's manual, number formats (illustrative)
+    bits: 16
+settings:
+  chunk.length:
+    source: the engine's manual, how much audio each chunk holds (illustrative)
+    name: --chunk-ms
+    bound-at: start
+verbs:
+  replace: {source: "the engine's manual, replacing a process (illustrative)"}
+metrics:
+  open-sessions: sessions_open
+memory:
+  terms:
+    activations:
+      source: the engine's manual, working space (illustrative)
+      amount: 2 GB
+      per: unit
+    sessions:
+      source: the engine's manual, what all open sessions remember (illustrative)
+      amount: 2 GB
+      per: unit

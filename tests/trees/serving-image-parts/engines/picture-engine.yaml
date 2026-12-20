@@ -1,0 +1,38 @@
+description: An engine that draws pictures, as built at site C. It keeps no growing cache.
+kind: released
+build: {version: "1.0"}
+record-basis: exact
+work-kinds:
+  encode-prompt:
+    source: the engine's manual, pipeline stages
+    counted-in: tokens
+  denoise:
+    source: the engine's manual, pipeline stages
+    counted-in: steps
+    streams: nothing
+  decode-image:
+    source: the engine's manual, pipeline stages
+    counted-in: items
+    streams: nothing
+payloads:
+  latents:
+    source: the engine's manual, handing a picture between stages
+transports:
+  tcp: {source: "the engine's manual, remote stages"}
+precisions:
+  bf16:
+    source: the engine's manual, number formats
+    bits: 16
+metrics:
+  queue-depth: requests_waiting
+memory:
+  terms:
+    context:
+      source: the engine's manual, working space for one picture
+      amount: 3 GB
+      per: unit
+    staging:
+      source: the engine's manual, pictures held on the machine between stages
+      amount: 16 GB
+      per: unit
+      lives-on: host

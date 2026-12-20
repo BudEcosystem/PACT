@@ -1,0 +1,4 @@
+# What site A runs, and what it will not: no engine flag the engine's own
+# makers call experimental, and no internal hook.
+description: Site A's profile, the exposure of capability it refuses.
+refuses-exposure: [dev-flag, internal-hook]

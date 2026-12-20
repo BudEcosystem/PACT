@@ -1,0 +1,18 @@
+description: An engine that turns each text it is given into a vector, keeping nothing between calls.
+kind: released
+build: {version: "1.0"}
+record-basis: exact
+work-kinds:
+  to-vectors:
+    source: the engine's manual, one call of texts
+    counted-in: items
+    sized-by: [items, item-tokens]
+    streams: nothing
+parallel-axes:
+  tp:
+    source: the engine's manual, one device per process
+    occupies: multiplies
+precisions:
+  bf16:
+    source: the engine's manual, number formats
+    bits: 16

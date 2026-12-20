@@ -4,7 +4,7 @@
 //!
 //! | Line | Recognised by | Becomes |
 //! |---|---|---|
-//! | a header | starts at the left margin | a block: `agent desk`, `tool payments`, `workspace "Name"`, `when …` |
+//! | a header | starts at the left margin | a block: `agent desk`, `tool payments`, `workspace "Name"`, `when …`; `deployment <name>` is an entry of `models: {deployments: …}`, which the specification refuses in a workspace (`crate::HOSTED`) |
 //! | a setting | `key:` then a space or the end of the line | that field, read by the YAML reader with everything indented beneath it |
 //! | a sentence | one of the openings below, for the kind of block it is in | the field or fields the table gives |
 //! | a text block | one bare word, with lines indented beneath it | that field, holding the lines as written |
@@ -58,7 +58,7 @@ use camino::{Utf8Path, Utf8PathBuf};
 use pact_diag::{Diagnostic, Span};
 use pact_doc::{Entry, Map, Node, Offset, Value, parse_yaml_at};
 
-use crate::{COLLECTIONS, SINGLES, collection_of, slug};
+use crate::{COLLECTIONS, HOSTED, SINGLES, collection_of, hosted_in, slug};
 
 mod flow;
 
@@ -438,6 +438,10 @@ impl<'a> Reader<'a> {
         }
         if word == "define" {
             self.define(&l, rest_at, body);
+            return;
+        }
+        if let Some((single, field)) = hosted_in(word) {
+            self.hosted(&l, word, rest_at, body, single, field);
             return;
         }
         // `flow` is the kernel's word for a workflow (docs/100 §4.2): the
@@ -896,6 +900,41 @@ impl<'a> Reader<'a> {
         self.add_root("values", name.to_string(), ns, map_of(vec![("value", node)], &whole));
     }
 
+    /// `deployment chat-pd` and its settings: one entry of `models:
+    /// {deployments: …}`, filed where the YAML form puts it ([`HOSTED`]). The
+    /// header word is the span of `deployments`, so the specification's
+    /// refusal of that field points at the line the author wrote.
+    fn hosted(
+        &mut self,
+        l: &Line,
+        word: &str,
+        rest_at: usize,
+        body: Range<usize>,
+        single: &str,
+        field: &str,
+    ) {
+        let block = self.whole(l);
+        let Some((id, id_span, _)) = self.name(l, rest_at) else {
+            self.error(
+                "lang/a-block-with-no-name",
+                block,
+                format!("This `{word}` block does not say which {word} it is."),
+                format!("Write its name after the word: `{word} <name>`."),
+            );
+            return;
+        };
+        let settings = self.body(body, Kind::Plain);
+        let word_span = self.at(l, 0, word.len());
+        let mut one = Map::new();
+        one.insert(id, Entry { key_span: id_span, node: Node::map(settings, block.clone()) });
+        let mut inside = Map::new();
+        inside.insert(
+            field.to_string(),
+            Entry { key_span: word_span.clone(), node: Node::map(one, block.clone()) },
+        );
+        self.put_root(single.to_string(), word_span, Node::map(inside, block));
+    }
+
     fn unknown_header(&mut self, l: &Line, word: &str) {
         let span = self.at(l, 0, word.len());
         if setting_key(l.text).is_some() {
@@ -913,6 +952,7 @@ impl<'a> Reader<'a> {
         }
         let mut words: Vec<&str> = COLLECTIONS.iter().map(|(w, _)| *w).collect();
         words.extend(SINGLES);
+        words.extend(HOSTED.iter().map(|(w, _, _)| *w));
         words.extend(["workspace", "when", "let"]);
         let fix = match pact_schema::suggest::closest(word, &words) {
             Some(near) => format!("Did you mean `{near}`?"),

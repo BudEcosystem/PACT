@@ -1,0 +1,53 @@
+# An engine that reads a text once and asks many questions of it in one call.
+# It keeps a fixed-size cache of texts it has read, which does not grow with
+# the calls in flight, so a deployment on it draws no memory line. Each
+# `source:` is an illustrative pointer, and every figure is illustrative.
+description: An engine that reads a text once and answers many short questions about it in one call.
+kind: released
+build: {version: "0.9"}
+record-basis: exact
+work-kinds:
+  answer-questions:
+    source: the engine's manual, one call of questions (illustrative)
+    counted-in: items
+    sized-by: [state-tokens, questions, text-tokens]
+    streams: nothing
+    per-call-at-most: {questions: 64, choices: 26}
+parallel-axes:
+  tp:
+    source: the engine's manual, one device per process (illustrative)
+    occupies: multiplies
+transports:
+  tcp: {source: "the engine's manual, how it is called (illustrative)"}
+keeps:
+  state:
+    source: the engine's manual, a cache of texts already read, of a fixed size (illustrative)
+    grows: no
+    in-place: yes
+precisions:
+  bf16:
+    source: the engine's manual, number formats (illustrative)
+    bits: 16
+settings:
+  state.cache-size:
+    source: the engine's manual, the cache of texts already read (illustrative)
+    name: --state-cache-mb
+    bound-at: start
+verbs:
+  replace: {source: "the engine's manual, replacing a process (illustrative)"}
+metrics:
+  queue-depth: calls_waiting
+memory:
+  terms:
+    activations:
+      source: the engine's manual, working space (illustrative)
+      amount: 2 GB
+      per: unit
+    state-cache:
+      source: the engine's manual, the cache of texts already read (illustrative)
+      amount: 4 GB
+      per: unit
+    overhead:
+      source: the engine's manual, what the process itself takes (illustrative)
+      amount: 1 GB
+      per: unit

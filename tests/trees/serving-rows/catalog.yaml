@@ -1,0 +1,56 @@
+# A catalogue (docs/101 §2, §4.12f–h, §5.2): the seam between a
+# model row and the deployments that serve it. A copy of serving-minimal with
+# a second cluster in another region, a priced chat row served on both, an
+# image row made of three parts, and what two deployments published. Every
+# name is neutral and every figure illustrative.
+version: 1
+models:
+  chat-model-a:
+    description: A chat model served on two clusters.
+    served-by:
+      - runtime: token-engine
+        deployment: chat-one
+      - runtime: token-engine
+        deployment: chat-pd
+      - runtime: token-engine
+        deployment: chat-b
+    size:
+      value: 7B
+      provenance: {source: the model card's parameter count}
+    requires:
+      memory:
+        value: 16 GB
+        provenance: {source: the model card's weights at sixteen bits}
+    checkpoint-precision: bf16
+    cost:
+      input-per-mtok: 0.20 USD
+      output-per-mtok: 0.60 USD
+      cache-read-per-mtok: 0.05 USD
+      per:
+        audio-seconds: unknown
+  paint-model-a:
+    description: A model that makes pictures, served as three parts.
+    kind: image-generation
+    parts:
+      text-encoder:
+        does: encode-prompt
+        size: {value: 4.7B, provenance: {source: the model card's parts table}}
+        requires:
+          memory: {value: 10 GB, provenance: {source: the model card's weights at sixteen bits}}
+      denoiser:
+        does: denoise
+        size: {value: 12B, provenance: {source: the model card's parts table}}
+        requires:
+          memory: {value: 24 GB, provenance: {source: the model card's weights at sixteen bits}}
+      decoder:
+        does: decode-image
+        size: {value: 80M, provenance: {source: the model card's parts table}}
+        requires:
+          memory: {value: 1 GB, provenance: {source: the model card's weights at sixteen bits}}
+    served-by:
+      - runtime: picture-engine
+        deployment: paint-one
+    checkpoint-precision: bf16
+    cost:
+      per:
+        images: 0.003 USD

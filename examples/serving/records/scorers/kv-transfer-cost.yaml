@@ -1,0 +1,4 @@
+# A scorer that weighs what handing a request's cache to each member would
+# cost, read from the link between the two pools.
+description: Picks the member the cache can be handed to most cheaply.
+build: {version: "1.0"}

@@ -1,0 +1,35 @@
+# The batch size is a fill-in of the package: the deployment writes it, and
+# decides it by name, before or after it is filled.
+description: chat-model-a on one pool, built from a package.
+cluster: site-a
+uses:
+  - {package: tuned-batch, version: "1", digest: "sha256:691df2eead0ddd7bd26e204eba2bec4c63429a0a6563df01150fd988c626c94a", roles: {target: [together]}}
+work:
+  read-input: {kind: read-input, counted-in: tokens, hands-on-every: request}
+  write-output: {kind: write-output, counted-in: tokens, hands-on-every: step}
+pools:
+  together:
+    engine: token-engine
+    can-run: [read-input, write-output]
+    runs: [read-input, write-output]
+    models: [chat-model-a]
+    settings:
+      requests.at-once: "64"
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g, count: 1}]}
+route:
+  starts-at: read-input
+  then:
+    - {from: read-input, to: write-output}
+  answers-from: write-output
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    together: {at-least: 1, at-most: 4, follows: queue-depth}
+decided:
+  pools.together.settings.requests.at-once:
+    how: tuned
+    law: step-bounded
+    by: resize-batch
+    within: [16, 128]
+    bound-at: live

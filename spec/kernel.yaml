@@ -17,6 +17,23 @@
 # listed here fails, and so does an operation that no field names and no
 # `written-in:` places. An operation added here without a decision about where
 # an author writes it therefore stops the test rather than going unwritten.
+#
+# Serving (docs/101, docs/102 §4.1), 2026-12-21. A host's catalogue says how a
+# model is served with the same seven primitives, so its operations are rows of
+# this one table, each under the primitive it belongs to; there is no second
+# kernel table. Eleven were admitted by docs/97 §0's test, each because a check
+# the serving rules make cannot be computed without it. Fifteen more candidates
+# were not admitted, because an operation already listed here means them:
+# placing a member is `actor.location`; a pool's work is `flow.ask`; a streamed
+# answer is `shape.stream`; a request split into calls is `flow.split`; the
+# work whose result answers is `flow.then`; a bounded round is
+# `allowance.quantity`; admission is `flow.await` with `allowance.quantity`; a
+# replica count is `allowance.quantity`; a split across a unit's devices is
+# `actor.unit`; an engine record is `actor.figures`; keeping state is
+# `store.write`; keeping tenants apart is `store.scope`; what kept state stays
+# valid while is `check.digest`; a promise is `check.aggregate`; and a change
+# while serving is `flow.starts-when`, `actor.write-set`, `actor.figures`,
+# `flow.join` and `flow.cancel` together. docs/102 §17 records each decision.
 ops:
   shape.scalar:
     primitive: Shape
@@ -139,6 +156,14 @@ ops:
     primitive: Store
     meaning: "the conversation, run record, inbox, run registry, clock, directory, catalogue, definition"
     keyword: "turns, population: past-runs, counts-events-from, if-still-running, every, asked-of, catalog, values"
+  store.tier:
+    primitive: Store
+    meaning: "where kept state lives, fastest to slowest, and who can read each place; a nearer tier counts against the memory of the devices that hold it"
+    keyword: "kept.tiers, tier.medium, tier.scope, tier.holds, tier.store"
+  store.hand-off:
+    primitive: Store
+    meaning: "state moved from one pool or kept store to another, at a cadence, over a transport, by a protocol both ends list"
+    keyword: "hand-offs, hand-off.from / to / within / carries / every / over / protocol / how, hand-off-protocol, stage-contract"
   actor.model:
     primitive: Actor
     meaning: "decides by sampling"
@@ -199,6 +224,18 @@ ops:
     primitive: Actor
     meaning: "make an Actor from a definition value during a run, through the checker (law 8)"
     keyword: "may-start: narrowed-new, run-code"
+  actor.pool:
+    primitive: Actor
+    meaning: "a set of identical members, any one of which may be asked; counted, shared and chosen between as one"
+    keyword: "deployment.pools"
+  actor.unit:
+    primitive: Actor
+    meaning: "one member that spans several devices, split along named ways that the engine relates, and that steps and fails together"
+    keyword: "pool.unit, unit.pods / devices-per-pod / parallel / in-step / fails-as / nesting / modes"
+  actor.precision:
+    primitive: Actor
+    meaning: "the number formats a member holds and computes in, read against the published weights to say whether its answers may change"
+    keyword: "pool.precision, pool-precision.weights / kv / activations, precision-token.bits"
   flow.ask:
     primitive: Flow
     meaning: "ask one Actor with inputs bound from Stores; wait, or detach for a run reference"
@@ -284,6 +321,18 @@ ops:
     primitive: Check
     meaning: "compare two fingerprints"
     keyword: "tool-snapshot-digest; request digests on approvals; `in-share:`"
+  check.capability:
+    primitive: Check
+    meaning: "a name held against what a record lists for the engine, plugin and build it would run on, within the record's version ranges"
+    keyword: "work.kind, token.requires, token.versions, token.cannot-combine, package.requires, atom.listed, version-range.range"
+  check.fit:
+    primitive: Check
+    meaning: "a sum of named terms held against a capacity: a layout against its devices, memory terms against device memory"
+    keyword: "engine.memory, engine-memory.terms, memory-term.amount, axis-token.occupies"
+  check.relation:
+    primitive: Check
+    meaning: "a closed relation over facts of several members: the same, within one instance of a level, a bounded ratio, compiled for, divides, at least"
+    keyword: "package.must-hold, atom.same / within / bounded / compatible / divides / at-least"
   allowance.reach:
     primitive: Allowance
     meaning: "which Actors and addresses a part may ask"
@@ -328,3 +377,15 @@ ops:
     primitive: Allowance
     meaning: "a grant as a run-time value that can be split and passed"
     keyword: "`cost-per-request-from:` a run input, never above `cost-per-request-under:`"
+  allowance.devices:
+    primitive: Allowance
+    meaning: "which devices a member may use, asked for by class or by facts, how many, and what share of each; shares of one device never sum past the whole"
+    keyword: "runs-on.devices / sharing / shares-devices-with, device-request, pool.memory, replicas.devices-at-most, cluster.devices / sharing"
+  allowance.bind-time:
+    primitive: Allowance
+    meaning: "the latest a value may change: at start, while serving, per request or per step; handed down only ever narrower"
+    keyword: "decided.<path>.bound-at, setting-token.bound-at, and the schema's `bound-at:` default"
+  allowance.exposure:
+    primitive: Allowance
+    meaning: "which capabilities a site lets a deployment use, by how stable the record says each one is"
+    keyword: "token.exposure, record.refuses-exposure, cluster.profile"

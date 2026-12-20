@@ -1,0 +1,38 @@
+# Reading the input and writing the output on two pools: a request crosses
+# from one to the other, so the picker's fallback must not be any member.
+description: text-model-a with reading the input and writing the output on separate pools.
+cluster: site-a
+work:
+  read-input: {kind: read-input, counted-in: tokens, hands-on-every: request}
+  write-output: {kind: write-output, counted-in: tokens, hands-on-every: step}
+pools:
+  readers:
+    engine: token-engine
+    can-run: [read-input]
+    runs: [read-input]
+    models: [text-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g, count: 1}]}
+  writers:
+    engine: token-engine
+    can-run: [write-output]
+    runs: [write-output]
+    models: [text-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g, count: 1}]}
+hand-offs:
+  kv:
+    from: readers
+    to: writers
+    carries: kv
+    every: request
+    over: [rdma]
+    protocol: kv/connector-a
+    on-failure: fail
+route:
+  starts-at: read-input
+  then:
+    - {from: read-input, to: write-output, carries: kv}
+  answers-from: write-output
+  admits: {memory-under: 0.9}
+  when-the-picker-is-down: refuse

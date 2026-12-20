@@ -1,0 +1,26 @@
+# A catalogue for answer classes (docs/101 §4.2, §4.11a, rule 15;
+# docs/102 §4.4, §5.4). One model row, published at sixteen bits, served four
+# ways. Every deployment checks clean as written; each test makes one change
+# and names the rule it expects. Every name is neutral and every figure
+# illustrative.
+version: 1
+models:
+  chat-model-a:
+    description: A chat model served four ways on site A.
+    served-by:
+      - runtime: token-engine
+        deployment: exact-one
+      - runtime: token-engine
+        deployment: quantised
+      - runtime: token-engine
+        deployment: split
+      - runtime: token-engine
+        deployment: drafting
+    size:
+      value: 7B
+      provenance: {source: the model card's parameter count}
+    requires:
+      memory:
+        value: 16 GB
+        provenance: {source: the model card's weights at sixteen bits}
+    checkpoint-precision: bf16

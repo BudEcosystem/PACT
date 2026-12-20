@@ -1,0 +1,12 @@
+# What chat-one published once it had served (docs/26 §6a), every figure
+# naming the run it came from.
+provenance:
+  source: a closed-loop load run against chat-one at site A
+  harness: a closed-loop run, four requests in flight, prompts drawn from the planned load
+  sample-size: 400
+  date: "2026-12-01"
+driven-at-concurrency: 4
+statistic: p95
+input-seconds: {"1024": 0.12, "4096": 0.42, "16384": 1.9}
+output-per-second: {"1024": 61, "16384": 48}
+prefix-reuse: opportunistic

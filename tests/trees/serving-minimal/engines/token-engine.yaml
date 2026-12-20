@@ -1,0 +1,38 @@
+description: A token engine as built at site A.
+kind: released
+build: {version: "1.0"}
+record-basis: exact
+work-kinds:
+  read-input:
+    source: the engine's manual, serving modes
+    counted-in: tokens
+  write-output:
+    source: the engine's manual, serving modes
+    counted-in: tokens
+    streams: tokens
+parallel-axes:
+  tp:
+    source: the engine's manual, splitting a model across devices
+    occupies: multiplies
+payloads:
+  kv:
+    source: the engine's manual, handing state between instances
+    engine-state: yes
+transports:
+  rdma: {source: "the engine's manual, connectors"}
+  tcp: {source: "the engine's manual, connectors"}
+keeps:
+  kv:
+    source: the engine's manual, its own paged cache
+    grows: yes
+precisions:
+  bf16:
+    source: the engine's manual, number formats
+    bits: 16
+hand-off-protocol:
+  kv/connector-a:
+    dispatch: sequential-forward
+    source: the engine's manual, connector A
+metrics:
+  running-requests: requests_running
+  queue-depth: requests_waiting

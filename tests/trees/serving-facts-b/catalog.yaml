@@ -1,0 +1,20 @@
+# A device asked for by what it has (docs/102 §6.7, test 32). The
+# trees serving-facts-a and -b hold the same catalogue row, engine and
+# deployment, byte for byte; only the cluster differs — another class name,
+# another kind of device — and both have what the pool asks for. The clean
+# side of crates/pact-cli/tests/a_device_is_asked_for_by_facts.rs. Every name
+# is neutral and every figure illustrative.
+version: 1
+models:
+  chat-model-a:
+    description: A chat model that asks for its devices by what they have.
+    served-by:
+      - {runtime: token-engine, deployment: by-facts}
+    size:
+      value: 7B
+      provenance: {source: the model card's parameter count}
+    requires:
+      memory:
+        value: 16 GB
+        provenance: {source: the model card's weights at sixteen bits}
+    checkpoint-precision: bf16

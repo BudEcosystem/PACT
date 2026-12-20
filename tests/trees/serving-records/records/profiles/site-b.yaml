@@ -1,0 +1,2 @@
+description: What site B runs, and what it will not.
+refuses-exposure: [dev-flag, internal-hook]

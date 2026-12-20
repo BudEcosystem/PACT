@@ -438,6 +438,34 @@ pub struct Field {
     /// them. `tests/every_kernel_operation_is_written_somewhere.rs` holds the
     /// names to `spec/kernel.yaml`.
     pub kernel_ops: Vec<String>,
+    /// Whether this field may be written only in a host's catalogue — a tree
+    /// whose top file is `catalog.yaml` — and never in a workspace (docs/101
+    /// §2). `served-by.deployment` and the catalogue's `deployments:` say how
+    /// a host serves a model, and an agent's tree that named a machine would
+    /// stop being portable between hosts by one line.
+    ///
+    /// Outside [`Schema::hosting`] a present host-only field is refused with
+    /// `schema/a-machine-in-the-tree` at its key, and nothing under it is
+    /// checked: one mistake, one message.
+    pub host_only: bool,
+    /// On a `group:` field: the value is a PARTIAL document of that group
+    /// (docs/102 §5.1) — a package's `shape:`, which a deployment completes.
+    /// Inside it types, choices, floors and unknown keys are held as anywhere
+    /// else; `required:`, the companions a field demands, `names:` and
+    /// `key-names:` are not, because they are facts of the whole document and
+    /// are held on every deployment that uses it, after the merge. Modelled on
+    /// the `base: yes` exemption (see `declares_itself_a_base`).
+    pub partial: bool,
+    /// On a `list of group:X`: the fields of X the list merges by when two
+    /// partial documents are put together (docs/102 §5.2 step 2) — `then` by
+    /// `[from, to]`, `changes` by `[does]`. Empty means the list is a value,
+    /// equal or not, never merged entry by entry. `from_doc` refuses a key that
+    /// is not a field of X.
+    pub keyed_by: Vec<String>,
+    /// The schema's default bind time for a field that may change after start
+    /// (docs/102 §4.4): `start`, `live`, `request` or `step`. `None` reads as
+    /// `start`. A deployment may only narrow it, in `decided.<path>.bound-at`.
+    pub bound_at: Option<String>,
 }
 
 impl Field {
@@ -467,6 +495,10 @@ impl Field {
             plays_role: String::new(),
             template: false,
             kernel_ops: Vec::new(),
+            host_only: false,
+            partial: false,
+            keyed_by: Vec::new(),
+            bound_at: None,
         }
     }
 
@@ -575,11 +607,28 @@ pub struct Schema {
     /// Namespaces the distribution supplies, keyed by the `pact:<name>` a
     /// field's `names:` writes.
     known: IndexMap<String, Known>,
+    /// Whether the document being validated is a host's catalogue, where a
+    /// `host-only:` field may be written. See [`Schema::hosting`].
+    hosting: bool,
 }
 
 impl Schema {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// This schema, validating a host's catalogue: the one tree where a
+    /// `host-only: yes` field (docs/101 §2) may be written. Everywhere else
+    /// such a field is refused with `schema/a-machine-in-the-tree`.
+    #[must_use]
+    pub fn hosting(mut self) -> Self {
+        self.hosting = true;
+        self
+    }
+
+    /// Whether this schema validates a host's catalogue.
+    pub fn is_hosting(&self) -> bool {
+        self.hosting
     }
 
     #[must_use]
@@ -838,6 +887,28 @@ impl Schema {
                 .iter()
                 .any(|m| *m == f.name || f.aliases.iter().any(|a| a == m));
 
+            // A line only a host's catalogue may hold, written somewhere else
+            // (docs/101 §2). Refused at its key, and nothing under it is read:
+            // a `deployments:` map in a workspace is one mistake, not one
+            // mistake plus every name inside it that resolves to nothing.
+            if f.host_only && !self.hosting {
+                for (_, entry) in &spellings {
+                    diags.push(Diagnostic::error(
+                        "schema/a-machine-in-the-tree",
+                        entry.key_span.clone(),
+                        format!(
+                            "'{}' says how this host serves a model, and a workspace never \
+                             names a machine.",
+                            f.name
+                        ),
+                        "Move it to the host's catalogue (a folder with `catalog.yaml` at the \
+                         top, checked with `pact check <that folder>`) and keep only the \
+                         model's name here.",
+                    ));
+                }
+                continue;
+            }
+
             match spellings.as_slice() {
                 // A field that is missing has no position of its own. `node` is
                 // the whole block, and its span starts at the first *value* in
@@ -860,6 +931,7 @@ impl Schema {
                 [] if f.required
                     && !already_named
                     && !settings_incomplete
+                    && !at.partial
                     && !declares_itself_a_base(map, g) =>
                 {
                     let noun = noun_for(g);
@@ -926,8 +998,13 @@ impl Schema {
             }
         }
 
-        self.report_companions(g, owed, diags);
-        self.check_conditional_companions(g, map, diags);
+        // A partial document (`partial: yes`) owes no companion: the line that
+        // completes it is written by the deployment that uses it, and is held
+        // there once the two are merged.
+        if !at.partial {
+            self.report_companions(g, owed, diags);
+            self.check_conditional_companions(g, map, diags);
+        }
         self.check_sentences(g, map, diags, at);
     }
 
@@ -1637,7 +1714,13 @@ impl Schema {
                 }
             }
             Ty::Group(name) => match self.groups.get(name) {
-                Some(g) => self.check_group(node, g, diags, &at.inside(node)),
+                // `partial: yes` marks everything under this line as a partial
+                // document, however deep (see `Field::partial`).
+                Some(g) => {
+                    let mut inner = at.inside(node);
+                    inner.partial |= field.partial;
+                    self.check_group(node, g, diags, &inner)
+                }
                 None => diags.push(Diagnostic::error(
                     "schema/unknown-group",
                     node.span.clone(),
@@ -2331,6 +2414,11 @@ impl Schema {
     /// "there is no such entry" is false and "add a file" is harmful advice —
     /// see [`elsewhere`].
     fn check_name(&self, node: &Node, f: &Field, value: &str, diags: &mut Diagnostics, at: &Where) {
+        // A partial document names what the deployment that uses it will have,
+        // and is held to its names after the merge (see `Field::partial`).
+        if at.partial {
+            return;
+        }
         let value = value.trim();
         let Some(missing) = self.look_up(&f.names, &f.or_one_of, value, at, &f.name) else {
             return;
@@ -2361,14 +2449,25 @@ impl Schema {
     /// references, so an `x-` key would be a reference to nothing wearing a
     /// prefix that says "do not check me".
     fn check_keys(&self, map: &Map, f: &Field, diags: &mut Diagnostics, at: &Where) {
-        if f.key_names.is_empty() {
+        if f.key_names.is_empty() || at.partial {
             return;
         }
         for (key, entry) in map {
             let key = key.trim();
-            let Some(missing) = self.look_up(&f.key_names, &[], key, at, &f.name) else {
+            let Some(mut missing) = self.look_up(&f.key_names, &[], key, at, &f.name) else {
                 continue;
             };
+            // The key is always "under" the map it is a key of. When that map is
+            // a top-level section (a host's `measurements:`, keyed by
+            // `deployments:`), reporting it as the name's real home said "this
+            // tree has that under `measurements:`" and warned off adding the
+            // deployment the key is named after, which is one of the two fixes.
+            if let Some(e) = missing.elsewhere.as_mut() {
+                e.sections.retain(|s| s != &f.name);
+                if e.sections.is_empty() {
+                    missing.elsewhere = None;
+                }
+            }
             diags.push(Diagnostic::error(
                 "schema/no-such-name",
                 entry.key_span.clone(),
@@ -2528,6 +2627,11 @@ fn file_for(collection: &str, name: &str) -> String {
         // A program is a FOLDER — a declaration and a `body/` beside it — so the
         // file to create is inside it, not `programs/<name>.yaml`.
         "programs" => format!("programs/{name}/program.yaml"),
+        // A host's catalogue (docs/101 §2): a deployment and a cluster are
+        // folders, so a cluster's probe findings and a deployment's notes can
+        // sit beside the file that describes it.
+        "deployments" => format!("deployments/{name}/deployment.yaml"),
+        "clusters" => format!("clusters/{name}/cluster.yaml"),
         other => format!("{other}/{name}.yaml"),
     }
 }
@@ -2632,6 +2736,9 @@ struct Where<'a> {
     /// named documents and which are blocks of settings (see [`elsewhere`]).
     root_group: &'a str,
     enclosing: Vec<&'a Node>,
+    /// Whether this value sits inside a partial document — a `partial: yes`
+    /// field's value — where required lines and names are not held.
+    partial: bool,
 }
 
 impl<'a> Where<'a> {
@@ -2640,6 +2747,7 @@ impl<'a> Where<'a> {
             root: node,
             root_group: group,
             enclosing: vec![node],
+            partial: false,
         }
     }
 
@@ -2650,6 +2758,7 @@ impl<'a> Where<'a> {
             root: self.root,
             root_group: self.root_group,
             enclosing,
+            partial: self.partial,
         }
     }
 

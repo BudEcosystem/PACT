@@ -1,0 +1,39 @@
+# The pp-2 example: tp 4 × pp 2 over two machines of four devices, one unit.
+description: big-model-a in two pipeline stages, one on each of two machines.
+cluster: site-b
+work:
+  read-input: {kind: read-input, counted-in: tokens, hands-on-every: request}
+  write-output: {kind: write-output, counted-in: tokens, hands-on-every: step}
+pools:
+  stages:
+    engine: token-engine
+    can-run: [read-input, write-output]
+    runs: [read-input, write-output]
+    models: [big-model-a]
+    unit:
+      pods: 2
+      devices-per-pod: 4
+      parallel: {tp: 4, pp: 2}
+      nesting: [pp, tp]
+      in-step: step
+      fails-as: unit
+    runs-on:
+      devices: [{class: gpu-40g}]
+      keep-together: {level: rack, mode: pack}
+    memory: {device-fraction: 0.9}
+keeps:
+  prefixes:
+    kind: kv
+    tiers:
+      device: {medium: device, scope: unit, holds: 4 GB}
+    kept-apart-by: tenant
+route:
+  starts-at: read-input
+  then:
+    - {from: read-input, to: write-output}
+  answers-from: write-output
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    stages: {at-least: 1, at-most: 4, follows: queue-depth}
+  devices-at-most: 32

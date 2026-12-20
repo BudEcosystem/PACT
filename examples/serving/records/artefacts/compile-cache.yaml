@@ -1,0 +1,9 @@
+# Captured graphs of moe-model-a for token-engine-b at 2.1. A pool that loads
+# them must run that engine, at that build, on that platform, with that model
+# (the `compatible` relation of graph-capture@1).
+description: Captured graphs of moe-model-a, compiled for token-engine-b 2.1.
+compiled-for:
+  engine: token-engine-b
+  version: "2.1"
+  platform: device-runtime
+  model: moe-model-a

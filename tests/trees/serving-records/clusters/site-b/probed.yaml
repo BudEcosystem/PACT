@@ -1,0 +1,5 @@
+# Written by a probe, never by hand (docs/101 §4.11c).
+probed-at: "2026-12-01T00:00:00Z"
+facts:
+  driver-version: "550.54"
+  devices-seen: "8"

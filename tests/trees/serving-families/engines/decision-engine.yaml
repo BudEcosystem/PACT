@@ -1,0 +1,19 @@
+description: An engine that reads a text once and answers many questions about it in one call.
+kind: released
+build: {version: "1.0"}
+record-basis: exact
+work-kinds:
+  answer-questions:
+    source: the engine's manual, one call of questions
+    counted-in: items
+    sized-by: [state-tokens, questions, text-tokens]
+    streams: nothing
+    per-call-at-most: {questions: 64}
+parallel-axes:
+  tp:
+    source: the engine's manual, one device per process
+    occupies: multiplies
+precisions:
+  bf16:
+    source: the engine's manual, number formats
+    bits: 16

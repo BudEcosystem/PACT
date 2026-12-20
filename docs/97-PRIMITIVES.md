@@ -927,6 +927,20 @@ script, which fails on the first one that does not hold:
    checks the workspace that holds it. With `--check-shipped` the script runs
    the checker on every citation and fails if any does not load.
 
+> **Note, 2026-12-21: the serving operations joined the kernel.** A host's
+> catalogue says how a model is served with the same seven primitives
+> (`docs/102-ONE-SPEC-FROM-SILICON-TO-AGENT-GRAPH.md` §4.1), and eleven
+> operations passed §0's test there: `actor.pool`, `actor.unit`,
+> `actor.precision`, `store.tier`, `store.hand-off`, `check.capability`,
+> `check.fit`, `check.relation`, `allowance.devices`, `allowance.bind-time`
+> and `allowance.exposure`. Each is a row of `spec/kernel.yaml` under one of
+> the seven, which now lists **87** operations; no primitive was added and
+> there is no second table. The counts in this section are the agent
+> patterns' and stand as written: the 203 constructions are typed against the
+> 76, and the eleven are written in a host's catalogue, not in an agent
+> pattern. Fifteen more serving candidates were not admitted because an
+> operation above already means them; doc 102 §17 lists every decision.
+
 What the three levels establish differs, and the difference should be kept
 in view. Level 3 is the strongest: the pattern exists as PACT today. Level 2
 shows that a construction uses only operations the primitives have, which is
