@@ -41,8 +41,10 @@ settings:
   decode.tiling:
     source: the engine's manual, decoding a picture in tiles (illustrative)
     name: --vae-tiling
+    into: flag
     bound-at: start
     values: ["on", "off"]
+    written-as: {"on": "true", "off": "false"}
 verbs:
   replace: {source: "the engine's manual, replacing a process (illustrative)"}
 metrics:
@@ -58,3 +60,19 @@ memory:
       amount: 16 GB
       per: unit
       lives-on: host
+
+# How the engine is packaged and started, for every renderer: illustrative,
+# and written in references (`port:`, `var:`, `model.`) that the renderer fills.
+image: {ref: "registry.example/image-engine:0.6", command: [/usr/bin/image-engine]}
+ports:
+  api: {number: 8000, serves: [api, health]}
+  metrics: {number: 9400, serves: [metrics]}
+launch:
+  leader: [serve, model.name, --port, "port:api", --devices, "var:devices-per-node"]
+  start-order: together
+  serves-from: leader
+env:
+  ENGINE_METRICS_PORT: "port:metrics"
+probes:
+  ready: {path: /ready, port: api}
+  alive: {path: /alive, port: api}

@@ -1,0 +1,5 @@
+# An overlay onto `examples/serving`: what an edge box runs. No controller and
+# no observer: a count or a promise only those pieces hold is unrendered or
+# refused there, never left to a target's own default.
+description: An edge box's profile, the three pieces of pact it runs.
+runs: [engine-agent, gateway, walker]

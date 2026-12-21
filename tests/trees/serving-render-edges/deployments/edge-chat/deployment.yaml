@@ -1,0 +1,23 @@
+# A chat pool on an edge box with processors only, under a profile that runs
+# three pieces of pact. Every figure is illustrative.
+description: chat-model-a on an edge box's processors.
+cluster: edge-box
+uses:
+  - {package: aggregated, version: 1, digest: "sha256:f3868d6497414f69da50b803da28dc85445b4d28aff4d9052d6b8a61a2a363c7", roles: {together: together}}
+pools:
+  together:
+    engine: token-engine-a
+    models: [chat-model-a]
+    unit: {devices-per-pod: 1}
+    runs-on: {devices: [{class: cpu-box}]}
+route:
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    together: {at-least: 1, at-most: 1}
+expects:
+  arrivals: {per-second: 1, pattern: poisson}
+  requests:
+    - share: 1
+      in: {text-tokens: {typical: 600, at-most: 4000}}
+      out: {text-tokens: {typical: 200, at-most: 1000}}

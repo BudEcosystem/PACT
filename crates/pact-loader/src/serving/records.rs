@@ -36,16 +36,17 @@
 //!
 //! | Rule | Fires when |
 //! |---|---|
-//! | `serving/an-engine-that-cannot` | a name above that the engine (with its installed plugins) does not list, under the pool's key; a hand-off `over` the cluster lists no way to reach by; a setting value outside the token's `values`; a token in use whose `cannot-combine` names another the pool uses, or an engine `cannot-combine` pair all in use; a `requires` that applies under the key and that nothing lists |
+//! | `serving/an-engine-that-cannot` | a name above that the engine (with its installed plugins) does not list, under the pool's key — when a version range is why (the engine's own entry or a plugin's token outside its `versions:`, or a plugin that lists it and is not installed into this build), the message names the range and the build instead of a missing name; a hand-off `over` the cluster lists no way to reach by; a setting value outside the token's `values`; a token in use whose `cannot-combine` names another the pool uses, or an engine `cannot-combine` pair all in use; a `requires` that applies under the key and that nothing lists |
 //! | `serving/a-capability-nobody-sourced` (warning) | a decision above rests on a token with `source: unknown` |
 //! | `serving/a-token-at-an-exposure-this-site-refuses` | the cluster's `profile:` record lists in `refuses-exposure` the exposure of a token in use (no `exposure:` is `stable`; a plugin's token is `plugin`) |
 //! | `serving/a-version-range-that-does-not-read` | a `range:` that does not read as `spec/serving-fit.yaml` `versions:` says; a `build.version` a range is held against that is not a version |
-//! | `serving/a-capability-reference-that-does-not-read` | a `requires[].token` or `cannot-combine` entry that is not `<section>.<name>`; an engine `cannot-combine` entry that is not two references joined by `+`; a `when-layout` that is not `<axis><comparison><whole number>` |
+//! | `serving/two-version-ranges-for-one-build` | one `versions:` (or `platforms:`) list of a record or a token holds two entries for one engine, plugin or platform: overlapping, they say one build twice; apart, they contradict each other. Also a plugin's token whose range for an engine admits no build the plugin's own range for that engine admits, so the token is never there |
+//! | `serving/a-capability-reference-that-does-not-read` | a `requires[].token` or `cannot-combine` entry that is not `<section>.<name>`; an engine `cannot-combine` entry that is not two references joined by `+`; a `when-layout` that is not `<axis><comparison><whole number>`; a setting's `lossy-below:` that is not `model.<fact>` |
 //! | `serving/a-cost-without-provenance` | a token's `costs` figure with no `provenance:` (a `value: unknown` needs none) |
 //! | `serving/a-level-that-contains-itself` | a cluster level that contains itself, directly or through the levels it contains |
 //! | `serving/a-setting-named-like-a-flag` | a record's `settings:` key spelt like a flag (a leading `-`), or equal to the `name:` some setting of any record gives as the engine's own spelling |
 //! | `serving/a-probed-fact-typed-by-hand` | a cluster's `probed:` written anywhere but `clusters/<c>/probed.yaml`; a device class's `facts:` naming a fact the probe writes — one its `probed.yaml` holds, or one whose name ends in `-version` or `-seen` |
-//! | `serving/a-name-for-nothing` | a `route.chooses-by[].scorer` with no record under `records/scorers/`, in a catalogue that has that folder; a cluster `profile:` naming no `records/profiles/` record; a version range's `engine:` naming no engine record, or `plugin:` no `records/engine-plugins/` record; an artefact's `compiled-for.engine` naming no engine record |
+//! | `serving/a-name-for-nothing` | a `route.chooses-by[].scorer` with no record under `records/scorers/`, in a catalogue that has that folder; a cluster `profile:` naming no `records/profiles/` record; a render target's `substrate:` naming no `records/substrates/` record; a version range's `engine:` naming no engine record, or `plugin:` no `records/engine-plugins/` record; an artefact's `compiled-for.engine` naming no engine record |
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -53,12 +54,13 @@ use pact_diag::{Diagnostic, Diagnostics, Span};
 use pact_doc::{Map, Node};
 
 use super::capability::{self, Found, Key};
-use super::{Basis, Catalogue, Resolved, at, decide_on, span_of, text_of, words};
+use super::{Basis, Catalogue, Merged, at, decide_on, span_of, text_of, words};
 
 const CANNOT: &str = "serving/an-engine-that-cannot";
 const UNSOURCED: &str = "serving/a-capability-nobody-sourced";
 const EXPOSURE: &str = "serving/a-token-at-an-exposure-this-site-refuses";
 const RANGE: &str = "serving/a-version-range-that-does-not-read";
+const TWO_RANGES: &str = "serving/two-version-ranges-for-one-build";
 const REFERENCE: &str = "serving/a-capability-reference-that-does-not-read";
 const COST: &str = "serving/a-cost-without-provenance";
 const NOTHING: &str = "serving/a-name-for-nothing";
@@ -90,10 +92,11 @@ pub fn engine_is_research(cat: &Catalogue, name: &str) -> bool {
 }
 
 /// Every rule of this module, over one merged catalogue.
-pub fn check(cat: &Catalogue, resolved: &[Resolved], diags: &mut Diagnostics) {
+pub fn check(cat: &Catalogue, resolved: &[Merged], diags: &mut Diagnostics) {
     let mut out = Out::default();
     let records = every_record(cat);
     check_ranges(cat, &records, &mut out);
+    check_range_pairs(cat, &records, &mut out);
     check_references(cat, &records, &mut out);
     check_costs(cat, &records, &mut out);
     check_names(cat, &records, &mut out);
@@ -297,6 +300,140 @@ fn check_ranges(cat: &Catalogue, records: &[Record], out: &mut Out) {
     }
 }
 
+/// What a version-range entry is of, in words: `the engine 'token-engine'`.
+fn subject_words(range: &Node) -> Option<String> {
+    let (kind, name) = capability::subject_of(range)?;
+    Some(format!("the {kind} '{name}'"))
+}
+
+/// `serving/two-version-ranges-for-one-build`: two entries of one list for
+/// one subject, and a plugin token's range that misses its plugin's.
+fn check_range_pairs(cat: &Catalogue, records: &[Record], out: &mut Out) {
+    let read = |n: &Node| n.get("range").and_then(text_of).and_then(|t| capability::read_range(&t).map(|r| (t, r)));
+    for record in records {
+        let mut lists: Vec<(String, &Node)> = Vec::new();
+        for field in ["platforms", "versions"] {
+            if let Some(list) = record.node.get(field) {
+                lists.push((format!("`{field}:`"), list));
+            }
+        }
+        let tokens = tokens_of(cat, record);
+        for (reference, _, token) in &tokens {
+            if let Some(list) = token.get("versions") {
+                lists.push((format!("`versions:` of '{reference}'"), list));
+            }
+        }
+        for (which, list) in &lists {
+            let mut by_subject: BTreeMap<(&str, &str), Vec<&Node>> = BTreeMap::new();
+            for range in capability::ranges(Some(list)) {
+                if let Some(subject) = capability::subject_of(range) {
+                    by_subject.entry(subject).or_default().push(range);
+                }
+            }
+            for entries in by_subject.values() {
+                let Some((first_text, first)) = entries.first().and_then(|n| read(n)) else {
+                    continue;
+                };
+                let Some(subject) = subject_words(entries[0]) else {
+                    continue;
+                };
+                for later in &entries[1..] {
+                    // A range that does not read is refused for that, alone.
+                    let Some((text, range)) = read(later) else {
+                        continue;
+                    };
+                    let (message, fix) = if first.meets(&range) {
+                        (
+                            format!(
+                                "{} lists two ranges for {subject} in its {which}, `{first_text}` \
+                                 and `{text}`, and they overlap: a build in both is said twice, \
+                                 and nobody reading the list can tell whether it means either \
+                                 range or both.",
+                                capitalised(&record.path)
+                            ),
+                            match first.joined(&range) {
+                                Some(one) => format!(
+                                    "Write one entry for {subject} — `range: \"{one}\"` admits \
+                                     every build either does — and delete the other."
+                                ),
+                                None => format!(
+                                    "Delete both entries for {subject}: together they admit \
+                                     every build, and a range that admits everything says \
+                                     nothing."
+                                ),
+                            },
+                        )
+                    } else {
+                        (
+                            format!(
+                                "{} lists two ranges for {subject} in its {which}, `{first_text}` \
+                                 and `{text}`, and no build is in both: read as both it admits \
+                                 nothing, read as either it says two things one `source:` \
+                                 cannot back.",
+                                capitalised(&record.path)
+                            ),
+                            format!(
+                                "Keep the one range for {subject} that the `source:` documents, \
+                                 and delete the other."
+                            ),
+                        )
+                    };
+                    let span = span_of(later, "range").unwrap_or_else(|| later.span.clone());
+                    let first_at = span_of(entries[0], "range").unwrap_or_else(|| entries[0].span.clone());
+                    out.push(
+                        Diagnostic::error(TWO_RANGES, span, message, fix)
+                            .with_related(first_at, "the other range"),
+                    );
+                }
+            }
+        }
+        // A plugin's token whose range for an engine misses the plugin's own.
+        if record.is_engine {
+            continue;
+        }
+        let installs: Vec<&Node> = capability::ranges(record.node.get("versions"));
+        for (reference, _, token) in &tokens {
+            for range in capability::ranges(token.get("versions")) {
+                let Some(subject) = capability::subject_of(range) else {
+                    continue;
+                };
+                if subject.0 != "engine" {
+                    continue;
+                }
+                let theirs: Vec<(String, capability::Range)> = installs
+                    .iter()
+                    .filter(|r| capability::subject_of(r) == Some(subject))
+                    .filter_map(|r| read(r))
+                    .collect();
+                let Some((text, mine)) = read(range) else {
+                    continue;
+                };
+                if theirs.is_empty() || theirs.iter().any(|(_, r)| r.meets(&mine)) {
+                    continue;
+                }
+                let plugin_ranges: Vec<String> = theirs.iter().map(|(t, _)| format!("`{t}`")).collect();
+                let name = subject.1;
+                out.push(Diagnostic::error(
+                    TWO_RANGES,
+                    span_of(range, "range").unwrap_or_else(|| range.span.clone()),
+                    format!(
+                        "'{reference}' in {} holds only for the engine '{name}' `{text}`, and the \
+                         plugin is installed only into '{name}' {}: no build is in both, so the \
+                         token is never there.",
+                        record.path,
+                        plugin_ranges.join(" or ")
+                    ),
+                    format!(
+                        "Write the token's range for '{name}' inside {} — or delete it and let \
+                         the plugin's own range hold.",
+                        plugin_ranges.join(" or ")
+                    ),
+                ));
+            }
+        }
+    }
+}
+
 fn check_references(cat: &Catalogue, records: &[Record], out: &mut Out) {
     let sections = capability::sections(cat.schema).join("`, `");
     let bad_reference = |out: &mut Out, node: &Node, written: &str, path: &str| {
@@ -349,6 +486,26 @@ fn check_references(cat: &Catalogue, records: &[Record], out: &mut Out) {
                 {
                     bad_reference(out, item, &written, &record.path);
                 }
+            }
+            if let Some(below) = token.get("lossy-below")
+                && let Some(written) = text_of(below)
+                && written
+                    .strip_prefix("model.")
+                    .is_none_or(|fact| fact.is_empty() || fact.contains(char::is_whitespace))
+            {
+                out.push(Diagnostic::error(
+                    REFERENCE,
+                    below.span.clone(),
+                    format!(
+                        "'{written}' in {} does not name a fact of the model: `lossy-below:` is \
+                         written `model.<fact>`, the fact of the model row the value may not fall \
+                         below.",
+                        record.path
+                    ),
+                    "Write it as `model.<fact>` — `model.steps` — with the fact the model rows \
+                     record under `facts:`."
+                        .to_string(),
+                ));
             }
         }
         if record.is_engine {
@@ -619,6 +776,35 @@ fn check_names(cat: &Catalogue, records: &[Record], out: &mut Out) {
             ));
         }
     }
+    let substrates: Vec<&str> = cat
+        .subject("substrates")
+        .into_iter()
+        .flatten()
+        .map(|(n, _)| n.as_str())
+        .collect();
+    for (target, entry) in cat.subject("render-targets").into_iter().flatten() {
+        let Some(substrate) = entry.node.get("substrate").and_then(text_of) else {
+            continue;
+        };
+        if cat.records("substrates", &substrate).is_none() {
+            let span = span_of(&entry.node, "substrate").unwrap_or_else(|| entry.node.span.clone());
+            out.push(Diagnostic::error(
+                NOTHING,
+                span,
+                format!(
+                    "The render target '{target}' starts its members on the substrate \
+                     '{substrate}', and there is no record of that name under \
+                     `records/substrates/`: every slot it takes from the substrate would be \
+                     missing when it renders."
+                ),
+                format!(
+                    "Add `records/substrates/{substrate}.yaml`, or make `substrate:` in \
+                     records/render-targets/{target}.yaml name one that exists{}.",
+                    listed(&substrates)
+                ),
+            ));
+        }
+    }
     let mut ranges: Vec<(&Record, &Node)> = Vec::new();
     for record in records {
         for field in ["platforms", "versions"] {
@@ -803,7 +989,7 @@ fn pools_phrase(pools: &[String]) -> String {
     }
 }
 
-fn check_deployment(cat: &Catalogue, d: &Resolved, out: &mut Out) {
+fn check_deployment(cat: &Catalogue, d: &Merged, out: &mut Out) {
     let uses = uses_of(cat, d);
     refuse_unlisted(cat, &uses, out);
     report_unsourced(&uses, out);
@@ -819,7 +1005,7 @@ fn check_deployment(cat: &Catalogue, d: &Resolved, out: &mut Out) {
 /// every scorer a route chooses by: a name with no record would be a scorer
 /// nothing says exists (docs/102 §4.5, §6.2). A catalogue with no scorer
 /// records says nothing about scorers, and its routes' scorers are not held.
-fn refuse_unrecorded_scorers(cat: &Catalogue, d: &Resolved, out: &mut Out) {
+fn refuse_unrecorded_scorers(cat: &Catalogue, d: &Merged, out: &mut Out) {
     let Some(known) = cat.subject("scorers") else {
         return;
     };
@@ -849,7 +1035,7 @@ fn refuse_unrecorded_scorers(cat: &Catalogue, d: &Resolved, out: &mut Out) {
 
 /// Every name the deployment writes, held to the pools whose engines must
 /// understand it.
-fn uses_of<'a>(cat: &Catalogue<'a>, d: &Resolved) -> Vec<Use<'a>> {
+fn uses_of<'a>(cat: &Catalogue<'a>, d: &Merged) -> Vec<Use<'a>> {
     let node = &d.node;
     let pools = node.get("pools").and_then(Node::as_map);
     let keeps = node.get("keeps").and_then(Node::as_map);
@@ -1192,6 +1378,11 @@ fn refuse_unlisted(cat: &Catalogue, uses: &[Use], out: &mut Out) {
             Site::Verb => format!("The change does '{name}'"),
             Site::Protocol => continue,
         };
+        let basis = cat.engine(&u.engine).map_or(Basis::Exact, Basis::of_record);
+        if let Some(why) = capability::excluded(cat, &u.key, u.section, name) {
+            out.push(decide_on(basis, out_of_range(&lead, u, &pools, noun, &why)));
+            continue;
+        }
         let plugins = if capability::installed(cat, &u.key).is_empty() {
             ""
         } else {
@@ -1240,12 +1431,53 @@ fn refuse_unlisted(cat: &Catalogue, uses: &[Use], out: &mut Out) {
                 listed(&available)
             ),
         };
-        let basis = cat.engine(&u.engine).map_or(Basis::Exact, Basis::of_record);
         out.push(decide_on(
             basis,
             Diagnostic::error(CANNOT, u.span.clone(), message, fix),
         ));
     }
+}
+
+/// A name a version range shuts out, said as exactly that: which range, of
+/// what, and the build it does not admit — not as a name nobody lists.
+fn out_of_range(
+    lead: &str,
+    u: &Use,
+    pools: &[String],
+    noun: &str,
+    why: &capability::Excluded,
+) -> Diagnostic {
+    let engine = &u.engine;
+    let whose = match why.plugin {
+        Some(plugin) => format!("the plugin '{plugin}'"),
+        None => format!("'{engine}' itself"),
+    };
+    let ranges: Vec<String> = why.ranges.iter().map(|r| format!("`{r}`")).collect();
+    let ranges = ranges.join(" or ");
+    let subject = format!("the {} '{}'", why.kind, why.subject);
+    let held = if why.installs {
+        format!("{whose} lists that {noun}, and is installed only into {subject} {ranges}")
+    } else {
+        format!("{whose} lists that {noun} only for {subject} {ranges}")
+    };
+    let build = if why.kind == "platform" {
+        format!("version '{}'", why.build)
+    } else {
+        format!("build '{}'", why.build)
+    };
+    let message = format!(
+        "{lead}, and {held}. {} is at {build}, which that range does not admit, so '{engine}', \
+         the engine of {}, cannot use it here.",
+        capitalised(&subject),
+        pools_phrase(pools),
+    );
+    let fix = format!(
+        "Run {subject} at a {} inside {ranges} — or, if {whose} has been shown to work on {build}, \
+         widen the range to admit it, with the `source:` that says so.",
+        if why.kind == "platform" { "version" } else { "build" },
+    );
+    Diagnostic::error(CANNOT, u.span.clone(), message, fix)
+        .with_related(why.at.span.clone(), "the range")
 }
 
 /// The neutral setting whose record maps it to the engine's own `name:`
@@ -1285,7 +1517,7 @@ fn report_unsourced(uses: &[Use], out: &mut Out) {
     }
 }
 
-fn refuse_exposure(cat: &Catalogue, d: &Resolved, uses: &[Use], out: &mut Out) {
+fn refuse_exposure(cat: &Catalogue, d: &Merged, uses: &[Use], out: &mut Out) {
     let Some(cluster) = d.node.get("cluster").and_then(text_of) else {
         return;
     };
@@ -1451,7 +1683,7 @@ fn refuse_needs(cat: &Catalogue, uses: &[Use], out: &mut Out) {
     }
 }
 
-fn refuse_setting_values(d: &Resolved, uses: &[Use], out: &mut Out) {
+fn refuse_setting_values(d: &Merged, uses: &[Use], out: &mut Out) {
     let pools: Option<&Map> = d.node.get("pools").and_then(Node::as_map);
     for u in uses.iter().filter(|u| u.section == "settings") {
         let Some(found) = u.found else { continue };
@@ -1490,7 +1722,7 @@ fn refuse_setting_values(d: &Resolved, uses: &[Use], out: &mut Out) {
     }
 }
 
-fn refuse_cluster_over(cat: &Catalogue, d: &Resolved, out: &mut Out) {
+fn refuse_cluster_over(cat: &Catalogue, d: &Merged, out: &mut Out) {
     let Some(name) = d.node.get("cluster").and_then(text_of) else {
         return;
     };

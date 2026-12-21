@@ -59,37 +59,55 @@ precisions:
     bits: 8
     lossy: yes
 settings:
+  cache.block-size:
+    source: the engine's manual, the pages its cache is kept in (illustrative)
+    name: --block-size
+    into: flag
+    bound-at: start
+  cache.layout:
+    source: the engine's manual, how a page of its cache is laid out (illustrative)
+    name: --cache-layout
+    into: flag
+    bound-at: start
   spec.method:
     source: the engine's manual, guessing several words ahead (illustrative)
     name: --speculative-method
+    into: flag
     bound-at: start
     values: [draft-model, ngram, mtp]
   spec.draft-model:
     source: the engine's manual, guessing several words ahead (illustrative)
     name: --speculative-model
+    into: flag
     bound-at: start
   spec.drafts-per-round:
     source: the engine's manual, guessing several words ahead (illustrative)
     name: --num-speculative-tokens
+    into: flag
     bound-at: start
   compile.graphs:
     source: the engine's manual, captured graphs (illustrative)
     name: --graph-mode
+    into: flag
     bound-at: start
     values: [none, piecewise, full, full-decode-only]
   compile.capture-sizes:
     source: the engine's manual, captured graphs (illustrative)
     name: --graph-capture-sizes
+    into: flag
     bound-at: start
   compile.cache.artefact:
     source: the engine's manual, loading captured graphs from a file (illustrative)
     name: --graph-cache-dir
+    into: flag
     bound-at: start
   expert.placement:
     source: the engine's manual, balancing the load across experts (illustrative)
     name: --expert-placement
+    into: flag
     bound-at: live
     values: [static, balanced]
+    written-as: {static: fixed, balanced: dynamic}
 verbs:
   replace: {source: "the engine's manual, replacing a process (illustrative)"}
   scale: {source: "the engine's manual, adding and removing instances (illustrative)"}
@@ -130,3 +148,26 @@ memory:
       source: the engine's manual, what the process itself takes (illustrative)
       amount: 1 GB
       per: unit
+
+# How the engine is packaged and started, for every renderer: illustrative,
+# and written in references (`port:`, `var:`, `model.`) that the renderer fills.
+image: {ref: "registry.example/token-engine-b:2.1", command: [/usr/bin/token-engine-b]}
+ports:
+  api: {number: 8000, serves: [api, health]}
+  metrics: {number: 9400, serves: [metrics]}
+  hand-off: {number: 8100, serves: [hand-off]}
+  coordination: {number: 29500, serves: [control]}
+launch:
+  leader: [serve, model.name, --port, "port:api", --devices, "var:devices-per-node", --tp, parallel.tp, --dp, parallel.dp, --ep, parallel.ep]
+  workers: [serve, model.name, --headless, --node-rank, "var:node-rank", --nodes, "var:nodes", --leader, "var:leader-address", --leader-port, "port:coordination", --tp, parallel.tp, --dp, parallel.dp, --ep, parallel.ep]
+  # A member that only reads prompts, or only writes answers, is told so.
+  runs-only:
+    prefill: [--role, prefill]
+    decode: [--role, decode]
+  start-order: leader-first
+  serves-from: leader
+env:
+  ENGINE_METRICS_PORT: "port:metrics"
+probes:
+  ready: {path: /ready, port: api}
+  alive: {path: /alive, port: api}

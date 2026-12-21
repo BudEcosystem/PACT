@@ -1,0 +1,38 @@
+"apiVersion": "apps/v1"
+"kind": "Deployment"
+"metadata":
+  "name": "chat-b-pd-readers-epp"
+  "labels":
+    "pact/deployment": "chat-b-pd"
+    "pact/revision": "<revision>"
+"spec":
+  "replicas": 1
+  "selector":
+    "matchLabels":
+      "pact/picker": "chat-b-pd-readers-epp"
+  "template":
+    "metadata":
+      "labels":
+        "pact/picker": "chat-b-pd-readers-epp"
+    "spec":
+      "serviceAccountName": "endpoint-picker"
+      "containers":
+        - "name": "picker"
+          "image": "registry.example/endpoint-picker:1.0"
+          "args":
+            - "--pool-name"
+            - "chat-b-pd-readers"
+            - "--config-file"
+            - "/etc/epp/epp-config.yaml"
+            - "--grpc-port"
+            - "9002"
+          "ports":
+            - "name": "grpc"
+              "containerPort": 9002
+          "volumeMounts":
+            - "name": "config"
+              "mountPath": "/etc/epp"
+      "volumes":
+        - "name": "config"
+          "configMap":
+            "name": "chat-b-pd-readers-epp"

@@ -1,0 +1,27 @@
+# One pool on two kinds of device at once, on two platforms: one assignment
+# group per kind, the five members it keeps at least dealt out between them.
+description: chat-model-a on both kinds of device at once.
+cluster: site-r
+work:
+  read-input: {kind: read-input, counted-in: tokens, hands-on-every: request}
+  write-output: {kind: write-output, counted-in: tokens, hands-on-every: step}
+pools:
+  mixed:
+    engine: token-engine
+    can-run: [read-input, write-output]
+    runs: [read-input, write-output]
+    models: [chat-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on:
+      devices: [{class: gpu-a}, {class: gpu-b}]
+      alternatives: mix
+      spread-over: rack
+route:
+  starts-at: read-input
+  then:
+    - {from: read-input, to: write-output}
+  answers-from: write-output
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    mixed: {at-least: 5, at-most: 12, follows: queue-depth}

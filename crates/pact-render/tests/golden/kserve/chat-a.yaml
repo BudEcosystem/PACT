@@ -1,0 +1,76 @@
+"apiVersion": "serving.kserve.io/v1alpha2"
+"kind": "LLMInferenceService"
+"metadata":
+  "name": "chat-a"
+"spec":
+  "model":
+    "name": "chat-model-a"
+    "uri": "s3://models.example/chat-model-a"
+  "storageInitializer":
+    "enabled": false
+  "replicas": 1
+  "parallelism":
+    "tensor": 1
+  "labels":
+    "pact/deployment": "chat-a"
+    "pact/pool": "together"
+    "pact/revision": "REVISION"
+    "pact/unit": "b376eb06ee42"
+  "template":
+    "containers":
+      - "name": "main"
+        "image": "registry.example/token-engine-a:1.4"
+        "args":
+          - "serve"
+          - "chat-model-a"
+          - "--port"
+          - "8000"
+          - "--devices"
+          - "1"
+          - "--tp"
+          - "1"
+          - "--pp"
+          - "1"
+          - "--max-running-requests"
+          - "128"
+        "env":
+          - "name": "ENGINE_METRICS_PORT"
+            "value": "9400"
+        "ports":
+          - "name": "api"
+            "containerPort": 8000
+          - "name": "coordination"
+            "containerPort": 29500
+          - "name": "metrics"
+            "containerPort": 9400
+        "resources":
+          "limits":
+            "example.com/accelerator": "1"
+        "livenessProbe":
+          "httpGet":
+            "path": "/alive"
+            "port": "api"
+        "readinessProbe":
+          "httpGet":
+            "path": "/ready"
+            "port": "api"
+        "volumeMounts":
+          - "name": "caches"
+            "mountPath": "/mnt/caches"
+          - "name": "models"
+            "mountPath": "/mnt/models"
+        "command":
+          - "/usr/bin/token-engine-a"
+        "startupProbe":
+          "httpGet":
+            "path": "/ready"
+            "port": "api"
+    "nodeSelector":
+      "example.com/device-class": "gpu-80g"
+    "volumes":
+      - "name": "caches"
+        "persistentVolumeClaim":
+          "claimName": "compile-caches"
+      - "name": "models"
+        "hostPath":
+          "path": "/mnt/models"

@@ -45,7 +45,7 @@ use pact_doc::{Map, Node, Value};
 use pact_schema::{Group, Schema, Ty};
 
 use super::capability::{self, Lookup};
-use super::{Catalogue, Resolved, at, decide_on, span_of, text_of, words};
+use super::{Catalogue, Merged, at, decide_on, span_of, text_of, words};
 
 const FOR_NOTHING: &str = "serving/a-decision-for-nothing";
 const WIDER: &str = "serving/bound-at-wider-than-the-engine";
@@ -58,7 +58,7 @@ const WIDEST_MARGIN: f64 = 0.25;
 const START: &str = "start";
 
 /// Every rule of this module, over one merged catalogue.
-pub fn check(cat: &Catalogue, resolved: &[Resolved], diags: &mut Diagnostics) {
+pub fn check(cat: &Catalogue, resolved: &[Merged], diags: &mut Diagnostics) {
     let order = bind_order(cat.schema);
     for deployment in resolved {
         let Some(decided) = deployment.node.get("decided").and_then(Node::as_map) else {
@@ -89,7 +89,7 @@ fn bind_order(schema: &Schema) -> Vec<String> {
 
 fn check_one(
     cat: &Catalogue,
-    deployment: &Resolved,
+    deployment: &Merged,
     path: &str,
     decision: &Node,
     key_at: &Span,
@@ -170,7 +170,7 @@ fn check_one(
 /// schema's `needed-when:`.
 fn check_free(
     cat: &Catalogue,
-    deployment: &Resolved,
+    deployment: &Merged,
     path: &str,
     decision: &Node,
     key_at: &Span,
@@ -256,7 +256,7 @@ fn quoted(names: &[String]) -> String {
 
 /// `by:` names the change that sets a tuned value, by what it `does`; that
 /// change has to write exactly this path (docs/101 §4.10).
-fn check_by(deployment: &Resolved, path: &str, by: &str, decision: &Node, key_at: &Span, diags: &mut Diagnostics) {
+fn check_by(deployment: &Merged, path: &str, by: &str, decision: &Node, key_at: &Span, diags: &mut Diagnostics) {
     let name = &deployment.name;
     let changes: Vec<&Node> = deployment.node.get("changes").map(list_items).unwrap_or_default();
     let named: Vec<&Node> = changes
@@ -304,7 +304,7 @@ fn check_by(deployment: &Resolved, path: &str, by: &str, decision: &Node, key_at
 #[allow(clippy::too_many_arguments)]
 fn check_bound_at(
     cat: &Catalogue,
-    deployment: &Resolved,
+    deployment: &Merged,
     path: &str,
     place: &Place,
     narrowed: &str,

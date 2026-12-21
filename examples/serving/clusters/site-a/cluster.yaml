@@ -12,9 +12,16 @@ devices:
     host-memory: 1024 GB
     facts:
       number-formats: "bf16 fp8 q8_0"
+    platform: {name: device-runtime, version: "12.4"}
+    requested-as: {kubernetes: example.com/accelerator, bare-metal: ACCELERATOR_VISIBLE_DEVICES}
+    node-labels: {example.com/device-class: gpu-80g}
 sharing: [exclusive, fraction]
 levels:
   node: {contains: []}
   rack: {contains: [node]}
 over: [rdma, tcp]
 profile: site
+# Where members read their files from. Illustrative names and paths.
+storage:
+  models: {kind: shared-filesystem, at: /mnt/models, holds: [weights]}
+  caches: {kind: volume-claim, at: compile-caches, holds: [caches]}

@@ -11,7 +11,7 @@
 //! | `serving/a-route-that-can-go-round-forever` | 8 | a circle of `route.then` steps with no `turns-at-most` on the route and no `rounds:` entry on any work in it; or a `rounds:` bound that is neither a whole number nor a setting the pool writes, a package leaves to be filled in, or a decision sets |
 //! | `serving/a-fork-that-never-joins` | 14 | a work started together with others (a step with `together:`) from which no path reaches a step that waits for them (`waits-for:`) |
 //! | `serving/a-join-with-nothing-forked` | 14 | a step that waits for requests started together, leaving a work no `together:` step started |
-//! | `serving/a-fallback-the-route-cannot-survive` | docs/102 §6.2 | `when-the-picker-is-down: any-member` on a route whose works run on more than one pool; or a hand-off that says `on-failure: recompute` to a pool that cannot run the work that produced it |
+//! | `serving/a-fallback-the-route-cannot-survive` | docs/102 §6.2 | `when-the-picker-is-down: any-member` on a route whose works run on more than one pool; or a hand-off that says `on-failure: recompute` to a pool that cannot run the work that produced it, or cannot hold it: the weights of the producer's model (or of the part it runs), added to what the receiving pool already holds, are more than one member of it has (docs/102 §17.10) |
 //! | `serving/a-drain-shorter-than-a-session` | docs/102 §6.2 | on a route that `sticks-by: session`, a change whose `drain-within` is shorter than the load's `session-seconds` p95, and which does not say `in-flight: abort` |
 //!
 //! **Fork and join (research rule 14).** docs/101 §4.6 reads the research's
@@ -39,10 +39,14 @@ use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use pact_diag::{Diagnostic, Diagnostics, Span};
 use pact_doc::Node;
 
-use super::{Catalogue, Resolved, at, span_of, text_of, words};
+use super::capability::{self, Lookup};
+use super::{Basis, Catalogue, Merged, at, decide_on, span_of, text_of, words};
+use crate::hardware::{self, Term, Verdict};
+
+const RECOMPUTE: &str = "serving/a-fallback-the-route-cannot-survive";
 
 /// Every rule of this module, over one merged catalogue.
-pub fn check(cat: &Catalogue, resolved: &[Resolved], diags: &mut Diagnostics) {
+pub fn check(cat: &Catalogue, resolved: &[Merged], diags: &mut Diagnostics) {
     for deployment in resolved {
         let Some(graph) = Graph::of(&deployment.node) else {
             continue;
@@ -52,7 +56,7 @@ pub fn check(cat: &Catalogue, resolved: &[Resolved], diags: &mut Diagnostics) {
         round_forever(cat, deployment, &graph, diags);
         forks_and_joins(&graph, diags);
         picker_fallback(deployment, &graph, diags);
-        recompute(deployment, &graph, diags);
+        recompute(cat, deployment, &graph, diags);
         drain(deployment, diags);
     }
 }
@@ -187,7 +191,7 @@ fn span_or(node: &Node, path: &str, fallback: &Node) -> Span {
 // ─────────────────────────────────────────────────────────── work nothing reaches
 
 /// `serving/work-nothing-reaches` (research rule 1).
-fn unreached(deployment: &Resolved, graph: &Graph, diags: &mut Diagnostics) {
+fn unreached(deployment: &Merged, graph: &Graph, diags: &mut Diagnostics) {
     let Some(reached) = graph.reachable() else {
         return;
     };
@@ -212,7 +216,7 @@ fn unreached(deployment: &Resolved, graph: &Graph, diags: &mut Diagnostics) {
 /// `serving/work-that-never-reaches-the-answer`: every work a request gets
 /// to leads on, by some step, to the work that answers. One that does not is
 /// a dead end: what it does is never part of the answer.
-fn dead_ends(deployment: &Resolved, graph: &Graph, diags: &mut Diagnostics) {
+fn dead_ends(deployment: &Merged, graph: &Graph, diags: &mut Diagnostics) {
     let Some(reached) = graph.reachable() else {
         return;
     };
@@ -252,7 +256,7 @@ fn dead_ends(deployment: &Resolved, graph: &Graph, diags: &mut Diagnostics) {
 /// every circle that passes through its work. What is left is a circle among
 /// the works no `rounds:` entry names; each such circle is refused once, where
 /// its first step is written.
-fn round_forever(cat: &Catalogue, deployment: &Resolved, graph: &Graph, diags: &mut Diagnostics) {
+fn round_forever(cat: &Catalogue, deployment: &Merged, graph: &Graph, diags: &mut Diagnostics) {
     let rounds: Vec<&Node> = graph
         .route
         .get("rounds")
@@ -316,7 +320,7 @@ fn round_forever(cat: &Catalogue, deployment: &Resolved, graph: &Graph, diags: &
 /// A `rounds:` entry's `at-most`: a whole number of at least one, or
 /// `settings.<name>` naming a setting a pool that runs the work writes, a
 /// package the deployment uses leaves to be filled in, or a decision sets.
-fn round_bound(cat: &Catalogue, deployment: &Resolved, i: usize, round: &Node, diags: &mut Diagnostics) {
+fn round_bound(cat: &Catalogue, deployment: &Merged, i: usize, round: &Node, diags: &mut Diagnostics) {
     let (Some(work), Some(bound)) = (
         round.get("work").and_then(text_of),
         round.get("at-most").and_then(text_of),
@@ -511,7 +515,7 @@ fn forks_and_joins(graph: &Graph, diags: &mut Diagnostics) {
 /// picked at random cannot do every step, so `any-member` loses the request
 /// part-way. `refuse`, `queue` and `aggregated-members-only` (members whose
 /// pool runs every step) never send it where it cannot go.
-fn picker_fallback(deployment: &Resolved, graph: &Graph, diags: &mut Diagnostics) {
+fn picker_fallback(deployment: &Merged, graph: &Graph, diags: &mut Diagnostics) {
     let Some(word) = graph.route.get("when-the-picker-is-down").and_then(text_of) else {
         return;
     };
@@ -548,8 +552,8 @@ fn picker_fallback(deployment: &Resolved, graph: &Graph, diags: &mut Diagnostics
 /// `serving/a-fallback-the-route-cannot-survive`, the hand-off half: a
 /// hand-off between two pools that says `on-failure: recompute` has the
 /// receiving pool do the producer's work again, so that pool must be able to
-/// run it.
-fn recompute(deployment: &Resolved, graph: &Graph, diags: &mut Diagnostics) {
+/// run it ([`can_run`]) and to hold it ([`can_hold`]).
+fn recompute(cat: &Catalogue, deployment: &Merged, graph: &Graph, diags: &mut Diagnostics) {
     let node = &deployment.node;
     let (Some(hand_offs), Some(pools)) = (
         node.get("hand-offs").and_then(Node::as_map),
@@ -580,12 +584,23 @@ fn recompute(deployment: &Resolved, graph: &Graph, diags: &mut Diagnostics) {
         produced.sort();
         produced.dedup();
         let can = words(pools.get(&to).and_then(|e| e.node.get("can-run")));
-        let missing: Vec<String> = produced.into_iter().filter(|w| !can.contains(w)).collect();
+        let missing: Vec<String> = produced
+            .iter()
+            .filter(|w| !can.contains(w))
+            .cloned()
+            .collect();
         if missing.is_empty() {
+            let hand_off = Recompute {
+                name,
+                node: &hand_off.node,
+                from: &from,
+                to: &to,
+            };
+            can_hold(cat, deployment, &hand_off, &produced, diags);
             continue;
         }
         diags.push(Diagnostic::error(
-            "serving/a-fallback-the-route-cannot-survive",
+            RECOMPUTE,
             span_or(node, &format!("hand-offs.{name}.on-failure"), &hand_off.node),
             format!(
                 "If '{name}' does not arrive, `on-failure: recompute` has '{to}' do the work again, \
@@ -600,6 +615,247 @@ fn recompute(deployment: &Resolved, graph: &Graph, diags: &mut Diagnostics) {
     }
 }
 
+/// One hand-off that says `on-failure: recompute`, between two pools.
+struct Recompute<'h> {
+    name: &'h str,
+    node: &'h Node,
+    from: &'h str,
+    to: &'h str,
+}
+
+/// The fit half of `on-failure: recompute` (docs/102 §17.10): the receiving
+/// pool's unit, with the weights of every work it would do again added to its
+/// own terms ([`hardware::unit_fit`]), must still hold. A receiver already
+/// over without them is refused by the unit rule, and a fit left open by a
+/// figure written `unknown` decides nothing.
+fn can_hold(
+    cat: &Catalogue,
+    deployment: &Merged,
+    hand_off: &Recompute,
+    produced: &[String],
+    diags: &mut Diagnostics,
+) {
+    let node = &deployment.node;
+    let (Some(from_pool), Some(to_pool)) = (
+        at(node, &format!("pools.{}", hand_off.from)),
+        at(node, &format!("pools.{}", hand_off.to)),
+    ) else {
+        return;
+    };
+    let mut extra: Vec<Term> = Vec::new();
+    for work in produced {
+        for term in weights_to_recompute(cat, node, work, from_pool, to_pool) {
+            if !extra.iter().any(|t| t.what == term.what) {
+                extra.push(term);
+            }
+        }
+    }
+    if extra.is_empty() {
+        return;
+    }
+    let Some(own) = hardware::unit_fit(cat, deployment, hand_off.to, &[]) else {
+        return;
+    };
+    if own.verdict() == Verdict::Over {
+        return;
+    }
+    let Some(with) = hardware::unit_fit(cat, deployment, hand_off.to, &extra) else {
+        return;
+    };
+    let (name, to) = (hand_off.name, hand_off.to);
+    let at = span_or(node, &format!("hand-offs.{name}.on-failure"), hand_off.node);
+    let basis = to_pool
+        .get("engine")
+        .and_then(text_of)
+        .and_then(|e| cat.engine(&e))
+        .map_or(Basis::Exact, Basis::of_record);
+    match with.verdict() {
+        Verdict::Over => {}
+        Verdict::Unknown => {
+            let open: Vec<&str> = extra
+                .iter()
+                .filter(|t| t.bytes.is_none())
+                .map(|t| t.what.as_str())
+                .collect();
+            if !open.is_empty() {
+                diags.push(Diagnostic::note(
+                    RECOMPUTE,
+                    at,
+                    format!(
+                        "Whether '{to}' can hold {} beside its own, to do it again when '{name}' \
+                         does not arrive, is not decided: {} {} `unknown`.",
+                        quoted(produced),
+                        open.join(", "),
+                        if open.len() == 1 { "is" } else { "are" },
+                    ),
+                    "Give the size once it is known — `size: {value: 12B}` on the model's row or \
+                     its part."
+                        .to_string(),
+                ));
+            }
+            return;
+        }
+        Verdict::Fits | Verdict::Undecided => return,
+    }
+    let Some((class, (on_host, need, have))) = with
+        .classes
+        .iter()
+        .find_map(|c| c.over().map(|o| (c, o)))
+    else {
+        return;
+    };
+    let budget =
+        hardware::over_message(hand_off.to, &class.class, &class.unit, &with.terms, on_host, need, have);
+    let added: Vec<String> = extra.iter().map(|t| t.what.clone()).collect();
+    let refusal = Diagnostic::error(
+        RECOMPUTE,
+        at,
+        format!(
+            "If '{name}' does not arrive, `on-failure: recompute` has '{to}' do {} again, and \
+             '{to}' cannot hold what that takes beside its own: {}. {budget} So the request \
+             fails anyway.",
+            quoted(produced),
+            added.join(", "),
+        ),
+        format!(
+            "Give '{to}' a unit that holds both — more `devices-per-pod`, or a device class with \
+             more memory — or write `on-failure: fail`."
+        ),
+    );
+    diags.push(decide_on(basis, refusal));
+}
+
+/// The weights `to_pool` would load to do `work` again, where it does not
+/// hold them already: the part the work runs (`uses-part:`), else its whole
+/// model, at the receiving pool's number format for it (`precision.parts`,
+/// then `precision.weights`), else the checkpoint's. A size written
+/// `unknown`, or a format with no `bits:`, is a term of unknown size.
+fn weights_to_recompute(
+    cat: &Catalogue,
+    deployment: &Node,
+    work: &str,
+    from_pool: &Node,
+    to_pool: &Node,
+) -> Vec<Term> {
+    let Some(w) = at(deployment, &format!("work.{work}")) else {
+        return Vec::new();
+    };
+    let from_models = words(from_pool.get("models"));
+    let Some(model) = w
+        .get("model")
+        .and_then(text_of)
+        .or_else(|| (from_models.len() == 1).then(|| from_models[0].clone()))
+    else {
+        return Vec::new();
+    };
+    let Some(row) = cat.model(&model) else {
+        return Vec::new();
+    };
+    let part = w.get("uses-part").and_then(text_of);
+    // What the receiver holds already: a part some work it runs uses, or a
+    // whole model it loads whose parts none of its works name.
+    let mut held_parts: BTreeSet<(String, String)> = BTreeSet::new();
+    let to_models = words(to_pool.get("models"));
+    for own in words(to_pool.get("runs")) {
+        let Some(ow) = at(deployment, &format!("work.{own}")) else {
+            continue;
+        };
+        let Some(p) = ow.get("uses-part").and_then(text_of) else {
+            continue;
+        };
+        if let Some(m) = ow
+            .get("model")
+            .and_then(text_of)
+            .or_else(|| (to_models.len() == 1).then(|| to_models[0].clone()))
+        {
+            held_parts.insert((m, p));
+        }
+    }
+    let whole_held = to_models.contains(&model) && !held_parts.iter().any(|(m, _)| *m == model);
+    if whole_held {
+        return Vec::new();
+    }
+    if let Some(p) = &part
+        && held_parts.contains(&(model.clone(), p.clone()))
+    {
+        return Vec::new();
+    }
+    let holder = match &part {
+        Some(p) => match row.get("parts").and_then(|parts| parts.get(p)) {
+            Some(n) => n,
+            // A part the model does not have is refused where it is written.
+            None => return Vec::new(),
+        },
+        None => row,
+    };
+    let what = match &part {
+        Some(p) => format!("weights of part '{p}' of '{model}'"),
+        None => format!("weights of '{model}'"),
+    };
+    let format = part
+        .as_deref()
+        .and_then(|p| at(to_pool, &format!("precision.parts.{p}")))
+        .or_else(|| at(to_pool, "precision.weights"))
+        .or_else(|| holder.get("checkpoint-precision"))
+        .or_else(|| row.get("checkpoint-precision"))
+        .and_then(text_of);
+    let engine = to_pool.get("engine").and_then(text_of).unwrap_or_default();
+    let bits = format.as_deref().and_then(|f| format_bits(cat, &engine, f));
+    let size = at(holder, "size.value").and_then(text_of);
+    let parameters = size
+        .as_deref()
+        .filter(|s| *s != "unknown")
+        .and_then(hardware::parameters);
+    let term = match (parameters, bits, size.as_deref()) {
+        (Some(n), Some(bits), Some(written)) => Term {
+            what: format!("{what} ({written} at {bits} bits)"),
+            bytes: Some(hardware::weight_bytes(n, bits)),
+            on_host: false,
+        },
+        _ => {
+            // No count to multiply: the row's own memory figure, when the whole
+            // model is meant, else a term of unknown size.
+            let required = part
+                .is_none()
+                .then(|| at(row, "requires.memory.value").and_then(text_of))
+                .flatten();
+            match required.as_deref().and_then(hardware::bytes) {
+                Some(b) => Term {
+                    what: format!("{what} ({}, its row's `requires.memory`)", hardware::shown(b)),
+                    bytes: Some(b),
+                    on_host: false,
+                },
+                None => Term {
+                    what: format!("{what} (size unknown)"),
+                    bytes: None,
+                    on_host: false,
+                },
+            }
+        }
+    };
+    vec![term]
+}
+
+/// The bits of a number format: the receiving engine's `precisions:` entry,
+/// else any engine's of the catalogue that lists it with `bits:`.
+fn format_bits(cat: &Catalogue, engine: &str, format: &str) -> Option<u64> {
+    let bits = |e: &str| match capability::lookup(cat, e, "precisions", format) {
+        Lookup::Listed(t) => t
+            .node
+            .get("bits")
+            .and_then(text_of)
+            .and_then(|b| b.parse::<u64>().ok())
+            .filter(|b| *b >= 1),
+        Lookup::NotListed | Lookup::NoRecord => None,
+    };
+    bits(engine).or_else(|| {
+        cat.engines()
+            .into_iter()
+            .flatten()
+            .find_map(|(other, _)| bits(other))
+    })
+}
+
 // ─────────────────────────────────────────────────────────── drains and sessions
 
 /// `serving/a-drain-shorter-than-a-session` (docs/102 §5.4 (8)).
@@ -607,7 +863,7 @@ fn recompute(deployment: &Resolved, graph: &Graph, diags: &mut Diagnostics) {
 /// On a route that keeps a session on one member, a change that gives running
 /// requests less time to finish than a session lasts (the load's
 /// `session-seconds` p95) cuts sessions short, unless it says it aborts them.
-fn drain(deployment: &Resolved, diags: &mut Diagnostics) {
+fn drain(deployment: &Merged, diags: &mut Diagnostics) {
     let node = &deployment.node;
     let sticks_by = node.get("route").and_then(|r| r.get("sticks-by"));
     match sticks_by.and_then(text_of).as_deref() {

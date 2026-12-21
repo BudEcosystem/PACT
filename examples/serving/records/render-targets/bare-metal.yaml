@@ -1,0 +1,66 @@
+# Machines the site runs itself, each engine process a service of the
+# machine's own service manager (docs/102 §6.7, §9.3). Every directive, line
+# and file name the renderer writes is a slot here; a slot's path is the
+# line, `{}` where the value goes and `*` where a key does. No clone read for
+# this target holds the service manager's unit syntax, so those cite its
+# manual as `unverified:`; the endpoints file is read from the picker's
+# discovery docs.
+description: Machines the site runs itself, each engine process a service of the machine's service manager, placed on the probed machines first-fit by name.
+build: {version: "255"}
+renderer: bare-metal
+objects:
+  service-unit: {kind: service-unit, read-from: "unverified: systemd.unit and systemd.service manuals, a unit file of [Unit] and [Service] sections; no clone holds it"}
+  environment: {kind: environment-file, read-from: "unverified: systemd.exec manual, EnvironmentFile=, one VAR=value per line; no clone holds it"}
+  endpoints: {kind: endpoints-file, read-from: "read from llm-d-inference-scheduler docs/discovery.md:365-380"}
+modes:
+  native:
+    carries: [pools, work, replicas, route, hand-offs, keeps, changes, promises]
+    loses:
+      - "the count is fixed at at-least; following load or a ratio is the controller's, by new units"
+      - "machines are filled first-fit in name order; keep-together and spread are not placed by level"
+limits:
+  leader-port: {value: "29500", says: "the port a member's first machine listens on for the others", read-from: "unverified: a port this site keeps free on every machine; no clone holds it"}
+  environment-folder: {value: "/etc/pact", says: "where each instance's environment file is installed on its machine", read-from: "unverified: a folder this site chooses; no clone holds it"}
+slots:
+  label:
+    - {path: "# *: {}", read-from: "unverified: systemd.syntax manual, lines beginning with # are comments; no clone holds it"}
+  unit-section:
+    - {path: "[Unit]", read-from: "unverified: systemd.unit manual, the [Unit] section; no clone holds it"}
+  description:
+    - {path: "Description={}", read-from: "unverified: systemd.unit manual, Description=; no clone holds it"}
+  binds-to:
+    - {path: "BindsTo={}", read-from: "unverified: systemd.unit manual, BindsTo=; no clone holds it"}
+  after:
+    - {path: "After={}", read-from: "unverified: systemd.unit manual, After=; no clone holds it"}
+  service-section:
+    - {path: "[Service]", read-from: "unverified: systemd.service manual, the [Service] section; no clone holds it"}
+  environment-file:
+    - {path: "EnvironmentFile={}", read-from: "unverified: systemd.exec manual, EnvironmentFile=; no clone holds it"}
+  exec-start:
+    - {path: "ExecStart={}", read-from: "unverified: systemd.service manual, ExecStart= and its ${VAR} expansion; no clone holds it"}
+  run-image:
+    - {path: "/usr/bin/podman run --rm --network=host --env-file=* *", read-from: "unverified: podman-run manual, --rm, --network=host and --env-file; no clone holds it"}
+  environment-line:
+    - {path: "*={}", read-from: "unverified: systemd.exec manual, EnvironmentFile=, VAR=value; no clone holds it"}
+  # The devices a process was placed on, by the variable the device class
+  # names for this target (`requested-as.bare-metal`).
+  device-selection:
+    - {path: "*={}", read-from: "unverified: systemd.exec manual, EnvironmentFile=, VAR=value, the variable named by the cluster's device class; no clone holds it"}
+  unit-name:
+    - {path: "*.service", read-from: "unverified: systemd.service manual, a service unit's file name ends in .service; no clone holds it"}
+  environment-name:
+    - {path: "*.env", read-from: "unverified: a file name this site chooses for an environment file; no clone holds it"}
+  endpoint-name:
+    - {path: name, within: "endpoints[]", read-from: "read from llm-d-inference-scheduler docs/discovery.md:371"}
+  endpoint-address:
+    - {path: address, within: "endpoints[]", read-from: "read from llm-d-inference-scheduler docs/discovery.md:373"}
+  endpoint-port:
+    - {path: port, within: "endpoints[]", read-from: "read from llm-d-inference-scheduler docs/discovery.md:374"}
+  endpoint-label:
+    - {path: "*", within: "endpoints[].labels", read-from: "read from llm-d-inference-scheduler docs/discovery.md:378-379"}
+supplies:
+  rank: {as: "${PACT_RANK}", read-from: "unverified: systemd.service manual, ${VAR} in ExecStart= from EnvironmentFile=; no clone holds it"}
+  node-rank: {as: "${PACT_NODE_RANK}", read-from: "unverified: systemd.service manual, ${VAR} in ExecStart= from EnvironmentFile=; no clone holds it"}
+  local-rank: {as: "${PACT_LOCAL_RANK}", read-from: "unverified: systemd.service manual, ${VAR} in ExecStart= from EnvironmentFile=; no clone holds it"}
+  leader-address: {as: "${PACT_LEADER_ADDRESS}", read-from: "unverified: systemd.service manual, ${VAR} in ExecStart= from EnvironmentFile=; no clone holds it"}
+  leader-port: {as: "${PACT_LEADER_PORT}", read-from: "unverified: systemd.service manual, ${VAR} in ExecStart= from EnvironmentFile=; no clone holds it"}

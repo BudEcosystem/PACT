@@ -1,0 +1,37 @@
+# Prompts and answers on separate pools (pd-split@2), each pool on a different
+# token engine (token-engine-c reads, token-engine-b writes). Both engines list
+# the hand-off protocol `kv/connector-a`, so the records resolve one both ends
+# speak. The cache's layout and page size are written the same on both pools,
+# so the writers can be shown to read the state the readers hand on.
+# Every figure is illustrative.
+description: chat-model-b with prompts read on one engine and answers written on another.
+cluster: site-a
+uses:
+  - {package: pd-split, version: 2, digest: "sha256:bd14d9a322d58de5a070f01026646701a65776789dab61c9222209dc86787251", roles: {readers: readers, writers: writers}}
+pools:
+  readers:
+    engine: token-engine-c
+    models: [chat-model-b]
+    unit: {devices-per-pod: 2, parallel: {tp: 2}}
+    runs-on: {devices: [{class: gpu-80g}]}
+    settings: {cache.block-size: "16", cache.layout: paged}
+  writers:
+    engine: token-engine-b
+    models: [chat-model-b]
+    unit: {devices-per-pod: 2, parallel: {tp: 2}}
+    runs-on: {devices: [{class: gpu-80g}]}
+    settings: {cache.block-size: "16", cache.layout: paged}
+route:
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    readers: {at-least: 1, at-most: 4, follows: queue-depth}
+    writers: {at-least: 1, at-most: 8, follows: running-requests}
+  ratio:
+    - {of: readers, to: writers, at-least: 0.25, at-most: 4}
+expects:
+  arrivals: {per-second: 10, pattern: poisson}
+  requests:
+    - share: 1
+      in: {text-tokens: {typical: 3900, at-most: 32000}}
+      out: {text-tokens: {typical: 300, at-most: 2000}}

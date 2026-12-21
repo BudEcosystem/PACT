@@ -29,8 +29,11 @@ use camino::Utf8Path;
 use pact_doc::{Entry, Map, Node, Value, canonical_string};
 
 use crate::emit::{self, StaysAFile};
-use crate::read::{default_description, read};
-use crate::{SINGLES, slug, word_for};
+use crate::read::{default_description, read, read_in};
+use crate::{
+    CATALOGUE, CATALOGUE_FOLDERS, CATALOGUE_WORD, Filed, OWN_FILES, SINGLES, catalogue_word_for,
+    slug, word_for,
+};
 
 mod flow;
 
@@ -65,6 +68,30 @@ pub fn write(root: &Node) -> Result<Written, String> {
     let back = read(&text, Utf8Path::new("written.pact"));
     if !back.diagnostics.is_empty() || canonical_string(&back.node) != canonical_string(&pruned) {
         return Err("the PACT-language text did not read back as the document it was written \
+                    from — this is a defect in `pact write`, and nothing was printed"
+            .to_string());
+    }
+    Ok(Written {
+        text,
+        left_as_files: left,
+    })
+}
+
+/// Print a host's catalogue as one `.pact` file: a `catalogue` block with
+/// its own settings (`version:`, the model rows, the rest), then a block for
+/// each engine, cluster, deployment, package version and record
+/// ([`CATALOGUE`]). Held to the same ladder and the same read-back as
+/// [`write`]: each block is written the richest way that reads back, and the
+/// whole is read back and compared before anything is returned.
+pub fn write_catalogue(root: &Node) -> Result<Written, String> {
+    let mut left = Vec::new();
+    let pruned = prune(root, "", &mut left)
+        .filter(|n| n.as_map().is_some())
+        .ok_or("the document is not a set of settings, so it is not a catalogue")?;
+    let text = Printer::new(&pruned).catalogue()?;
+    let back = read_in(&text, Utf8Path::new("written.pact"), crate::Form::Catalogue);
+    if !back.diagnostics.is_empty() || canonical_string(&back.node) != canonical_string(&pruned) {
+        return Err("the PACT-language text did not read back as the catalogue it was written \
                     from — this is a defect in `pact write`, and nothing was printed"
             .to_string());
     }
@@ -121,6 +148,63 @@ fn prune(node: &Node, path: &str, left: &mut Vec<String>) -> Option<Node> {
 fn same(text: &str, expected: &Node) -> bool {
     let back = read(text, Utf8Path::new("written.pact"));
     back.diagnostics.is_empty() && canonical_string(&back.node) == canonical_string(expected)
+}
+
+/// [`same`], for a block of a catalogue, read as one.
+fn same_in_a_catalogue(text: &str, expected: &Node) -> bool {
+    let back = read_in(text, Utf8Path::new("written.pact"), crate::Form::Catalogue);
+    back.diagnostics.is_empty() && canonical_string(&back.node) == canonical_string(expected)
+}
+
+/// A document holding one entry `ids` deep under `collection`:
+/// `{packages: {pd-split: {"2": …}}}`.
+fn nested(collection: &str, ids: &[&str], node: &Node) -> Node {
+    let mut inner = node.clone();
+    for id in ids.iter().rev() {
+        let mut m = Map::new();
+        m.insert(
+            (*id).to_string(),
+            Entry {
+                key_span: at(),
+                node: inner,
+            },
+        );
+        inner = Node::map(m, at());
+    }
+    let mut root = Map::new();
+    root.insert(
+        collection.to_string(),
+        Entry {
+            key_span: at(),
+            node: inner,
+        },
+    );
+    Node::map(root, at())
+}
+
+/// The entries of a catalogue collection as blocks, `(names, entry)`, when
+/// every one of them is a set of settings: one name deep for an engine, two
+/// for a package version or a record. `None` when any is not, or there are
+/// none: the collection is then a setting of the `catalogue` block.
+fn catalogue_blocks(collection: &Node, filed: Filed) -> Option<Vec<(Vec<&str>, &Node)>> {
+    let entries = collection.as_map().filter(|m| !m.is_empty())?;
+    let mut out = Vec::new();
+    for (id, e) in entries {
+        match filed {
+            Filed::File | Filed::Folder(_) => {
+                e.node.as_map()?;
+                out.push((vec![id.as_str()], &e.node));
+            }
+            Filed::Versioned(_) | Filed::BySubject => {
+                let inner = e.node.as_map().filter(|m| !m.is_empty())?;
+                for (second, f) in inner {
+                    f.node.as_map()?;
+                    out.push((vec![id.as_str(), second.as_str()], &f.node));
+                }
+            }
+        }
+    }
+    Some(out)
 }
 
 fn at() -> pact_diag::Span {
@@ -376,6 +460,59 @@ impl<'a> Printer<'a> {
             out.push_str(&block);
         }
         Ok(out)
+    }
+
+    /// A host's catalogue: its own settings under `catalogue`, then a block
+    /// for each entry of each collection [`CATALOGUE`] names.
+    fn catalogue(&self) -> Result<String, String> {
+        let mut head = Map::new();
+        let mut blocks: Vec<String> = Vec::new();
+        for (key, entry) in self.root {
+            let filed = CATALOGUE.iter().find(|(_, c, _)| c == key).map(|(_, _, f)| *f);
+            if let (Some(word), Some(filed)) = (catalogue_word_for(key), filed)
+                && let Some(entries) = catalogue_blocks(&entry.node, filed)
+            {
+                for (ids, node) in entries {
+                    blocks.push(self.catalogue_block(word, key, &ids, node)?);
+                }
+                continue;
+            }
+            head.insert(key.clone(), entry.clone());
+        }
+        let expected = Node::map(head.clone(), at());
+        let mut out = None;
+        for style in LADDER {
+            let mut text = format!("{CATALOGUE_WORD}\n");
+            if self.lines(&mut text, Kind::Plain, &head, 2, style, &[]).is_ok()
+                && same_in_a_catalogue(&text, &expected)
+            {
+                out = Some(text);
+                break;
+            }
+        }
+        let mut out = out.ok_or("the catalogue's own settings could not be written")?;
+        for block in blocks {
+            out.push('\n');
+            out.push_str(&block);
+        }
+        Ok(out)
+    }
+
+    /// One entry of a catalogue's collection, written the richest way that
+    /// reads back: `engine token-engine-a`, `package pd-split 2`.
+    fn catalogue_block(&self, word: &str, collection: &str, ids: &[&str], node: &Node) -> Result<String, String> {
+        let settings = node.as_map().expect("`catalogue_blocks` returns sets of settings");
+        let expected = nested(collection, ids, node);
+        let names: Vec<String> = ids.iter().map(|id| named(id)).collect();
+        for style in LADDER {
+            let mut text = format!("{word} {}\n", names.join(" "));
+            if self.lines(&mut text, Kind::Plain, settings, 2, style, &[]).is_ok()
+                && same_in_a_catalogue(&text, &expected)
+            {
+                return Ok(text);
+            }
+        }
+        Err(format!("the {word} '{}' could not be written", ids.join(" ")))
     }
 
     /// The entries of a collection, when every one of them is a set of
@@ -915,6 +1052,104 @@ pub fn tree(root: &Node) -> Result<Vec<(String, String)>, String> {
     }
     files.insert(0, ("workspace.yaml".to_string(), yaml(&Node::map(top, at()))?));
     Ok(files)
+}
+
+/// A host's catalogue as a folder of YAML, `(path, text)` in the order
+/// written: `catalog.yaml` with the catalogue's own settings, and each entry
+/// where [`CATALOGUE`] files it — `engines/<e>.yaml`,
+/// `deployments/<d>/deployment.yaml`, `packages/<p>/<v>/package.yaml` (its
+/// `fixtures:` as `fixtures/<f>/deployment.yaml`), `records/<s>/<n>.yaml` —
+/// with the fields [`OWN_FILES`] names in files of their own, and each entry of
+/// [`CATALOGUE_FOLDERS`] as `<field>/<name>.yaml`. A collection whose names
+/// are not all safe file names stays in `catalog.yaml`.
+pub fn catalogue_tree(root: &Node) -> Result<Vec<(String, String)>, String> {
+    let mut left = Vec::new();
+    let pruned = prune(root, "", &mut left)
+        .filter(|n| n.as_map().is_some())
+        .ok_or("the document is not a set of settings, so it is not a catalogue")?;
+    let root = pruned.as_map().expect("checked above");
+    let mut files: Vec<(String, String)> = Vec::new();
+    let mut top = Map::new();
+    for (key, entry) in root {
+        let filed = CATALOGUE
+            .iter()
+            .find(|(_, c, _)| c == key)
+            .map(|(_, _, f)| *f)
+            .or_else(|| CATALOGUE_FOLDERS.contains(&key.as_str()).then_some(Filed::File));
+        let blocks = filed.and_then(|f| catalogue_blocks(&entry.node, f).map(|b| (f, b)));
+        let Some((filed, blocks)) = blocks.filter(|(_, b)| b.iter().all(|(ids, _)| ids.iter().all(|id| a_folder_name(id))))
+        else {
+            top.insert(key.clone(), entry.clone());
+            continue;
+        };
+        for (ids, node) in blocks {
+            let folder = format!("{key}/{}", ids.join("/"));
+            match filed {
+                Filed::File | Filed::BySubject => files.push((format!("{folder}.yaml"), yaml(node)?)),
+                Filed::Folder(stem) | Filed::Versioned(stem) => {
+                    entry_folder(&mut files, key, &folder, stem, node)?;
+                }
+            }
+        }
+    }
+    files.insert(0, ("catalog.yaml".to_string(), yaml(&Node::map(top, at()))?));
+    Ok(files)
+}
+
+/// One entry that is a folder of its own: `<folder>/<stem>.yaml`, the fields
+/// [`OWN_FILES`] names beside it, and a package's fixtures, each a
+/// deployment's folder of its own.
+fn entry_folder(
+    files: &mut Vec<(String, String)>,
+    collection: &str,
+    folder: &str,
+    stem: &str,
+    node: &Node,
+) -> Result<(), String> {
+    let mut own = node.as_map().cloned().unwrap_or_default();
+    let mut beside: Vec<(String, String)> = Vec::new();
+    for (c, field, file) in OWN_FILES {
+        if *c != collection {
+            continue;
+        }
+        if let Some(e) = own.get(*field).filter(|e| e.node.as_map().is_some_and(|m| !m.is_empty())) {
+            beside.push((format!("{folder}/{file}"), yaml(&e.node)?));
+            own.shift_remove(*field);
+        }
+    }
+    if let Some(fixtures) = own.get("fixtures").and_then(|e| e.node.as_map())
+        && !fixtures.is_empty()
+        && fixtures
+            .iter()
+            .all(|(f, e)| a_folder_name(f) && e.node.as_map().is_some())
+    {
+        let fixtures = fixtures.clone();
+        own.shift_remove("fixtures");
+        let deployment = CATALOGUE
+            .iter()
+            .find_map(|(_, c, f)| match f {
+                Filed::Folder(stem) if *c == "deployments" => Some(*stem),
+                _ => None,
+            })
+            .unwrap_or("deployment");
+        for (name, e) in &fixtures {
+            entry_folder(&mut beside, "deployments", &format!("{folder}/fixtures/{name}"), deployment, &e.node)?;
+        }
+    }
+    files.push((format!("{folder}/{stem}.yaml"), yaml(&Node::map(own, at()))?));
+    files.append(&mut beside);
+    Ok(())
+}
+
+/// A name that is safely a folder's or a file's in a catalogue: as
+/// [`a_file_name`], and a version of whole numbers and dots (`2`, `1.1`),
+/// which a catalogue's packages are filed by.
+fn a_folder_name(id: &str) -> bool {
+    a_file_name(id)
+        || (!id.is_empty()
+            && !id.starts_with('.')
+            && !id.ends_with('.')
+            && id.chars().all(|c| c.is_ascii_digit() || c == '.'))
 }
 
 /// The whole document as one `workspace.yaml` — the form a folder falls back

@@ -5,6 +5,7 @@
 //! | Line | Recognised by | Becomes |
 //! |---|---|---|
 //! | a header | starts at the left margin | a block: `agent desk`, `tool payments`, `workspace "Name"`, `when …`; `deployment <name>` is an entry of `models: {deployments: …}`, which the specification refuses in a workspace (`crate::HOSTED`) |
+//! | a catalogue's header | starts at the left margin, in a file that has a `catalogue` block (or is read as one, [`read_in`]) | `catalogue` and its settings are the catalogue's own (`catalog.yaml`); `deployment <name>`, `engine <name>`, `cluster <name>`, `package <name> <version>` and `record <subject> <name>` are filed where the catalogue's folders put them (`crate::CATALOGUE`) |
 //! | a setting | `key:` then a space or the end of the line | that field, read by the YAML reader with everything indented beneath it |
 //! | a sentence | one of the openings below, for the kind of block it is in | the field or fields the table gives |
 //! | a text block | one bare word, with lines indented beneath it | that field, holding the lines as written |
@@ -49,7 +50,8 @@
 //!
 //! Only what makes a line unreadable: a line that is none of the four, a
 //! header nobody knows, a block or a setting written twice, a margin that does
-//! not line up. Whether the document that comes out is a valid workspace is
+//! not line up — and a catalogue's block (`engine`, `cluster`, `package`,
+//! `record`) in a file that is a workspace's, which names no machine. Whether the document that comes out is a valid workspace is
 //! `pact check`'s to say, with the rules it already has.
 
 use std::ops::Range;
@@ -58,7 +60,10 @@ use camino::{Utf8Path, Utf8PathBuf};
 use pact_diag::{Diagnostic, Span};
 use pact_doc::{Entry, Map, Node, Offset, Value, parse_yaml_at};
 
-use crate::{COLLECTIONS, HOSTED, SINGLES, collection_of, hosted_in, slug};
+use crate::{
+    CATALOGUE, CATALOGUE_WORD, COLLECTIONS, Filed, Form, HOSTED, SINGLES, catalogue_collection,
+    collection_of, hosted_in, slug,
+};
 
 mod flow;
 
@@ -68,9 +73,20 @@ pub struct Parsed {
     pub diagnostics: Vec<Diagnostic>,
 }
 
-/// Read one `.pact` file.
+/// Read one `.pact` file: a workspace's, unless it has a `catalogue` block.
 pub fn read(text: &str, file: &Utf8Path) -> Parsed {
+    read_in(text, file, Form::Workspace)
+}
+
+/// Read one `.pact` file as `form` says — what the folder it sits in is. A
+/// file with a `catalogue` block is a catalogue's whatever it is read as.
+pub fn read_in(text: &str, file: &Utf8Path, form: Form) -> Parsed {
     let mut reader = Reader::new(text, file);
+    reader.form = if says_it_is_a_catalogue(text) {
+        Form::Catalogue
+    } else {
+        form
+    };
     reader.top();
     let side = std::mem::take(&mut reader.side);
     for (id, span, node) in side {
@@ -82,6 +98,15 @@ pub fn read(text: &str, file: &Utf8Path) -> Parsed {
         node: Node::map(root, Span::new(file, 1, 1, 0, end.max(1))),
         diagnostics: reader.diags,
     }
+}
+
+/// Whether a header at the left margin of `text` starts the catalogue's own
+/// block — so the file is a host's catalogue, whatever folder it is in.
+pub fn says_it_is_a_catalogue(text: &str) -> bool {
+    text.lines().any(|line| {
+        !line.starts_with([' ', '\t'])
+            && uncommented(line.trim_end()).split(' ').next() == Some(CATALOGUE_WORD)
+    })
 }
 
 #[derive(Clone, Copy)]
@@ -167,6 +192,8 @@ impl Kind {
 
 struct Reader<'a> {
     file: Utf8PathBuf,
+    /// Which document the file describes.
+    form: Form,
     text: &'a str,
     lines: Vec<Line<'a>>,
     diags: Vec<Diagnostic>,
@@ -334,6 +361,7 @@ impl<'a> Reader<'a> {
         }
         Reader {
             file: file.to_owned(),
+            form: Form::Workspace,
             text,
             lines,
             diags,
@@ -439,6 +467,34 @@ impl<'a> Reader<'a> {
         if word == "define" {
             self.define(&l, rest_at, body);
             return;
+        }
+        if word == CATALOGUE_WORD {
+            self.catalogue_head(&l, rest_at, body);
+            return;
+        }
+        if let Some((collection, filed)) = catalogue_collection(word) {
+            if self.form == Form::Catalogue {
+                self.catalogue_block(&l, word, rest_at, body, collection, filed);
+                return;
+            }
+            if hosted_in(word).is_none() {
+                let span = self.at(&l, 0, word.len());
+                self.error(
+                    "lang/a-catalogue-block-in-a-workspace",
+                    span,
+                    format!(
+                        "`{word}` starts a block of a host's catalogue, and this file is a \
+                         workspace's — a workspace names no machine, so nothing in it can say \
+                         what this {word} is."
+                    ),
+                    format!(
+                        "If this file describes a host's catalogue (a folder with \
+                         `catalog.yaml` at the top), start it with a `{CATALOGUE_WORD}` line. \
+                         Otherwise take the `{word}` block out: the host writes it."
+                    ),
+                );
+                return;
+            }
         }
         if let Some((single, field)) = hosted_in(word) {
             self.hosted(&l, word, rest_at, body, single, field);
@@ -935,6 +991,160 @@ impl<'a> Reader<'a> {
         self.put_root(single.to_string(), word_span, Node::map(inside, block));
     }
 
+    /// `catalogue` and its settings: the catalogue's own (`catalog.yaml`), at
+    /// the top of the document.
+    fn catalogue_head(&mut self, l: &Line, rest_at: usize, body: Range<usize>) {
+        if let Some((extra, span, _)) = self.name(l, rest_at) {
+            self.error(
+                "lang/a-second-name",
+                span,
+                format!(
+                    "A catalogue has no name on its `{CATALOGUE_WORD}` line, and this one gives \
+                     '{extra}'."
+                ),
+                format!("Write `{CATALOGUE_WORD}` alone, and the catalogue's settings beneath it."),
+            );
+        }
+        let settings = self.body(body, Kind::Plain);
+        for (k, e) in settings {
+            self.put_root(k, e.key_span, e.node);
+        }
+    }
+
+    /// `engine token-engine-a` and its settings, in a catalogue: one entry of
+    /// `engines:`, filed where the folder form puts it ([`CATALOGUE`]). A
+    /// package is named and versioned (`package pd-split 2`), a record by its
+    /// subject and name (`record scorers prefix-match`).
+    fn catalogue_block(
+        &mut self,
+        l: &Line,
+        word: &str,
+        rest_at: usize,
+        body: Range<usize>,
+        collection: &str,
+        filed: Filed,
+    ) {
+        let block = self.whole(l);
+        let (first_says, second_says) = match filed {
+            Filed::Versioned(_) => ("name", Some("version")),
+            Filed::BySubject => ("subject", Some("name")),
+            Filed::File | Filed::Folder(_) => ("name", None),
+        };
+        let shape = match second_says {
+            Some(second) => format!("`{word} <{first_says}> <{second}>`"),
+            None => format!("`{word} <{first_says}>`"),
+        };
+        let Some((first, first_span, next)) = self.name(l, rest_at) else {
+            self.error(
+                "lang/a-block-with-no-name",
+                block,
+                format!("This `{word}` block does not say which {word} it is."),
+                format!("Write {shape}."),
+            );
+            return;
+        };
+        let second = match second_says {
+            Some(says) => match self.name(l, next) {
+                Some(found) => Some(found),
+                None => {
+                    self.error(
+                        "lang/a-block-with-no-name",
+                        block,
+                        format!("This `{word}` block names '{first}' and not its {says}."),
+                        format!("Write {shape}."),
+                    );
+                    return;
+                }
+            },
+            None => None,
+        };
+        let end = second.as_ref().map_or(next, |(_, _, n)| *n);
+        if let Some((extra, span, _)) = self.name(l, end) {
+            self.error(
+                "lang/a-second-name",
+                span,
+                format!("A `{word}` line says {shape} and nothing more, and this one goes on: '{extra}'."),
+                format!("Write {shape}, and its settings beneath it."),
+            );
+        }
+        let settings = self.body(body, Kind::Plain);
+        let node = Node::map(settings, block);
+        match second {
+            None => self.add_root(collection, first, first_span, node),
+            Some((second, second_span, _)) => {
+                self.add_nested(collection, (first, first_span), (second, second_span), node);
+            }
+        }
+    }
+
+    /// File one entry two names deep — `packages.<name>.<version>`,
+    /// `records.<subject>.<name>` — refusing a second of the same names.
+    fn add_nested(
+        &mut self,
+        collection: &str,
+        (outer, outer_span): (String, Span),
+        (inner, inner_span): (String, Span),
+        node: Node,
+    ) {
+        let mut root = std::mem::take(&mut self.root);
+        let holder = root.entry(collection.to_string()).or_insert_with(|| Entry {
+            key_span: outer_span.clone(),
+            node: Node::map(Map::new(), outer_span.clone()),
+        });
+        let said_twice = |diags: &mut Vec<Diagnostic>, message: String, prior: Option<Span>| {
+            let mut d = Diagnostic::error(
+                "lang/said-twice",
+                inner_span.clone(),
+                message,
+                "Keep one block, or give one of them another name.",
+            );
+            if let Some(prior) = prior {
+                d = d.with_related(prior, "also written here");
+            }
+            diags.push(d);
+        };
+        match holder.node.as_map_mut() {
+            Some(groups) => {
+                let group = groups.entry(outer.clone()).or_insert_with(|| Entry {
+                    key_span: outer_span.clone(),
+                    node: Node::map(Map::new(), outer_span.clone()),
+                });
+                match group.node.as_map_mut() {
+                    Some(entries) => match entries.get(&inner) {
+                        Some(prior) => said_twice(
+                            &mut self.diags,
+                            format!("'{outer} {inner}' is written twice under `{collection}`."),
+                            Some(prior.key_span.clone()),
+                        ),
+                        None => {
+                            entries.insert(
+                                inner,
+                                Entry {
+                                    key_span: inner_span.clone(),
+                                    node,
+                                },
+                            );
+                        }
+                    },
+                    None => said_twice(
+                        &mut self.diags,
+                        format!("`{collection}.{outer}` is written as one setting, and also as blocks."),
+                        None,
+                    ),
+                }
+            }
+            None => said_twice(
+                &mut self.diags,
+                format!(
+                    "`{collection}` is written as one setting of the catalogue, and also as \
+                     blocks of its own."
+                ),
+                None,
+            ),
+        }
+        self.root = root;
+    }
+
     fn unknown_header(&mut self, l: &Line, word: &str) {
         let span = self.at(l, 0, word.len());
         if setting_key(l.text).is_some() {
@@ -953,7 +1163,13 @@ impl<'a> Reader<'a> {
         let mut words: Vec<&str> = COLLECTIONS.iter().map(|(w, _)| *w).collect();
         words.extend(SINGLES);
         words.extend(HOSTED.iter().map(|(w, _, _)| *w));
-        words.extend(["workspace", "when", "let"]);
+        words.extend(["workspace", "when", "let", CATALOGUE_WORD]);
+        words.extend(
+            CATALOGUE
+                .iter()
+                .map(|(w, _, _)| *w)
+                .filter(|w| hosted_in(w).is_none()),
+        );
         let fix = match pact_schema::suggest::closest(word, &words) {
             Some(near) => format!("Did you mean `{near}`?"),
             None => format!("A block starts with one of: {}.", words.join(", ")),

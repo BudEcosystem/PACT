@@ -222,3 +222,75 @@ pub fn assert_clean(outcome: &Outcome) {
         outcome.stdout
     );
 }
+
+/// What one run of `pact` said: its exit code, stdout, stderr, and every
+/// diagnostic on either, as `(severity, rule)`.
+#[derive(Debug)]
+pub struct Run {
+    pub code: i32,
+    pub stdout: String,
+    pub stderr: String,
+    pub told: Vec<(String, String)>,
+}
+
+impl Run {
+    pub fn ok(&self) -> bool {
+        self.code == 0
+    }
+
+    pub fn count(&self, rule: &str) -> usize {
+        self.told.iter().filter(|(_, r)| r == rule).count()
+    }
+
+    /// stdout, read as JSON.
+    pub fn json(&self) -> serde_json::Value {
+        serde_json::from_str(&self.stdout).unwrap_or_else(|e| panic!("{e}: {}\n{}", self.stdout, self.stderr))
+    }
+}
+
+fn told_in(text: &str) -> Vec<(String, String)> {
+    let mut told = Vec::new();
+    let mut severity = String::new();
+    for line in text.lines() {
+        for s in ["error", "warning", "note"] {
+            if line.starts_with(&format!("{s}:")) {
+                severity = s.to_string();
+            }
+        }
+        if let Some(rule) = line.trim_start().strip_prefix("rule: ") {
+            told.push((severity.clone(), rule.trim().to_string()));
+        }
+    }
+    told
+}
+
+/// Run `pact <args>` from `cwd` (the repository when `None`).
+pub fn run_in(cwd: Option<&Path>, args: &[&str]) -> Run {
+    let mut cmd = pact();
+    cmd.args(args);
+    cmd.current_dir(cwd.map_or_else(repo, Path::to_path_buf));
+    let out = cmd.output().unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
+    let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
+    let mut told = told_in(&stdout);
+    told.extend(told_in(&stderr));
+    Run {
+        code: out.status.code().unwrap_or(-1),
+        stdout,
+        stderr,
+        told,
+    }
+}
+
+/// `pact compile <path>`.
+pub fn compile(path: impl AsRef<Path>) -> Run {
+    run_in(None, &["compile", &path.as_ref().to_string_lossy()])
+}
+
+/// `pact render <path> <args…>` — `&["--target", "t"]`.
+pub fn render(path: impl AsRef<Path>, args: &[&str]) -> Run {
+    let p = path.as_ref().to_string_lossy().into_owned();
+    let mut all = vec!["render", p.as_str()];
+    all.extend_from_slice(args);
+    run_in(None, &all)
+}

@@ -466,6 +466,20 @@ pub struct Field {
     /// (docs/102 §4.4): `start`, `live`, `request` or `step`. `None` reads as
     /// `start`. A deployment may only narrow it, in `decided.<path>.bound-at`.
     pub bound_at: Option<String>,
+    /// Whether a render target may leave this field out (docs/102 §6.3):
+    /// `never` or `best-effort`. Inherited downward — a field with none takes
+    /// the nearest one written above it on its path — and `best-effort` where
+    /// nothing above says. A `never` field is read by a target, carried by a
+    /// thin piece, or the render is refused: no backend default survives
+    /// rendering. `from_doc` refuses any other word
+    /// (`schema/no-such-render-allowance`).
+    pub unrendered_allowed: Option<String>,
+    /// PACT's own value of a `never` field the author did not write, which
+    /// every renderer writes explicitly rather than leaving the field to the
+    /// target's default — `fail` on `hand-off.on-failure`. `from_doc` refuses
+    /// a `never` field that is not required, is not a group, and has none
+    /// (`schema/a-never-field-that-says-nothing-when-absent`).
+    pub absent_means: Option<String>,
 }
 
 impl Field {
@@ -499,6 +513,8 @@ impl Field {
             partial: false,
             keyed_by: Vec::new(),
             bound_at: None,
+            unrendered_allowed: None,
+            absent_means: None,
         }
     }
 

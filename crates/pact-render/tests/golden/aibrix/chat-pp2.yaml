@@ -1,0 +1,106 @@
+"deployment": "chat-pp2"
+"target": "aibrix"
+"mode": "staged"
+"why-not":
+  - "mode": "native"
+    "refusals":
+      - "serving/a-target-that-cannot-carry-it at pools.stages.unit.pods"
+"loses":
+  - "no `spec.selector` and no RoleSet template labels are written: the StormService types are not in the clone this record was read from (its api/orchestration/v1alpha1 is empty), so whether the CRD requires them is unread (owner question); a site whose CRD does must add them before it applies"
+  - "the gateway routes inside each role only: every step between roles it cannot pair is carried by the walker, a hop in front of the gateway"
+"refusals":
+  - "rule": "serving/a-target-that-cannot-carry-it"
+    "path": "pools.stages.unit.pods"
+    "fact": "pool 'stages' spans 2 machines a member, and engine 'token-engine-a' starts its first machine and the others with different arguments"
+"carried-by":
+  - "promises by the observer"
+  - "replicas.devices-at-most by the controller"
+  - "replicas.pools.stages.at-most by the controller"
+  - "replicas.pools.stages.follows by the controller"
+  - "route.admits by the gateway"
+  - "route.when-the-picker-is-down by the gateway"
+"unrendered":
+  - "pools.stages.memory.device-fraction"
+  - "pools.stages.runs-on.keep-together.level"
+  - "pools.stages.runs-on.keep-together.mode"
+  - "pools.stages.unit.fails-as"
+  - "pools.stages.unit.in-step"
+  - "pools.stages.unit.nesting"
+  - "route.api"
+"disabled-co-writers":
+  - "pod-autoscaler: omitted"
+"ops":
+  - "build chat-pp2#aibrix/StormService/chat-pp2"
+  - "verify chat-pp2#aibrix/StormService/chat-pp2"
+---
+"apiVersion": "orchestration.aibrix.ai/v1alpha1"
+"kind": "StormService"
+"metadata":
+  "name": "chat-pp2"
+"spec":
+  "mode": "Replica"
+  "replicas": 1
+  "updateStrategy":
+    "type": "RollingUpdate"
+  "template":
+    "spec":
+      "roles":
+        - "name": "stages"
+          "replicas": 1
+          "podGroupSize": 2
+          "template":
+            "metadata":
+              "labels":
+                "pact/deployment": "chat-pp2"
+                "pact/pool": "stages"
+                "pact/revision": "<revision>"
+                "pact/unit": "88016b203707"
+                "model.aibrix.ai/name": "chat-model-c"
+                "model.aibrix.ai/port": "8000"
+                "model.aibrix.ai/metric-port": "9400"
+                "model.aibrix.ai/engine": "sglang"
+            "spec":
+              "containers":
+                - "name": "engine"
+                  "image": "registry.example/token-engine-a:1.4"
+                  "args":
+                    - "serve"
+                    - "chat-model-c"
+                    - "--port"
+                    - "8000"
+                    - "--devices"
+                    - "4"
+                    - "--tp"
+                    - "4"
+                    - "--pp"
+                    - "2"
+                  "env":
+                    - "name": "ENGINE_METRICS_PORT"
+                      "value": "9400"
+                  "ports":
+                    - "name": "api"
+                      "containerPort": 8000
+                    - "name": "coordination"
+                      "containerPort": 29500
+                    - "name": "metrics"
+                      "containerPort": 9400
+                  "resources":
+                    "limits":
+                      "example.com/accelerator": "4"
+                  "livenessProbe":
+                    "httpGet":
+                      "path": "/alive"
+                      "port": "api"
+                  "readinessProbe":
+                    "httpGet":
+                      "path": "/ready"
+                      "port": "api"
+                  "volumeMounts":
+                    - "name": "models"
+                      "mountPath": "/mnt/models"
+              "nodeSelector":
+                "example.com/device-class": "gpu-48g"
+              "volumes":
+                - "name": "models"
+                  "hostPath":
+                    "path": "/mnt/models"

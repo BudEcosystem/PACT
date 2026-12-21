@@ -30,7 +30,7 @@ use pact_diag::{Diagnostic, Diagnostics, Severity};
 use pact_doc::{Map, Node, Value};
 
 use super::capability::{self, Lookup};
-use super::{Basis, Catalogue, Resolved, decide_on, span_of, text_of, words};
+use super::{Basis, Catalogue, Merged, decide_on, span_of, text_of, words};
 
 pub const LAYOUT: &str = "serving/a-layout-that-does-not-fill-its-unit";
 /// The largest count the schema reads: a whole number of at most fifteen
@@ -49,7 +49,7 @@ const NODE: &str = "node";
 
 /// Every rule of this module, and the memory budget, over every merged
 /// deployment and package fixture.
-pub fn check(cat: &Catalogue, resolved: &[Resolved], diags: &mut Diagnostics) {
+pub fn check(cat: &Catalogue, resolved: &[Merged], diags: &mut Diagnostics) {
     for deployment in resolved {
         let cluster = deployment
             .node
@@ -161,12 +161,58 @@ fn listed<S: AsRef<str>>(names: &[S]) -> String {
     }
 }
 
+/// The members of a pool's unit (`unit.members`), in the order written. Empty
+/// for a unit of one member running all the pool's work.
+pub(crate) fn members(pool: &Node) -> Vec<(&str, &Node)> {
+    pool.get("unit")
+        .and_then(|u| u.get("members"))
+        .and_then(Node::as_map)
+        .map(|m| m.iter().map(|(k, e)| (k.as_str(), &e.node)).collect())
+        .unwrap_or_default()
+}
+
+/// How many machines one member of a unit spans, and how many devices it
+/// uses on each: each one when it is left out.
+pub(crate) fn member_size(member: &Node) -> (u64, u64) {
+    let pods = whole(member.get("pods")).filter(|n| *n >= 1).unwrap_or(1) as u64;
+    let per_pod = whole(member.get("devices-per-pod"))
+        .filter(|n| *n >= 1)
+        .unwrap_or(1) as u64;
+    (pods, per_pod)
+}
+
+/// The devices one member of the pool holds over all its machines: `pods ×
+/// devices-per-pod`, or, for a unit of several members, the sum of theirs.
+pub(crate) fn unit_devices(pool: &Node) -> u64 {
+    let members = members(pool);
+    if members.is_empty() {
+        let (pods, per_pod) = unit_size(pool);
+        return pods.saturating_mul(per_pod);
+    }
+    members
+        .iter()
+        .map(|(_, m)| {
+            let (pods, per_pod) = member_size(m);
+            pods.saturating_mul(per_pod)
+        })
+        .fold(0, u64::saturating_add)
+}
+
 /// How many machines one member spans, and how many devices it uses on each.
 ///
 /// `pods` is one when it is left out. `devices-per-pod` is the count of the
 /// first device the pool asks for when it is left out, and one when that is
-/// left out too.
+/// left out too. For a unit of several members (`unit.members`), the machines
+/// are the sum of the members' and the devices on each the most any member
+/// puts on one machine; its devices are [`unit_devices`].
 pub(crate) fn unit_size(pool: &Node) -> (u64, u64) {
+    let members = members(pool);
+    if !members.is_empty() {
+        let sizes: Vec<(u64, u64)> = members.iter().map(|(_, m)| member_size(m)).collect();
+        let pods = sizes.iter().map(|(p, _)| *p).fold(0, u64::saturating_add).max(1);
+        let per_pod = sizes.iter().map(|(_, d)| *d).max().unwrap_or(1);
+        return (pods, per_pod);
+    }
     let unit = pool.get("unit");
     let pods = whole(unit.and_then(|u| u.get("pods")))
         .filter(|n| *n >= 1)
@@ -508,20 +554,33 @@ fn layout_of_pool(cat: &Catalogue, pool_name: &str, pool: &Node, diags: &mut Dia
         return;
     };
     let engine = pool.get("engine").and_then(text_of).unwrap_or_default();
-    let (pods, per_pod) = unit_size(pool);
+    // A unit of several members holds the sum of their devices: a layout of
+    // the whole unit is held to that sum, and each member's own layout to
+    // the member's machines and devices (docs/102 §7.6).
+    let (pods, per_pod) = if members(pool).is_empty() {
+        unit_size(pool)
+    } else {
+        (1, unit_devices(pool))
+    };
     let nesting = words(unit.get("nesting"));
-    let mut layouts: Vec<(String, &Node, Vec<String>)> = Vec::new();
+    let mut layouts: Vec<(String, &Node, Vec<String>, u64, u64)> = Vec::new();
     if let Some(parallel) = unit.get("parallel") {
-        layouts.push(("parallel".to_string(), parallel, nesting));
+        layouts.push(("parallel".to_string(), parallel, nesting, pods, per_pod));
     }
     if let Some(modes) = unit.get("modes").and_then(Node::as_map) {
         for (mode, entry) in modes {
             if let Some(parallel) = entry.node.get("parallel") {
-                layouts.push((format!("modes.{mode}.parallel"), parallel, Vec::new()));
+                layouts.push((format!("modes.{mode}.parallel"), parallel, Vec::new(), pods, per_pod));
             }
         }
     }
-    for (field, node, nesting) in layouts {
+    for (member, node) in members(pool) {
+        if let Some(parallel) = node.get("parallel") {
+            let (pods, per_pod) = member_size(node);
+            layouts.push((format!("members.{member}.parallel"), parallel, Vec::new(), pods, per_pod));
+        }
+    }
+    for (field, node, nesting, pods, per_pod) in layouts {
         let Some(map) = node.as_map() else {
             continue;
         };
@@ -1765,7 +1824,7 @@ fn replicas(deployment: &Node, diags: &mut Diagnostics) {
         .iter()
         .map(|(name, pool)| {
             let line = lines.and_then(|m| m.get(*name)).map(|e| &e.node);
-            let (pods, per_pod) = unit_size(pool);
+            let devices = unit_devices(pool);
             let share = pool
                 .get("runs-on")
                 .and_then(|r| r.get("devices"))
@@ -1780,7 +1839,7 @@ fn replicas(deployment: &Node, diags: &mut Diagnostics) {
                     at_least: whole(line.and_then(|l| l.get("at-least"))).map(|n| n.max(0) as u64),
                     at_most: whole(line.and_then(|l| l.get("at-most"))).map(|n| n.max(0) as u64),
                     listed: line.is_some(),
-                    devices: pods.saturating_mul(per_pod) as f64 * share,
+                    devices: devices as f64 * share,
                 },
             )
         })
@@ -1862,7 +1921,7 @@ fn replicas(deployment: &Node, diags: &mut Diagnostics) {
 
 fn mix_of_pool(
     cat: &Catalogue,
-    deployment: &Resolved,
+    deployment: &Merged,
     cluster: &Cluster,
     pool_name: &str,
     pool: &Node,

@@ -1,0 +1,201 @@
+# KServe's LLMInferenceService (docs/102 §9.3): one object for one pool, or
+# for two when one of them only reads prompts (its `prefill` section); a unit
+# of several pods through `worker`, which KServe starts as a leader-worker
+# group. The router is left to a gateway target or to `pact`'s walker, and the
+# autoscaling section is never written: KServe's autoscalers are turned off by
+# leaving it out.
+#
+# Versions. `build.version` is the KServe release the site runs. The API was
+# read in two versions: v1alpha1 (its types file, with the JSON names) and
+# v1alpha2 (the hub version the controller works in, whose types file is gone
+# from the pruned clone: its names are read from the v1alpha1→v1alpha2
+# conversion, the v1alpha2 validation's field paths, and a preset the v0.21.0
+# release shipped). Every slot a version could move carries one alternative
+# per version, each citing its own version. The conversion copies every field
+# PACT writes unchanged (llm_inference_service_conversion.go:411-446); the
+# object's apiVersion is what moves, chosen by the `service-object` slot,
+# whose path names the object entry for the version. The only spec path the
+# conversion moves, `spec.model.criticality` (kept as an annotation in
+# v1alpha2, conversion :31-33, :52), is one PACT never writes.
+#
+# The boundary 0.21 is the earliest release the clones show serving v1alpha2
+# (the preset of v0.21.0 is written in it); the release that introduced it is
+# not in them (owner question).
+#
+# The pod. `template`, `worker` and `prefill.template` are core/v1 PodSpecs,
+# not pod templates, so this record re-places every pod slot of the
+# Kubernetes substrate at the PodSpec's root; the pods' labels go to the
+# workload's own `labels`. The container is named as KServe's presets name
+# theirs, so the service's container replaces the preset's rather than
+# running beside it.
+description: KServe's service for one model, one pool or a prompt-reading pool beside an answer-writing one.
+build: {version: "0.21"}
+renderer: kserve
+substrate: kubernetes
+objects:
+  service-v1alpha1: {api-version: "serving.kserve.io/v1alpha1", kind: LLMInferenceService, read-from: "read from kserve pkg/apis/serving/v1alpha1/v1alpha1.go:35-44"}
+  service-v1alpha2: {api-version: "serving.kserve.io/v1alpha2", kind: LLMInferenceService, read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/managed_dra_test.go:62-63"}
+modes:
+  native:
+    carries: ["pools.*", "work.*", "replicas.pools.*.at-least", "keeps.*.stale-at-most"]
+    loses: []
+co-writers:
+  # `scaling` makes the controller create an HPA or KEDA object that writes
+  # the replica count; it is left out, and `replicas` written instead.
+  autoscaler: {touches: ["replicas.pools.*"], disabled-by: omitting, read-from: "read from kserve pkg/apis/serving/v1alpha1/llm_inference_service_types.go:150-158"}
+rollout-coupling: per-role
+limits:
+  group-size:
+    says: a multi-node group is as large as its pipeline (or its data over data-local) parallelism, never as written
+    read-from: "read from kserve pkg/apis/serving/v1alpha2/llm_inference_service_types_func.go:102-117"
+  # KServe starts a multi-node group as a LeaderWorkerSet recreated as a
+  # whole when any pod restarts: a unit fails as one, and a group can fail no
+  # other way (`spellings.fails-as`).
+  group-restarts-together:
+    says: KServe recreates a multi-node group as a whole when any of its pods restarts
+    read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/workload_multi_node.go:234"
+  preset-command:
+    says: KServe layers its preset under the service's template; the preset's container command starts its own engine and is kept unless the service writes one, and the service's arguments are then given to the preset's engine
+    read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/testdata/config-llm-template-v0.21.0.yaml:16-179"
+slots:
+  # The object entry this version writes (its apiVersion).
+  service-object:
+    - {path: service-v1alpha1, versions: "<0.21", read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/config_merge_test.go:2934"}
+    - {path: service-v1alpha2, versions: ">=0.21", read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/testdata/config-llm-template-v0.21.0.yaml:1"}
+  model-name:
+    - {path: name, within: spec.model, versions: "<0.21", read-from: "read from kserve pkg/apis/serving/v1alpha1/llm_inference_service_types.go:307"}
+    - {path: name, within: spec.model, versions: ">=0.21", read-from: "read from kserve pkg/apis/serving/v1alpha1/llm_inference_service_conversion.go:338"}
+  model-uri:
+    - {path: uri, within: spec.model, versions: "<0.21", read-from: "read from kserve pkg/apis/serving/v1alpha1/llm_inference_service_types.go:302"}
+    - {path: uri, within: spec.model, versions: ">=0.21", read-from: "read from kserve pkg/apis/serving/v1alpha1/llm_inference_service_conversion.go:337"}
+  # PACT's pod mounts the weights itself, so KServe fetches nothing.
+  storage-initializer:
+    - {path: enabled, within: spec.storageInitializer, versions: "<0.21", read-from: "read from kserve pkg/apis/serving/v1alpha1/llm_inference_service_types.go:384-391"}
+    - {path: enabled, within: spec.storageInitializer, versions: ">=0.21", read-from: "read from kserve pkg/apis/serving/v1alpha1/llm_inference_service_conversion.go:151-154"}
+  replicas:
+    - {path: replicas, within: spec, versions: "<0.21", read-from: "read from kserve pkg/apis/serving/v1alpha1/llm_inference_service_types.go:148"}
+    - {path: replicas, within: spec, versions: ">=0.21", read-from: "read from kserve pkg/apis/serving/v1alpha1/llm_inference_service_conversion.go:413"}
+  # One key per axis, as `spellings.axes` names it.
+  parallelism:
+    - {path: "*", within: spec.parallelism, versions: "<0.21", read-from: "read from kserve pkg/apis/serving/v1alpha1/llm_inference_service_types.go:163"}
+    - {path: "*", within: spec.parallelism, versions: ">=0.21", read-from: "read from kserve pkg/apis/serving/v1alpha2/llm_inference_service_validation.go:301"}
+  workload-label:
+    - {path: "*", within: spec.labels, versions: "<0.21", read-from: "read from kserve pkg/apis/serving/v1alpha1/llm_inference_service_types.go:165-168"}
+    - {path: "*", within: spec.labels, versions: ">=0.21", read-from: "read from kserve pkg/apis/serving/v1alpha1/llm_inference_service_conversion.go:414"}
+  template:
+    - {path: template, within: spec, versions: "<0.21", read-from: "read from kserve pkg/apis/serving/v1alpha1/llm_inference_service_types.go:176-180"}
+    - {path: template, within: spec, versions: ">=0.21", read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/testdata/config-llm-template-v0.21.0.yaml:8"}
+  worker:
+    - {path: worker, within: spec, versions: "<0.21", read-from: "read from kserve pkg/apis/serving/v1alpha1/llm_inference_service_types.go:183-187"}
+    - {path: worker, within: spec, versions: ">=0.21", read-from: "read from kserve pkg/apis/serving/v1alpha2/llm_inference_service_validation.go:288-294"}
+  prefill-replicas:
+    - {path: replicas, within: spec.prefill, versions: "<0.21", read-from: "read from kserve pkg/apis/serving/v1alpha1/llm_inference_service_types.go:127"}
+    - {path: replicas, within: spec.prefill, versions: ">=0.21", read-from: "read from kserve pkg/apis/serving/v1alpha2/llm_inference_service_validation.go:148"}
+  prefill-parallelism:
+    - {path: "*", within: spec.prefill.parallelism, versions: "<0.21", read-from: "read from kserve pkg/apis/serving/v1alpha1/llm_inference_service_types.go:127"}
+    - {path: "*", within: spec.prefill.parallelism, versions: ">=0.21", read-from: "read from kserve pkg/apis/serving/v1alpha2/llm_inference_service_validation.go:279"}
+  prefill-label:
+    - {path: "*", within: spec.prefill.labels, versions: "<0.21", read-from: "read from kserve pkg/apis/serving/v1alpha1/llm_inference_service_types.go:127"}
+    - {path: "*", within: spec.prefill.labels, versions: ">=0.21", read-from: "read from kserve pkg/apis/serving/v1alpha1/llm_inference_service_conversion.go:166-168"}
+  prefill-template:
+    - {path: template, within: spec.prefill, versions: "<0.21", read-from: "read from kserve pkg/apis/serving/v1alpha1/llm_inference_service_types.go:127"}
+    - {path: template, within: spec.prefill, versions: ">=0.21", read-from: "read from kserve pkg/apis/serving/v1alpha2/llm_inference_service_validation.go:148"}
+  # The condition a service is ready on: Ready, True.
+  ready:
+    - {path: "conditions[?(@.type=='Ready')].status", within: status, versions: "<0.21", read-from: "read from kserve pkg/apis/serving/v1alpha1/llm_inference_service_types.go:56"}
+    - {path: "conditions[?(@.type=='Ready')].status", within: status, versions: ">=0.21", read-from: "read from kserve pkg/apis/serving/v1alpha2/llm_inference_service_lifecycle.go:28-29"}
+  # The pod slots of the Kubernetes substrate, re-placed at a PodSpec's root
+  # (both versions: the field is a core/v1 PodSpec in each).
+  pod-node-selector:
+    - {path: "*", within: nodeSelector, read-from: "read from dynamo docs/fern/pages/kubernetes/installation/rdma-setup/infiniband-on-azure.mdx:240-241"}
+  pod-containers:
+    - {path: containers, read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/testdata/config-llm-template-v0.21.0.yaml:9"}
+  container-name:
+    - {path: name, within: "containers[]", read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/testdata/config-llm-template-v0.21.0.yaml:12"}
+  container-image:
+    - {path: image, within: "containers[]", read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/testdata/config-llm-template-v0.21.0.yaml:10"}
+  # The preset's container starts its own engine with a command
+  # (config-llm-template-v0.21.0.yaml:16-179); the service names the engine's
+  # program, so the preset's is replaced, not added to.
+  container-command:
+    - {path: command, within: "containers[]", read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/testdata/config-llm-template-v0.21.0.yaml:16"}
+  # The preset's startup probe (:221-226), replaced by the engine's own.
+  container-startup-path:
+    - {path: startupProbe.httpGet.path, within: "containers[]", read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/testdata/config-llm-template-v0.21.0.yaml:221-223"}
+  container-startup-port:
+    - {path: startupProbe.httpGet.port, within: "containers[]", read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/testdata/config-llm-template-v0.21.0.yaml:221-224"}
+  container-args:
+    - {path: args, within: "containers[]", read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/vanilla-vllm-onramp.mdx:255-262"}
+  container-env:
+    - {path: env, within: "containers[]", read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/testdata/config-llm-template-v0.21.0.yaml:180"}
+  env-name:
+    - {path: name, within: "containers[].env[]", read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/testdata/config-llm-template-v0.21.0.yaml:181"}
+  env-value:
+    - {path: value, within: "containers[].env[]", read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/testdata/config-llm-template-v0.21.0.yaml:182"}
+  container-ports:
+    - {path: ports, within: "containers[]", read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/testdata/config-llm-template-v0.21.0.yaml:13"}
+  port-name:
+    - {path: name, within: "containers[].ports[]", read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/vanilla-vllm-onramp.mdx:264"}
+  port-number:
+    - {path: containerPort, within: "containers[].ports[]", read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/testdata/config-llm-template-v0.21.0.yaml:14"}
+  container-device-limit:
+    - {path: "*", within: "containers[].resources.limits", read-from: "read from dynamo docs/fern/pages/kubernetes/disaggregated-serving/sizing-with-aiconfigurator.mdx:116-123"}
+  container-readiness-path:
+    - {path: readinessProbe.httpGet.path, within: "containers[]", read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/testdata/config-llm-template-v0.21.0.yaml:213-215"}
+  container-readiness-port:
+    - {path: readinessProbe.httpGet.port, within: "containers[]", read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/testdata/config-llm-template-v0.21.0.yaml:213-216"}
+  container-liveness-path:
+    - {path: livenessProbe.httpGet.path, within: "containers[]", read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/testdata/config-llm-template-v0.21.0.yaml:205-207"}
+  container-liveness-port:
+    - {path: livenessProbe.httpGet.port, within: "containers[]", read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/testdata/config-llm-template-v0.21.0.yaml:205-208"}
+  container-mounts:
+    - {path: volumeMounts, within: "containers[]", read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/testdata/config-llm-template-v0.21.0.yaml:228"}
+  mount-name:
+    - {path: name, within: "containers[].volumeMounts[]", read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/testdata/config-llm-template-v0.21.0.yaml:230"}
+  mount-path:
+    - {path: mountPath, within: "containers[].volumeMounts[]", read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/testdata/config-llm-template-v0.21.0.yaml:229"}
+  pod-volumes:
+    - {path: volumes, read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/testdata/config-llm-template-v0.21.0.yaml:241"}
+  volume-name:
+    - {path: name, within: "volumes[]", read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/testdata/config-llm-template-v0.21.0.yaml:243"}
+  volume-host-path:
+    - {path: hostPath.path, within: "volumes[]", read-from: "read from dynamo docs/fern/pages/kubernetes/installation/rdma-setup/infiniband-on-azure.mdx:260-261"}
+  volume-claim:
+    - {path: persistentVolumeClaim.claimName, within: "volumes[]", read-from: "unverified: core/v1 Volume.persistentVolumeClaim.claimName, as the substrate record cites it; no clone shows it in a pod's volumes"}
+supplies:
+  # KServe starts a multi-node unit as a LeaderWorkerSet (workload_multi_node.go:226-234),
+  # whose pods are given these, written as Kubernetes expands a variable in a
+  # container's arguments.
+  leader-address: {as: "$(LWS_LEADER_ADDRESS)", read-from: "read from dynamo docs/fern/pages/reference/general/releases/dynamo-v1-2-0.mdx:200"}
+  node-rank: {as: "$(LWS_WORKER_INDEX)", read-from: "read from llm-d-inference-scheduler docs/disaggregation.md:765"}
+spellings:
+  # The name of the one container, as KServe's presets and controller name it
+  # (config-llm-template-v0.21.0.yaml:12; workload_kvcache.go:54).
+  containers:
+    engine: {name: main}
+  # How a multi-node group fails, by the catalogue's `fails-as`: as one unit
+  # (limits.group-restarts-together). No other value is spelled.
+  fails-as:
+    unit: {group: recreated-whole}
+  # The work kinds whose pools go in the `prefill` section.
+  work-kinds:
+    prefill: {section: prefill}
+  # Parallel axes: the key under `parallelism` (types.go:707-715), and which
+  # of them sizes a multi-node group (types_func.go:102-117).
+  axes:
+    tp: {key: tensor}
+    pp: {key: pipeline, sizes-group: "yes"}
+    dp: {key: data, sizes-group: "yes"}
+  # The APIs a service answers (the presets serve OpenAI-style paths,
+  # router_discovery.go:328). An api not spelled here is refused.
+  apis:
+    chat: {served-at: /v1/chat/completions}
+    completions: {served-at: /v1/completions}
+  # Where each catalogue model is known to KServe (illustrative, as every
+  # figure of this catalogue). KServe fetches nothing: the pod mounts the
+  # weights from the cluster's storage.
+  models:
+    chat-model-a: {uri: "s3://models.example/chat-model-a"}
+    chat-model-b: {uri: "s3://models.example/chat-model-b"}
+    chat-model-c: {uri: "s3://models.example/chat-model-c"}
+    moe-model-a: {uri: "s3://models.example/moe-model-a"}

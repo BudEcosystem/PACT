@@ -61,6 +61,12 @@
 //! `versions:` rows of `spec/serving-fit.yaml` say; a unit test holds them to
 //! every row.
 //!
+//! A name that is not there because a range shuts it out is not a missing
+//! name: [`excluded`] says which range, of what, and the build it does not
+//! admit, so the refusal can say exactly that. [`Range::meets`] and
+//! [`Range::joined`] compare two ranges of one build, for the records rule
+//! that refuses two `versions:` entries for one engine, plugin or platform.
+//!
 //! | Rule | Fires when |
 //! |---|---|
 //! | (none here) | the rules that use these answers live in [`super::records`] |
@@ -314,6 +320,169 @@ pub fn token_holds(cat: &Catalogue, key: &Key, token: &Node) -> bool {
             .is_some_and(|(_, record)| any_admits(ranges, build_of(Some(record)).as_ref())),
         _ => true,
     })
+}
+
+/// A name the key's engine would list but for a version range: which range,
+/// of what, and the build it does not admit ([`excluded`]).
+#[derive(Debug, Clone)]
+pub struct Excluded<'a> {
+    /// The `records/engine-plugins/` record that would add the name, when it
+    /// is not the engine's own.
+    pub plugin: Option<&'a str>,
+    /// What the range is of: `("engine", "token-engine")`, `("plugin",
+    /// "lookahead")`, `("platform", …)`.
+    pub kind: &'static str,
+    pub subject: &'a str,
+    /// Every range written for that subject on the entry, as written.
+    pub ranges: Vec<String>,
+    /// The build (or platform version) they were held against, as written.
+    pub build: String,
+    /// The first of those range entries, for where to point.
+    pub at: &'a Node,
+    /// Whether the range is the plugin record's own — the plugin is not
+    /// installed — rather than the token's.
+    pub installs: bool,
+}
+
+/// Why the key's engine does not list `token` under `section`, when a version
+/// range is why: the engine's own entry, or an installed plugin's, whose
+/// `versions:` do not admit the build ([`token_holds`] fails), or a plugin
+/// that lists it and whose own `versions:` for this engine (or `platforms:`
+/// for the key's platform) do not admit it ([`installed`] leaves it out). The
+/// engine's own entry first, then plugins in name order. `None` when no
+/// entry lists the name at all, or one that lists it holds.
+pub fn excluded<'a>(
+    cat: &Catalogue<'a>,
+    key: &Key,
+    section: &str,
+    token: &str,
+) -> Option<Excluded<'a>> {
+    let record = cat.engine(&key.engine)?;
+    let token = token.trim();
+    if let Some((_, node)) = entry(cat.schema, at(record, section), section, token, key)
+        && let Some(mut out) = failing_range(cat, key, node)
+    {
+        out.plugin = None;
+        return Some(out);
+    }
+    let installed_now = installed(cat, key);
+    let build = build_text(Some(record));
+    for (name, plugin_entry) in cat.subject("engine-plugins").into_iter().flatten() {
+        let plugin_record = &plugin_entry.node;
+        let section_node = plugin_record.get("tokens").and_then(|t| at(t, section));
+        let Some((_, node)) = entry(cat.schema, section_node, section, token, key) else {
+            continue;
+        };
+        if installed_now.iter().any(|(p, _)| *p == name.as_str()) {
+            if let Some(mut out) = failing_range(cat, key, node) {
+                out.plugin = Some(name.as_str());
+                return Some(out);
+            }
+            continue;
+        }
+        let mine: Vec<&Node> = ranges(plugin_record.get("versions"))
+            .into_iter()
+            .filter(|r| subject_of(r) == Some(("engine", key.engine.as_str())))
+            .collect();
+        if let Some(first) = mine.first()
+            && !any_admits(&mine, build_of(Some(record)).as_ref())
+        {
+            return Some(Excluded {
+                plugin: Some(name.as_str()),
+                kind: "engine",
+                subject: subject_of(first).map_or("", |(_, s)| s),
+                ranges: written_ranges(&mine),
+                build: build.clone().unwrap_or_default(),
+                at: first,
+                installs: true,
+            });
+        }
+        if let Some((platform, version)) = &key.platform {
+            let theirs: Vec<&Node> = ranges(plugin_record.get("platforms"))
+                .into_iter()
+                .filter(|r| subject_of(r) == Some(("platform", platform.as_str())))
+                .collect();
+            if let Some(first) = theirs.first()
+                && !any_admits(&theirs, Version::read(version).as_ref())
+            {
+                return Some(Excluded {
+                    plugin: Some(name.as_str()),
+                    kind: "platform",
+                    subject: subject_of(first).map_or("", |(_, s)| s),
+                    ranges: written_ranges(&theirs),
+                    build: version.clone(),
+                    at: first,
+                    installs: true,
+                });
+            }
+        }
+    }
+    None
+}
+
+/// The first subject of a token's `versions:` that does not hold under the
+/// key, as [`token_holds`] decides it, in subject order.
+fn failing_range<'a>(cat: &Catalogue<'a>, key: &Key, token: &'a Node) -> Option<Excluded<'a>> {
+    let mut by_subject: BTreeMap<(&str, &'a str), Vec<&'a Node>> = BTreeMap::new();
+    for range in ranges(token.get("versions")) {
+        if let Some((kind, name)) = subject_of(range) {
+            by_subject.entry((kind, name)).or_default().push(range);
+        }
+    }
+    for ((kind, name), written) in by_subject {
+        let (admits, build) = match kind {
+            "engine" if name == key.engine => {
+                let record = cat.engine(name);
+                (any_admits(&written, build_of(record).as_ref()), build_text(record))
+            }
+            "platform" => match &key.platform {
+                Some((platform, version)) if platform == name => (
+                    any_admits(&written, Version::read(version).as_ref()),
+                    Some(version.clone()),
+                ),
+                _ => (true, None),
+            },
+            "plugin" => match installed(cat, key).into_iter().find(|(p, _)| *p == name) {
+                Some((_, record)) => (
+                    any_admits(&written, build_of(Some(record)).as_ref()),
+                    build_text(Some(record)),
+                ),
+                // A plugin that is not installed fails the token; the plugin
+                // is what is missing, and is said where it is used.
+                None => (true, None),
+            },
+            _ => (true, None),
+        };
+        if !admits {
+            let kind = ["engine", "platform", "plugin"]
+                .into_iter()
+                .find(|k| *k == kind)
+                .unwrap_or("engine");
+            return Some(Excluded {
+                plugin: None,
+                kind,
+                subject: name,
+                ranges: written_ranges(&written),
+                build: build.unwrap_or_default(),
+                at: written[0],
+                installs: false,
+            });
+        }
+    }
+    None
+}
+
+/// The `range:` of each entry, as written.
+fn written_ranges(entries: &[&Node]) -> Vec<String> {
+    entries
+        .iter()
+        .filter_map(|r| r.get("range").and_then(text_of))
+        .collect()
+}
+
+/// A record's `build.version`, as written.
+fn build_text(record: Option<&Node>) -> Option<String> {
+    record.and_then(|r| at(r, "build.version")).and_then(text_of)
 }
 
 /// One need of a token that applies under the key and that nothing under the
@@ -675,6 +844,102 @@ impl Range {
             .map(|(op, version)| format!("{} {version}", op.written()))
             .collect()
     }
+
+    /// Whether some version is in both ranges.
+    pub fn meets(&self, other: &Range) -> bool {
+        let both: Vec<(Op, Version)> = self.0.iter().chain(&other.0).cloned().collect();
+        !admits_none(&both)
+    }
+
+    /// The one range that admits what either admits, written as `range:` is
+    /// — `>=1.0,<2.0` — for two ranges that [`meet`](Range::meets). `None`
+    /// when together they admit every version, which no range says.
+    pub fn joined(&self, other: &Range) -> Option<String> {
+        let (a_low, a_high) = interval(&self.0);
+        let (b_low, b_high) = interval(&other.0);
+        let low = looser(a_low, b_low, Ordering::Less);
+        let high = looser(a_high, b_high, Ordering::Greater);
+        let zero = Version(vec![0]);
+        let low = low.filter(|(v, strict)| *strict || !v.compare(&zero).is_eq());
+        match (&low, &high) {
+            (None, None) => None,
+            (Some((l, false)), Some((h, false))) if l.compare(h).is_eq() => Some(format!("=={l}")),
+            _ => {
+                let mut parts = Vec::new();
+                if let Some((v, strict)) = &low {
+                    parts.push(format!("{}{v}", if *strict { ">" } else { ">=" }));
+                }
+                if let Some((v, strict)) = &high {
+                    parts.push(format!("{}{v}", if *strict { "<" } else { "<=" }));
+                }
+                Some(parts.join(","))
+            }
+        }
+    }
+}
+
+/// One end of the versions a range admits: the version, and whether it is
+/// itself left out (`>` or `<`). `None` when that end is open.
+type Bound = Option<(Version, bool)>;
+
+/// The smallest and largest version a range's parts admit: the tightest lower
+/// and upper bounds, an exact part both.
+fn interval(parts: &[(Op, Version)]) -> (Bound, Bound) {
+    let mut low: Bound = None;
+    let mut high: Bound = None;
+    for (op, v) in parts {
+        let (lower, upper) = match op {
+            Op::AtLeast => (Some(false), None),
+            Op::Above => (Some(true), None),
+            Op::AtMost => (None, Some(false)),
+            Op::Below => (None, Some(true)),
+            Op::Exactly => (Some(false), Some(false)),
+        };
+        if let Some(strict) = lower {
+            low = Some(tighter(low, v, strict, Ordering::Greater));
+        }
+        if let Some(strict) = upper {
+            high = Some(tighter(high, v, strict, Ordering::Less));
+        }
+    }
+    (low, high)
+}
+
+/// The tighter of a bound and `v`: the one further in (`keep` is the order the
+/// kept bound has to `v`), and on a tie, the one that leaves `v` out.
+fn tighter(slot: Bound, v: &Version, strict: bool, keep: Ordering) -> (Version, bool) {
+    match slot {
+        Some((at, s)) => match at.compare(v) {
+            o if o == keep => (at, s),
+            Ordering::Equal => (at, s || strict),
+            _ => (v.clone(), strict),
+        },
+        None => (v.clone(), strict),
+    }
+}
+
+/// The looser of two bounds of one end: open if either is, else the one
+/// further out (`out` is the order the kept bound has to the other), and on a
+/// tie, the one that lets the version in.
+fn looser(a: Bound, b: Bound, out: Ordering) -> Bound {
+    let ((av, as_), (bv, bs)) = (a?, b?);
+    Some(match av.compare(&bv) {
+        o if o == out => (av, as_),
+        Ordering::Equal => (av, as_ && bs),
+        _ => (bv, bs),
+    })
+}
+
+/// Whether no version is in a range: its lower bound above its upper, or on
+/// it with either left out.
+fn admits_none(parts: &[(Op, Version)]) -> bool {
+    match interval(parts) {
+        (Some((l, ls)), Some((h, hs))) => {
+            let order = l.compare(&h);
+            order.is_gt() || (order.is_eq() && (ls || hs))
+        }
+        _ => false,
+    }
 }
 
 /// `range:` as `spec/serving-fit.yaml` `versions:` reads it; `None` when it
@@ -707,41 +972,7 @@ fn says_nothing(range: &Range) -> Option<&'static str> {
     {
         return Some("a range that admits everything says nothing: leave `versions` out");
     }
-    // The smallest and largest a version may be, and whether each is
-    // reached: the tightest lower and upper bounds, an exact one both.
-    fn tighter<'v>(slot: Option<(&'v Version, bool)>, v: &'v Version, strict: bool, keep: Ordering) -> Option<(&'v Version, bool)> {
-        match slot {
-            Some((at, s)) if at.compare(v) == keep || (at.compare(v).is_eq() && s) => slot,
-            _ => Some((v, strict)),
-        }
-    }
-    let mut low: Option<(&Version, bool)> = None;
-    let mut high: Option<(&Version, bool)> = None;
-    for (op, v) in &range.0 {
-        match op {
-            Op::AtLeast => low = tighter(low, v, false, Ordering::Greater),
-            Op::Above => low = tighter(low, v, true, Ordering::Greater),
-            Op::AtMost => high = tighter(high, v, false, Ordering::Less),
-            Op::Below => high = tighter(high, v, true, Ordering::Less),
-            Op::Exactly => {
-                low = tighter(low, v, false, Ordering::Greater);
-                high = tighter(high, v, false, Ordering::Less);
-            }
-        }
-    }
-    if let (Some((l, ls)), Some((h, hs))) = (low, high) {
-        let order = l.compare(h);
-        if order.is_gt() || (order.is_eq() && (ls || hs)) {
-            return Some("a range that admits no version says nothing: no build is ever in it");
-        }
-    }
-    let exact: Vec<&Version> = range
-        .0
-        .iter()
-        .filter(|(op, _)| *op == Op::Exactly)
-        .map(|(_, v)| v)
-        .collect();
-    if exact.windows(2).any(|w| !w[0].compare(w[1]).is_eq()) {
+    if admits_none(&range.0) {
         return Some("a range that admits no version says nothing: no build is ever in it");
     }
     None

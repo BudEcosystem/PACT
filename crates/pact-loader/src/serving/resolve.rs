@@ -63,7 +63,7 @@ use pact_diag::{Diagnostic, Diagnostics, Span};
 use pact_doc::{Entry, Map, Node, Value};
 use pact_schema::{Schema, Ty};
 
-use super::{Catalogue, Origin, Resolved, text_of, words};
+use super::{Catalogue, Origin, Merged, text_of, words};
 
 /// Replace every deployment that `uses:` packages, and every package fixture,
 /// with its merged document.
@@ -119,11 +119,11 @@ fn merge_every(root: &mut Node, schema: &Schema, diags: &mut Diagnostics) {
 ///
 /// The origin of each leaf is read off the merged document itself: a leaf
 /// whose line is in a used package's own file was written by that package.
-pub fn merged(cat: &Catalogue) -> Vec<Resolved> {
+pub fn merged(cat: &Catalogue) -> Vec<Merged> {
     let packages = cat.root.get("packages");
     let mut out = Vec::new();
     for (name, entry) in cat.deployments().into_iter().flatten() {
-        out.push(Resolved {
+        out.push(Merged {
             name: name.clone(),
             node: entry.node.clone(),
             origin: origins(&entry.node, packages),
@@ -134,7 +134,7 @@ pub fn merged(cat: &Catalogue) -> Vec<Resolved> {
         for (version, p) in versions.node.as_map().into_iter().flatten() {
             let fixtures = p.node.get("fixtures").and_then(Node::as_map);
             for (fixture, entry) in fixtures.into_iter().flatten() {
-                out.push(Resolved {
+                out.push(Merged {
                     name: format!("{package}@{version}/{fixture}"),
                     node: entry.node.clone(),
                     origin: origins(&entry.node, packages),
@@ -250,6 +250,38 @@ pub(crate) fn child<'s>(
             .map_or((None, &[][..]), |f| (Some(&f.ty), f.keyed_by.as_slice())),
         Some(Ty::MapOf(inner)) => (Some(inner), &[][..]),
         _ => (None, &[][..]),
+    }
+}
+
+/// `deployment` with every keyed list (a field with `keyed-by:` in the
+/// schema: `route.then`, `route.chooses-by`, …) put in the order of its
+/// items' keys, at any depth. What a digest of a deployment is taken over:
+/// `pact_doc::digest` sorts map keys but keeps list order, and reordering a
+/// keyed list must move no byte of a revision (plan §3.2).
+pub fn keyed_lists_in_order(schema: &Schema, deployment: &Node) -> Node {
+    let mut out = deployment.clone();
+    order_keyed(schema, &mut out, deployment_ty(schema), &[]);
+    out
+}
+
+fn order_keyed(schema: &Schema, node: &mut Node, ty: Option<&Ty>, keyed: &[String]) {
+    match &mut node.value {
+        Value::Map(map) => {
+            for (key, entry) in map.iter_mut() {
+                let (cty, ckeyed) = child(schema, ty, key);
+                order_keyed(schema, &mut entry.node, cty, ckeyed);
+            }
+        }
+        Value::List(items) => {
+            let ity = item_ty(ty);
+            for item in items.iter_mut() {
+                order_keyed(schema, item, ity, &[]);
+            }
+            if !keyed.is_empty() {
+                items.sort_by_cached_key(|it| key_of(it, keyed));
+            }
+        }
+        _ => {}
     }
 }
 

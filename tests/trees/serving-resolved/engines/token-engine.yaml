@@ -1,0 +1,127 @@
+# A token engine built for these fixtures: it runs on two platforms, makes a
+# unit of attention and feed-forward members, combines and scores answers as
+# an operator, and reads its settings as flags, variables, file lines and
+# keys of one document. Every source is an illustrative pointer.
+description: A token engine on two platforms, with members, operators and settings of every kind.
+kind: released
+build: {version: "1.0"}
+record-basis: exact
+platforms:
+  - {platform: device-runtime, range: ">=12.0"}
+  - {platform: other-runtime, range: ">=3.0"}
+work-kinds:
+  read-input:
+    source: the engine's manual, serving modes
+    counted-in: tokens
+  write-output:
+    source: the engine's manual, serving modes
+    counted-in: tokens
+    streams: tokens
+  attend:
+    source: the engine's manual, attention on its own devices
+    counted-in: tokens
+  feed-forward:
+    source: the engine's manual, the feed-forward layers on their own devices
+    counted-in: tokens
+  combine:
+    source: the engine's manual, combining several answers into one
+    counted-in: items
+  score:
+    source: the engine's manual, scoring an answer
+    counted-in: items
+parallel-axes:
+  tp:
+    source: the engine's manual, splitting a model across devices
+    occupies: multiplies
+    collective: all-reduce
+  ep:
+    source: the engine's manual, experts spread over devices
+    occupies: multiplies
+    collective: all-to-all
+unit-members:
+  attend: {source: "the engine's manual, attention members", cadence: layer}
+  feed-forward: {source: "the engine's manual, feed-forward members", cadence: layer}
+payloads:
+  kv:
+    source: the engine's manual, handing state between instances
+    engine-state: yes
+    attributes: [number-format, block-size, model-fingerprint]
+  activations:
+    source: the engine's manual, what members hand on every layer
+    attributes: [number-format]
+transports:
+  rdma: {source: "the engine's manual, connectors"}
+  tcp: {source: "the engine's manual, connectors"}
+keeps:
+  kv:
+    source: the engine's manual, its own paged cache
+    grows: yes
+    in-place: yes
+precisions:
+  bf16:
+    source: the engine's manual, number formats
+    bits: 16
+  fp8:
+    source: the engine's manual, number formats; eight bits changes the numbers
+    bits: 8
+    lossy: yes
+settings:
+  batch.max-running:
+    source: the engine's manual, how many requests run at once
+    name: --max-running
+  log.level:
+    source: the engine's manual, how much it says
+    name: ENGINE_LOG_LEVEL
+    into: env
+    values: [quiet, normal, chatty]
+    written-as: {quiet: warning, normal: info, chatty: debug}
+  cache.size:
+    source: the engine's manual, the configuration file
+    name: cache-size
+    into: file
+    in: engine.conf
+    path: cache.bytes
+    unit: bytes
+  cache.block-size:
+    source: the engine's manual, the cache document
+    name: block-size
+    into: json-path-in
+    in: --cache-config
+    path: block.size
+  cache.layout:
+    source: the engine's manual, the cache document
+    name: layout
+    into: json-path-in
+    in: --cache-config
+    path: block.layout
+    values: [paged, contiguous]
+  cache.offload:
+    source: the engine's manual, the cache document
+    name: offload
+    into: json-path-in
+    in: --cache-config
+    path: offload
+    values: ["on", "off"]
+    written-as: {"on": "true", "off": "false"}
+  sampling.shortcut:
+    source: the engine's manual, sampling shortcuts
+    name: --sampling-shortcut
+    values: [none, distilled]
+    lossy-values: [distilled]
+hand-off-protocol:
+  kv/connector-a:
+    dispatch: sequential-forward
+    source: the engine's manual, connector A
+metrics:
+  running-requests: requests_running
+  queue-depth: requests_waiting
+memory:
+  terms:
+    kv:
+      source: the engine's manual, cache sizing
+      amount: 8 GB
+      per: device
+    overhead:
+      source: the engine's manual, what the process itself takes
+      amount: 1 GB
+      per: unit

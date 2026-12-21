@@ -10,7 +10,10 @@ without an agent's tree ever naming a machine.*
 **Date:** 2026-12-15. **Status: design, third draft.** The first draft was
 revised against what a simulator and a serving runtime use (§4.11), then made
 engine-family neutral (§4.12). Phases 0 and 1 are built (2026-12-21; doc 102
-§17 records what building them changed); nothing from phase 2 on is.
+§17 records what building them changed); nothing from phase 2 on is. Doc
+102's own phase 2 — the resolved deployment, the revision lock and the
+renderers — is built (doc 102 §17.11); `pact demand`, this document's phase
+2, is not.
 Where this document and `spec/schema.yaml` disagree, the schema is what PACT
 is. §13 separates what ships, what was designed elsewhere and never built, and
 what is new.
@@ -1437,6 +1440,23 @@ Each phase lands only when its tests exist and fail first.
 > the memory fit reads a class's `memory` and `host-memory` and an engine's
 > `memory.terms` (doc 102 §17.3 records that shape), and nothing in phase 1
 > reads speed, price or power.
+
+> **Status, 2026-12-21: what doc 102's phase 2 landed from the table above.**
+> The renderers of doc 102's phase 2 read, and so declare: `cluster.storage`
+> (the volumes a pod mounts, where weights are read from); a device class's
+> `cores`, `sockets`, `numa-nodes` and `instructions` (CPU placement), with
+> `platform` and `requested-as` (how each substrate asks for the device); and
+> the engine record's `image`, `launch`, `ports`, `env` and `probes`. The
+> engine's batching flags do **not** land as `pools.<p>.batching`: they are
+> the engine record's neutral settings (`batch.max-running`,
+> `batch.max-wait`), written under `pools.<p>.settings` and mapped to the
+> engine's own flag by the record, as every other setting is (test 30), so
+> a second field saying the same thing would be a second writer of one flag.
+> Route-edge `when` and `decided-at` do not land either: what reads them is
+> the walker, in doc 102's phase 3, not a renderer. `request-shape.reuse`,
+> tier `reads-at` and `writes-at`, and `rounds[].counted-in` stay with
+> `pact demand`, this document's phase 2, which is not built. The rows of
+> phases 3 and 4 are unchanged. Doc 102 §17.11 records the rest.
 
 | Phase | What lands | Fixture |
 |---|---|---|

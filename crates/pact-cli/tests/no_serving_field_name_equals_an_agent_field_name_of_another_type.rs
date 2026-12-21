@@ -27,6 +27,10 @@
 //!   have, as an agent asks for a model by what it needs; both are a
 //!   requirement held against a catalogue (`actor.by-requirement`). Recorded
 //!   in docs/102 §17.6 as a rename candidate for the owner.
+//! - `limits` — docs/102 §6.3: a render target's `describe()` lists its
+//!   `limits[]` (a name's longest length, a multi-node update that is a
+//!   recreate), as an agent's `limits:` are the bounds it runs within; both
+//!   are the bounds a part is held to, each read where it is written.
 //!
 //! Measured before this file: nothing compared the two vocabularies.
 //!
@@ -44,11 +48,12 @@ use pact_schema::from_doc::schema_from_yaml;
 use pact_schema::{Field, Schema, Ty};
 
 /// The homonyms decided on purpose, with where each was decided.
-const DECIDED: [(&str, &str); 4] = [
+const DECIDED: [(&str, &str); 5] = [
     ("uses", "docs/102 §5.2"),
     ("settings", "docs/101 §4.3"),
     ("turns", "docs/101 §5.1"),
     ("needs", "docs/102 §15 test 32"),
+    ("limits", "docs/102 §6.3"),
 ];
 
 fn repo() -> PathBuf {

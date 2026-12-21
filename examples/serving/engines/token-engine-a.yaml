@@ -50,10 +50,12 @@ settings:
   batch.max-running:
     source: the engine's manual, scheduling (illustrative)
     name: --max-running-requests
+    into: flag
     bound-at: start
   batch.max-wait:
     source: the engine's manual, scheduling (illustrative)
     name: --batch-wait-ms
+    into: flag
     bound-at: live
 verbs:
   replace: {source: "the engine's manual, replacing a process (illustrative)"}
@@ -86,3 +88,21 @@ memory:
       source: the engine's manual, what the process itself takes (illustrative)
       amount: 1 GB
       per: unit
+
+# How the engine is packaged and started, for every renderer: illustrative,
+# and written in references (`port:`, `var:`, `model.`) that the renderer fills.
+image: {ref: "registry.example/token-engine-a:1.4", command: [/usr/bin/token-engine-a]}
+ports:
+  api: {number: 8000, serves: [api, health]}
+  metrics: {number: 9400, serves: [metrics]}
+  coordination: {number: 29500, serves: [control]}
+launch:
+  leader: [serve, model.name, --port, "port:api", --devices, "var:devices-per-node", --tp, parallel.tp, --pp, parallel.pp]
+  workers: [serve, model.name, --headless, --node-rank, "var:node-rank", --nodes, "var:nodes", --leader, "var:leader-address", --leader-port, "port:coordination", --tp, parallel.tp, --pp, parallel.pp]
+  start-order: leader-first
+  serves-from: leader
+env:
+  ENGINE_METRICS_PORT: "port:metrics"
+probes:
+  ready: {path: /ready, port: api}
+  alive: {path: /alive, port: api}

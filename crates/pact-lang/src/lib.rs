@@ -30,13 +30,26 @@
 //! settings with every string quoted — a form that can say anything. So a
 //! field this crate has never heard of round-trips on the day it is added to
 //! `spec/schema.yaml`.
+//!
+//! # Two forms: a workspace, and a host's catalogue
+//!
+//! A file is a workspace's unless it says otherwise. A file that starts a
+//! `catalogue` block is a host's catalogue (docs/101 §2): the folder with
+//! `catalog.yaml` at the top, its engines, clusters, deployments, packages
+//! and records. Its blocks are filed where the catalogue's folders put them
+//! ([`CATALOGUE`]): `deployment chat-a` is `deployments/chat-a/`, `package
+//! pd-split 2` is `packages/pd-split/2/`, `record scorers prefix-match` is
+//! `records/scorers/prefix-match.yaml`. In a workspace, `deployment` keeps
+//! the meaning it always had — an entry of `models: {deployments: …}`, which
+//! the specification refuses as a machine in the tree — and the other
+//! catalogue words are refused, since a workspace names no machine.
 
 mod emit;
 pub mod read;
 pub mod write;
 
-pub use read::{Parsed, read};
-pub use write::{Written, write};
+pub use read::{Parsed, read, read_in, says_it_is_a_catalogue};
+pub use write::{Written, write, write_catalogue};
 
 /// The file extension a PACT-language file has.
 pub const EXTENSION: &str = "pact";
@@ -90,6 +103,89 @@ pub const SINGLES: &[&str] = &["release", "redaction", "evals", "learning", "mod
 /// `host-only: yes` on `catalog.deployments`, `schema/a-machine-in-the-tree` —
 /// and not a second rule written here.
 pub const HOSTED: &[(&str, &str, &str)] = &[("deployment", "models", "deployments")];
+
+/// The word that starts the block of a host's catalogue's own settings
+/// (`catalog.yaml`): its `version:`, its model rows, and the rest. A file with
+/// such a block is read as a catalogue ([`Form::Catalogue`]).
+pub const CATALOGUE_WORD: &str = "catalogue";
+
+/// How one entry of a catalogue's collection is filed in the folder form.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Filed {
+    /// `<collection>/<name>.yaml` — an engine.
+    File,
+    /// `<collection>/<name>/<stem>.yaml`, a folder of its own whose other
+    /// files are fields — a deployment (`deployment.yaml`), a cluster
+    /// (`cluster.yaml`, `probed.yaml`).
+    Folder(&'static str),
+    /// `<collection>/<name>/<version>/<stem>.yaml` — a package, named and
+    /// versioned on its header line: `package pd-split 2`.
+    Versioned(&'static str),
+    /// `<collection>/<subject>/<name>.yaml` — a record, by the folder its
+    /// subject is: `record scorers prefix-match`.
+    BySubject,
+}
+
+/// The collections of a host's catalogue written as blocks, as `(header word,
+/// catalogue field, how an entry is filed)`. Every other field of the
+/// catalogue (`version`, the model rows, measurements, rewrites) is a setting
+/// of the `catalogue` block. Held against the `catalog` group of
+/// `spec/schema.yaml` by `a_catalogue_written_as_one_pact_file` in
+/// `crates/pact-cli/tests`.
+pub const CATALOGUE: &[(&str, &str, Filed)] = &[
+    ("deployment", "deployments", Filed::Folder("deployment")),
+    ("engine", "engines", Filed::File),
+    ("cluster", "clusters", Filed::Folder("cluster")),
+    ("package", "packages", Filed::Versioned("package")),
+    ("record", "records", Filed::BySubject),
+];
+
+/// The catalogue's collections that are written as settings of the
+/// `catalogue` block, and filed as `<field>/<name>.yaml` in the folder form
+/// (`measurements/<deployment>.yaml`). `models:` (the rows) stays in
+/// `catalog.yaml`, as do the plain settings.
+pub const CATALOGUE_FOLDERS: &[&str] = &["measurements", "rewrites"];
+
+/// The catalogue's collections that stay in `catalog.yaml` in the folder
+/// form, as settings of the `catalogue` block: its model rows and their
+/// benchmarks.
+pub const CATALOGUE_ROWS: &[&str] = &["models", "benchmarks"];
+
+/// Fields of a catalogue entry that live in a file of their own in the folder
+/// form, as `(collection, field, file)`. A field written by hand in the
+/// entry's own file is refused where these hold (`probed:` is the probe's,
+/// `lock:` is `pact check --lock`'s), so the folder a `.pact` file is built
+/// into puts each where the checker looks for it.
+pub const OWN_FILES: &[(&str, &str, &str)] = &[
+    ("clusters", "probed", "probed.yaml"),
+    ("deployments", "lock", "lock.yaml"),
+];
+
+/// Which document a `.pact` file describes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Form {
+    /// A workspace: agents, tools, workflows and the rest.
+    Workspace,
+    /// A host's catalogue: engines, clusters, deployments, packages, records.
+    Catalogue,
+}
+
+/// The catalogue collection a header word starts a block of, and how it is
+/// filed.
+pub fn catalogue_collection(word: &str) -> Option<(&'static str, Filed)> {
+    CATALOGUE
+        .iter()
+        .find(|(w, _, _)| *w == word)
+        .map(|(_, field, filed)| (*field, *filed))
+}
+
+/// The header word a catalogue's collection is written with.
+pub fn catalogue_word_for(collection: &str) -> Option<&'static str> {
+    CATALOGUE
+        .iter()
+        .find(|(_, c, _)| *c == collection)
+        .map(|(w, _, _)| *w)
+}
 
 /// Where a header word's block is filed when it lives inside a single:
 /// `(single, field)`.
@@ -202,10 +298,26 @@ mod tests {
         let mut words: Vec<&str> = COLLECTIONS.iter().map(|(w, _)| *w).collect();
         words.extend(SINGLES);
         words.extend(HOSTED.iter().map(|(w, _, _)| *w));
-        words.extend(["workspace", "when"]);
+        words.extend(["workspace", "when", CATALOGUE_WORD]);
+        // `deployment` is one word in both forms: the host's block in a
+        // catalogue, and the entry a workspace is refused for writing.
+        words.extend(
+            CATALOGUE
+                .iter()
+                .map(|(w, _, _)| *w)
+                .filter(|w| hosted_in(w).is_none()),
+        );
         let n = words.len();
         words.sort_unstable();
         words.dedup();
         assert_eq!(n, words.len(), "two headers share a word");
+    }
+
+    #[test]
+    fn the_word_a_catalogue_writes_a_deployment_with_is_the_one_a_workspace_is_refused_for() {
+        assert_eq!(catalogue_collection("deployment").map(|(c, _)| c), Some("deployments"));
+        assert_eq!(hosted_in("deployment"), Some(("models", "deployments")));
+        assert_eq!(catalogue_word_for("records"), Some("record"));
+        assert_eq!(catalogue_collection("agent"), None);
     }
 }

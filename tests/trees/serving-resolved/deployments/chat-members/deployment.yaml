@@ -1,0 +1,31 @@
+# One unit of two kinds of member: attention on two devices, the
+# feed-forward layers on four of another machine, handing activations on
+# every layer inside the unit. One unit, one id, one count.
+description: chat-model-a with attention and feed-forward layers on separate members of one unit.
+cluster: site-r
+work:
+  attend: {kind: attend, counted-in: tokens, hands-on-every: layer}
+  feed-forward: {kind: feed-forward, counted-in: tokens, hands-on-every: layer}
+pools:
+  split:
+    engine: token-engine
+    can-run: [attend, feed-forward]
+    runs: [attend, feed-forward]
+    models: [chat-model-a]
+    unit:
+      fails-as: unit
+      members:
+        attend: {runs: [attend], devices-per-pod: 2, parallel: {tp: 2}}
+        feed-forward: {runs: [feed-forward], devices-per-pod: 4, parallel: {ep: 4}}
+    runs-on:
+      devices: [{class: gpu-a}]
+      keep-together: {level: rack}
+route:
+  starts-at: attend
+  then:
+    - {from: attend, to: feed-forward, carries: activations}
+  answers-from: feed-forward
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    split: {at-least: 1, at-most: 2, follows: queue-depth}

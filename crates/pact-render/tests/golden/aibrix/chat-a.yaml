@@ -1,0 +1,104 @@
+"deployment": "chat-a"
+"target": "aibrix"
+"mode": "native"
+"why-not": []
+"loses":
+  - "a caller's `routing-strategy` header can replace the strategy for its own request: the switch that pins it is not written (co-writer strategy-header)"
+  - "no `spec.selector` and no RoleSet template labels are written: the StormService types are not in the clone this record was read from (its api/orchestration/v1alpha1 is empty), so whether the CRD requires them is unread (owner question); a site whose CRD does must add them before it applies"
+  - "the gateway runs a prefill and decode step only under its `pd` strategy, which each request selects by the `routing-strategy` header (or a model config annotation whose key no surviving file shows): the caller, or a walker in front, sets it"
+"refusals": []
+"carried-by":
+  - "promises by the observer"
+  - "replicas.pools.together.at-most by the controller"
+  - "replicas.pools.together.follows by the controller"
+  - "route.admits by the gateway"
+  - "route.when-the-picker-is-down by the gateway"
+"unrendered":
+  - "pools.together.speaks.reasoning"
+  - "pools.together.speaks.tool-calls"
+  - "route.api"
+  - "route.chooses-by.load"
+"disabled-co-writers":
+  - "pod-autoscaler: omitted"
+"ops":
+  - "build chat-a#aibrix/StormService/chat-a"
+  - "verify chat-a#aibrix/StormService/chat-a"
+---
+"apiVersion": "orchestration.aibrix.ai/v1alpha1"
+"kind": "StormService"
+"metadata":
+  "name": "chat-a"
+"spec":
+  "mode": "Replica"
+  "replicas": 1
+  "updateStrategy":
+    "type": "RollingUpdate"
+  "template":
+    "spec":
+      "roles":
+        - "name": "together"
+          "replicas": 1
+          "podGroupSize": 1
+          "template":
+            "metadata":
+              "labels":
+                "pact/deployment": "chat-a"
+                "pact/pool": "together"
+                "pact/revision": "<revision>"
+                "pact/unit": "b376eb06ee42"
+                "model.aibrix.ai/name": "chat-model-a"
+                "model.aibrix.ai/port": "8000"
+                "model.aibrix.ai/metric-port": "9400"
+                "model.aibrix.ai/engine": "sglang"
+            "spec":
+              "containers":
+                - "name": "engine"
+                  "image": "registry.example/token-engine-a:1.4"
+                  "args":
+                    - "serve"
+                    - "chat-model-a"
+                    - "--port"
+                    - "8000"
+                    - "--devices"
+                    - "1"
+                    - "--tp"
+                    - "1"
+                    - "--pp"
+                    - "1"
+                    - "--max-running-requests"
+                    - "128"
+                  "env":
+                    - "name": "ENGINE_METRICS_PORT"
+                      "value": "9400"
+                  "ports":
+                    - "name": "api"
+                      "containerPort": 8000
+                    - "name": "coordination"
+                      "containerPort": 29500
+                    - "name": "metrics"
+                      "containerPort": 9400
+                  "resources":
+                    "limits":
+                      "example.com/accelerator": "1"
+                  "livenessProbe":
+                    "httpGet":
+                      "path": "/alive"
+                      "port": "api"
+                  "readinessProbe":
+                    "httpGet":
+                      "path": "/ready"
+                      "port": "api"
+                  "volumeMounts":
+                    - "name": "caches"
+                      "mountPath": "/mnt/caches"
+                    - "name": "models"
+                      "mountPath": "/mnt/models"
+              "nodeSelector":
+                "example.com/device-class": "gpu-80g"
+              "volumes":
+                - "name": "caches"
+                  "persistentVolumeClaim":
+                    "claimName": "compile-caches"
+                - "name": "models"
+                  "hostPath":
+                    "path": "/mnt/models"

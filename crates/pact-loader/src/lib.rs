@@ -571,6 +571,13 @@ impl Loader {
         Some(node)
     }
 
+    /// Whether the folder being loaded is a host's catalogue: `catalog.yaml`
+    /// (or `.yml`) at its top and no `workspace.yaml`.
+    fn is_a_catalogue_root(&self) -> bool {
+        let has = |name: &str| self.root.join(name).is_file();
+        (has("catalog.yaml") || has("catalog.yml")) && !has("workspace.yaml") && !has("workspace.yml")
+    }
+
     fn read_file(
         &self,
         path: &Utf8Path,
@@ -670,7 +677,15 @@ impl Loader {
             // a document — everything in it that COULD be read — so one bad
             // line is one report and not a workspace with nothing in it.
             FileKind::Language => {
-                let parsed = pact_lang::read(&text, path);
+                // A `.pact` inside a host's catalogue is read as a
+                // catalogue's (docs/102 §17.7), as its YAML is; a file that
+                // starts with a `catalogue` block is one wherever it is.
+                let form = if self.is_a_catalogue_root() {
+                    pact_lang::Form::Catalogue
+                } else {
+                    pact_lang::Form::Workspace
+                };
+                let parsed = pact_lang::read_in(&text, path, form);
                 for d in parsed.diagnostics {
                     diags.push(d);
                 }

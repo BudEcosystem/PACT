@@ -2487,6 +2487,14 @@ groups:
         tier: expert
         kernel-op: actor.figures
         help: what a machine needs to hold this part, with where each figure came from
+      checkpoint-precision:
+        type: text
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.precision
+        help: >
+          the number format this part's published weights are stored in, where
+          it differs from the model's
 
   # The sixteen quantities (docs/101 §4.12c), as the fields of four groups:
   # how much of each a request carries, what one unit costs, how many one call
@@ -2980,6 +2988,56 @@ groups:
           how each value was chosen, keyed by where it is written —
           `pools.readers.unit.parallel.tp`. A value with no entry is one somebody
           set by hand.
+      lock:
+        type: group:revision-lock
+        surface: S-GOV
+        tier: expert
+        kernel-op: [store.pin, check.digest]
+        help: >
+          the revision this deployment is locked at: the digest of every file
+          it was checked against. Written by `pact check --lock` into
+          `lock.yaml` beside the deployment, and never by hand.
+
+  # docs/102 §8.6 — the revision lock, read from `lock.yaml` beside a
+  # deployment the way `probed.yaml` is read beside a cluster.
+  revision-lock:
+    describe: something a revision lock can have
+    fields:
+      lock-version:
+        type: integer
+        at-least: 1
+        surface: S-GOV
+        tier: expert
+        kernel-op: store.version
+        help: which shape of lock this is — `1`
+      deployment:
+        type: text
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.digest
+        help: >
+          `sha256:` and the digest of the deployment as its author wrote it,
+          before packages are merged and with no lock in it
+      inputs:
+        type: map of text
+        surface: S-GOV
+        tier: expert
+        kernel-op: [store.pin, check.digest]
+        help: >
+          every file of the catalogue this revision was checked against, by
+          where it is in the catalogue, each with `sha256:` and its digest
+      compiler:
+        type: map of text
+        surface: S-GOV
+        tier: expert
+        kernel-op: store.pin
+        help: the version and digest of the compiler and renderers that read it
+      digest:
+        type: text
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.digest
+        help: "`sha256:` and the digest of everything above it in the lock"
 
   package-use:
     describe: something a package pin can have
@@ -3022,6 +3080,7 @@ groups:
     fields:
       kind:
         type: text
+        unrendered-allowed: never
         required: yes
         surface: S-TOPO
         tier: expert
@@ -3046,6 +3105,8 @@ groups:
           a `request`. Two pools are never joined more often than once a `chunk`.
       answers:
         type: one-of
+        unrendered-allowed: never
+        absent-means: derived
         choices: &answer-classes [exact, exact-up-to-numerics, verified, approximate, unverified, unpinned]
         surface: S-GOV
         tier: expert
@@ -3076,6 +3137,7 @@ groups:
     fields:
       engine:
         type: text
+        unrendered-allowed: never
         required: yes
         names: engines
         surface: S-TOPO
@@ -3084,15 +3146,20 @@ groups:
         help: which engine every member of the pool runs, by the name of its file under `engines/`
       can-run:
         type: list of text
+        unrendered-allowed: never
+        absent-means: runs
         names: ^work
         surface: S-TOPO
         tier: expert
         kernel-op: actor.signature
         help: >
           the work this pool is able to do for as long as it runs. A change may
-          move work among these and never outside them.
+          move work among these and never outside them. Leave it out for what
+          it `runs`.
       runs:
         type: list of text
+        unrendered-allowed: never
+        absent-means: nothing
         names: ^work
         surface: S-TOPO
         tier: expert
@@ -3100,6 +3167,8 @@ groups:
         help: the work this pool does now, out of what it `can-run`
       models:
         type: list of text
+        unrendered-allowed: never
+        absent-means: none
         names: models
         surface: S-TOPO
         tier: expert
@@ -3107,6 +3176,8 @@ groups:
         help: the models every member loads, by their names in this catalogue
       settings:
         type: map of text
+        unrendered-allowed: never
+        absent-means: none
         surface: S-TOPO
         tier: expert
         kernel-op: actor.model
@@ -3136,10 +3207,14 @@ groups:
           out for no.
       precision:
         type: group:pool-precision
+        unrendered-allowed: never
+        absent-means: checkpoint
         surface: S-TOPO
         tier: expert
         kernel-op: actor.precision
-        help: the number formats the pool runs the model in, where they differ from the published weights
+        help: >
+          the number formats the pool runs the model in, where they differ from
+          the published weights. Leave it out for the published weights' own.
       memory:
         type: group:pool-memory
         surface: S-TOPO
@@ -3172,6 +3247,8 @@ groups:
         help: how many devices one member uses on each machine
       parallel:
         type: map of integer
+        unrendered-allowed: never
+        absent-means: none
         at-least: 1
         surface: S-TOPO
         tier: expert
@@ -3205,6 +3282,50 @@ groups:
         tier: expert
         kernel-op: actor.unit
         help: other ways the same unit may be split, one entry per mode, named as you like
+      members:
+        type: map of group:unit-member
+        surface: S-TOPO
+        tier: expert
+        kernel-op: actor.unit
+        unrendered-allowed: never
+        absent-means: one-member
+        help: >
+          the members of one unit, where its devices do different work, one
+          entry per kind of member named as the engine lists it under
+          `unit-members:`. Leave it out for one member running all the pool's
+          work.
+
+  unit-member:
+    describe: something a member of one unit can have
+    fields:
+      runs:
+        type: list of text
+        names: ^work
+        surface: S-TOPO
+        tier: expert
+        kernel-op: actor.by-requirement
+        help: the work this member does, out of what its pool runs
+      pods:
+        type: integer
+        at-least: 1
+        surface: S-TOPO
+        tier: expert
+        kernel-op: actor.unit
+        help: how many machines this member spans. Leave it out for one.
+      devices-per-pod:
+        type: integer
+        at-least: 1
+        surface: S-TOPO
+        tier: expert
+        kernel-op: actor.unit
+        help: how many devices this member uses on each machine
+      parallel:
+        type: map of integer
+        at-least: 1
+        surface: S-TOPO
+        tier: expert
+        kernel-op: actor.unit
+        help: how this member's work is split across its devices, one line per way of splitting it
 
   unit-mode:
     describe: something a way of splitting a pool's devices can have
@@ -3354,6 +3475,15 @@ groups:
         help: >
           the number format the work computes in, as the engine lists it.
           Fewer bits than the checkpoint makes the pool's work `approximate`.
+      parts:
+        type: map of text
+        surface: S-TOPO
+        tier: expert
+        kernel-op: actor.precision
+        help: >
+          the number format each of the model's `parts:` is run in, by part.
+          Fewer bits than that part's checkpoint makes the work it does
+          `approximate`.
 
   pool-memory:
     describe: something a pool's use of memory can have
@@ -3441,6 +3571,8 @@ groups:
         help: the format it is packed in while kept, as the engine names it
       kept-apart-by:
         type: one-of
+        unrendered-allowed: never
+        absent-means: tenant
         choices: [tenant, project, caller, nothing]
         surface: S-GOV
         tier: expert
@@ -3462,6 +3594,8 @@ groups:
         help: the pool that holds it, when it is held apart from the pools that read it
       stale-at-most:
         type: text
+        unrendered-allowed: never
+        absent-means: none
         surface: S-TOPO
         tier: expert
         kernel-op: store.lifetime
@@ -3579,6 +3713,8 @@ groups:
         help: whether the sender pushes it, the receiver pulls it, asks for it, or reads it where it lies
       on-failure:
         type: one-of
+        unrendered-allowed: never
+        absent-means: fail
         choices: [fail, recompute]
         surface: S-TOPO
         tier: expert
@@ -3597,6 +3733,8 @@ groups:
         help: which of the cluster's link classes it uses
       stale-at-most:
         type: text
+        unrendered-allowed: never
+        absent-means: none
         surface: S-TOPO
         tier: expert
         kernel-op: store.lifetime
@@ -3623,6 +3761,8 @@ groups:
         help: other work a request may start at
       then:
         type: list of group:route-edge
+        unrendered-allowed: never
+        absent-means: none
         keyed-by: [from, to]
         surface: S-ROUTE
         tier: expert
@@ -3637,6 +3777,8 @@ groups:
         help: how the member that takes a request is chosen, one line per scorer with its weight
       admits:
         type: group:admission
+        unrendered-allowed: never
+        absent-means: every-request
         surface: S-ROUTE
         tier: expert
         kernel-op: flow.await
@@ -3657,6 +3799,8 @@ groups:
         help: how many rounds one work may repeat in a single request, one line per work
       answers-from:
         type: text
+        unrendered-allowed: never
+        absent-means: starts-at
         names: ^work
         surface: S-ROUTE
         tier: expert
@@ -3664,6 +3808,8 @@ groups:
         help: the work whose result is the answer
       when-the-picker-is-down:
         type: one-of
+        unrendered-allowed: never
+        absent-means: refuse
         choices: [refuse, aggregated-members-only, queue, any-member]
         surface: S-ROUTE
         tier: expert
@@ -3968,6 +4114,8 @@ groups:
         help: what it costs each time, each figure with where it came from
       in-flight:
         type: one-of
+        unrendered-allowed: never
+        absent-means: drain
         choices: [drain, migrate, abort]
         surface: S-CTRL
         tier: expert
@@ -3975,6 +4123,8 @@ groups:
         help: what happens to requests already running — they finish, move, or stop
       drain-within:
         type: duration
+        unrendered-allowed: never
+        absent-means: unbounded
         surface: S-CTRL
         tier: expert
         kernel-op: flow.join
@@ -4323,6 +4473,187 @@ groups:
           capabilities of its own that may not be used together, each entry two
           or more `<section>.<name>` joined by `+` —
           `parallel-axes.pp + keeps.kv`
+      image:
+        type: group:engine-image
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.program
+        help: the packaged build every member starts from, by reference and digest
+      ports:
+        type: map of group:engine-port
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.signature
+        help: the ports a member listens on, one entry per port, named as you like
+      launch:
+        type: group:engine-launch
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.program
+        help: >
+          how a member is started on each of its machines, as arguments that are
+          plain text or references — `var:rank`, `model.name`, `port:api`
+      env:
+        type: map of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.program
+        help: >
+          the variables every process of a member is started with, each plain
+          text or a reference — `var:leader-address`
+      probes:
+        type: group:engine-probes
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.await
+        help: how to ask a member whether it is ready to serve, and whether it is still alive
+      unit-members:
+        type: map of group:member-token
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.unit
+        help: >
+          the kinds of member one unit may be built from, where its devices do
+          different work, each with how often they pass work between them
+
+  engine-image:
+    describe: something a packaged build can have
+    fields:
+      ref:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.program
+        help: where the packaged build is fetched from, as the site names it — `registry.example/engine:2.1`
+      digest:
+        type: text
+        surface: S-CAP
+        tier: expert
+        kernel-op: shape.digest
+        help: "`sha256:` and the digest that names exactly this packaged build"
+      command:
+        type: list of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.program
+        help: >
+          the program the packaged build starts, which the launch's arguments
+          are given to — `[token-engine]`. Written for a target that layers its
+          own program under the engine's unless one is named.
+
+  engine-port:
+    describe: something a port can have
+    fields:
+      number:
+        type: integer
+        required: yes
+        at-least: 1
+        surface: S-CAP
+        tier: expert
+        help: the number it listens on — `8000`
+      protocol:
+        type: one-of
+        choices: [http, grpc, tcp]
+        surface: S-CAP
+        tier: expert
+        help: what it speaks. Leave it out for `http`.
+      serves:
+        type: list of one-of
+        choices: [api, metrics, health, hand-off, control]
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.signature
+        help: >
+          what it is for — the calls callers make, the signals it reports, its
+          health, what it hands on to another member, or its own control
+
+  engine-launch:
+    describe: something a way of starting can have
+    fields:
+      leader:
+        type: list of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.program
+        help: >
+          the arguments the first machine of a member is started with, each
+          plain text or a reference. On a member of one machine, the only ones.
+      workers:
+        type: list of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.program
+        help: >
+          the arguments every other machine of a member is started with. Leave
+          it out for the leader's.
+      start-order:
+        type: one-of
+        choices: [leader-first, workers-first, together]
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.unit
+        help: which machines of a member start first. Leave it out for `together`.
+      serves-from:
+        type: one-of
+        choices: [leader, every-rank]
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.unit
+        help: whether calls reach only the first machine of a member, or every one of its processes
+      runs-only:
+        type: map of list of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.program
+        help: >
+          for each kind of work the engine lists, the arguments added to every
+          machine's that make a member run works of that kind and no other —
+          `<kind>: [--role, <kind>]`. Each is plain text or a reference. A
+          pool that runs one kind of work, on an engine that lists more than
+          one, is started with these; without them it is not.
+      needs-shell:
+        type: yes-no
+        surface: S-CAP
+        tier: expert
+        help: >
+          `yes` when the arguments must be read by a shell before the process
+          starts. Leave it out for no.
+
+  engine-probes:
+    describe: something a set of health questions can have
+    fields:
+      ready:
+        type: group:probe
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.await
+        help: the question that says a member may be sent calls
+      alive:
+        type: group:probe
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.await
+        help: the question that says a member is still running and should not be restarted
+
+  probe:
+    describe: something a health question can have
+    fields:
+      path:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.await
+        help: the address asked, on the member — `/health`
+      port:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.await
+        help: which of the engine's `ports:` it is asked on, by name
+
 
   build:
     describe: something a build can have
@@ -4592,6 +4923,63 @@ groups:
         help: >
           the engine's own name for this setting — its flag, variable or key —
           `--max-running`. A pool writes the neutral name and never this one.
+      into:
+        type: one-of
+        choices: [flag, env, file, json-path-in]
+        surface: S-CAP
+        tier: expert
+        help: >
+          how the setting reaches the engine — as a flag, a variable, a line of
+          a file, or a key inside a flag that takes a document. Leave it out
+          for a flag.
+      in:
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: the flag or file it is written inside, for `json-path-in` and `file`
+      path:
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: where inside that flag or file it is written, as dotted keys — `cache.size`
+      unit:
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: the unit the engine reads the value in, where it differs from how it is written — `bytes`
+      written-as:
+        type: map of text
+        surface: S-CAP
+        tier: expert
+        help: >
+          the engine's own spelling of each neutral value, where it differs —
+          `static: fixed`
+      lossy-below:
+        type: text
+        surface: S-CAP
+        tier: expert
+        kernel-op: label.propagate
+        help: >
+          the fact of the model the value may not fall below without changing
+          the answer, as `model.<fact>` — `model.steps`
+
+  member-token:
+    describe: something a kind of member can have
+    fields:
+      source: *token-source
+      versions: *token-versions
+      exposure: *token-exposure
+      requires: *token-requires
+      cannot-combine: *token-cannot-combine
+      costs: *token-costs
+      lossy: *token-lossy
+      cadence:
+        type: one-of
+        choices: *cadence
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.hand-off
+        help: how often members of this kind pass work to each other, from once a `session` down to every `layer`
 
   protocol-entry:
     describe: something a way of handing over can have
@@ -4784,6 +5172,40 @@ groups:
         tier: expert
         kernel-op: actor.figures
         help: what a probe found on the machines, written by the probe beside this file and never by hand
+      storage:
+        type: map of group:storage
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.tier
+        help: >
+          the places members may read files from and write them to, one entry
+          per place, named as you like
+
+  storage:
+    describe: something a place for files can have
+    fields:
+      kind:
+        type: one-of
+        choices: [shared-filesystem, object-store, local-disk, volume-claim]
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.tier
+        help: what sort of place it is — a filesystem every machine mounts, a bucket, a machine's own disk, or a volume asked for by name
+      at:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.location
+        help: where it is, as the site names it — a mount point, a bucket's address, or the volume's name
+      holds:
+        type: list of one-of
+        choices: [weights, caches, kept-state]
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.tier
+        help: what members keep there — weights, compiled caches, or kept state
 
   device-class:
     describe: something a class of device can have
@@ -4821,6 +5243,71 @@ groups:
         surface: S-CAP
         tier: expert
         help: anything else a request for a device may ask for, one line per fact
+      platform:
+        type: group:platform-use
+        surface: S-CAP
+        tier: expert
+        kernel-op: check.capability
+        help: the platform the devices run engines through, and its version
+      requested-as:
+        type: map of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: >
+          the name each system that starts engines on machines asks for one of
+          these devices by, one line per system — the system's record name, then
+          its own name for the device
+      node-labels:
+        type: map of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: >
+          the labels every machine of this class carries, and no machine of
+          another class carries all of — `pool: accelerators-80g`. A system that
+          places a member's pods by label keeps them on machines of this class.
+      cores:
+        type: integer
+        at-least: 1
+        surface: S-CAP
+        tier: expert
+        help: how many processor cores one machine has, for a class that computes on them
+      sockets:
+        type: integer
+        at-least: 1
+        surface: S-CAP
+        tier: expert
+        help: how many processor sockets one machine has
+      numa-nodes:
+        type: integer
+        at-least: 1
+        surface: S-CAP
+        tier: expert
+        help: how many memory domains one machine's processors are split into
+      instructions:
+        type: list of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: check.capability
+        help: the instruction sets the processors offer, as engine records name them
+
+  platform-use:
+    describe: something a platform in use can have
+    fields:
+      name:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: check.capability
+        help: the platform, as engine records name it under `platforms:`
+      version:
+        type: text
+        surface: S-CAP
+        tier: expert
+        kernel-op: check.capability
+        help: the version of it the machines run — `12.4`
 
   level:
     describe: something a level of a cluster can have
@@ -4866,6 +5353,33 @@ groups:
         tier: expert
         kernel-op: actor.figures
         help: what the probe found, one line per fact
+      machines:
+        type: map of group:probed-machine
+        surface: S-GEN
+        tier: expert
+        kernel-op: actor.figures
+        help: the machines the probe found, one entry per machine, by the name it found
+
+  probed-machine:
+    describe: something a machine a probe found can have
+    fields:
+      address:
+        type: text
+        surface: S-GEN
+        tier: expert
+        kernel-op: actor.location
+        help: where the machine is reached on the site's network
+      class:
+        type: text
+        surface: S-GEN
+        tier: expert
+        help: which of the cluster's device classes its devices are
+      devices:
+        type: integer
+        at-least: 0
+        surface: S-GEN
+        tier: expert
+        help: how many of those devices it has
 
   # docs/102 §4.5 — every other thing a deployment names, one folder per
   # subject under `records/`. The subject is the folder; a record has no kind.
@@ -4976,6 +5490,87 @@ groups:
         surface: S-CAP
         tier: expert
         help: on a compiled file, what it was compiled for
+      renderer:
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: on a render target, which of the renderers built into `pact` reads it, by its name
+      substrate:
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: on a render target, the substrate record whose machines it starts members on, by name
+      objects:
+        type: map of group:target-object
+        surface: S-CAP
+        tier: expert
+        kernel-op: shape.record
+        help: on a render target, every kind of object it writes, one entry per kind, with where each was read
+      modes:
+        type: map of group:render-mode
+        surface: S-CAP
+        tier: expert
+        help: >
+          on a render target, the ways it can carry a deployment, the most native
+          first, each with the fields it carries and what it loses
+      co-writers:
+        type: map of group:co-writer
+        surface: S-GOV
+        tier: expert
+        kernel-op: actor.write-set
+        help: >
+          on a render target, its own controllers that would write a field the
+          deployment owns, each with how it is turned off
+      rollout-coupling:
+        type: one-of
+        choices: [all-workers, per-component, per-role]
+        surface: S-CAP
+        tier: expert
+        help: on a render target, what is restarted together when one part of an object changes
+      limits:
+        type: map of group:render-limit
+        surface: S-CAP
+        tier: expert
+        help: on a render target, the bounds it holds what it writes to, each with where it was read
+      slots:
+        type: map of list of group:target-slot
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.write-set
+        help: >
+          on a render target or a substrate, every place in its objects a renderer
+          may write, by a name of your choosing, each a list of the paths it has
+          had in different versions
+      supplies:
+        type: map of group:supplied-variable
+        surface: S-CAP
+        tier: expert
+        help: >
+          on a render target or a substrate, the launch variables it gives a
+          process, each with how a process reads it
+      spellings:
+        type: map of map of map of text
+        surface: S-CAP
+        tier: expert
+        help: >
+          on a render target, how it spells the catalogue's own names — an
+          engine, a kind of work, a scorer, a call — keyed by what is spelled and
+          then by the catalogue's name
+      runs:
+        type: list of one-of
+        choices: [walker, engine-agent, controller, gateway, observer]
+        surface: S-GOV
+        tier: expert
+        kernel-op: allowance.exposure
+        help: >
+          on a site profile, the pieces of `pact` the site runs beside the
+          engines, which may carry what a render target cannot
+      found-at:
+        type: text
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.location
+        help: on an artefact, where it lies, as one of the cluster's `storage:` places and a path — `models:/chat-a`
 
   record-tokens:
     describe: something a record's capabilities can have
@@ -5020,6 +5615,154 @@ groups:
         surface: S-CAP
         tier: expert
         help: changes while serving it adds
+      unit-members:
+        type: map of group:member-token
+        surface: S-CAP
+        tier: expert
+        help: kinds of member a unit may be built from that it adds
+
+  target-object:
+    describe: something a kind of target object can have
+    fields:
+      api-version:
+        type: text
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.version
+        help: the version of the target's interface the object is written in
+      kind:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        help: the target's own name for this kind of object
+      read-from:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.figures
+        help: >
+          where this was read, as `read from <project> <file>:<line>`, or
+          `unverified:` and why no source could be read
+
+  render-mode:
+    describe: something a way of rendering can have
+    fields:
+      carries:
+        type: list of text
+        surface: S-CAP
+        tier: expert
+        help: the fields of a resolved deployment it writes into the target's objects, as patterns — `pools.*.unit.pods`
+      loses:
+        type: list of text
+        surface: S-CAP
+        tier: expert
+        help: what the target does in this mode that is lost, one line each
+
+  co-writer:
+    describe: something a target's own controller can have
+    fields:
+      touches:
+        type: list of text
+        required: yes
+        surface: S-GOV
+        tier: expert
+        kernel-op: actor.write-set
+        help: the fields of a resolved deployment it would write, as patterns — `replicas.pools.*`
+      disabled-by:
+        type: one-of
+        choices: [omitting, setting]
+        required: yes
+        surface: S-GOV
+        tier: expert
+        help: how it is turned off — by writing none of its objects, or by setting one place to one value
+      slot:
+        type: text
+        surface: S-GOV
+        tier: expert
+        help: the slot that turns it off, by its name under `slots:`, for `setting`
+      value:
+        type: text
+        surface: S-GOV
+        tier: expert
+        help: the value that slot is set to
+      read-from:
+        type: text
+        required: yes
+        surface: S-GOV
+        tier: expert
+        kernel-op: actor.figures
+        help: where this was read, as `read from <project> <file>:<line>` or `unverified:` and why
+
+  render-limit:
+    describe: something a target's bound can have
+    fields:
+      value:
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: the bound, where it is a number or a word — `63`
+      says:
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: what the bound means, in one line
+      read-from:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.figures
+        help: where this was read, as `read from <project> <file>:<line>` or `unverified:` and why
+
+  target-slot:
+    describe: something a place in a target object can have
+    fields:
+      path:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.write-set
+        help: the dotted path written, inside `within` — `replicas`
+      within:
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: the path of the object or entry the path is inside, with `[]` for a list entry and `*` for a map entry — `spec.services.*`
+      versions:
+        type: text
+        surface: S-CAP
+        tier: expert
+        kernel-op: check.capability
+        help: >
+          the versions of the target that write it here, as `>=1.0` or
+          `>=1.0,<2.0`. Leave it out for every version.
+      read-from:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.figures
+        help: where this was read, as `read from <project> <file>:<line>` or `unverified:` and why
+
+  supplied-variable:
+    describe: something a supplied launch variable can have
+    fields:
+      as:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        help: how a process reads it, in the target's own words — a variable reference such as `$(RANK)`
+      read-from:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.figures
+        help: where this was read, as `read from <project> <file>:<line>` or `unverified:` and why
 
   compiled-for:
     describe: something a record of what a file was compiled for can have

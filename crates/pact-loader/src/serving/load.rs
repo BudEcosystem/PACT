@@ -43,10 +43,10 @@ use pact_doc::Node;
 
 use super::capability::{Key, Lookup, Token, available, lookup_under};
 use super::route::{Graph, pools_running};
-use super::{Basis, Catalogue, Resolved, at, decide_on, quantities, span_of, text_of, words};
+use super::{Basis, Catalogue, Merged, at, decide_on, quantities, span_of, text_of, words};
 
 /// Every rule of this module, over one merged catalogue.
-pub fn check(cat: &Catalogue, resolved: &[Resolved], diags: &mut Diagnostics) {
+pub fn check(cat: &Catalogue, resolved: &[Merged], diags: &mut Diagnostics) {
     for deployment in resolved {
         let node = &deployment.node;
         admission(cat, node, diags);

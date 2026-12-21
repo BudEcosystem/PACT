@@ -6,6 +6,7 @@ members = [
     "crates/pact-lang",
     "crates/pact-loader",
     "crates/pact-schema",
+    "crates/pact-render",
     "crates/pact-cli",
     "crates/pact-fill-wasm",
 ]
@@ -31,6 +32,7 @@ pact-doc = { path = "crates/pact-doc", version = "0.1.0" }
 pact-lang = { path = "crates/pact-lang", version = "0.1.0" }
 pact-loader = { path = "crates/pact-loader", version = "0.1.0" }
 pact-schema = { path = "crates/pact-schema", version = "0.1.0" }
+pact-render = { path = "crates/pact-render", version = "0.1.0" }
 
 anyhow = "1"
 annotate-snippets = "0.12"

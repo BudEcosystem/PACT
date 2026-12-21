@@ -40,7 +40,7 @@ use pact_doc::{Node, Value};
 
 use crate::serving::capability::{self, Lookup};
 use crate::serving::fit::{self, Ask};
-use crate::serving::{Basis, Catalogue, Resolved, at, decide_on, span_of, text_of, words};
+use crate::serving::{Basis, Catalogue, Merged, at, decide_on, span_of, text_of, words};
 
 /// The rule a unit whose memory terms overflow it is refused under.
 pub const UNIT_FIT: &str = "loader/a-unit-that-cannot-hold-its-model";
@@ -510,20 +510,29 @@ fn terms_of(
             }
             continue;
         }
-        let Some(bits) = bits else {
-            continue;
-        };
-        let pieces: Vec<(String, Option<Option<f64>>, String)> = mine.iter()
-                .map(|part| {
-                    let node = row.get("parts").and_then(|p| p.get(part.as_str()));
-                    (
-                        format!("weights of part '{part}' of '{model}'"),
-                        node.and_then(size_of),
-                        node.map(size_text).unwrap_or_default(),
-                    )
-                })
-                .collect();
-        for (what, size, written) in pieces {
+        // A part is counted at its own number format: the pool's
+        // `precision.parts.<part>`, then `precision.weights`, then the part's
+        // `checkpoint-precision`, then the row's — the order the answer class
+        // and the recompute fit read (`serving::answers`, `serving::route`).
+        let pieces: Vec<(String, Option<Option<f64>>, String, u64)> = mine
+            .iter()
+            .filter_map(|part| {
+                let node = row.get("parts").and_then(|p| p.get(part.as_str()));
+                let format = at(pool, &format!("precision.parts.{part}"))
+                    .and_then(text_of)
+                    .or_else(|| at(pool, "precision.weights").and_then(text_of))
+                    .or_else(|| node.and_then(|n| n.get("checkpoint-precision")).and_then(text_of))
+                    .or_else(|| row.get("checkpoint-precision").and_then(text_of));
+                let bits = format.and_then(|f| bits_of(cat, &engine, &f))?;
+                Some((
+                    format!("weights of part '{part}' of '{model}'"),
+                    node.and_then(size_of),
+                    node.map(size_text).unwrap_or_default(),
+                    bits,
+                ))
+            })
+            .collect();
+        for (what, size, written, bits) in pieces {
             match size {
                 Some(Some(n)) => terms.push(Term {
                     what: format!("{what} ({written} at {bits} bits)"),
@@ -634,6 +643,164 @@ fn size_text(holder: &Node) -> String {
         .unwrap_or_default()
 }
 
+/// How one pool's terms fit on one device class it may run on.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ClassFit {
+    /// The class, by its name in the cluster.
+    pub class: String,
+    /// What one member has on that class.
+    pub unit: Unit,
+    /// The decision on each side that has terms and a capacity:
+    /// `(on_host, fit)`, the devices first ([`decide`]).
+    pub verdicts: Vec<(bool, Fit)>,
+}
+
+impl ClassFit {
+    /// The first side the terms do not fit, as `(on_host, need, have)`.
+    pub fn over(&self) -> Option<(bool, u64, u64)> {
+        self.verdicts.iter().find_map(|(on_host, f)| match f {
+            Fit::Over { need, have } => Some((*on_host, *need, *have)),
+            _ => None,
+        })
+    }
+
+    /// The first side left open by a term written `unknown`, as
+    /// `(on_host, known, have)`.
+    pub fn unknown(&self) -> Option<(bool, u64, u64)> {
+        self.verdicts.iter().find_map(|(on_host, f)| match f {
+            Fit::Unknown { known, have } => Some((*on_host, *known, *have)),
+            _ => None,
+        })
+    }
+}
+
+/// The whole decision on one pool's unit.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Verdict {
+    /// It fits where it may run.
+    Fits,
+    /// It does not: on every class it may run on one after another, or on
+    /// any class it runs on at once (`mix`).
+    Over,
+    /// Nothing written is over, and a term written `unknown` leaves it open.
+    Unknown,
+    /// No class it may run on says enough to decide.
+    Undecided,
+}
+
+/// One pool's memory budget against the classes it may run on: the terms, in
+/// `budget:` order, and how they fit on each class.
+#[derive(Debug, Clone, PartialEq)]
+pub struct UnitFit {
+    pub pool: String,
+    pub terms: Vec<Term>,
+    /// Each class the pool may run on, once, in the order its device lines
+    /// ask for them.
+    pub classes: Vec<ClassFit>,
+    /// Whether the pool runs members on several classes at once.
+    pub mix: bool,
+}
+
+impl UnitFit {
+    /// The decision `loader/a-unit-that-cannot-hold-its-model` makes.
+    pub fn verdict(&self) -> Verdict {
+        let decided = self.classes.iter().filter(|c| !c.verdicts.is_empty()).count();
+        let over = self.classes.iter().filter(|c| c.over().is_some()).count();
+        let refused = if self.mix {
+            over > 0
+        } else {
+            decided > 0 && over == decided
+        };
+        if refused {
+            Verdict::Over
+        } else if self.classes.iter().any(|c| c.unknown().is_some()) {
+            Verdict::Unknown
+        } else if decided == 0 {
+            Verdict::Undecided
+        } else {
+            Verdict::Fits
+        }
+    }
+}
+
+/// `memory.device-fraction` of a pool: one when not written; `None` when what
+/// is written is not a share above nothing and at most all of it.
+pub fn device_fraction(pool: &Node) -> Option<f64> {
+    let fraction_node = pool.get("memory").and_then(|m| m.get("device-fraction"));
+    let fraction = match fraction_node.map(|n| &n.value) {
+        Some(Value::Int(i)) => *i as f64,
+        Some(Value::Float(f)) => *f,
+        _ => 1.0,
+    };
+    (fraction > 0.0 && fraction <= 1.0).then_some(fraction)
+}
+
+/// How pool `pool_name` of a merged deployment fits on the classes of the
+/// deployment's cluster it may run on, with `extra_terms` added to the terms
+/// it holds of its own — what another pool's work would add, for a receiver
+/// that recomputes it (docs/102 §17.10).
+///
+/// `None` when the deployment names no such pool or no cluster the catalogue
+/// has, when the pool is run outside, or when its device fraction does not
+/// read (refused where it is written).
+pub fn unit_fit(cat: &Catalogue, merged: &Merged, pool_name: &str, extra_terms: &[Term]) -> Option<UnitFit> {
+    let cluster = merged
+        .node
+        .get("cluster")
+        .and_then(text_of)
+        .and_then(|c| cat.cluster(&c))?;
+    let pool = fit::pools(&merged.node)
+        .into_iter()
+        .find(|(name, _)| *name == pool_name)
+        .map(|(_, p)| p)?;
+    fit_on(cat, &merged.node, cluster, pool_name, pool, extra_terms)
+}
+
+fn fit_on(
+    cat: &Catalogue,
+    deployment: &Node,
+    cluster: &Node,
+    pool_name: &str,
+    pool: &Node,
+    extra_terms: &[Term],
+) -> Option<UnitFit> {
+    let fraction = device_fraction(pool)?;
+    let (pods, _) = fit::unit_size(pool);
+    let devices = fit::unit_devices(pool);
+    let mut terms = terms_of(cat, deployment, pool_name, pool, devices);
+    terms.extend(extra_terms.iter().cloned());
+    let mut classes: Vec<ClassFit> = Vec::new();
+    for Ask { classes: answering, share, .. } in fit::asks(cluster, pool) {
+        for (class_name, class) in answering {
+            if classes.iter().any(|c| c.class == class_name) {
+                continue;
+            }
+            let read = |key: &str| class.get(key).and_then(text_of).and_then(|t| bytes(&t));
+            let unit = Unit {
+                pods,
+                devices,
+                memory: read("memory"),
+                host_memory: read("host-memory"),
+                fraction,
+                share: if share > 0.0 && share < 1.0 { share } else { 1.0 },
+                cpu: class.get("kind").and_then(text_of).as_deref() == Some("cpu"),
+            };
+            let verdicts = decide(&unit, &terms);
+            classes.push(ClassFit {
+                class: class_name.to_string(),
+                unit,
+                verdicts,
+            });
+        }
+    }
+    Some(UnitFit {
+        pool: pool_name.to_string(),
+        terms,
+        classes,
+        mix: fit::is_mix(pool),
+    })
+}
+
 /// `loader/a-unit-that-cannot-hold-its-model`, on every pool of one merged
 /// deployment, against the classes of `cluster` each pool may run on.
 ///
@@ -642,18 +809,17 @@ fn size_text(holder: &Node) -> String {
 /// runs on several at once (`mix`) when any does not.
 pub fn check_units(
     cat: &Catalogue,
-    deployment: &Resolved,
+    deployment: &Merged,
     cluster: &Node,
     diags: &mut Diagnostics,
 ) {
     for (pool_name, pool) in fit::pools(&deployment.node) {
-        let fraction_node = pool.get("memory").and_then(|m| m.get("device-fraction"));
-        let fraction = match fraction_node.map(|n| &n.value) {
-            Some(Value::Int(i)) => *i as f64,
-            Some(Value::Float(f)) => *f,
-            _ => 1.0,
-        };
-        if !(fraction > 0.0 && fraction <= 1.0) {
+        let Some(fitted) = fit_on(cat, &deployment.node, cluster, pool_name, pool, &[]) else {
+            let fraction = pool
+                .get("memory")
+                .and_then(|m| m.get("device-fraction"))
+                .and_then(text_of)
+                .unwrap_or_default();
             let span = pool
                 .get("memory")
                 .and_then(|m| span_of(m, "device-fraction"))
@@ -670,59 +836,13 @@ pub fn check_units(
                     .to_string(),
             ));
             continue;
-        }
-        let (pods, per_pod) = fit::unit_size(pool);
-        let devices = pods.saturating_mul(per_pod);
-        let terms = terms_of(cat, &deployment.node, pool_name, pool, devices);
+        };
+        let terms = &fitted.terms;
         if terms.is_empty() {
             continue;
         }
         let engine = pool.get("engine").and_then(text_of).unwrap_or_default();
         let basis = cat.engine(&engine).map_or(Basis::Exact, Basis::of_record);
-        let mix = fit::is_mix(pool);
-        let mut over = Vec::new();
-        let mut unknown = None;
-        let mut decided_any = 0;
-        let mut seen = Vec::new();
-        for Ask { classes, share, .. } in fit::asks(cluster, pool) {
-            for (class_name, class) in classes {
-                if seen.contains(&class_name) {
-                    continue;
-                }
-                seen.push(class_name);
-                let read = |key: &str| class.get(key).and_then(text_of).and_then(|t| bytes(&t));
-                let unit = Unit {
-                    pods,
-                    devices,
-                    memory: read("memory"),
-                    host_memory: read("host-memory"),
-                    fraction,
-                    share: if share > 0.0 && share < 1.0 {
-                        share
-                    } else {
-                        1.0
-                    },
-                    cpu: class.get("kind").and_then(text_of).as_deref() == Some("cpu"),
-                };
-                let verdicts = decide(&unit, &terms);
-                if !verdicts.is_empty() {
-                    decided_any += 1;
-                }
-                let mut failed = false;
-                for (on_host, verdict) in verdicts {
-                    match verdict {
-                        Fit::Over { need, have } if !failed => {
-                            failed = true;
-                            over.push((class_name, unit, on_host, need, have));
-                        }
-                        Fit::Unknown { known, have } if unknown.is_none() => {
-                            unknown = Some((class_name, on_host, known, have));
-                        }
-                        _ => {}
-                    }
-                }
-            }
-        }
         let span = pool
             .get("unit")
             .map(|u| span_of(pool, "unit").unwrap_or_else(|| u.span.clone()))
@@ -730,61 +850,63 @@ pub fn check_units(
                 span_of(&deployment.node, &format!("pools.{pool_name}"))
                     .unwrap_or_else(|| pool.span.clone())
             });
-        let refuse = if mix {
-            !over.is_empty()
-        } else {
-            decided_any > 0 && over.len() == decided_any
-        };
-        if refuse {
-            let shown_over: Vec<_> = if mix {
-                over.clone()
-            } else {
-                over[..1].to_vec()
-            };
-            for (class, unit, on_host, need, have) in shown_over {
-                let fix = if on_host {
-                    "Run it on machines with more memory, or keep less of it on the machine."
-                } else {
-                    "Give each member more devices (`devices-per-pod:`) or larger ones, hold the \
-                     weights in a narrower number format (`precision: {weights: fp8}`), or keep \
-                     less on the device."
+        match fitted.verdict() {
+            Verdict::Over => {
+                let over = fitted.classes.iter().filter_map(|c| c.over().map(|o| (c, o)));
+                let shown_over: Vec<_> = if fitted.mix { over.collect() } else { over.take(1).collect() };
+                for (class, (on_host, need, have)) in shown_over {
+                    let fix = if on_host {
+                        "Run it on machines with more memory, or keep less of it on the machine."
+                    } else {
+                        "Give each member more devices (`devices-per-pod:`) or larger ones, hold the \
+                         weights in a narrower number format (`precision: {weights: fp8}`), or keep \
+                         less on the device."
+                    };
+                    diags.push(decide_on(
+                        basis,
+                        Diagnostic::error(
+                            UNIT_FIT,
+                            span.clone(),
+                            over_message(pool_name, &class.class, &class.unit, terms, on_host, need, have),
+                            fix.to_string(),
+                        ),
+                    ));
+                }
+            }
+            Verdict::Unknown => {
+                let Some((class, (on_host, known, have))) =
+                    fitted.classes.iter().find_map(|c| c.unknown().map(|u| (c, u)))
+                else {
+                    continue;
                 };
-                diags.push(decide_on(
-                    basis,
-                    Diagnostic::error(
-                        UNIT_FIT,
-                        span.clone(),
-                        over_message(pool_name, class, &unit, &terms, on_host, need, have),
-                        fix.to_string(),
+                let open: Vec<&str> = terms
+                    .iter()
+                    .filter(|t| t.bytes.is_none())
+                    .map(|t| t.what.as_str())
+                    .collect();
+                let place = if on_host {
+                    "the machine's memory"
+                } else {
+                    "device memory"
+                };
+                diags.push(Diagnostic::note(
+                    UNIT_FIT,
+                    span,
+                    format!(
+                        "Whether pool '{pool_name}' fits on '{}' is not decided: {} {} \
+                         `unknown`. The terms written come to {} of the {} of {place} one member has.",
+                        class.class,
+                        open.join(", "),
+                        if open.len() == 1 { "is" } else { "are" },
+                        shown(known),
+                        shown(have)
                     ),
+                    "Give each term an amount once it is measured — `amount: 2 GiB` on the \
+                     engine's memory term, or the size on the model row."
+                        .to_string(),
                 ));
             }
-        } else if let Some((class, on_host, known, have)) = unknown {
-            let open: Vec<&str> = terms
-                .iter()
-                .filter(|t| t.bytes.is_none())
-                .map(|t| t.what.as_str())
-                .collect();
-            let place = if on_host {
-                "the machine's memory"
-            } else {
-                "device memory"
-            };
-            diags.push(Diagnostic::note(
-                UNIT_FIT,
-                span,
-                format!(
-                    "Whether pool '{pool_name}' fits on '{class}' is not decided: {} {} \
-                     `unknown`. The terms written come to {} of the {} of {place} one member has.",
-                    open.join(", "),
-                    if open.len() == 1 { "is" } else { "are" },
-                    shown(known),
-                    shown(have)
-                ),
-                "Give each term an amount once it is measured — `amount: 2 GiB` on the \
-                 engine's memory term, or the size on the model row."
-                    .to_string(),
-            ));
+            Verdict::Fits | Verdict::Undecided => {}
         }
     }
 }

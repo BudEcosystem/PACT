@@ -17,18 +17,31 @@
 //! orchestrator and vendor names. Engine names belong in example records and
 //! fixtures only.
 //!
+//! Phase 2 widened it (docs/102 §15 test 2, "the walker, reconciler,
+//! renderers and checker"): the resolved deployment, the lock and the launch
+//! checks (`serving/resolved/`, `serving/lock.rs`, `serving/launch.rs`, all
+//! under `serving/`), the whole render crate (`crates/pact-render/src/`) and
+//! the commands that compile and render (`crates/pact-cli/src/serving/`).
+//! Engine and vendor names are refused in all of them. A render TARGET's name
+//! is refused too, except in that target's own module
+//! (`crates/pact-render/src/targets/<target>.rs` or the folder of that name):
+//! the harness, the pod template, the lock and the CLI know targets only as
+//! records.
+//!
 //! Measured before this file: nothing read these files for names.
 //!
 //! Mutation, measured: the branch docs/102 names, `if engine == "vllm"`,
 //! written into any of these files fails `no_engine_or_vendor_is_named`; the
 //! same scan is run below on that line so the test cannot pass by reading
-//! nothing.
+//! nothing. `if target == "dynamo"` written into
+//! `crates/pact-render/src/harness.rs` fails `no_target_is_named_outside_its_own_module`,
+//! and the same line in `targets/dynamo.rs` passes it (both run below).
 
 use std::path::{Path, PathBuf};
 
 /// Engines, orchestrators, connectors and vendors a serving check could be
 /// tempted to branch on. Matched as whole words, ignoring case.
-const NAMES: [&str; 25] = [
+const NAMES: [&str; 22] = [
     "vllm",
     "sglang",
     "tensorrt",
@@ -36,10 +49,7 @@ const NAMES: [&str; 25] = [
     "llama",
     "llamacpp",
     "ollama",
-    "dynamo",
-    "aibrix",
     "llumnix",
-    "kserve",
     "triton",
     "ovms",
     "openvino",
@@ -54,6 +64,20 @@ const NAMES: [&str; 25] = [
     "gaudi",
     "habana",
     "bud",
+];
+
+/// Render targets, by the module under `crates/pact-render/src/targets/` that
+/// alone may name them, each with the names that are that target's. Matched
+/// as whole words ignoring case; `llm-d` is also found written with its
+/// hyphen.
+const TARGETS: [(&str, &[&str]); 7] = [
+    ("dynamo", &["dynamo", "dynamographdeployment"]),
+    ("aibrix", &["aibrix", "stormservice"]),
+    ("lws", &["lws", "leaderworkerset"]),
+    ("kserve", &["kserve", "llminferenceservice"]),
+    ("inference_gateway", &["llmd", "llm-d", "inferencepool", "endpointpickerconfig"]),
+    ("slurm", &["slurm", "sbatch"]),
+    ("bare_metal", &["systemd"]),
 ];
 
 fn repo() -> PathBuf {
@@ -74,6 +98,8 @@ fn files() -> Vec<PathBuf> {
     let root = repo();
     let mut out = Vec::new();
     under(&root.join("crates/pact-loader/src/serving"), &mut out);
+    under(&root.join("crates/pact-render/src"), &mut out);
+    under(&root.join("crates/pact-cli/src/serving"), &mut out);
     for f in [
         "crates/pact-loader/src/hardware.rs",
         "crates/pact-loader/src/kindfiles.rs",
@@ -83,6 +109,88 @@ fn files() -> Vec<PathBuf> {
         out.push(root.join(f));
     }
     out
+}
+
+/// Every target name `text` holds, with its line and the module that may
+/// hold it.
+fn targets_named(text: &str) -> Vec<(usize, String, &'static str)> {
+    let mut found = Vec::new();
+    for (n, line) in text.lines().enumerate() {
+        let lower = line.to_ascii_lowercase();
+        let words: Vec<&str> = lower.split(|c: char| !c.is_ascii_alphanumeric()).filter(|w| !w.is_empty()).collect();
+        for &(module, names) in &TARGETS {
+            for name in names {
+                let hit = if name.contains('-') {
+                    lower
+                        .match_indices(name)
+                        .any(|(i, _)| {
+                            let before = lower[..i].chars().next_back();
+                            let after = lower[i + name.len()..].chars().next();
+                            !before.is_some_and(|c| c.is_ascii_alphanumeric()) && !after.is_some_and(|c| c.is_ascii_alphanumeric())
+                        })
+                } else {
+                    words.contains(name)
+                };
+                if hit {
+                    found.push((n + 1, (*name).to_string(), module));
+                }
+            }
+        }
+    }
+    found
+}
+
+/// The target module a file is, if it is one: `targets/<m>.rs` or a file
+/// under `targets/<m>/`.
+fn target_module(path: &Path) -> Option<String> {
+    let rel = path.strip_prefix(repo().join("crates/pact-render/src/targets")).ok()?;
+    let first = rel.components().next()?.as_os_str().to_string_lossy().into_owned();
+    Some(first.trim_end_matches(".rs").to_string())
+}
+
+#[test]
+fn no_target_is_named_outside_its_own_module() {
+    let mut found = Vec::new();
+    for path in files() {
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        let mine = target_module(&path);
+        let registry = path.ends_with("crates/pact-render/src/targets/mod.rs");
+        let lines: Vec<&str> = text.lines().collect();
+        for (line, name, module) in targets_named(&text) {
+            // The registry names each target once to declare it and once to
+            // list it (plan §13); nowhere else in it.
+            if registry && registers(lines[line - 1], module) {
+                continue;
+            }
+            if mine.as_deref() != Some(module) {
+                found.push(format!(
+                    "{}:{line} names the render target '{name}', which only targets/{module}.rs may",
+                    path.strip_prefix(repo()).unwrap_or(&path).display()
+                ));
+            }
+        }
+    }
+    assert!(found.is_empty(), "outside its own module a target is a record's name, never a word in Rust:\n{}", found.join("\n"));
+
+    // The scan reads something, and the exemption is the module's own.
+    let line = "    if target == \"dynamo\" {";
+    assert_eq!(targets_named(line), vec![(1, "dynamo".to_string(), "dynamo")]);
+    assert_eq!(targets_named("// renders an llm-d picker config")[0].1, "llm-d");
+    assert!(targets_named("let slurmish = 1; // a slurry").is_empty());
+    let root = repo().join("crates/pact-render/src/targets");
+    assert_eq!(target_module(&root.join("dynamo.rs")).as_deref(), Some("dynamo"));
+    assert_eq!(target_module(&root.join("lws/mod.rs")).as_deref(), Some("lws"));
+    assert_eq!(target_module(&repo().join("crates/pact-render/src/harness.rs")), None);
+    // The registry's exemption covers its declaration and its list, never a branch.
+    assert!(registers("pub mod dynamo;", "dynamo"));
+    assert!(registers("    let mut all = vec![&aibrix::Aibrix, &dynamo::Dynamo];", "dynamo"));
+    assert!(!registers("    if target == \"dynamo\" {", "dynamo"));
+}
+
+/// Whether a line of the registry (`targets/mod.rs`) only declares `module`
+/// (`pub mod <module>;`) or lists its renderer (`&<module>::…`).
+fn registers(line: &str, module: &str) -> bool {
+    line.trim() == format!("pub mod {module};") || line.contains(&format!("&{module}::"))
 }
 
 /// Every name of [`NAMES`] that `text` holds as a whole word, with its line.
@@ -105,7 +213,10 @@ fn named(text: &str) -> Vec<(usize, String)> {
 #[test]
 fn no_engine_or_vendor_is_named() {
     let files = files();
-    assert!(files.len() >= 14, "the serving modules are found ({})", files.len());
+    assert!(files.len() >= 30, "the serving, render and command modules are found ({})", files.len());
+    for must in ["crates/pact-loader/src/serving/resolved/build.rs", "crates/pact-loader/src/serving/lock.rs", "crates/pact-render/src/harness.rs", "crates/pact-cli/src/serving/render.rs"] {
+        assert!(files.contains(&repo().join(must)), "{must} is read");
+    }
     let mut found = Vec::new();
     for path in &files {
         let text = std::fs::read_to_string(path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));

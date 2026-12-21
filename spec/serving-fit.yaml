@@ -518,3 +518,62 @@ cadences:
   - {from: layer, to: step, crosses: no, because: "both ends hand on finer than a chunk, so the step is inside one unit"}
   - {from: round, to: layer, crosses: no, because: "both ends hand on finer than a chunk, so the step is inside one unit"}
   - {from: turn, to: layer, crosses: yes, because: the step is crossed once a turn}
+
+# What each thin piece of `pact` can carry for a render target that cannot
+# (docs/102 §6.3): a field a target's objects do not hold may be `carried-by`
+# a piece only when the site's profile `runs:` that piece and one row of that
+# piece here holds the field. A pattern is dotted; `*` stands for one segment
+# and `**` for any number of them, and a pattern holds every field below what
+# it names. A row with `bound-at:` holds only fields bound at one of those
+# times. Read by the render harness (`crates/pact-render/src/harness.rs`); a
+# carried field no row holds is `serving/a-thin-piece-this-site-does-not-run`.
+carriers:
+  - piece: walker
+    carries: [route.then, route.answers-from, route.starts-at, route.also-starts-at, route.rounds, route.turns-at-most, route.splits, route.chooses-by, route.when-the-picker-is-down, hand-offs.*]
+    says: the walker takes each request through the route, hands what one work passes on to the next, and chooses a member where no gateway does
+  - piece: engine-agent
+    carries: [changes.*]
+    says: the engine agent makes each change while serving, with its in-flight policy
+  - piece: engine-agent
+    carries: [pools.*.settings.*]
+    bound-at: [live, request, step]
+    says: the engine agent writes a setting the engine lets change after it starts
+  - piece: controller
+    carries: [replicas.**, decided.*]
+    says: the controller keeps each pool's count inside its bounds and steers tuned values by their law
+  - piece: gateway
+    carries: [route.admits, route.api, route.sticks-by, route.chooses-by, route.when-the-picker-is-down, keeps.*.kept-apart-by]
+    says: the gateway lets requests in, chooses a member, and keeps tenants' kept state apart
+  - piece: observer
+    carries: [promises.**]
+    says: the observer measures what a deployment promised and reports where it is not kept
+
+# The launch variables a substrate gives a process (docs/102 §4.5): a closed
+# kernel, written in an engine's `launch:` and `env:` as `var:<name>`, never as
+# arithmetic. `static: yes` is computed by the compiler from the unit's layout
+# and written as a literal; `static: no` is supplied by the target at start,
+# through its record's `supplies:`. A variable outside this list is kernel
+# growth.
+launch-variables:
+  - {name: rank, static: no, says: the process's place among all the processes of one member}
+  - {name: node-rank, static: no, says: the machine's place among the machines of one member}
+  - {name: nodes, static: yes, says: how many machines one member spans}
+  - {name: devices-per-node, static: yes, says: how many devices one member uses on each machine}
+  - {name: local-rank, static: no, says: the process's place among the processes on its machine}
+  - {name: world-size, static: yes, says: how many processes one member has}
+  - {name: leader-address, static: no, says: where the first machine of the member is reached}
+  - {name: leader-port, static: no, says: the port the first machine of the member listens on for the others}
+  - {name: dp-start-rank, static: no, says: the first data-parallel rank this machine holds}
+  - {name: dp-local, static: yes, says: how many data-parallel ranks one machine holds}
+  - {name: dp-size, static: yes, says: how many data-parallel ranks one member has}
+
+# The roots a value in an engine's `launch:`, `env:` or a setting may refer
+# to (docs/102 §4.5): a closed set. Anything else written as a reference is
+# plain text.
+references:
+  - {root: "var:", names: the launch variables above, says: a launch variable the substrate or the compiler fills in}
+  - {root: "model.", names: "`name` and the model row's `facts:`", says: a fact of the model the pool loads}
+  - {root: "settings.", names: the engine's neutral setting names, says: the value the pool writes for that setting}
+  - {root: "port:", names: the engine's `ports:`, says: the number of that port}
+  - {root: "storage:", names: the cluster's `storage:` places, says: where that place is, as the cluster names it}
+  - {root: "parallel.", names: the engine's `parallel-axes:`, says: how many ways the pool's unit splits on that axis (1 where it does not split on it)}

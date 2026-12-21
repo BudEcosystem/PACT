@@ -76,7 +76,7 @@ use pact_doc::{Map, Node, Value};
 
 use super::capability::{Key, Lookup, lookup_under, reference};
 use super::resolve::{Use, bindings, bind_path, find, shown, uses};
-use super::{Basis, Catalogue, Resolved, at, decide_on, span_of, text_of, words};
+use super::{Basis, Catalogue, Merged, at, decide_on, span_of, text_of, words};
 
 const UNFILLED: &str = "serving/a-package-left-unfilled";
 const ATOM: &str = "serving/a-must-hold-atom-failed";
@@ -100,7 +100,7 @@ const ATOMS: [&str; 7] = [
 ];
 
 /// Every rule of this module, over one merged catalogue.
-pub fn check(cat: &Catalogue, resolved: &[Resolved], diags: &mut Diagnostics) {
+pub fn check(cat: &Catalogue, resolved: &[Merged], diags: &mut Diagnostics) {
     for (name, versions) in cat.all_packages().into_iter().flatten() {
         for (version, entry) in versions.node.as_map().into_iter().flatten() {
             package_alone(&format!("{name}@{version}"), &entry.node, diags);
@@ -347,12 +347,12 @@ fn listing(words: &[String]) -> String {
 /// One `uses:` line read against one merged deployment.
 struct Bound<'a, 'c> {
     cat: &'a Catalogue<'c>,
-    r: &'a Resolved,
+    r: &'a Merged,
     u: &'a Use<'a>,
     label: String,
 }
 
-fn deployment(cat: &Catalogue, r: &Resolved, diags: &mut Diagnostics) {
+fn deployment(cat: &Catalogue, r: &Merged, diags: &mut Diagnostics) {
     let Some(lines) = r.node.get("uses").and_then(Node::as_list) else {
         return;
     };

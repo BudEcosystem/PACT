@@ -54,7 +54,7 @@ use pact_diag::{Diagnostic, Diagnostics};
 use pact_doc::Node;
 use pact_schema::Schema;
 
-use super::{Catalogue, Resolved, span_of, text_of, words};
+use super::{Catalogue, Merged, span_of, text_of, words};
 
 const TWO_REGIONS: &str = "loader/two-regions-for-one-deployment";
 const TWO_PRICES: &str = "loader/two-prices-for-one-thing";
@@ -66,7 +66,7 @@ const RESEARCH: &str = "serving/a-research-deployment-is-never-bound";
 const NOT_BORNE_OUT: &str = "serving/a-served-by-line-its-deployment-does-not-bear-out";
 
 /// Every rule of this module, over one merged catalogue.
-pub fn check(cat: &Catalogue, resolved: &[Resolved], diags: &mut Diagnostics) {
+pub fn check(cat: &Catalogue, resolved: &[Merged], diags: &mut Diagnostics) {
     if let Some(models) = cat.models() {
         for (name, entry) in models {
             regions(cat, name, &entry.node, diags);
@@ -115,7 +115,7 @@ fn listed(names: &[&str]) -> String {
 /// runs: one of its own pools (not one marked `outside:`) loads the model,
 /// and the line's `runtime:` is that pool's engine. A deployment the
 /// catalogue lacks is the schema's (`names: deployments`).
-fn served_by(model: &str, row: &Node, resolved: &[Resolved], diags: &mut Diagnostics) {
+fn served_by(model: &str, row: &Node, resolved: &[Merged], diags: &mut Diagnostics) {
     for line in row.get("served-by").and_then(Node::as_list).into_iter().flatten() {
         let Some(named) = line.get("deployment").and_then(text_of) else {
             continue;
@@ -315,7 +315,7 @@ fn prices(model: &str, row: &Node, diags: &mut Diagnostics) {
 // ── serving/a-part-the-model-does-not-have ─────────────────────────────────
 
 /// A work that runs one part of a model names a part the model's row has.
-fn parts(cat: &Catalogue, deployment: &Resolved, diags: &mut Diagnostics) {
+fn parts(cat: &Catalogue, deployment: &Merged, diags: &mut Diagnostics) {
     let Some(work) = deployment.node.get("work").and_then(Node::as_map) else {
         return;
     };

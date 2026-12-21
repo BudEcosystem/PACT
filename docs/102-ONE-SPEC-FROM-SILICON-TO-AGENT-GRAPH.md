@@ -9,9 +9,10 @@ accelerator and any substrate; and how every layer from a captured kernel
 graph to an agent's workflow becomes one graph an optimiser can later work
 on, without an agent's tree ever naming a machine.*
 
-**Date:** 2026-12-17. **Status: design, first draft. Phases 0 and 1 are built
-(2026-12-21; §17 records what building them changed); nothing from phase 2 on
-is.**
+**Date:** 2026-12-17. **Status: design, first draft. Phases 0, 1 and 2 are
+built (2026-12-21; §17 records what building them changed, §17.11 phase 2's:
+the resolved deployment, the revision lock and seven renderers); nothing from
+phase 3 on is.**
 It extends doc 101 and does not repeat it: where doc 101 already says
 something, this document names its section. Where this document and
 `spec/schema.yaml` disagree, the schema is what PACT is. §16 separates what
@@ -1113,6 +1114,12 @@ error: 'readers' and 'writers' both run on vllm@0.21 with connector nixl@0.6, an
 
 ### 6.3 Compiler and renderers (C3, C4)
 
+> **Built, 2026-12-21.** The compiler's lower half is the resolved deployment
+> (`pact_loader::serving::resolved`, printed by `pact compile`), and the
+> renderers are the crate `pact-render`, run by `pact render`. The contract
+> below holds as sketched; the record it reads, the harness's rules and the
+> seven targets built are in §17.11.
+
 The compiler lowers in this order: checked spec and lock → IR L2–L4 and R →
 `assign` → one slice per target → render plans. The compiler build is in the
 lock, so recompiling a locked revision is deterministic.
@@ -1914,6 +1921,12 @@ revision, never a silent change.
 
 ## 9. Rendering onto Dynamo, AIBrix and the rest
 
+> **Amended, 2026-12-21.** Phase 2 built these mappings as render-target
+> records and renderers (§17.11). The clones were partly pruned between this
+> draft and the build, and many files cited below are gone; each record cites
+> what survives, line by line, and §17.11 says where the build departs from
+> the tables below.
+
 Every orchestrator is a render target. Field paths below were read in the
 clones; the mapping choices are recommendations.
 
@@ -2208,9 +2221,14 @@ first.
 
 > **Status, 2026-12-21.** Phases 0 and 1 are built, except the re-score and the
 > hold-out set (R14, R15: the survey material is not in this repository) and
-> the importer's report of a dropped `may-change-live` (§17.7). Phase 2's
-> "PACT-IR" is the resolved deployment of §17.9; the optimiser IR of §7 lands
-> with phase 5.
+> the importer's report of a dropped `may-change-live` (§17.7). Phase 2 is
+> built (§17.11): its "PACT-IR" is the resolved deployment of §17.9, the lower
+> slice (L2–L4, R and O); the optimiser IR of §7 lands with phase 5. It built
+> renderers for seven targets — Dynamo (native and staged), AIBrix, LWS,
+> KServe, the inference gateway, Slurm and bare metal — taking §9.3's others
+> and the Slurm and bare-metal *renderers* of phase 3b forward; their
+> drivers, the walltime rotation and `pact bundle` stay in 3b. Ray Serve and
+> managed endpoints are not built.
 
 | Phase | What lands | Fixture |
 |---|---|---|
@@ -2226,6 +2244,25 @@ first.
 ---
 
 ## 15. Acceptance
+
+> **Amended, 2026-12-21: the phase-2 tests and their names.** Phase 2 built
+> test 13 under its own name, `a_never_field_is_never_left_to_a_backend_default`,
+> and test 19, `a_record_edit_never_changes_a_running_revision`. Five others
+> landed under names that say what phase 2 can hold:
+> test 2 is still `no_checker_branches_on_an_engine_name`, now reading the
+> resolved deployment, the lock, the render crate and the commands that
+> compile and render, beside a new `no_target_is_named_outside_its_own_module`;
+> test 29's render half is `co_writers_are_disabled_and_listed` (the run-time
+> half needs C9, phase 3); test 31 is
+> `launch_variables_are_references_never_arithmetic` for the checker and
+> `slurm_launch_variables_are_references_never_arithmetic` for the rendered
+> scripts; test 35 is `the_resolved_deployment_lifts_back_to_the_merged_spec`
+> (V16 narrowed to the resolved deployment: the optimiser IR is not built);
+> and V19 is `ports_that_do_not_meet_are_refused`. Phase 2's own fixture
+> tests (§14) are `one_deployment_renders_on_two_targets` and
+> `every_field_has_a_reader_an_unrendered_entry_or_a_refusal_on_every_target`.
+> Test 1 (`fresh_names_need_no_binary_change`) is not built: it ends in
+> serving, which is phase 3. §17.11 lists the rest.
 
 | # | Test | Mutation that must kill it |
 |---|---|---|
@@ -2277,8 +2314,18 @@ first.
 ## 16. What was built here, and what was not
 
 **Built: phases 0 and 1** (2026-12-21). §17 says what they hold and where the
-build departed from the design above; everything else in this document is
-still design.
+build departed from the design above.
+
+**Built: phase 2** (2026-12-21), recorded in §17.11: the resolved deployment
+(the lower slice, L2–L4, R and O, of §7's PACT-IR, with stable ids, typed
+ports and the fields table), the revision lock of §8.6, the renderer contract
+of §6.3 with modes, phases, co-writers, `unrendered-allowed` and
+`absent-means`, and renderers for Dynamo, AIBrix, LWS, KServe, the inference
+gateway, Slurm and bare metal, through `pact compile`, `pact render` and
+`pact check --lock`. A renderer writes objects and ops and never applies
+them. Everything else in this document is still design: the optimiser IR, the
+walker, the engine agent, the controller, the drivers, live change and
+`pact bundle`.
 
 **Ships today, and is used here unchanged:** the `catalog`, `model`,
 `served-by`, `provenance` and `figure` groups; `spec/kernel.yaml` and its
@@ -2310,8 +2357,9 @@ the live-change classes, the observed diff, the planner, typed gate
 placement, the revision lock, `restores:`, fencing and the writer table; the
 renderings onto Dynamo and AIBrix; `pact bundle`.
 
-**A reader must not believe** that PACT can render or serve an architecture
-package today (since phases 0 and 1 it can describe and check one); that any figure in a YAML block was measured;
+**A reader must not believe** that PACT can serve an architecture package
+today (since phases 0 and 1 it can describe and check one, and since phase 2
+render one into a target's objects, which nothing yet applies); that any figure in a YAML block was measured;
 that the survey's counts (114 rows, 73 serving rows, 55 config-only at the
 engine) were scored independently — they were not, and phase 0 re-scores
 them; that the no-code line holds for every future architecture — it holds
@@ -2750,3 +2798,431 @@ What the review of phases 0–1 changed, and what it decided.
   once. The Python guards of §17.7 still need the owner's approval for their
   adapter-side edits, and the headline test counts are the Rust source count
   until the adapter suite is run with `uv`.
+
+### 17.11 Amendments recorded while building phase 2
+
+*Added 2026-12-21, while phase 2 was built. Like the sections before it, this
+one records where the build departed from the design above, what it decided
+that the design left open, and what it could not do. Where it and an earlier
+section disagree, this one is the later decision.*
+
+**The resolved deployment, named and placed.** Phase 2's "PACT-IR" is the
+resolved deployment of §17.9: the type `ResolvedDeployment`, in the module
+`pact_loader::serving::resolved`, printed as JSON by `pact compile`. It lives
+in the checker's crate because the checker needs it: the "cannot fit" half
+of `on-failure: recompute`, the port check of V19, the platform part of the
+capability key and a stale lock are refusals made at check time, and a
+checker cannot depend on a crate above it. It is pure (no I/O, no clock), and
+the crate still builds for the browser. The renderers (C4) are a crate of
+their own, `pact-render`, which nothing in the loader depends on, so no
+checker rule can read a render target: §6.1's "C2 never reads a target" is
+held by the crate boundary rather than by review. The phase-1 type that held
+a deployment with its packages merged was renamed `Merged`, so "resolved"
+names one thing.
+
+**What it holds.** The lower slice of §7.1, and nothing above or below it:
+
+| Level | Held |
+|---|---|
+| L2 | the route: the api, where it starts and answers from, the steps, the choosers with their scorer records, admission, the picker fallback, rounds |
+| L3 | works with typed ports and their derived answer class; pools; keeps and tiers; written hand-offs; the three derived edge families and the edges between a unit's members, each with strength, cadence, completion, whether the walker carries it, and whether its two ports meet; changes |
+| L4 | per pool the engine (record, build, basis, kind), the full capability key (engine, build, platform, device class, connector, layout), every token the pool uses resolved under it, settings in the engine's own spelling, the launch, ports, image, environment and probes, and the unit with its members |
+| R | the cluster slice: device classes with their platform and how each substrate asks for them, containment levels, storage, probed machines and the site profile; per pool one assignment group per device class, with devices and machines per member, keep-together, spread, sharing and the fit verdict with its terms |
+| O | the observed slice, empty at compile time and filled only by a renderer's `observe()` |
+
+L0, L1, L5 and L6, choice nodes, costs, the lowering relation and rewrites
+are not built; they are the optimiser IR's, with phase 5. Beside the levels
+is the **fields table**: one row per leaf of the merged deployment, with its
+value, its origin (the deployment, `<package>@<version>`, or `absent-means`),
+its bind time, the `decided:` entry that governs it, whether a target may
+leave it out, whether the compiler itself consumes it (`uses`, `cluster`,
+`decided`, `description`, `expects`, `lock`), and its place as a
+catalogue-relative file, never an absolute path. A never field the author
+did not write is a row with PACT's own value, so no renderer meets an absent
+one. Every list is sorted by id, every object's keys are in one declared
+order, and the digest is taken over canonical JSON.
+
+**The id rule.** An id is `<deployment>#<kind>/<key>[/<kind>/<key>…]`, the
+key being the map key as it stands once roles are bound, with every byte
+outside `[A-Za-z0-9._-]` percent-encoded: `chat-b-pd#pool/readers`,
+`…#pool/readers/unit/member/attend`, `…#edge/cut/pool.readers->pool.writers/kv`.
+A keyed list (route steps, choosers, rounds, changes) contributes its keys.
+An id is never made of a list position, a value, a file, a line, or a
+package's name or version, and a may-edge and a does-edge between the same
+ends are one node whose strength is the stronger. A changed value moves the
+node's `sig` (sha256 of its canonical JSON without ids, signatures and
+provenance), never its id. So renaming one pool changes its own ids and the
+ids of the edges that name it, and nothing else; reordering any map or list
+leaves the output byte-identical; and moving a deployment to a later version
+of a package that keeps its roles keeps every pool, unit and object name.
+A target object's name is derived from the id it renders (lowercase, runs of
+other characters made one `-`, and past the target's name length limit cut
+and suffixed with the first eight hex digits of the id's hash).
+
+**The lock as built** (§8.6). `pact check --lock` writes
+`deployments/<d>/lock.yaml` beside the deployment; written by hand, or as
+`lock:` inside `deployment.yaml`, it is `serving/a-lock-written-by-hand`. It
+holds the digest of the authored deployment (its packages not merged, its
+lock left out); the digest of every input the revision reads — its cluster
+with the probe's facts, the site profile, each pool's engine and the plugins
+installed into it under the pool's key, the model rows its pools load, the
+artefacts a setting names, its packages, the scorers, stores and transports
+it names, every render-target and substrate record, and the three
+specification files compiled into `pact`; and the compiler's identity. That
+identity is the render crate's version, the resolved deployment's version,
+and each built-in renderer's name and version. **The git commit is not part
+of it**: every commit would make every lock in the repository's fixtures
+stale. A renderer whose output changes says so by its version, and the
+golden files catch one that forgets. An input outside the set may change and
+the lock stays fresh. One that moved, appeared or went is
+`serving/a-stale-lock`, said at the lock, naming the input and both digests;
+the deployment's own text and the compiler are held the same way, and
+`pact compile` and `pact render` refuse a stale revision rather than compile
+it against the head records. That is how "a record edit never changes a
+running revision" holds before the planner of phase 4 exists. A deployment
+with no lock compiles and renders as `"locked": false`. No worked deployment
+is locked; the tests lock copies.
+
+**The renderer contract as built** (§6.3).
+
+- A **render-target record** (`records/render-targets/<t>.yaml`) names the
+  built-in renderer that reads it, the substrate record whose slots it shares
+  (`records/substrates/kubernetes.yaml` holds the pod template four targets
+  write), the objects it writes, its modes in fallback order with what each
+  carries and loses, its co-writers with how each is turned off, its rollout
+  coupling and limits, its **slots**, the launch variables the target
+  supplies, and its **spellings**: how the target spells this catalogue's
+  engines, kinds of work, scorers, levels and apis, keyed by the catalogue's
+  own names. A slot is a list of alternatives, each with a `versions:` range
+  over the target's `build.version`, so a field path that differs by target
+  version is data: KServe's record carries both of its API versions.
+- Every object, slot alternative, co-writer, limit and supplied variable
+  cites where it was read, as `read from <project> <file>:<line>`, or, where
+  no clone holds the interface, `unverified: <what and why>`. A guard test
+  refuses any other form and any absolute path, and prints every
+  `unverified:` entry.
+- A renderer writes only through its record's slots, so it cannot write a
+  path its record does not cite; a guard holds that every slot a renderer
+  uses is listed, and every slot a record lists is written by some render of
+  a worked deployment.
+- **The harness** gives each field to the first target of a set whose mode
+  carries it, renders gateway targets first so the labels they ask for reach
+  the workload pods, tries each target's modes in order and keeps the first
+  with no refusal (listing why each earlier one failed and what the chosen
+  one loses), and then holds every render to one account: each field is
+  consumed by the compiler, read, left `unrendered` with a reason, carried by
+  a thin piece, or refused. A never field left unrendered is refused
+  (`serving/an-unrenderable-required-field`); a field carried by a piece the
+  site's profile does not run, or that the piece's row of
+  `spec/serving-fit.yaml` `carriers:` does not hold, is refused
+  (`serving/a-thin-piece-this-site-does-not-run`); a co-writer whose fields
+  the target writes and that is not turned off is refused
+  (`serving/a-co-writer-left-writing`); a research engine or package refuses
+  every target; a field no target said anything of is completed — refused
+  when never, `unrendered` when best-effort. Every refusal names the fact,
+  what was wanted, what is available and the action, and prints as a
+  diagnostic.
+- `unrendered-allowed: never | best-effort` and **`absent-means:`** are
+  schema attributes; a never field that is optional must say its
+  `absent-means`, or the specification is refused. Where a field's help says
+  nothing of its absence, the value that fails closed was chosen and put to
+  the owner.
+- `observe()` reads target objects back into the observed slice: each unit
+  at its revision, each co-writer `enabled` or `disabled`.
+- A renderer is pure. It never applies anything, never reads the clock, the
+  environment or a file, and never calls a cluster. `pact render --to`
+  writes the objects as files.
+
+**Schema additions.** The two attributes above; `deployment.lock`; on an
+engine record `image`, `ports`, `launch`, `env`, `probes` and `unit-members`;
+on a setting token how it reaches the engine (`into`, `in`, `path`, `unit`,
+`written-as`) and `lossy-below`; `unit.members`; on a device class
+`platform`, `requested-as`, `cores`, `sockets`, `numa-nodes` and
+`instructions`; `cluster.storage`; `probed.machines`; a model part's
+`checkpoint-precision` and `precision.parts`; and the render-target record's
+fields. `spec/serving-fit.yaml` gained `carriers:` (what each thin piece can
+carry), `launch-variables:` (the closed kernel of §4.5, each marked static or
+not) and `references:` (the roots a launch, environment or setting value may
+name). No new field names a vendor or a family.
+
+**Targets built, and not built.** Seven renderers: **Dynamo** (native, and
+staged as one graph per engine family with the walker between them),
+**AIBrix** (native, and staged with the walker carrying what its gateway
+cannot pair), **LWS**, **KServe** (two API versions from one record), the
+**inference gateway** (an InferencePool, the endpoint picker's configuration
+and an HTTPRoute; it renders beside a workload target), **Slurm** (job
+scripts, one launch line per machine, an endpoints file) and **bare metal**
+(service units bound into one failure domain per unit, environment files and
+an endpoints file). §14 asked for Dynamo, AIBrix and bare metal; the others
+cost one module and one record each, and testing the contract against seven
+object models is what showed which parts of it were general. **Ray Serve is
+not built**: no clone holds its interface to cite, and its deployments are
+program code rather than objects a renderer writes. **Managed endpoints are
+not built**: they reach L1 only and need the caller policy of phase 3. No
+renderer offers the sidecar mode.
+
+**Evidence.** Between the draft and the build the clones were partly pruned:
+their history is empty and many files §9 cites are gone (Dynamo's operator
+types, AIBrix's orchestration types, the LWS types file, KServe's v1alpha2
+types, the Gateway API Inference Extension's Go API). Each record was
+re-read against what survives and cites that, line by line: API reference
+pages, the source strings of translated documentation, generated deep-copy
+code, conversion code, validation code and tests. Where §9 and a record
+differ, the record is what was read. Neither Slurm's directives nor the
+service manager's unit lines are in any clone; those slots cite
+`unverified:` and the manual they come from (46 entries in the two
+records; one more, a volume claim, is in the pod template's), and the owner was asked whether manuals count as evidence.
+Findings that §9 did not have: a Dynamo pod template's engine container must
+be named `main`; Dynamo gives a multi-node component's processes their rank
+and leader address but no leader port, and neither LWS nor AIBrix gives a
+port, so the port a leader listens on for its workers is the engine
+record's own (`port:<name>`), not a launch variable a target supplies; a
+worker of a unit that serves from its leader is never probed, or its group
+never becomes ready; AIBrix starts every pod of a role from one template, so
+an engine that starts its leader and workers with different arguments
+cannot be one role there; in the inference gateway, the prefill-to-decode
+hand-off happens inside the decode pod, so pact's walker carries it; and a
+co-writer a target gives no switch for (AIBrix's per-request routing header)
+stays on and is listed as a loss rather than claimed off.
+
+**The edge cases**, rendered on the worked catalogue with the overlay
+`tests/trees/serving-render-edges` (held by
+`the_edge_cases_render_or_refuse_by_name`):
+
+| Case | Renders | Refused, naming |
+|---|---|---|
+| a unit of two kinds of member | AIBrix (a role per member, one gang), bare metal (units bound together) | Dynamo, LWS, KServe (one worker template); Slurm on the worked record (its heterogeneous-job lines are not in it) |
+| one pool on two device classes | every target, one object or role per class | — |
+| two engines in one deployment | AIBrix, LWS, KServe, the gateway, Slurm, bare metal; Dynamo staged, one graph per engine | Dynamo, for an engine its record spells no backend for |
+| an operator pool | LWS, KServe, Slurm, bare metal; AIBrix staged (no role label for the kind) | Dynamo and the gateway, naming the kind |
+| the image family | — | every target: no launch writes a part's number format (Dynamo and KServe also name the kind and the api) |
+| the speech families | AIBrix, LWS, Slurm, bare metal (each reads `stale-at-most: none` on an engine's own in-place cache) | Dynamo and KServe, naming the kind and the api |
+| processors only, at the edge | every target; nothing carried by a piece the edge does not run | — |
+| a package upgraded between revisions | every id, object name and disturbed unit kept; the revision moves | — |
+
+**What integration settled.** Where the slices met, these were decided
+when phase 2 was put together:
+
+- **Places print as files.** The `at` a resolved deployment prints (a
+  node's provenance, a row of the fields table) and the `at` of a refusal
+  is the catalogue-relative file. Line and column stay in the diagnostics,
+  which still point at the line. A line moves when keys are written in
+  another order, and the printed form and its digest must not, so
+  reordering any map or keyed list of a deployment now moves no byte of
+  `pact compile` or `pact render`.
+- **Keyed lists in key order.** The revision's `spec` digest, and the
+  lock's digest of the authored deployment, are taken with every keyed list
+  (a field with `keyed-by:` in the schema) put in the order of its keys.
+  `pact_doc::digest` sorts map keys and keeps list order.
+- **Member edges name members.** A unit edge between two members of one
+  unit has ends of kind `member`, named `<pool>/<member>`, so two such
+  edges of one pool never fold into one node.
+- **Placement and lossiness are printed.** Each assignment group carries
+  its `placement`: the device kind, per node, scale-up, how each substrate
+  asks for it, platform, cores, sockets, NUMA nodes, instructions, and the
+  static launch variables of one member, written as literals. Each setting
+  says whether its value may change an answer (`lossy`).
+- **One account per field in a set of targets.** A workload target starts
+  only the pools whose engine it was given. It says a thin piece carries a
+  field only when the field was given to it or to no target of the set. So
+  `--target dynamo --target lws` never starts a pool twice, and
+  `--target lws --target llm-d` never covers a route field twice.
+- **Text targets read an engine's own cache as the container targets do.**
+  Slurm and bare metal read `keeps.<k>.stale-at-most: none` when the keep
+  is an engine's own in-place cache of a pool they start. A written bound
+  other than `none` is still refused.
+- **A refusal always says what is there.** No refusal is printed with an
+  empty `available`.
+- **The worked catalogue.** token-engine-a and token-engine-b listen on a
+  named port, `coordination`, and their workers reach the leader at
+  `port:coordination`. The port a leader listens on is the engine's own:
+  no target supplies one. Site B runs the profile `site` and has the
+  probe's `probed.yaml`. `chat-pp2` therefore renders on Dynamo, LWS,
+  KServe, Slurm and bare metal. AIBrix refuses it by name, because AIBrix
+  starts every pod of a role from one template and token-engine-a starts
+  its leader and its workers with different arguments. Whether the worked
+  engine should use one launch for every machine is put to the owner.
+- **Catalogue files.** A `.pact` file inside a catalogue folder (one with
+  `catalog.yaml` at its top and no `workspace.yaml`) is read as a
+  catalogue's, with or without a `catalogue` line.
+- **Parts at their own number format.** The memory fit counts a model
+  part's weights at the pool's `precision.parts.<part>`, then
+  `precision.weights`, then the part's `checkpoint-precision`, then the
+  row's. This is the order the answer class and the recompute fit already
+  read.
+- **The registry may name its targets.** `no_target_is_named_outside_its_own_module`
+  lets `crates/pact-render/src/targets/mod.rs` name a target only on its
+  `pub mod` line and in its `renderers()` entry.
+- **Commands and rules.** No command or rule was renamed. Phase 2 added the
+  commands `pact compile`, `pact render` and `pact check --lock`, and these
+  rules: `serving/a-stale-lock`, `serving/a-lock-written-by-hand`,
+  `serving/ports-that-do-not-meet` (V19),
+  `serving/a-platform-the-engine-does-not-run-on`,
+  `serving/two-version-ranges-for-one-build`,
+  `serving/a-launch-variable-outside-the-kernel`,
+  `serving/launch-arithmetic-in-a-record`,
+  `serving/a-deployment-that-cannot-be-resolved`, and for renders
+  `serving/a-target-that-cannot-carry-it`,
+  `serving/an-unrenderable-required-field`,
+  `serving/a-thin-piece-this-site-does-not-run`,
+  `serving/a-co-writer-left-writing`,
+  `serving/a-launch-variable-the-target-does-not-supply`,
+  `serving/a-read-the-mode-does-not-carry`,
+  `serving/a-slot-written-without-its-place` and
+  `serving/a-unit-with-no-machine-to-run-on`. The specification gained
+  `schema/a-never-field-that-says-nothing-when-absent` and
+  `schema/no-such-render-allowance`, and the language gained
+  `lang/a-catalogue-block-in-a-workspace`. Three phase-1 rules now cover
+  more cases. `serving/a-part-the-model-does-not-have` also refuses a
+  `precision.parts` key. `serving/a-capability-reference-that-does-not-read`
+  also refuses a `lossy-below:` that is not `model.<fact>`.
+  `serving/a-name-for-nothing` also refuses a launch reference to nothing
+  declared.
+
+**Deferrals closed and still open.** Closed in phase 2: the "cannot fit" half
+of `on-failure: recompute`; rule 15's added causes (a setting below a model
+fact, a part run narrower than its checkpoint); version ranges that exclude
+a build, and two ranges for one build; the platform part of the capability
+key (§17.9); the checks a launch needs (a variable outside the kernel, a
+reference outside the closed roots, arithmetic in a record); printing a
+catalogue as one `.pact` file and building it back; doc 101's test 16.
+Still open: the Python guards of §17.7 (adapters); R14 and R15; doc 101
+§4.11's round trip through a third-party rendered spec (none is in the
+repository, and a renderer never reads one back); `retire` ops, computed
+from an observed diff in phase 4; applying anything (C5), the walker, the
+engine agent, the controller and the drivers (phase 3); a quantised part on
+any target, since no launch reference writes a precision (put to the owner);
+the fields doc 101 §11 puts with `pact demand`; and the sidecar mode.
+
+**What the review of phase 2 settled** (2026-12-21). A review of the built
+phase found renders that exited 0 while the target would have served its own
+default, or nothing. Each was fixed with a test that fails without the fix;
+what was not fixed is listed as such.
+
+- **A launch field is read only when the launch writes it.** The fields only
+  an engine's launch can carry — each axis of `unit.parallel`, `models`,
+  `runs`, `can-run`, and each run work's `kind` — were counted read by path
+  pattern on every workload target, though nothing written held them: the
+  engine got `serve <model> --devices 4` whatever the layout, and both halves
+  of a prompt/answer split started alike. Launch assembly now records which
+  fields of the pool a filled value came from (`Assembled::wrote`) and why the
+  rest are not written (`Assembled::unwritten`), and every renderer reads a
+  launch field only when it was written; otherwise it is left out, and a
+  never one refused. The data path is new: a reference root `parallel.<axis>`
+  in `spec/serving-fit.yaml` `references:` (the unit's degree on that axis, 1
+  where it does not split on it; a name the engine does not list under
+  `parallel-axes:` is `serving/a-name-for-nothing`), and an engine record's
+  `launch.runs-only.<kind>`, the arguments that make a member run that kind
+  of work and no other (keyed by no listed kind: the same rule). A pool of one
+  kind of work on an engine that lists more is started with them; a pool of
+  several kinds runs the engine's default, which serves every kind. An axis
+  of degree 1 on a member of one device is written by the device count. A
+  pool that loads several models is refused at `models`: a launch names one
+  (`model.name`). The worked engines name their axes, and token-engine-b and
+  the item engine name their kinds.
+- **V19 holds an engine's state.** A hand-on whose payload an engine marks
+  `engine-state: yes`, and whose attributes are not known on both ends, is
+  now refused as `serving/ports-that-do-not-meet` (before, only a known
+  difference was), at the receiving pool's line in the deployment's own
+  file. Keep edges are held too: the store's writers (its `home`, else the
+  pools that hand into it) against the pool that reads it. Still narrower
+  than §7.4: two ports whose fingerprints differ only in the engine, its
+  build or the parallel layout, with every attribute the payload lists known
+  and equal, pass — the attributes are what the receiving engine reads; and
+  a payload that is no engine's state, or a store whose writer is not known,
+  may stay `unknown`.
+- **Names.** Two pools of one deployment, a pool and another pool's part on
+  one device class, two pools of two deployments, or a deployment and a pool
+  that come to one name once made a name a target takes
+  (`<deployment>-<pool>[-<class>]`, lower case, runs of anything but letters
+  and digits made one `-`) are refused by the checker,
+  `serving/two-names-that-render-as-one`, at the one that sorts second. The
+  Writer refuses a second object of an id or a file it already holds,
+  `serving/an-object-written-twice`, so no render overwrites one in silence.
+- **Placement on machines.** Bare metal and the batch scheduler place every
+  process holding its engine's ports on its machine, so two processes that
+  listen on one port never share a machine (or the render is refused, naming
+  the port), and bare metal selects the devices it placed each process on,
+  by the variable the device class names for it (`requested-as.<target>`,
+  through the record's `device-selection` slot). The pod targets place every
+  pod by the labels its class's machines carry (a device class's new
+  `node-labels:`, through the substrate's `pod-node-selector` slot), and a
+  processor class's member asks for its cores; a class nothing keeps apart
+  (no labels, and no device name of its own on the substrate) is refused at
+  `runs-on.devices`.
+- **The gateway.** The InferencePool's endpoint picker is rendered: a
+  Deployment running the picker the record spells, reading its configuration
+  from the ConfigMap mounted as a folder, and the Service the pool names. A
+  route the walker takes through several pools uses the picker's
+  `header-profile-handler`: the walker asks for one stage per call, naming
+  its profile, as llm-d's coordinator does (a handler that ran every stage
+  in one call would land each request on the answering pool, which runs it
+  whole). When a pool's member answers calls on its leader alone, the
+  gateway asks the workload targets for a label on the answering pods
+  (`pact/serves`, `PodLabel::serving`), LWS and Dynamo put it on the leader's
+  template only, and the pool selects by it; KServe and AIBrix, which label
+  every pod of a group alike, refuse such a pool beside the gateway.
+- **Dynamo.** Every engine pod that answers calls runs the Dynamo runtime
+  beside the engine as an init container (`spellings.runtime.sidecar`):
+  Dynamo's sidecar mode, so a worker registers with Dynamo's discovery
+  whatever its own launch is. Every typed component carries the record's
+  runtime version (`runtimeVersionOverride`, canonical `MAJOR.MINOR.PATCH`),
+  which admission requires. A record that names no runtime, or no canonical
+  version, is refused. `DYN_DECODE_FALLBACK` is read as upstream says it:
+  what happens when no prefill worker is available, not a transfer that
+  fails after one was chosen.
+- **KServe.** The service writes the engine's program as the container's
+  `command` (an engine image's new `command:`), so the preset's command,
+  which starts the preset's own engine and would take the launch as extra
+  arguments, is replaced; and the engine's ready probe as the startup probe.
+  An engine that names no program is refused, naming the preset.
+- **AIBrix.** Every pod the gateway is offered carries
+  `model.aibrix.ai/engine`, as the record spells the engine; an engine it does
+  not spell is refused, and a pair the gateway routes on an engine whose
+  pairing needs an annotation no slot writes is refused. The StormService is
+  still written without `spec.selector` or template labels: the types are
+  not in the clone, so whether the CRD requires them is put to the owner, and
+  both modes' `loses` say so.
+- **Substrates.** A render target's `substrate:` that names no record under
+  `records/substrates/` is `serving/a-name-for-nothing`, once, at the line.
+
+Rules added by this review: `serving/two-names-that-render-as-one`,
+`serving/an-object-written-twice`. Rules that cover more:
+`serving/ports-that-do-not-meet` (above), `serving/a-name-for-nothing` (a
+`parallel.` reference, a `runs-only` kind, a `substrate:`),
+`serving/a-unit-with-no-machine-to-run-on` (a port), and
+`serving/a-target-that-cannot-carry-it` (the cases above). Schema fields
+added: `engine-launch.runs-only`, `engine-image.command`,
+`device-class.node-labels`.
+
+**Still recorded as not built** after that review, each deferred to the
+optimiser IR or to the phase that applies and observes (§14):
+
+- **Ops and interfaces on nodes.** No node of the resolved deployment
+  carries an `op` from `spec/kernel.yaml` or interface columns (§7.2); render
+  legality is a record's `carries:` patterns, not §7.3's op-and-interface
+  check. Deferred to the optimiser IR.
+- **The IR version a consumer lists.** `resolved-version` is printed and is
+  part of the compiler's identity; no renderer's `describe()` lists the
+  versions it reads, so none refuses one (§7). Deferred to the first change
+  of that version.
+- **The lock's `needs:`.** The lock records the compiler's identity and
+  digests; it holds no `needs: {schema, walker-ir, reconciler}` minimums
+  (§8.6). Deferred to phase 3, where the walker and reconciler exist.
+- **`shares`, transports and axis edges.** `shares-devices-with` is a row of
+  the fields table, not a `shares` relation on R; a cut edge's transport is
+  the hand-off's unassigned `over:` list, not a choice; an axis edge's
+  cadence is empty and its collective is only in its completion text (§7.6).
+  Deferred to the optimiser IR.
+- **The observed slice.** `observe()` reads back units (revision, role,
+  mode, replicas) and co-writers. It reads no config generation per gateway
+  replica; `drained` is always false, and `generation` is set only by
+  Dynamo, from Kubernetes' `status.observedGeneration`, not PACT's (§6.3,
+  §8.7 rule 3). Deferred to phase 3, where something drains and a
+  generation is written.
+- **The lift test.** `the_resolved_deployment_lifts_back_to_the_merged_spec`
+  lifts the fields table; the typed nodes renderers read (each pool's
+  engine, models, works, layout and settings) are now held to their rows of
+  that table, not lifted themselves, and there is no lower(lift(ir)) half
+  (§15 test 35, narrowed).
+

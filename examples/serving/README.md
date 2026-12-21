@@ -33,6 +33,52 @@ fills its unit, the unit holds its model, the load says what sizes the work,
 and so on. `pact show` prints the merged catalogue as JSON, so you can see
 exactly what each deployment comes to once its packages are laid down.
 
+## Compiling and rendering it
+
+Phase 2 turns a checked deployment into what a target runs. Nothing here
+applies anything or reaches a cluster: `pact` prints, or writes files.
+
+```bash
+pact compile examples/serving/deployments/chat-b-pd
+pact render examples/serving/deployments/chat-b-pd --target dynamo
+pact render examples/serving/deployments/chat-b-pd --target lws --target llm-d --to rendered/chat-b-pd
+pact check --lock examples/serving/deployments/chat-b-pd
+```
+
+`pact compile` checks the catalogue and prints the deployment's resolved
+form as JSON: its packages merged, every capability resolved against the
+engine records, the edges between pools derived, each pool placed on the
+cluster's devices, stable ids, and a fields table with one row for every
+field, each saying where it came from, when it is bound, and whether a
+target may leave it out. Given the catalogue folder, it prints every
+deployment, keyed by name.
+
+`pact render` compiles the deployment and renders it on the targets named.
+A target is a record under `records/render-targets/`, and `--target` takes
+the record's name. The record says which built-in renderer reads it, which
+objects it writes, the place of every field it writes and the line of the
+target's own documentation that place was read from, and how the target
+spells this catalogue's engines, kinds of work and scorers. Each target
+renders in its first mode that works (`native`, then `staged`); `--mode`
+asks for one. The answer is JSON. Per target it gives the mode and what that
+mode loses, the objects and the ops that would apply them, and an account of
+every field: the fields it read, the ones it left `unrendered` and why, the
+ones `carried-by` a piece of `pact` the site runs (the walker, the gateway,
+the engine agent, the controller or the observer), and its refusals. A
+refusal names the fact, what was wanted, what is available, and what to do.
+A field the deployment must never leave to a target's default is read,
+carried, or refused, never left out. The target's own autoscalers and
+planners are listed as turned off. `--to <folder>` writes each object as a
+file, and `render.json` beside them. A gateway target (`llm-d`) renders
+beside a workload target, which starts the engines.
+
+`pact check --lock` writes `deployments/<d>/lock.yaml`. The lock holds the
+digest of every file the revision reads and of the compiler. Once a lock is
+written, `pact check`, `pact compile` and `pact render` refuse the
+deployment when anything it names has changed, until it is locked again.
+No deployment here is locked; a deployment with no lock compiles and renders
+as `"locked": false`.
+
 ## What each file is for
 
 | Path | What it says |
@@ -47,14 +93,23 @@ exactly what each deployment comes to once its packages are laid down.
 | `engines/speak-engine.yaml` | An engine that reads text aloud, streaming the sound. |
 | `clusters/site-a/cluster.yaml` | Site A: machines of eight 80 GB devices, in racks, under the site profile `site`. |
 | `clusters/site-a/probed.yaml` | What a probe read off site A's machines. Written by the probe, never by hand. |
-| `clusters/site-b/cluster.yaml` | Site B: machines of four 48 GB devices, in racks. |
-| `records/profiles/site.yaml` | The exposure of capability site A refuses to run. |
+| `clusters/site-b/cluster.yaml` | Site B: machines of four 48 GB devices, in racks, under the site profile `site`. |
+| `clusters/site-b/probed.yaml` | What a probe read off site B's machines: each machine's address, device class and device count. Written by the probe, never by hand. |
+| `records/profiles/site.yaml` | The pieces of `pact` site A runs, and the exposure of capability it refuses to run. |
 | `records/stores/cluster-kv.yaml` | A conversation cache the deployments of site A share. |
 | `records/scorers/kv-transfer-cost.yaml` | A scorer that picks the member the cache can be handed to most cheaply. |
 | `records/scorers/load.yaml` | A scorer that picks the least loaded member. |
 | `records/scorers/prefix-hit.yaml` | A scorer that picks the member already holding the start of the prompt. |
 | `records/artefacts/compile-cache.yaml` | Captured graphs, and the engine, build, platform and model they were compiled for. |
 | `records/transports/rdma.yaml` | Direct memory access between the machines of site A. |
+| `records/substrates/kubernetes.yaml` | The pod template every target that starts engines in pods writes, each place with where it was read. |
+| `records/render-targets/aibrix.yaml` | AIBrix's StormService: its object, native and staged modes and what each loses, its PodAutoscaler left out and its routing-strategy header listed with its risk, its limits, every field path with the line of AIBrix's documentation it was read from, the launch variables it gives a pod group, and how AIBrix spells this catalogue's work kinds, scorers, scaling shapes and pod labels. |
+| `records/render-targets/bare-metal.yaml` | Machines the site runs itself: one service unit and one environment file per process placed on the probed machines, the ranks of a unit bound together, an endpoints file with the probed addresses, and every line with where it was read (the service manager's lines cite its manual as unverified). |
+| `records/render-targets/dynamo.yaml` | Dynamo's graph deployment: its object, native and staged modes and what each loses, its planner and scaling adapter left off, its limits, every field path with the line of Dynamo's documentation it was read from, and how Dynamo spells this catalogue's engines, kinds of work, scorers and levels. |
+| `records/render-targets/kserve.yaml` | KServe's LLMInferenceService: its object in two API versions chosen by the site's KServe release, its autoscaler left off, every field path with the line of KServe's source it was read from for each version, and how KServe spells this catalogue's container, work kinds, parallel axes, apis and models. |
+| `records/render-targets/llm-d.yaml` | The inference gateway at site A: an InferencePool per pool a request starts at, the endpoint picker's configuration in a ConfigMap, and an HTTPRoute from the site's gateway, every field path with the line of the Gateway API Inference Extension or llm-d documentation it was read from, and how the picker spells this catalogue's scorers, kinds of work, calls and admission. |
+| `records/render-targets/lws.yaml` | LeaderWorkerSet: one group of pods per unit, from a leader and a worker template, recreated together; the launch variables it gives a group's pods; every field path with where it was read. |
+| `records/render-targets/slurm.yaml` | A batch scheduler: one job script per unit with its directives, one rank script with one launch line per machine, the variables the scheduler gives each process, an endpoints file, and every line with where it was read (the scheduler's directives cite its manual as unverified). |
 | `packages/aggregated/` | `aggregated@1`: the prompt read and the answer written on one pool. |
 | `packages/pd-split/` | `pd-split@2`: prompts and answers on separate pools, the cache handed over once a request. |
 | `packages/wide-ep/` | `wide-ep@1`: a pool's experts spread over many devices, kept in one rack. |

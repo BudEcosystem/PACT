@@ -1,0 +1,27 @@
+[package]
+name = "pact-render"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description.workspace = true
+repository.workspace = true
+
+# Renderers (docs/102 §6.3, C4): a resolved deployment written out as the
+# objects one target reads, and the ops that would apply them. Nothing here
+# applies anything, calls a cluster or touches the network. Nothing in
+# `pact-loader` depends on this crate, so no checker rule can read a target.
+
+[dependencies]
+pact-diag = { workspace = true }
+pact-doc = { workspace = true }
+pact-loader = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+
+[dev-dependencies]
+camino = { workspace = true }
+pact-schema = { workspace = true }
+
+[lints]
+workspace = true

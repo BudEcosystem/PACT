@@ -33,6 +33,8 @@
 //! | a pool `precision:` (`weights`, `kv`, `activations`) of fewer `bits:` than the model row's `checkpoint-precision` | `approximate` |
 //! | any token on the path with `lossy: yes` — the work kind, a precision, a parallel axis, a setting the pool writes, a payload or transport a hand-off into the pool uses, a kept store's kind, and the codec a hand-off or kept store is `packed-as` (looked up under `precisions:`) | `approximate` |
 //! | a setting the pool writes at a value its token lists in `lossy-values:` | `approximate` |
+//! | a setting the pool writes below the model fact its token names in `lossy-below: model.<fact>` — fewer sampling steps than the row's `facts.steps` | `approximate` |
+//! | a part run in fewer `bits:` than its checkpoint: `precision.parts.<part>` against the part's `checkpoint-precision`, else the row's, for the work whose `uses-part:` is that part | `approximate` |
 //! | `stale-at-most:` other than `none` (or zero) on a hand-off into the pool, or on a kept store it reads | `approximate` |
 //!
 //! A kept store is read by a pool when a hand-off leaves it for that pool, or
@@ -40,17 +42,23 @@
 //! (`to:`) or moves inside (`within:`) a pool running a work on the path, or
 //! arrives at a kept store such a pool reads.
 //!
+//! A part's own format replaces `precision.weights` for the work that runs
+//! that part: `parts: {denoiser: bf16}` beside `weights: fp8` says the
+//! denoiser's weights are in `bf16`.
+//!
 //! A fact that is not known — a precision with no `bits:`, a model row with no
-//! `checkpoint-precision`, a codec no engine at either end lists — decides
-//! nothing. Where a written claim would otherwise stand, a note says what was
-//! not decided.
+//! `checkpoint-precision`, a codec no engine at either end lists, a model fact
+//! a `lossy-below:` names and the row does not record, a setting value or a
+//! fact that is not a number — decides nothing. Where a written claim would
+//! otherwise stand, a note says what was not decided.
 //!
 //! ## Rules
 //!
 //! | Rule | Fires when |
 //! |---|---|
 //! | `serving/approximate-answers-unmarked` | a written `answers:` claims a better class than the derived one; the message names every cause and the line it is on |
-//! | `serving/a-narrower-precision-unmarked` | the cause is a pool precision of fewer bits than the checkpoint (docs/101 §4.11a). Said instead of the rule above for that cause, so one mistake draws one message |
+//! | `serving/a-narrower-precision-unmarked` | the cause is a pool precision, or a part's precision, of fewer bits than the checkpoint (docs/101 §4.11a). Said instead of the rule above for that cause, so one mistake draws one message |
+//! | `serving/a-part-the-model-does-not-have` | a key of `precision.parts:` names no part of any model the pool loads, so the format written for it decides nothing |
 //! | `serving/a-tuned-range-that-changes-answers` | a `decided:` entry `how: tuned` with `within: [low, high]` over `pools.<pool>.settings.<name>`, where a value in the range is in the setting token's `lossy-values:` (or the token is `lossy: yes`), and some work through that pool would be better than `approximate` at the value written |
 //!
 //! A refusal decided on a baseline record arrives as a note under the same
@@ -64,11 +72,12 @@ use pact_diag::{Diagnostic, Diagnostics, Span};
 use pact_doc::Node;
 
 use super::capability::{self, Lookup, Token};
-use super::{Basis, Catalogue, Origin, Resolved, decide_on, text_of, words};
+use super::{Basis, Catalogue, Merged, Origin, decide_on, text_of, words};
 
 const UNMARKED: &str = "serving/approximate-answers-unmarked";
 const NARROWER: &str = "serving/a-narrower-precision-unmarked";
 const TUNED: &str = "serving/a-tuned-range-that-changes-answers";
+const NO_SUCH_PART: &str = "serving/a-part-the-model-does-not-have";
 
 /// The three number formats a pool may set, in the order they are read.
 const PRECISION_FIELDS: [&str; 3] = ["weights", "kv", "activations"];
@@ -160,6 +169,12 @@ pub enum CauseKind {
     Lossy,
     /// A pool precision of fewer bits than the checkpoint.
     Narrower,
+    /// A setting written below the model fact its token names in
+    /// `lossy-below: model.<fact>` — fewer sampling steps than the row's.
+    BelowModel,
+    /// A part run in fewer bits than its checkpoint
+    /// (`precision.parts.<part>` against `checkpoint-precision`).
+    NarrowerPart,
     /// A `stale-at-most:` other than `none`.
     Stale,
 }
@@ -200,12 +215,12 @@ pub struct Derivation {
 /// The answer class of `work` in `deployment`, derived from the work and the
 /// record tokens on its path. See the module documentation for the facts it
 /// reads.
-pub fn class_of(cat: &Catalogue, deployment: &Resolved, work: &str) -> AnswerClass {
+pub fn class_of(cat: &Catalogue, deployment: &Merged, work: &str) -> AnswerClass {
     derive(cat, deployment, work).class
 }
 
 /// [`class_of`], with the facts behind it.
-pub fn derive(cat: &Catalogue, deployment: &Resolved, work: &str) -> Derivation {
+pub fn derive(cat: &Catalogue, deployment: &Merged, work: &str) -> Derivation {
     let mut walk = Walk {
         cat,
         d: &deployment.node,
@@ -298,6 +313,28 @@ fn record_file(engine: &str) -> String {
     format!("engines/{engine}.yaml")
 }
 
+/// One number format a pool holds something in, as [`Walk::held_in`] reads
+/// it.
+struct Held<'h> {
+    kind: CauseKind,
+    pool: &'h str,
+    /// What the pool does in the format — `holds its weights`, `runs the part
+    /// `denoiser``.
+    what: String,
+    format: &'h str,
+    line: Span,
+    /// The part the work runs, whose own checkpoint is read first.
+    part: Option<&'h str>,
+}
+
+/// One setting a pool writes, as [`Walk::below_model`] reads it.
+struct Written<'w> {
+    pool: &'w str,
+    name: &'w str,
+    value: &'w str,
+    at: Span,
+}
+
 struct Walk<'c, 'a> {
     cat: &'c Catalogue<'a>,
     d: &'c Node,
@@ -379,7 +416,7 @@ impl Walk<'_, '_> {
             };
             self.work_kind(work, &kind, &engine, &work_at);
             self.precision(work, pool, p, &engine);
-            self.settings(pool, p, &engine);
+            self.settings(work, pool, p, &engine);
             self.axes(pool, p, &engine);
             self.arriving(pool, &engine);
         }
@@ -521,92 +558,152 @@ impl Walk<'_, '_> {
             })
     }
 
+    /// The part of its model a work runs, when it says (`uses-part:`).
+    fn part_of(&self, work: &str) -> Option<String> {
+        self.d
+            .get("work")?
+            .get(work)?
+            .get("uses-part")
+            .and_then(text_of)
+    }
+
     fn precision(&mut self, work: &str, pool: &str, p: &Node, engine: &str) {
         let Some(precision) = p.get("precision") else {
             return;
         };
         let models = self.models_of(work, p);
-        let file = record_file(engine);
+        let part = self.part_of(work);
+        // A part's own format replaces `weights` for the work that runs it.
+        let part_format = part
+            .as_deref()
+            .and_then(|name| precision.get("parts")?.get(name))
+            .and_then(text_of);
         for field in PRECISION_FIELDS {
+            if field == "weights" && part_format.is_some() {
+                continue;
+            }
             let Some(format) = precision.get(field).and_then(text_of) else {
                 continue;
             };
             let line = super::span_of(p, &format!("precision.{field}"))
                 .unwrap_or_else(|| precision.span.clone());
-            let token = match capability::lookup(self.cat, engine, "precisions", &format) {
-                Lookup::Listed(t) => t,
-                // Not listed, or no record: the records rules refuse the name. Nothing to decide on.
-                Lookup::NotListed | Lookup::NoRecord => {
-                    self.unknown(
-                        true,
-                        format!("the engine `{engine}` lists no `{format}` under `precisions:`, so how many bits pool `{pool}` holds its {field} in is not known"),
-                        line,
-                        format!("Add `{format}: {{source: <where it is documented>, bits: 8}}` under `precisions:` in {file}, with its real number of bits."),
-                    );
-                    continue;
-                }
+            let held = Held {
+                kind: CauseKind::Narrower,
+                pool,
+                what: format!("holds its {field}"),
+                format: &format,
+                line,
+                part: part.as_deref(),
             };
-            let mut narrower = false;
-            match bits_of(&token) {
-                None => self.unknown(
-                    true,
-                    format!("`{format}` under `precisions:` in {file} says no `bits:`, so whether pool `{pool}` holds its {field} in fewer bits than the checkpoint is not known"),
-                    line.clone(),
-                    format!("Add `bits:` to `{format}` under `precisions:` in {file} — `bits: 8`."),
-                ),
-                Some(bits) => {
-                    for model in &models {
-                        let row = self.cat.model(model);
-                        let Some(checkpoint) = row
-                            .and_then(|r| r.get("checkpoint-precision"))
-                            .and_then(text_of)
-                        else {
-                            if row.is_some() {
-                                self.unknown(
-                                    true,
-                                    format!("the model `{model}` says no `checkpoint-precision`, so whether `{format}` is narrower than its published weights is not known"),
-                                    line.clone(),
-                                    format!("Add `checkpoint-precision: bf16` (the format its weights are published in) to the row `{model}` in catalog.yaml."),
-                                );
-                            }
-                            continue;
-                        };
-                        if checkpoint == format {
-                            continue;
-                        }
-                        let Some(published) = self.format_bits(engine, &checkpoint) else {
-                            self.unknown(
-                                true,
-                                format!("no engine lists `{checkpoint}`, the checkpoint format of `{model}`, with its `bits:`, so whether `{format}` is narrower is not known"),
-                                line.clone(),
-                                format!("Add `{checkpoint}: {{source: <where it is documented>, bits: 16}}` under `precisions:` in {file}, with its real number of bits."),
-                            );
-                            continue;
-                        };
-                        if bits < published {
-                            narrower = true;
-                            self.cause(
-                                CauseKind::Narrower,
-                                AnswerClass::Approximate,
-                                format!("pool `{pool}` holds its {field} in `{format}` ({bits} bits), fewer than the {published} bits of `{checkpoint}`, the format `{model}` is published in"),
-                                line.clone(),
-                                token.basis,
-                            );
-                        }
-                    }
-                }
-            }
-            if !narrower {
-                self.lossy_token(
-                    &token,
-                    format!("pool `{pool}` holds its {field} in `{format}`"),
-                    line,
-                );
-            }
+            self.held_in(&held, &models, engine);
+        }
+        if let (Some(name), Some(format)) = (part.as_deref(), part_format) {
+            let line = super::span_of(p, &format!("precision.parts.{name}"))
+                .unwrap_or_else(|| precision.span.clone());
+            let held = Held {
+                kind: CauseKind::NarrowerPart,
+                pool,
+                what: format!("runs the part `{name}`"),
+                format: &format,
+                line,
+                part: Some(name),
+            };
+            self.held_in(&held, &models, engine);
         }
     }
 
-    fn settings(&mut self, pool: &str, p: &Node, engine: &str) {
+    /// One number format a pool holds something in, against the checkpoint
+    /// of each model it runs: the part's own `checkpoint-precision` when the
+    /// work runs a part that has one, else the row's.
+    fn held_in(&mut self, held: &Held, models: &[String], engine: &str) {
+        let Held {
+            kind,
+            pool,
+            what,
+            format,
+            line,
+            part,
+        } = held;
+        let (format, line) = (*format, line.clone());
+        let file = record_file(engine);
+        let token = match capability::lookup(self.cat, engine, "precisions", format) {
+            Lookup::Listed(t) => t,
+            // Not listed, or no record: the records rules refuse the name. Nothing to decide on.
+            Lookup::NotListed | Lookup::NoRecord => {
+                self.unknown(
+                    true,
+                    format!("the engine `{engine}` lists no `{format}` under `precisions:`, so how many bits pool `{pool}` {what} in is not known"),
+                    line,
+                    format!("Add `{format}: {{source: <where it is documented>, bits: 8}}` under `precisions:` in {file}, with its real number of bits."),
+                );
+                return;
+            }
+        };
+        let mut narrower = false;
+        match bits_of(&token) {
+            None => self.unknown(
+                true,
+                format!("`{format}` under `precisions:` in {file} says no `bits:`, so whether pool `{pool}` {what} in fewer bits than the checkpoint is not known"),
+                line.clone(),
+                format!("Add `bits:` to `{format}` under `precisions:` in {file} — `bits: 8`."),
+            ),
+            Some(bits) => {
+                for model in models {
+                    let Some(row) = self.cat.model(model) else {
+                        continue;
+                    };
+                    let of_part = part.and_then(|name| {
+                        row.get("parts")?
+                            .get(name)?
+                            .get("checkpoint-precision")
+                            .and_then(text_of)
+                    });
+                    let published_in = match (&of_part, part) {
+                        (Some(_), Some(name)) => format!("the part `{name}` of `{model}`"),
+                        _ => format!("`{model}`"),
+                    };
+                    let Some(checkpoint) = of_part
+                        .or_else(|| row.get("checkpoint-precision").and_then(text_of))
+                    else {
+                        self.unknown(
+                            true,
+                            format!("the model `{model}` says no `checkpoint-precision`, so whether `{format}` is narrower than its published weights is not known"),
+                            line.clone(),
+                            format!("Add `checkpoint-precision: bf16` (the format its weights are published in) to the row `{model}` in catalog.yaml."),
+                        );
+                        continue;
+                    };
+                    if checkpoint == format {
+                        continue;
+                    }
+                    let Some(published) = self.format_bits(engine, &checkpoint) else {
+                        self.unknown(
+                            true,
+                            format!("no engine lists `{checkpoint}`, the checkpoint format of {published_in}, with its `bits:`, so whether `{format}` is narrower is not known"),
+                            line.clone(),
+                            format!("Add `{checkpoint}: {{source: <where it is documented>, bits: 16}}` under `precisions:` in {file}, with its real number of bits."),
+                        );
+                        continue;
+                    };
+                    if bits < published {
+                        narrower = true;
+                        self.cause(
+                            *kind,
+                            AnswerClass::Approximate,
+                            format!("pool `{pool}` {what} in `{format}` ({bits} bits), fewer than the {published} bits of `{checkpoint}`, the format {published_in} is published in"),
+                            line.clone(),
+                            token.basis,
+                        );
+                    }
+                }
+            }
+        }
+        if !narrower {
+            self.lossy_token(&token, format!("pool `{pool}` {what} in `{format}`"), line);
+        }
+    }
+
+    fn settings(&mut self, work: &str, pool: &str, p: &Node, engine: &str) {
         let Some(settings) = p.get("settings").and_then(Node::as_map) else {
             return;
         };
@@ -630,6 +727,84 @@ impl Walk<'_, '_> {
                     &token,
                     format!("pool `{pool}` sets `{name}`"),
                     entry.key_span.clone(),
+                );
+            }
+            if let Some(below) = token.node.get("lossy-below").and_then(text_of) {
+                let written = Written {
+                    pool,
+                    name,
+                    value: &value,
+                    at: entry.key_span.clone(),
+                };
+                self.below_model(work, p, &written, &below, &token, &file);
+            }
+        }
+    }
+
+    /// A setting whose token says `lossy-below: model.<fact>`, against that
+    /// fact of each model the work runs: written below it, the work is
+    /// `approximate`. A fact the row does not record, or a value or fact that
+    /// is not a number, decides nothing.
+    fn below_model(
+        &mut self,
+        work: &str,
+        p: &Node,
+        written: &Written,
+        below: &str,
+        token: &Token,
+        file: &str,
+    ) {
+        let Written {
+            pool,
+            name,
+            value,
+            at,
+        } = written;
+        let Some(fact) = below.strip_prefix("model.").filter(|f| !f.is_empty()) else {
+            // The records rules refuse a reference that does not read.
+            return;
+        };
+        let Ok(number) = value.parse::<f64>() else {
+            self.unknown(
+                false,
+                format!("pool `{pool}` sets `{name}` to `{value}`, which is not a number, so whether it falls below the model's `{fact}` ({file} says `lossy-below: {below}`) is not known"),
+                at.clone(),
+                format!("Write `{name}:` as a number — the count the engine reads."),
+            );
+            return;
+        };
+        for model in self.models_of(work, p) {
+            let Some(row) = self.cat.model(&model) else {
+                continue;
+            };
+            let recorded = super::at(row, &format!("facts.{fact}"))
+                .or_else(|| super::at(row, fact))
+                .and_then(text_of);
+            let Some(recorded) = recorded else {
+                self.unknown(
+                    false,
+                    format!("the model `{model}` records no `{fact}`, so whether pool `{pool}`'s `{name}: {value}` falls below it ({file} says `lossy-below: {below}`) is not known"),
+                    at.clone(),
+                    format!("Add `facts: {{{fact}: <the figure its model card gives>}}` to the row `{model}` in catalog.yaml."),
+                );
+                continue;
+            };
+            let Ok(floor) = recorded.parse::<f64>() else {
+                self.unknown(
+                    false,
+                    format!("the model `{model}` records `{fact}: {recorded}`, which is not a number, so whether pool `{pool}`'s `{name}: {value}` falls below it is not known"),
+                    at.clone(),
+                    format!("Write `{fact}:` in the row `{model}` in catalog.yaml as a number."),
+                );
+                continue;
+            };
+            if number < floor {
+                self.cause(
+                    CauseKind::BelowModel,
+                    AnswerClass::Approximate,
+                    format!("pool `{pool}` sets `{name}` to `{value}`, below the `{fact}: {recorded}` the model `{model}` records, and {file} says `{name}` changes answers below it (`lossy-below: {below}`)"),
+                    at.clone(),
+                    token.basis,
                 );
             }
         }
@@ -840,10 +1015,76 @@ impl Walk<'_, '_> {
 }
 
 /// Every rule of this module, over one merged catalogue.
-pub fn check(cat: &Catalogue, resolved: &[Resolved], diags: &mut Diagnostics) {
+pub fn check(cat: &Catalogue, resolved: &[Merged], diags: &mut Diagnostics) {
     for deployment in resolved {
         claims(cat, deployment, diags);
         tuned_ranges(cat, deployment, diags);
+        part_precisions(cat, deployment, diags);
+    }
+}
+
+/// Whether a cause is a number format narrower than the checkpoint, reported
+/// under its own rule.
+fn narrower(kind: CauseKind) -> bool {
+    matches!(kind, CauseKind::Narrower | CauseKind::NarrowerPart)
+}
+
+/// A key of `precision.parts:` that names no part of any model the pool
+/// loads: the format written for it would decide nothing, in silence.
+fn part_precisions(cat: &Catalogue, deployment: &Merged, diags: &mut Diagnostics) {
+    let Some(pools) = deployment.node.get("pools").and_then(Node::as_map) else {
+        return;
+    };
+    for (pool, entry) in pools {
+        let Some(parts) = entry
+            .node
+            .get("precision")
+            .and_then(|p| p.get("parts"))
+            .and_then(Node::as_map)
+        else {
+            continue;
+        };
+        let rows: Vec<(String, &Node)> = words(entry.node.get("models"))
+            .into_iter()
+            .filter_map(|m| cat.model(&m).map(|row| (m, row)))
+            .collect();
+        // A pool that names no model row this catalogue holds is left to the
+        // rules about its models.
+        if rows.is_empty() {
+            continue;
+        }
+        let known: BTreeSet<String> = rows
+            .iter()
+            .flat_map(|(_, row)| {
+                row.get("parts")
+                    .and_then(Node::as_map)
+                    .map(|m| m.keys().cloned().collect::<Vec<_>>())
+                    .unwrap_or_default()
+            })
+            .collect();
+        for (part, written) in parts {
+            if known.contains(part) {
+                continue;
+            }
+            let models: Vec<String> = rows.iter().map(|(m, _)| format!("`{m}`")).collect();
+            let fix = match known.iter().next() {
+                Some(first) => format!(
+                    "Write the format under one of the parts the model has — `{first}: {}` — or delete the line.",
+                    text_of(&written.node).unwrap_or_else(|| "bf16".to_string())
+                ),
+                None => "Delete the line: the model is served whole, so `precision.weights:` is its format.".to_string(),
+            };
+            diags.push(Diagnostic::error(
+                NO_SUCH_PART,
+                written.key_span.clone(),
+                format!(
+                    "Pool `{pool}` in the deployment `{}` writes a number format for the part `{part}`, and no model it loads ({}) has a part of that name, so the format decides nothing.",
+                    deployment.name,
+                    models.join(", ")
+                ),
+                fix,
+            ));
+        }
     }
 }
 
@@ -864,7 +1105,7 @@ fn basis_of<'a>(causes: impl IntoIterator<Item = &'a Cause>) -> Basis {
 }
 
 /// Rules 1 and 2: each written `answers:` against the derived class.
-fn claims(cat: &Catalogue, deployment: &Resolved, diags: &mut Diagnostics) {
+fn claims(cat: &Catalogue, deployment: &Merged, diags: &mut Diagnostics) {
     let Some(work) = deployment.node.get("work").and_then(Node::as_map) else {
         return;
     };
@@ -907,7 +1148,12 @@ fn claims(cat: &Catalogue, deployment: &Resolved, diags: &mut Diagnostics) {
             .iter()
             .filter(|c| claimed.is_better_than(c.class))
             .collect();
-        for c in worse.iter().filter(|c| c.kind == CauseKind::Narrower) {
+        for c in worse.iter().filter(|c| narrower(c.kind)) {
+            let run_as = if c.kind == CauseKind::NarrowerPart {
+                "run the part in its checkpoint's own format"
+            } else {
+                "run the pool in the checkpoint's own format"
+            };
             diags.push(decide_on(
                 c.basis,
                 Diagnostic::error(
@@ -918,16 +1164,13 @@ fn claims(cat: &Catalogue, deployment: &Resolved, diags: &mut Diagnostics) {
                         deployment.name, c.says
                     ),
                     format!(
-                        "Write `answers: approximate` on `{name}` — or delete the `answers:` line and let the checker work it out — or run the pool in the checkpoint's own format."
+                        "Write `answers: approximate` on `{name}` — or delete the `answers:` line and let the checker work it out — or {run_as}."
                     ),
                 )
                 .with_related(c.at.clone(), "the number format"),
             ));
         }
-        let rest: Vec<&&Cause> = worse
-            .iter()
-            .filter(|c| c.kind != CauseKind::Narrower)
-            .collect();
+        let rest: Vec<&&Cause> = worse.iter().filter(|c| !narrower(c.kind)).collect();
         if rest.is_empty() {
             continue;
         }
@@ -984,7 +1227,7 @@ fn setting_path<'p>(d: &Node, path: &'p str) -> Option<(String, &'p str)> {
 }
 
 /// Rule 3: a tuned range that reaches a value that changes answers.
-fn tuned_ranges(cat: &Catalogue, deployment: &Resolved, diags: &mut Diagnostics) {
+fn tuned_ranges(cat: &Catalogue, deployment: &Merged, diags: &mut Diagnostics) {
     let d = &deployment.node;
     let Some(decided) = d.get("decided").and_then(Node::as_map) else {
         return;

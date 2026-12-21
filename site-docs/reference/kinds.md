@@ -1,11 +1,11 @@
-# The 150 kinds
+# The 167 kinds
 
 Generated from `spec/schema.yaml`. Every kind, what it is for, and how
 many fields it has. You do not need to learn these — `pact check` names the
 right one when you need it.
 
 
-**150 kinds.** A kind is a *shape a document can take*, not a file you must
+**167 kinds.** A kind is a *shape a document can take*, not a file you must
 write: most workspaces use a dozen.
 
 
@@ -135,22 +135,22 @@ These kinds are written only in a host's catalogue — the folder with `catalog.
 
 | Kind | Fields | Core fields |
 |---|---:|---|
-| `model-part` | 3 | — |
+| `model-part` | 4 | — |
 | `quantities` | 16 | — |
 | `quantity-prices` | 16 | — |
 | `quantity-counts` | 16 | — |
 | `quantity-rates` | 16 | — |
 | `distribution` | 5 | — |
-| `deployment` | 13 | — |
+| `deployment` | 14 | — |
 | `package-use` | 4 | — |
 | `work` | 6 | — |
 | `pool` | 11 | — |
-| `unit` | 7 | — |
+| `unit` | 8 | — |
 | `unit-mode` | 1 | — |
 | `placement` | 6 | — |
 | `device-request` | 5 | — |
 | `keep-together` | 2 | — |
-| `pool-precision` | 3 | — |
+| `pool-precision` | 4 | — |
 | `pool-memory` | 1 | — |
 | `speaks` | 3 | — |
 | `kept` | 11 | — |
@@ -174,7 +174,7 @@ These kinds are written only in a host's catalogue — the folder with `catalog.
 | `arrivals` | 4 | — |
 | `request-shape` | 3 | — |
 | `turns` | 2 | — |
-| `engine` | 19 | — |
+| `engine` | 25 | — |
 | `build` | 2 | — |
 | `token` | 7 | — |
 | `work-kind-token` | 14 | — |
@@ -182,21 +182,21 @@ These kinds are written only in a host's catalogue — the folder with `catalog.
 | `payload-token` | 9 | — |
 | `keep-token` | 9 | — |
 | `precision-token` | 8 | — |
-| `setting-token` | 11 | — |
+| `setting-token` | 17 | — |
 | `protocol-entry` | 6 | — |
 | `parsers` | 2 | — |
 | `engine-memory` | 1 | — |
 | `memory-term` | 4 | — |
 | `token-need` | 3 | — |
 | `version-range` | 4 | — |
-| `cluster` | 9 | — |
-| `device-class` | 6 | — |
+| `cluster` | 10 | — |
+| `device-class` | 13 | — |
 | `level` | 1 | — |
 | `link-class` | 3 | — |
-| `probed` | 2 | — |
+| `probed` | 3 | — |
 | `records` | 9 | — |
-| `record` | 9 | — |
-| `record-tokens` | 8 | — |
+| `record` | 21 | — |
+| `record-tokens` | 9 | — |
 | `compiled-for` | 4 | — |
 | `package` | 10 | — |
 | `fill-in` | 3 | — |
@@ -212,6 +212,23 @@ These kinds are written only in a host's catalogue — the folder with `catalog.
 | `pays-when` | 2 | — |
 | `rewrite` | 2 | — |
 | `measurement` | 7 | — |
+| `revision-lock` | 5 | — |
+| `unit-member` | 4 | — |
+| `engine-image` | 3 | — |
+| `engine-port` | 3 | — |
+| `engine-launch` | 6 | — |
+| `engine-probes` | 2 | — |
+| `probe` | 2 | — |
+| `member-token` | 8 | — |
+| `storage` | 3 | — |
+| `platform-use` | 2 | — |
+| `probed-machine` | 3 | — |
+| `target-object` | 3 | — |
+| `render-mode` | 2 | — |
+| `co-writer` | 5 | — |
+| `render-limit` | 3 | — |
+| `target-slot` | 4 | — |
+| `supplied-variable` | 2 | — |
 
 ## How to read a kind
 

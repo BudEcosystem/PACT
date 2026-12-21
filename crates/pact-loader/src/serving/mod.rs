@@ -46,10 +46,13 @@ pub mod answers;
 pub mod capability;
 pub mod edges;
 pub mod fit;
+pub mod launch;
 pub mod load;
+pub mod lock;
 pub mod packages;
 pub mod records;
 pub mod resolve;
+pub mod resolved;
 pub mod route;
 pub mod rows;
 pub mod time;
@@ -60,6 +63,108 @@ use std::collections::BTreeMap;
 use pact_diag::{Diagnostic, Diagnostics, Severity, Span};
 use pact_doc::{Map, Node, Value};
 use pact_schema::{Schema, Ty};
+
+/// A host's catalogue, loaded and checked: what [`checked`] returns.
+///
+/// `authored` is the catalogue as its files say it, with the files named
+/// after a kind read as entries and nothing merged — what the revision lock
+/// digests a deployment from. `merged` is the same catalogue with every
+/// deployment merged with the packages it `uses:` — what the schema, the
+/// serving rules, the resolved deployment and every renderer read. `schema`
+/// is the specification in host mode, knowing the catalogue's own models.
+/// `diags` holds every problem, sorted.
+#[derive(Debug)]
+pub struct Checked {
+    /// The folder the catalogue was loaded from, as it was named.
+    pub root: camino::Utf8PathBuf,
+    pub authored: Node,
+    pub merged: Node,
+    pub schema: Schema,
+    pub diags: Diagnostics,
+}
+
+impl Checked {
+    /// The view the serving rules and the compiler read.
+    pub fn catalogue(&self) -> Catalogue<'_> {
+        Catalogue::new(&self.merged, &self.schema)
+    }
+}
+
+/// Load the catalogue at `root` and check it: the library half of
+/// `pact check <catalogue>`, so the compiler and the renderers' tests load a
+/// catalogue exactly as the command line does.
+///
+/// `schema` is the specification, read and found sound by the caller;
+/// `builtin_models` is the text of the model catalogue PACT ships
+/// (`models/catalog.yaml`), whose ids a deployment may also name. Nothing here
+/// touches anything but the files under `root`.
+pub fn checked(root: &camino::Utf8Path, schema: &Schema, builtin_models: &str) -> Checked {
+    let mut diags = Diagnostics::new();
+    let node = crate::Loader::new(root).load(root, &mut diags);
+    diags.sort();
+    let node = node.unwrap_or_else(|| Node::null(Span::whole_file(root.join("catalog.yaml"))));
+    check_loaded(root, node, diags, schema, builtin_models)
+}
+
+/// [`checked`], for a catalogue already loaded into `node` with the problems
+/// loading found in `diags`.
+///
+/// In order: the files named after a kind inside its collections are given
+/// back their names (that is `authored`); every deployment that `uses:`
+/// packages is merged with them, before the schema sees anything (as
+/// `based-on:` is for a workspace); the schema holds the whole catalogue in
+/// host mode, the one place a `host-only:` line may be written; the rows'
+/// figures are read; and the serving rules run over the merged deployments.
+pub fn check_loaded(
+    root: &camino::Utf8Path,
+    mut node: Node,
+    mut diags: Diagnostics,
+    schema: &Schema,
+    builtin_models: &str,
+) -> Checked {
+    crate::kindfiles::read_as_catalogue_entries(&mut node, schema);
+    let authored = node.clone();
+    resolve::merge_all(&mut node, schema, &mut diags);
+    let schema = schema
+        .clone()
+        .knowing("models", models_known(&node, builtin_models))
+        .hosting();
+    if schema.group("catalog").is_some() {
+        schema.validate(&node, "catalog", &mut diags);
+    }
+    crate::hardware::check_catalogue(&node, &mut diags);
+    check(&node, &schema, &mut diags);
+    diags.sort();
+    Checked {
+        root: root.to_path_buf(),
+        authored,
+        merged: node,
+        schema,
+        diags,
+    }
+}
+
+/// The `pact:models` namespace of a host's catalogue: the ids and aliases of
+/// the model catalogue PACT ships (`builtin_models`, its text), and the
+/// catalogue's own rows.
+pub fn models_known(root: &Node, builtin_models: &str) -> pact_schema::Known {
+    fn ids(rows: Option<&Map>, into: &mut std::collections::BTreeSet<String>) {
+        for (name, entry) in rows.into_iter().flatten() {
+            into.insert(name.clone());
+            into.extend(words(entry.node.get("also-known-as")));
+        }
+    }
+    let mut names = std::collections::BTreeSet::new();
+    if let Ok(doc) = pact_doc::parse_yaml(builtin_models, camino::Utf8Path::new("models/catalog.yaml")) {
+        ids(doc.get("models").and_then(Node::as_map), &mut names);
+    }
+    ids(root.get("models").and_then(Node::as_map), &mut names);
+    pact_schema::Known {
+        label: "the model catalogue".to_string(),
+        add: "add a `{}:` row under `models:` in this catalogue's `catalog.yaml`".to_string(),
+        names,
+    }
+}
 
 /// A read-only view of a host's catalogue, after [`resolve::merge_all`].
 ///
@@ -170,14 +275,14 @@ pub enum Origin {
 /// wrote (dotted, as [`at`] reads it) to where it came from; a path missing
 /// from it was written by the deployment itself.
 #[derive(Debug, Clone)]
-pub struct Resolved {
+pub struct Merged {
     pub name: String,
     pub node: Node,
     pub origin: BTreeMap<String, Origin>,
     pub is_fixture: bool,
 }
 
-impl Resolved {
+impl Merged {
     /// Where the line at `path` came from.
     pub fn origin_of(&self, path: &str) -> Origin {
         self.origin.get(path).cloned().unwrap_or(Origin::Deployment)
@@ -346,6 +451,9 @@ pub fn check(root: &Node, schema: &Schema, diags: &mut Diagnostics) {
     fit::check(&cat, &resolved, &mut said);
     answers::check(&cat, &resolved, &mut said);
     packages::check(&cat, &resolved, &mut said);
+    resolved::check(&cat, &resolved, &mut said);
+    lock::check(&cat, &resolved, &mut said);
+    launch::check(&cat, &resolved, &mut said);
     once(&said, diags);
     unresolved_uses_say_nothing_missing(&cat, diags);
 }

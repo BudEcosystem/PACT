@@ -1,0 +1,207 @@
+"deployment": "chat-b-pd"
+"target": "aibrix"
+"mode": "native"
+"why-not": []
+"loses":
+  - "a caller's `routing-strategy` header can replace the strategy for its own request: the switch that pins it is not written (co-writer strategy-header)"
+  - "no `spec.selector` and no RoleSet template labels are written: the StormService types are not in the clone this record was read from (its api/orchestration/v1alpha1 is empty), so whether the CRD requires them is unread (owner question); a site whose CRD does must add them before it applies"
+  - "the gateway runs a prefill and decode step only under its `pd` strategy, which each request selects by the `routing-strategy` header (or a model config annotation whose key no surviving file shows): the caller, or a walker in front, sets it"
+"refusals": []
+"carried-by":
+  - "changes.rebalance-pools by the engine-agent"
+  - "changes.replace-role by the engine-agent"
+  - "hand-offs.reload by the walker"
+  - "keeps.conversations.kept-apart-by by the gateway"
+  - "promises by the observer"
+  - "replicas.devices-at-most by the controller"
+  - "replicas.pools.readers.at-most by the controller"
+  - "replicas.pools.readers.follows by the controller"
+  - "replicas.pools.writers.at-most by the controller"
+  - "replicas.pools.writers.follows by the controller"
+  - "replicas.ratio by the controller"
+  - "route.admits by the gateway"
+  - "route.when-the-picker-is-down by the gateway"
+"unrendered":
+  - "hand-offs.kv.every"
+  - "hand-offs.kv.how"
+  - "hand-offs.kv.over"
+  - "keeps.conversations.forgets.after"
+  - "keeps.conversations.forgets.by"
+  - "keeps.conversations.found-by"
+  - "keeps.conversations.home"
+  - "keeps.conversations.kind"
+  - "keeps.conversations.shared-as"
+  - "keeps.conversations.tiers.device.medium"
+  - "keeps.conversations.tiers.device.scope"
+  - "keeps.conversations.tiers.host.holds"
+  - "keeps.conversations.tiers.host.medium"
+  - "keeps.conversations.tiers.host.scope"
+  - "keeps.conversations.tiers.nvme.holds"
+  - "keeps.conversations.tiers.nvme.medium"
+  - "keeps.conversations.tiers.nvme.scope"
+  - "keeps.conversations.tiers.remote.medium"
+  - "keeps.conversations.tiers.remote.scope"
+  - "keeps.conversations.tiers.remote.store"
+  - "route.chooses-by.kv-transfer-cost"
+  - "route.chooses-by.load"
+  - "route.chooses-by.prefix-hit"
+"disabled-co-writers":
+  - "pod-autoscaler: omitted"
+"ops":
+  - "build chat-b-pd#aibrix/StormService/chat-b-pd"
+  - "verify chat-b-pd#aibrix/StormService/chat-b-pd"
+---
+"apiVersion": "orchestration.aibrix.ai/v1alpha1"
+"kind": "StormService"
+"metadata":
+  "name": "chat-b-pd"
+"spec":
+  "mode": "Pooled"
+  "replicas": 1
+  "updateStrategy":
+    "type": "InPlaceUpdate"
+  "template":
+    "spec":
+      "roles":
+        - "name": "prefill"
+          "replicas": 1
+          "podGroupSize": 1
+          "template":
+            "metadata":
+              "labels":
+                "pact/deployment": "chat-b-pd"
+                "pact/pool": "readers"
+                "pact/revision": "<revision>"
+                "pact/unit": "6ecdb7497613"
+                "role-name": "prefill"
+                "model.aibrix.ai/name": "chat-model-b"
+                "model.aibrix.ai/port": "8000"
+                "model.aibrix.ai/metric-port": "9400"
+                "model.aibrix.ai/engine": "vllm"
+            "spec":
+              "containers":
+                - "name": "engine"
+                  "image": "registry.example/token-engine-b:2.1"
+                  "args":
+                    - "serve"
+                    - "chat-model-b"
+                    - "--port"
+                    - "8000"
+                    - "--devices"
+                    - "2"
+                    - "--tp"
+                    - "2"
+                    - "--dp"
+                    - "1"
+                    - "--ep"
+                    - "1"
+                    - "--role"
+                    - "prefill"
+                  "env":
+                    - "name": "ENGINE_METRICS_PORT"
+                      "value": "9400"
+                  "ports":
+                    - "name": "api"
+                      "containerPort": 8000
+                    - "name": "coordination"
+                      "containerPort": 29500
+                    - "name": "hand-off"
+                      "containerPort": 8100
+                    - "name": "metrics"
+                      "containerPort": 9400
+                  "resources":
+                    "limits":
+                      "example.com/accelerator": "2"
+                  "livenessProbe":
+                    "httpGet":
+                      "path": "/alive"
+                      "port": "api"
+                  "readinessProbe":
+                    "httpGet":
+                      "path": "/ready"
+                      "port": "api"
+                  "volumeMounts":
+                    - "name": "caches"
+                      "mountPath": "/mnt/caches"
+                    - "name": "models"
+                      "mountPath": "/mnt/models"
+              "nodeSelector":
+                "example.com/device-class": "gpu-80g"
+              "volumes":
+                - "name": "caches"
+                  "persistentVolumeClaim":
+                    "claimName": "compile-caches"
+                - "name": "models"
+                  "hostPath":
+                    "path": "/mnt/models"
+        - "name": "decode"
+          "replicas": 1
+          "podGroupSize": 1
+          "template":
+            "metadata":
+              "labels":
+                "pact/deployment": "chat-b-pd"
+                "pact/pool": "writers"
+                "pact/revision": "<revision>"
+                "pact/unit": "cec85ea41e32"
+                "role-name": "decode"
+                "model.aibrix.ai/name": "chat-model-b"
+                "model.aibrix.ai/port": "8000"
+                "model.aibrix.ai/metric-port": "9400"
+                "model.aibrix.ai/engine": "vllm"
+            "spec":
+              "containers":
+                - "name": "engine"
+                  "image": "registry.example/token-engine-b:2.1"
+                  "args":
+                    - "serve"
+                    - "chat-model-b"
+                    - "--port"
+                    - "8000"
+                    - "--devices"
+                    - "2"
+                    - "--tp"
+                    - "2"
+                    - "--dp"
+                    - "1"
+                    - "--ep"
+                    - "1"
+                    - "--role"
+                    - "decode"
+                  "env":
+                    - "name": "ENGINE_METRICS_PORT"
+                      "value": "9400"
+                  "ports":
+                    - "name": "api"
+                      "containerPort": 8000
+                    - "name": "coordination"
+                      "containerPort": 29500
+                    - "name": "hand-off"
+                      "containerPort": 8100
+                    - "name": "metrics"
+                      "containerPort": 9400
+                  "resources":
+                    "limits":
+                      "example.com/accelerator": "2"
+                  "livenessProbe":
+                    "httpGet":
+                      "path": "/alive"
+                      "port": "api"
+                  "readinessProbe":
+                    "httpGet":
+                      "path": "/ready"
+                      "port": "api"
+                  "volumeMounts":
+                    - "name": "caches"
+                      "mountPath": "/mnt/caches"
+                    - "name": "models"
+                      "mountPath": "/mnt/models"
+              "nodeSelector":
+                "example.com/device-class": "gpu-80g"
+              "volumes":
+                - "name": "caches"
+                  "persistentVolumeClaim":
+                    "claimName": "compile-caches"
+                - "name": "models"
+                  "hostPath":
+                    "path": "/mnt/models"

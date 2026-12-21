@@ -1,0 +1,42 @@
+description: An engine that draws pictures in three stages. It keeps no growing cache.
+kind: released
+build: {version: "1.0"}
+record-basis: exact
+work-kinds:
+  encode-prompt:
+    source: the engine's manual, pipeline stages
+    counted-in: tokens
+  denoise:
+    source: the engine's manual, pipeline stages
+    counted-in: steps
+    streams: nothing
+  decode-image:
+    source: the engine's manual, pipeline stages
+    counted-in: items
+    streams: nothing
+payloads:
+  latents:
+    source: the engine's manual, handing a picture between stages
+transports:
+  tcp: {source: "the engine's manual, remote stages"}
+precisions:
+  bf16:
+    source: the engine's manual, number formats
+    bits: 16
+  fp8:
+    source: the engine's manual, number formats
+    bits: 8
+settings:
+  sampling.steps:
+    source: the engine's manual, how many times a picture is refined
+    name: --steps
+    bound-at: request
+    lossy-below: model.steps
+metrics:
+  queue-depth: requests_waiting
+memory:
+  terms:
+    context:
+      source: the engine's manual, working space for one picture
+      amount: 3 GB
+      per: unit

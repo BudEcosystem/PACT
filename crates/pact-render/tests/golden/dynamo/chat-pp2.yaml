@@ -1,0 +1,189 @@
+"target": "dynamo"
+"mode": "native"
+"why-not": []
+"loses":
+  - "A multi-node component is replaced, never rolled; Dynamo rolls only single-node components outside Grove."
+  - "Dynamo's KV router weighs prefix overlap, load and decode blocks by its own cost model; the weights a deployment gives its choosers are not passed to it."
+"refusals": []
+"carried-by":
+  - "path": "promises.first-reply-within"
+    "by": "observer"
+  - "path": "promises.per-word-under"
+    "by": "observer"
+  - "path": "promises.statistic"
+    "by": "observer"
+  - "path": "replicas.devices-at-most"
+    "by": "controller"
+  - "path": "replicas.pools.stages.at-most"
+    "by": "controller"
+  - "path": "replicas.pools.stages.follows"
+    "by": "controller"
+"unrendered":
+  - "pools.stages.memory.device-fraction"
+"disabled-co-writers":
+  - "name": "planner"
+    "how": "omitted"
+  - "name": "scaling-adapter"
+    "how": "omitted"
+"ops":
+  - "id": "chat-pp2#dynamo/DynamoGraphDeployment/chat-pp2@build"
+    "phase": "build"
+    "disturbs":
+      - "chat-pp2#pool/stages/unit"
+    "condition": null
+  - "id": "chat-pp2#dynamo/DynamoGraphDeployment/chat-pp2@verify"
+    "phase": "verify"
+    "disturbs": []
+    "condition":
+      "path": "status.state"
+      "value": "successful"
+---
+"apiVersion": "nvidia.com/v1beta1"
+"kind": "DynamoGraphDeployment"
+"metadata":
+  "name": "chat-pp2"
+  "annotations":
+    "pact/mode": "native"
+    "pact/revision": "<revision>"
+    "nvidia.com/grove-update-strategy": "RollingRecreate"
+"spec":
+  "backendFramework": "sglang"
+  "components":
+    - "name": "frontend"
+      "type": "frontend"
+      "replicas": 1
+      "runtimeVersionOverride": "1.7.0"
+      "podTemplate":
+        "metadata":
+          "labels":
+            "pact/deployment": "chat-pp2"
+            "pact/revision": "<revision>"
+        "spec":
+          "containers":
+            - "name": "main"
+              "image": "nvcr.io/nvidia/ai-dynamo/dynamo-frontend:1.7.0"
+              "env":
+                - "name": "DYN_ACTIVE_DECODE_BLOCKS_THRESHOLD"
+                  "value": "0.9"
+                - "name": "DYN_ROUTER_MODE"
+                  "value": "kv"
+    - "name": "stages"
+      "type": "worker"
+      "replicas": 1
+      "runtimeVersionOverride": "1.7.0"
+      "multinode":
+        "nodeCount": 2
+      "roles":
+        - "name": "leader"
+          "replicas": 1
+          "podTemplate":
+            "metadata":
+              "labels":
+                "pact/deployment": "chat-pp2"
+                "pact/pool": "stages"
+                "pact/revision": "<revision>"
+                "pact/unit": "88016b203707"
+            "spec":
+              "containers":
+                - "name": "main"
+                  "image": "registry.example/token-engine-a:1.4"
+                  "args":
+                    - "serve"
+                    - "chat-model-c"
+                    - "--port"
+                    - "8000"
+                    - "--devices"
+                    - "4"
+                    - "--tp"
+                    - "4"
+                    - "--pp"
+                    - "2"
+                  "env":
+                    - "name": "ENGINE_METRICS_PORT"
+                      "value": "9400"
+                  "ports":
+                    - "name": "api"
+                      "containerPort": 8000
+                    - "name": "coordination"
+                      "containerPort": 29500
+                    - "name": "metrics"
+                      "containerPort": 9400
+                  "resources":
+                    "limits":
+                      "example.com/accelerator": "4"
+                  "livenessProbe":
+                    "httpGet":
+                      "path": "/alive"
+                      "port": "api"
+                  "readinessProbe":
+                    "httpGet":
+                      "path": "/ready"
+                      "port": "api"
+                  "volumeMounts":
+                    - "name": "models"
+                      "mountPath": "/mnt/models"
+              "nodeSelector":
+                "example.com/device-class": "gpu-48g"
+              "volumes":
+                - "name": "models"
+                  "hostPath":
+                    "path": "/mnt/models"
+              "initContainers":
+                - "name": "runtime"
+                  "image": "nvcr.io/nvidia/ai-dynamo/dynamo-runtime:1.7.0"
+                  "restartPolicy": "Always"
+        - "name": "worker"
+          "replicas": 1
+          "podTemplate":
+            "metadata":
+              "labels":
+                "pact/deployment": "chat-pp2"
+                "pact/pool": "stages"
+                "pact/revision": "<revision>"
+                "pact/unit": "88016b203707"
+            "spec":
+              "containers":
+                - "name": "main"
+                  "image": "registry.example/token-engine-a:1.4"
+                  "args":
+                    - "serve"
+                    - "chat-model-c"
+                    - "--headless"
+                    - "--node-rank"
+                    - "$(DYNAMO_RANK)"
+                    - "--nodes"
+                    - "2"
+                    - "--leader"
+                    - "$(DYNAMO_LEADER_ADDRESS)"
+                    - "--leader-port"
+                    - "29500"
+                    - "--tp"
+                    - "4"
+                    - "--pp"
+                    - "2"
+                  "env":
+                    - "name": "ENGINE_METRICS_PORT"
+                      "value": "9400"
+                  "ports":
+                    - "name": "api"
+                      "containerPort": 8000
+                    - "name": "coordination"
+                      "containerPort": 29500
+                    - "name": "metrics"
+                      "containerPort": 9400
+                  "resources":
+                    "limits":
+                      "example.com/accelerator": "4"
+                  "volumeMounts":
+                    - "name": "models"
+                      "mountPath": "/mnt/models"
+              "nodeSelector":
+                "example.com/device-class": "gpu-48g"
+              "volumes":
+                - "name": "models"
+                  "hostPath":
+                    "path": "/mnt/models"
+      "topologyConstraint":
+        "packDomain": "rack"
+  "topologyConstraint":
+    "clusterTopologyName": "site-b"

@@ -1,0 +1,19 @@
+"apiVersion": "inference.networking.k8s.io/v1"
+"kind": "InferencePool"
+"metadata":
+  "name": "chat-b-pd-readers"
+  "labels":
+    "pact/deployment": "chat-b-pd"
+    "pact/revision": "<revision>"
+"spec":
+  "selector":
+    "matchLabels":
+      "pact/deployment": "chat-b-pd"
+  "targetPorts":
+    - "number": 8000
+  "appProtocol": "http"
+  "endpointPickerRef":
+    "name": "chat-b-pd-readers-epp"
+    "port":
+      "number": 9002
+    "failureMode": "FailClose"

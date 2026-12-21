@@ -55,12 +55,17 @@ const WORDS: [&str; 11] = [
 
 /// Engines, orchestrators, connectors and vendors, matched as whole words
 /// ignoring case: the owner's decision that the schema's vocabulary and the
-/// serving diagnostics name no vendor product or company. The same list as
-/// `no_checker_branches_on_an_engine_name.rs`, which reads the checker.
-const NAMES: [&str; 25] = [
+/// serving diagnostics name no vendor product or company. The engine and
+/// vendor names of `no_checker_branches_on_an_engine_name.rs` (`NAMES`), and
+/// every render target's own words there (`TARGETS`), which the schema and the
+/// CLI never name either: a target is named only by its record and its module.
+const NAMES: [&str; 39] = [
     "vllm", "sglang", "tensorrt", "trtllm", "llama", "llamacpp", "ollama", "dynamo", "aibrix",
     "llumnix", "kserve", "triton", "ovms", "openvino", "nixl", "mooncake", "lmcache", "nvidia",
     "cuda", "rocm", "amd", "intel", "gaudi", "habana", "bud",
+    // The render targets' own words.
+    "dynamographdeployment", "stormservice", "lws", "leaderworkerset", "llminferenceservice", "llmd",
+    "inferencepool", "endpointpickerconfig", "slurm", "sbatch", "systemd", "podman", "apptainer", "epp",
 ];
 
 /// Every name of [`NAMES`] `text` holds as a whole word.
@@ -239,16 +244,32 @@ fn every_exemption_still_matches_a_choice_and_a_word() {
 
 /// The serving kernel rows and the diagnostics the host's half adds outside
 /// the checker (the schema's host-only refusal, the CLI's catalogue
-/// validation) name no engine or vendor either. The checker itself is read by
+/// validation, and the commands that compile and render a deployment) name
+/// no engine or vendor either. The checker itself is read by
 /// `no_checker_branches_on_an_engine_name.rs`.
 ///
 /// Mutation, measured: "as vLLM does" written into a serving field's help,
 /// or "Bud's gateway" into a kernel row, is found (both run below on the real
-/// text with the one line changed).
+/// text with the one line changed); `// tuned for vllm` written into
+/// `crates/pact-cli/src/serving/render.rs` fails this test.
 #[test]
 fn no_engine_or_vendor_is_named_in_the_serving_vocabulary_or_its_messages() {
     let mut found = Vec::new();
-    for file in ["spec/kernel.yaml", "crates/pact-schema/src/lib.rs", "crates/pact-cli/src/main.rs"] {
+    let mut read: Vec<String> = ["spec/kernel.yaml", "crates/pact-schema/src/lib.rs", "crates/pact-cli/src/main.rs"]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    // The commands that compile and render a host's deployments (phase 2).
+    let mut serving: Vec<String> = std::fs::read_dir(repo().join("crates/pact-cli/src/serving"))
+        .unwrap()
+        .flatten()
+        .map(|e| format!("crates/pact-cli/src/serving/{}", e.file_name().to_string_lossy()))
+        .filter(|f| f.ends_with(".rs"))
+        .collect();
+    serving.sort();
+    assert!(serving.len() >= 4, "the serving commands are read: {serving:?}");
+    read.extend(serving);
+    for file in &read {
         let text = std::fs::read_to_string(repo().join(file)).unwrap();
         for (n, line) in text.lines().enumerate() {
             for w in vendors_in(line) {

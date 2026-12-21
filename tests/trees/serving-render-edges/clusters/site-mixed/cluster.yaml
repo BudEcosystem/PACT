@@ -1,0 +1,30 @@
+# An overlay onto `examples/serving`: a site of two kinds of device, so one
+# pool can run on both at once (`alternatives: mix`). Every figure is
+# illustrative.
+description: A site of two kinds of device, eight of 80 GB and four of 48 GB a machine.
+region: region-1
+devices:
+  gpu-80g:
+    kind: gpu
+    per-node: 8
+    scale-up: 8
+    memory: 80 GB
+    host-memory: 1024 GB
+    platform: {name: device-runtime, version: "12.4"}
+    requested-as: {kubernetes: example.com/accelerator, bare-metal: ACCELERATOR_VISIBLE_DEVICES}
+    node-labels: {example.com/device-class: gpu-80g}
+  gpu-48g:
+    kind: gpu
+    per-node: 4
+    scale-up: 4
+    memory: 48 GB
+    host-memory: 512 GB
+    platform: {name: device-runtime, version: "12.4"}
+    requested-as: {kubernetes: example.com/accelerator, bare-metal: ACCELERATOR_VISIBLE_DEVICES}
+    node-labels: {example.com/device-class: gpu-48g}
+sharing: [exclusive]
+levels:
+  node: {contains: []}
+  rack: {contains: [node]}
+over: [rdma, tcp]
+profile: site

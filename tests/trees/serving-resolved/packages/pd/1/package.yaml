@@ -1,0 +1,12 @@
+# Reading the input on one pool and writing the output on another.
+description: Reading and writing on separate pools.
+roles: [readers, writers]
+shape:
+  pools:
+    readers:
+      can-run: [read-input]
+      runs: [read-input]
+    writers:
+      can-run: [write-output]
+      runs: [write-output]
+status: released

@@ -1,0 +1,34 @@
+# Site R: two generations of device on two platforms, and machines with
+# processors only. Every figure is illustrative.
+description: Site R, two kinds of device on two platforms and processor-only machines.
+devices:
+  gpu-a:
+    kind: gpu
+    per-node: 8
+    scale-up: 8
+    memory: 80 GB
+    host-memory: 512 GB
+    platform: {name: device-runtime, version: "12.4"}
+    requested-as: {kubernetes: example.com/accelerator}
+  gpu-b:
+    kind: gpu
+    per-node: 4
+    scale-up: 4
+    memory: 48 GB
+    host-memory: 256 GB
+    platform: {name: other-runtime, version: "3.1"}
+    requested-as: {kubernetes: example.org/accelerator}
+  cpu-x:
+    kind: cpu
+    per-node: 1
+    memory: 512 GB
+    host-memory: 512 GB
+    cores: 64
+    sockets: 2
+    numa-nodes: 2
+    instructions: [vector-512, matrix-tiles]
+sharing: [exclusive, fraction]
+levels:
+  node: {contains: []}
+  rack: {contains: [node]}
+over: [rdma, tcp]

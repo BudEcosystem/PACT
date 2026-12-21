@@ -1,0 +1,5 @@
+# An overlay onto `examples/serving`, for refusal tests: a site that runs every
+# piece of pact but the walker, so a route step no target carries has nobody
+# to carry it.
+description: A site's profile that runs no walker.
+runs: [engine-agent, controller, gateway, observer]

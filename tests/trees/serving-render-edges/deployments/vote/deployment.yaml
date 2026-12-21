@@ -1,0 +1,44 @@
+# A chat pool behind which an operator pool combines answers into one (a
+# vote): the operator is a pool of an engine that lists the work kind
+# `combine`, nothing more (docs/102 §17.9, Q1 closed). Every figure is
+# illustrative.
+description: chat-model-a answering, and an operator pool combining its answers.
+cluster: site-a
+work:
+  read-prompt: {kind: prefill, counted-in: tokens, hands-on-every: request}
+  write-answer: {kind: decode, counted-in: tokens, hands-on-every: step}
+  vote: {kind: combine, counted-in: items, hands-on-every: request}
+pools:
+  chat:
+    engine: token-engine-a
+    can-run: [read-prompt, write-answer]
+    runs: [read-prompt, write-answer]
+    models: [chat-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+  voters:
+    engine: operator-engine
+    can-run: [vote]
+    runs: [vote]
+    models: [chat-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+hand-offs:
+  answers: {from: chat, to: voters, every: request, over: [tcp], on-failure: fail}
+route:
+  starts-at: read-prompt
+  then:
+    - {from: read-prompt, to: write-answer}
+    - {from: write-answer, to: vote}
+  answers-from: vote
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    chat: {at-least: 2, at-most: 4, follows: queue-depth}
+    voters: {at-least: 1, at-most: 2, follows: queue-depth}
+expects:
+  arrivals: {per-second: 2, pattern: poisson}
+  requests:
+    - share: 1
+      in: {text-tokens: {typical: 600, at-most: 4000}}
+      out: {text-tokens: {typical: 200, at-most: 1000}}

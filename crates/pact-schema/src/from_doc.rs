@@ -306,6 +306,17 @@ impl Schema {
                             .get("bound-at")
                             .and_then(Node::as_str)
                             .map(|s| s.trim().to_string());
+                        // docs/102 §6.3 — see `Field::unrendered_allowed`
+                        // and `Field::absent_means`, held in
+                        // `check_render_attributes_say_something`.
+                        field.unrendered_allowed = f
+                            .get("unrendered-allowed")
+                            .and_then(Node::as_str)
+                            .map(|s| s.trim().to_string());
+                        field.absent_means = f
+                            .get("absent-means")
+                            .and_then(scalar_text)
+                            .map(|s| s.trim().to_string());
                         group.fields.push(field);
                     }
                     None => diags.push(Diagnostic::error(
@@ -330,6 +341,7 @@ impl Schema {
         check_satisfiers_name_something_real(&schema, diags);
         check_model_attributes_say_something(&schema, diags);
         check_serving_attributes_say_something(&schema, diags);
+        check_render_attributes_say_something(&schema, diags);
         schema
     }
 }
@@ -422,6 +434,73 @@ fn check_serving_attributes_say_something(schema: &Schema, diags: &mut Diagnosti
                     ),
                     diags,
                 );
+            }
+        }
+    }
+}
+
+/// The two words an `unrendered-allowed:` may say (docs/102 §6.3). A closed
+/// kernel: a third is a change to what the render harness does.
+pub const RENDER_ALLOWANCES: [&str; 2] = ["never", "best-effort"];
+
+/// A scalar written as text, a number or a yes/no, in its plain spelling.
+fn scalar_text(node: &Node) -> Option<String> {
+    match &node.value {
+        pact_doc::Value::Str(s) => Some(s.clone()),
+        pact_doc::Value::Int(i) => Some(i.to_string()),
+        pact_doc::Value::Float(f) => Some(f.to_string()),
+        pact_doc::Value::Bool(b) => Some(if *b { "yes" } else { "no" }.to_string()),
+        _ => None,
+    }
+}
+
+/// `unrendered-allowed:` says one of its two words, and a `never` field says
+/// what its absence means.
+///
+/// The same shape as `check_serving_attributes_say_something`: an attribute
+/// that loads and can never act is a check the specification claims and
+/// nothing makes. `unrendered-allowed: nevr` would read as `best-effort` by
+/// default, silently, and a `never` field that is optional and says nothing
+/// of its absence leaves the one choice the attribute exists to take away —
+/// what the target does when nothing is written — to the target.
+fn check_render_attributes_say_something(schema: &Schema, diags: &mut Diagnostics) {
+    let refuse = |rule: &'static str, what: String, diags: &mut Diagnostics| {
+        diags.push(Diagnostic::error(
+            rule,
+            pact_diag::Span::whole_file(camino::Utf8Path::new("spec/schema.yaml")),
+            what,
+            "This is a problem with the specification itself, not with your file. \
+             Please report it.",
+        ));
+    };
+    for group in schema.groups() {
+        for field in &group.fields {
+            let at = format!("{}.{}", group.name, field.name);
+            if let Some(word) = &field.unrendered_allowed {
+                if !RENDER_ALLOWANCES.contains(&word.as_str()) {
+                    refuse(
+                        "schema/no-such-render-allowance",
+                        format!(
+                            "'{at}' says it may be left unrendered '{word}', and the words are {}.",
+                            RENDER_ALLOWANCES.join(" and ")
+                        ),
+                        diags,
+                    );
+                } else if word == "never"
+                    && !field.required
+                    && !matches!(field.ty, Ty::Group(_))
+                    && field.absent_means.as_deref().is_none_or(|m| m.trim().is_empty())
+                {
+                    refuse(
+                        "schema/a-never-field-that-says-nothing-when-absent",
+                        format!(
+                            "'{at}' may never be left to a render target, may be left out, and \
+                             does not say what leaving it out means, so the target's own \
+                             default would decide it."
+                        ),
+                        diags,
+                    );
+                }
             }
         }
     }

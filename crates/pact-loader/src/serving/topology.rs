@@ -52,7 +52,7 @@ use super::capability::{Lookup, lookup};
 use super::edges::{
     self, Edge, Family, Reach, Strength, carries_of, hand_offs, hands_on_every, keep_reach, steps,
 };
-use super::{Catalogue, Resolved, cadence_order, text_of, words};
+use super::{Catalogue, Merged, cadence_order, text_of, words};
 
 fn text(node: &Node, key: &str) -> Option<String> {
     node.get(key).and_then(text_of).filter(|s| !s.is_empty())
@@ -83,7 +83,7 @@ fn engine(d: &Node, pool_name: &str) -> Option<String> {
 }
 
 /// Every rule of this module, over one merged catalogue.
-pub fn check(cat: &Catalogue, resolved: &[Resolved], diags: &mut Diagnostics) {
+pub fn check(cat: &Catalogue, resolved: &[Merged], diags: &mut Diagnostics) {
     let mut out = Vec::new();
     for r in resolved {
         assignment(r, &mut out);
@@ -128,7 +128,7 @@ pub fn check(cat: &Catalogue, resolved: &[Resolved], diags: &mut Diagnostics) {
 // ---------------------------------------------------------------------------
 // Rules 1 and 2: assignment.
 
-fn assignment(r: &Resolved, out: &mut Vec<Diagnostic>) {
+fn assignment(r: &Merged, out: &mut Vec<Diagnostic>) {
     let d = &r.node;
     let Some(pools) = map_of(d, "pools") else {
         return;
@@ -217,7 +217,7 @@ fn assignment(r: &Resolved, out: &mut Vec<Diagnostic>) {
 /// pool boundary may be crossed. Returns the cut edges refused, as
 /// `(from, to, step)`, so the completion rules do not refuse them again.
 fn cadence(
-    r: &Resolved,
+    r: &Merged,
     order: &[String],
     all: &[Edge],
     out: &mut Vec<Diagnostic>,
@@ -314,7 +314,7 @@ fn over_word(cat: &Catalogue, d: &Node) -> String {
 
 fn completions(
     cat: &Catalogue,
-    r: &Resolved,
+    r: &Merged,
     all: &[Edge],
     too_fine: &[(String, String, Span)],
     out: &mut Vec<Diagnostic>,
@@ -531,7 +531,7 @@ fn refused_exposures(cat: &Catalogue, d: &Node) -> Vec<String> {
 /// numbers the receiver reads as nonsense. docs/101 §8.2 leaves rules for
 /// state shared across models to later; until then the two ends load the
 /// same models.
-fn state_across_models(cat: &Catalogue, r: &Resolved, out: &mut Vec<Diagnostic>) {
+fn state_across_models(cat: &Catalogue, r: &Merged, out: &mut Vec<Diagnostic>) {
     let d = &r.node;
     for (name, h) in hand_offs(d) {
         let (Some(from), Some(to)) = (text(h, "from"), text(h, "to")) else {
@@ -592,7 +592,7 @@ fn protocol_keys(cat: &Catalogue, engine: &str, payload: &str) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn protocols(cat: &Catalogue, r: &Resolved, out: &mut Vec<Diagnostic>) {
+fn protocols(cat: &Catalogue, r: &Merged, out: &mut Vec<Diagnostic>) {
     let d = &r.node;
     for (name, h) in hand_offs(d) {
         let Some(payload) = carries_of(h) else {
@@ -716,7 +716,7 @@ fn protocols(cat: &Catalogue, r: &Resolved, out: &mut Vec<Diagnostic>) {
 // ---------------------------------------------------------------------------
 // Rule 6: a cache carrying the wrong thing.
 
-fn caches(cat: &Catalogue, r: &Resolved, out: &mut Vec<Diagnostic>) {
+fn caches(cat: &Catalogue, r: &Merged, out: &mut Vec<Diagnostic>) {
     let d = &r.node;
     let Some(keeps) = map_of(d, "keeps") else {
         return;
@@ -826,10 +826,12 @@ fn unit_devices(p: &Node) -> i64 {
         .unwrap_or(1);
     let devices =
         int(unit.and_then(|u| u.get("devices-per-pod"))) * int(unit.and_then(|u| u.get("pods")));
-    parallel.max(devices)
+    // A unit of several members holds the sum of their devices.
+    let members = i64::try_from(super::fit::unit_devices(p)).unwrap_or(i64::MAX);
+    parallel.max(devices).max(members)
 }
 
-fn nothing_needs(r: &Resolved, all: &[Edge], out: &mut Vec<Diagnostic>) {
+fn nothing_needs(r: &Merged, all: &[Edge], out: &mut Vec<Diagnostic>) {
     let d = &r.node;
     for (name, h) in hand_offs(d) {
         let key_span = r
@@ -927,7 +929,7 @@ fn kept_apart_by(k: &Node) -> String {
     }
 }
 
-fn tenants_and_fingerprints(r: &Resolved, out: &mut Vec<Diagnostic>) {
+fn tenants_and_fingerprints(r: &Merged, out: &mut Vec<Diagnostic>) {
     let d = &r.node;
     let Some(keeps) = map_of(d, "keeps") else {
         return;
@@ -986,7 +988,7 @@ fn tenants_and_fingerprints(r: &Resolved, out: &mut Vec<Diagnostic>) {
 // ---------------------------------------------------------------------------
 // Rule 12: names records hold.
 
-fn names(cat: &Catalogue, r: &Resolved, out: &mut Vec<Diagnostic>) {
+fn names(cat: &Catalogue, r: &Merged, out: &mut Vec<Diagnostic>) {
     let d = &r.node;
     if let Some(keeps) = map_of(d, "keeps") {
         for (name, entry) in keeps {

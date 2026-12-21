@@ -1,0 +1,66 @@
+# The pod template every render target that starts engines in pods shares
+# (`substrate: kubernetes` on its record). Each slot is a path in a pod
+# template (core/v1), or in the object around it, with where it was read in
+# the upstream sources; `pact_render::kube` writes through these slots and
+# nothing else. The target's own record says where the template goes.
+description: A cluster that starts engines in pods, as every pod-running target writes them.
+build: {version: "1.30"}
+slots:
+  object-api-version:
+    - {path: apiVersion, read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:23"}
+  object-kind:
+    - {path: kind, read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:24"}
+  object-name:
+    - {path: name, within: metadata, read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:25-26"}
+  pod-label:
+    - {path: "*", within: metadata.labels, read-from: "read from dynamo docs/fern/pages/kubernetes/installation/rdma-setup/infiniband-on-azure.mdx:235-237"}
+  pod-node-selector:
+    - {path: "*", within: spec.nodeSelector, read-from: "read from dynamo docs/fern/pages/kubernetes/installation/rdma-setup/infiniband-on-azure.mdx:240-241"}
+  pod-service-account:
+    - {path: serviceAccountName, within: spec, read-from: "read from llm-d-inference-scheduler docs/metrics.md:1749"}
+  volume-config-map:
+    - {path: configMap.name, within: "spec.volumes[]", read-from: "read from llm-d-inference-scheduler docs/metrics.md:1763-1765"}
+  pod-containers:
+    - {path: containers, within: spec, read-from: "read from dynamo docs/fern/pages/kubernetes/installation/rdma-setup/infiniband-on-azure.mdx:238-244"}
+  container-name:
+    - {path: name, within: "spec.containers[]", read-from: "read from dynamo docs/fern/pages/kubernetes/installation/rdma-setup/infiniband-on-azure.mdx:245"}
+  container-image:
+    - {path: image, within: "spec.containers[]", read-from: "read from dynamo docs/fern/pages/kubernetes/installation/rdma-setup/infiniband-on-azure.mdx:246"}
+  container-args:
+    - {path: args, within: "spec.containers[]", read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/vanilla-vllm-onramp.mdx:255-262"}
+  container-env:
+    - {path: env, within: "spec.containers[]", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:87-92"}
+  env-name:
+    - {path: name, within: "spec.containers[].env[]", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:91"}
+  env-value:
+    - {path: value, within: "spec.containers[].env[]", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:92"}
+  container-ports:
+    - {path: ports, within: "spec.containers[]", read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/vanilla-vllm-onramp.mdx:263"}
+  port-name:
+    - {path: name, within: "spec.containers[].ports[]", read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/vanilla-vllm-onramp.mdx:264"}
+  port-number:
+    - {path: containerPort, within: "spec.containers[].ports[]", read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/vanilla-vllm-onramp.mdx:265"}
+  container-device-limit:
+    - {path: "*", within: "spec.containers[].resources.limits", read-from: "read from dynamo docs/fern/pages/kubernetes/disaggregated-serving/sizing-with-aiconfigurator.mdx:116-123"}
+  container-readiness-path:
+    - {path: readinessProbe.httpGet.path, within: "spec.containers[]", read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/vanilla-vllm-onramp.mdx:293-295"}
+  container-readiness-port:
+    - {path: readinessProbe.httpGet.port, within: "spec.containers[]", read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/vanilla-vllm-onramp.mdx:293-296"}
+  container-liveness-path:
+    - {path: livenessProbe.httpGet.path, within: "spec.containers[]", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/full-api-reference.mdx:480-482"}
+  container-liveness-port:
+    - {path: livenessProbe.httpGet.port, within: "spec.containers[]", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/full-api-reference.mdx:480-482"}
+  container-mounts:
+    - {path: volumeMounts, within: "spec.containers[]", read-from: "read from dynamo docs/fern/pages/kubernetes/installation/rdma-setup/infiniband-on-azure.mdx:249"}
+  mount-name:
+    - {path: name, within: "spec.containers[].volumeMounts[]", read-from: "read from dynamo docs/fern/pages/kubernetes/installation/rdma-setup/infiniband-on-azure.mdx:250"}
+  mount-path:
+    - {path: mountPath, within: "spec.containers[].volumeMounts[]", read-from: "read from dynamo docs/fern/pages/kubernetes/installation/rdma-setup/infiniband-on-azure.mdx:251"}
+  pod-volumes:
+    - {path: volumes, within: spec, read-from: "read from dynamo docs/fern/pages/kubernetes/installation/rdma-setup/infiniband-on-azure.mdx:258"}
+  volume-name:
+    - {path: name, within: "spec.volumes[]", read-from: "read from dynamo docs/fern/pages/kubernetes/installation/rdma-setup/infiniband-on-azure.mdx:259"}
+  volume-host-path:
+    - {path: hostPath.path, within: "spec.volumes[]", read-from: "read from dynamo docs/fern/pages/kubernetes/installation/rdma-setup/infiniband-on-azure.mdx:260-261"}
+  volume-claim:
+    - {path: persistentVolumeClaim.claimName, within: "spec.volumes[]", read-from: "unverified: core/v1 Volume.persistentVolumeClaim.claimName; the clones show persistentVolumeClaim.claimName only inside a target's own types (dynamo docs/fern/pages/reference/kubernetes-api/dynamo-graph-deployment-request.mdx:1550-1551), never in a pod's volumes"}

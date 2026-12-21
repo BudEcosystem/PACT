@@ -1,0 +1,75 @@
+# A batch scheduler that runs each unit of a pool as one job of whole
+# machines (docs/102 §6.7). Every directive, line and file name the renderer
+# writes is a slot here; a slot's path is the line, `{}` where the value goes
+# and `*` where a key does. No clone read for this target holds the
+# scheduler's batch directives, so those cite the manual as `unverified:`;
+# the environment the scheduler gives each process is read from an engine's
+# own launcher, and the endpoints file from the picker's discovery docs.
+description: A batch scheduler that runs each unit of a pool as one job of whole machines, one process on each, started by the scheduler's own launcher.
+build: {version: "23.11"}
+renderer: slurm
+objects:
+  batch-script: {kind: batch-script, read-from: "unverified: sbatch's manual, the batch script and its #SBATCH lines; no clone holds it"}
+  rank-script: {kind: rank-script, read-from: "unverified: srun's manual, a program started once per task of a job step; no clone holds it"}
+  endpoints: {kind: endpoints-file, read-from: "read from llm-d-inference-scheduler docs/discovery.md:365-380"}
+modes:
+  native:
+    carries: [pools, work, replicas, route, hand-offs, keeps, changes, promises]
+    loses:
+      - "the count is fixed at at-least for the job's life; following load or a ratio is the controller's, by new jobs"
+      - "a job ends at its walltime; replacing it before then is the reconciler's (docs/102 §6.7, rotate before walltime)"
+limits:
+  walltime: {value: "7-00:00:00", says: "the longest a job runs before the scheduler stops it; a unit is replaced before then", read-from: "unverified: sbatch's manual, --time; no clone holds it"}
+slots:
+  interpreter:
+    - {path: "#!/bin/bash", read-from: "unverified: sbatch's manual, a batch script begins with an interpreter line; no clone holds it"}
+  label:
+    - {path: "# *: {}", read-from: "unverified: sbatch's manual, a line beginning with # that is not #SBATCH is a comment; no clone holds it"}
+  job-name:
+    - {path: "#SBATCH --job-name={}", read-from: "unverified: sbatch's manual, --job-name; no clone holds it"}
+  walltime:
+    - {path: "#SBATCH --time={}", read-from: "unverified: sbatch's manual, --time; no clone holds it"}
+  nodes:
+    - {path: "#SBATCH --nodes={}", read-from: "unverified: sbatch's manual, --nodes; no clone holds it"}
+  tasks-per-node:
+    - {path: "#SBATCH --ntasks-per-node={}", read-from: "unverified: sbatch's manual, --ntasks-per-node; no clone holds it"}
+  devices-per-node:
+    - {path: "#SBATCH --gpus-per-node={}", read-from: "unverified: sbatch's manual, --gpus-per-node; no clone holds it"}
+  keep-together:
+    - {path: "#SBATCH --switches={}", read-from: "unverified: sbatch's manual, --switches; no clone holds it"}
+  machines:
+    - {path: "#SBATCH --nodelist={}", read-from: "unverified: sbatch's manual, --nodelist, taking the probed machine names as the scheduler's node names; no clone holds it"}
+  launch:
+    - {path: "srun --kill-on-bad-exit=1 bash {}", read-from: "unverified: srun's manual, --kill-on-bad-exit; no clone holds it"}
+  script-name:
+    - {path: "*.sbatch", read-from: "unverified: a file name this site chooses for a batch script; no clone holds it"}
+  rank-script-name:
+    - {path: "*.ranks.sh", read-from: "unverified: a file name this site chooses for a rank script; no clone holds it"}
+  export:
+    - {path: "export *={}", read-from: "unverified: bash's manual, export; no clone holds it"}
+  define-leader-address:
+    - {path: "export PACT_LEADER_ADDRESS=\"$(scontrol show hostnames \"$SLURM_JOB_NODELIST\" | head -n 1)\"", read-from: "unverified: scontrol's manual, show hostnames, and sbatch's manual, SLURM_JOB_NODELIST; no clone holds it"}
+  run-image:
+    - {path: "apptainer exec docker://*", read-from: "unverified: apptainer's manual, exec of an image from a registry; no clone holds it"}
+  rank-switch:
+    - {path: "case \"{}\" in", read-from: "unverified: bash's manual, case; no clone holds it"}
+  rank-line:
+    - {path: "*) exec {} ;;", read-from: "unverified: bash's manual, case and exec; no clone holds it"}
+  rank-switch-end:
+    - {path: "esac", read-from: "unverified: bash's manual, case; no clone holds it"}
+  endpoint-name:
+    - {path: name, within: "endpoints[]", read-from: "read from llm-d-inference-scheduler docs/discovery.md:371"}
+  endpoint-address:
+    - {path: address, within: "endpoints[]", read-from: "read from llm-d-inference-scheduler docs/discovery.md:373"}
+  endpoint-port:
+    - {path: port, within: "endpoints[]", read-from: "read from llm-d-inference-scheduler docs/discovery.md:374"}
+  endpoint-label:
+    - {path: "*", within: "endpoints[].labels", read-from: "read from llm-d-inference-scheduler docs/discovery.md:378-379"}
+supplies:
+  rank: {as: "$SLURM_PROCID", read-from: "read from tensorrt-llm tensorrt_llm/llmapi/trtllm-llmapi-launch:9"}
+  node-rank: {as: "$SLURM_PROCID", read-from: "read from tensorrt-llm tensorrt_llm/llmapi/trtllm-llmapi-launch:9"}
+  leader-address: {as: "$PACT_LEADER_ADDRESS", read-from: "unverified: defined by this record's define-leader-address line; no clone holds it"}
+  leader-port: {as: "29500", read-from: "unverified: a port this site keeps free on every machine of a job for a member's first machine to listen on; the scheduler gives none, and no clone holds it"}
+spellings:
+  levels:
+    rack: {switches: "1"}

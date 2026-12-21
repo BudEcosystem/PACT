@@ -3,3 +3,12 @@ probed-at: "2026-12-01T00:00:00Z"
 facts:
   devices-seen: "64"
   machines-seen: "8"
+machines:
+  machine-01: {address: "10.0.0.11", class: gpu-80g, devices: 8}
+  machine-02: {address: "10.0.0.12", class: gpu-80g, devices: 8}
+  machine-03: {address: "10.0.0.13", class: gpu-80g, devices: 8}
+  machine-04: {address: "10.0.0.14", class: gpu-80g, devices: 8}
+  machine-05: {address: "10.0.0.15", class: gpu-80g, devices: 8}
+  machine-06: {address: "10.0.0.16", class: gpu-80g, devices: 8}
+  machine-07: {address: "10.0.0.17", class: gpu-80g, devices: 8}
+  machine-08: {address: "10.0.0.18", class: gpu-80g, devices: 8}

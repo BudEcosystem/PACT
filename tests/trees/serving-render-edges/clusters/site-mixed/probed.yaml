@@ -1,0 +1,9 @@
+# Written by a probe, never by hand (docs/101 §4.11c). Illustrative.
+probed-at: "2026-12-01T00:00:00Z"
+machines:
+  mixed-01: {address: "10.0.2.11", class: gpu-80g, devices: 8}
+  mixed-02: {address: "10.0.2.12", class: gpu-80g, devices: 8}
+  mixed-03: {address: "10.0.2.13", class: gpu-48g, devices: 4}
+  mixed-04: {address: "10.0.2.14", class: gpu-48g, devices: 4}
+  mixed-05: {address: "10.0.2.15", class: gpu-80g, devices: 8}
+  mixed-06: {address: "10.0.2.16", class: gpu-48g, devices: 4}

@@ -8,7 +8,8 @@
 //! |---|---|---|---|---|
 //! | cut | a route step whose two works run on different pools | pool → pool | the step's `carries:` | the route step |
 //! | keep | a kept store that reaches wider than the unit of a pool that reads it, or is held by another pool (`home:`) | keep → pool | the keep's `kind` | the keep's key |
-//! | unit | a `unit.parallel` axis above one whose engine token names a `collective` | pool → the same pool | the axis (`tp`) | the axis key |
+//! | unit | a `unit.parallel` axis above one whose engine token names a `collective` (a member's own `parallel` too) | pool → the same pool | the axis (`tp`) | the axis key |
+//! | unit, between members | two members of one unit (`unit.members`): each passes work to each other one | member → member of the same pool ([`Edge::members`]) | what a route step between their works `carries:`, else nothing named | the sending member's key |
 //!
 //! each at two strengths: a **may**-edge where the pools' `can-run` (or, for
 //! a keep, the work a reader can run) allows it, a **does**-edge where `runs`
@@ -39,6 +40,14 @@
 //! edge between two pools: one pool cannot read another's memory where it
 //! lies.
 //!
+//! **Members of one unit.** A unit whose devices do different work
+//! (`unit.members`, docs/102 §4.2, §7.6) is one failure domain, one rollout
+//! and one count: its members pass work to each other inside it, at the
+//! cadence the engine's `unit-members.<m>` token gives (`layer`, `step`, …),
+//! which is why that cadence, finer than a pool boundary may be crossed at, is
+//! allowed here. A member edge is completed inside the unit: by a hand-off
+//! written `within:` the pool, else by the member token itself ([`completion`]).
+//!
 //! **Pools outside the deployment.** A pool written `outside: yes` is run by
 //! somebody else. An edge into or out of it is derived as any other, so a
 //! written hand-off to it is still needed by something and the cadence rule
@@ -54,7 +63,7 @@ use pact_diag::Span;
 use pact_doc::{Map, Node};
 
 use super::capability::{Lookup, lookup};
-use super::{Catalogue, Resolved, cadence_order, text_of, words};
+use super::{Catalogue, Merged, cadence_order, text_of, words};
 
 /// Which kind of edge (docs/102 §4.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,10 +94,14 @@ pub struct Edge {
     /// keep's `kind` for a keep edge, the axis for a unit edge.
     pub payload: Option<String>,
     /// How often, for a cut edge: the coarser of its two works'
-    /// `hands-on-every`. `None` for keep and unit edges.
+    /// `hands-on-every`; for an edge between members, the sending member's
+    /// `unit-members` cadence. `None` for keep and axis edges.
     pub cadence: Option<String>,
     /// The line it was derived from.
     pub at: Span,
+    /// For a unit edge between two members of the pool's unit
+    /// (`unit.members`): `(from member, to member)`. `None` otherwise.
+    pub members: Option<(String, String)>,
 }
 
 /// What completes an edge.
@@ -327,7 +340,7 @@ fn add_reader(out: &mut Vec<(String, Strength)>, name: &str, strength: Strength)
 
 /// The pools that read the keep `name`, each with whether it does now or only
 /// may (see the module's own notes for the order of the answer).
-pub fn readers_of(cat: &Catalogue, deployment: &Resolved, name: &str) -> Vec<(String, Strength)> {
+pub fn readers_of(cat: &Catalogue, deployment: &Merged, name: &str) -> Vec<(String, Strength)> {
     let d = &deployment.node;
     let mut out = Vec::new();
     let Some(k) = keep(d, name) else {
@@ -396,7 +409,7 @@ fn push_both(out: &mut Vec<Edge>, strength: Strength, mut edge: Edge) {
 
 /// Every edge the deployment needs: cut, then keep, then unit, each at both
 /// strengths.
-pub fn derive(cat: &Catalogue, deployment: &Resolved) -> Vec<Edge> {
+pub fn derive(cat: &Catalogue, deployment: &Merged) -> Vec<Edge> {
     let d = &deployment.node;
     let order = cadence_order(cat.schema);
     let mut out = Vec::new();
@@ -422,6 +435,7 @@ pub fn derive(cat: &Catalogue, deployment: &Resolved) -> Vec<Edge> {
                     payload: payload.clone(),
                     cadence: cadence.clone(),
                     at: step.span.clone(),
+                    members: None,
                 };
                 if may {
                     out.push(edge(Strength::May));
@@ -455,41 +469,110 @@ pub fn derive(cat: &Catalogue, deployment: &Resolved) -> Vec<Edge> {
                         payload: text(k, "kind"),
                         cadence: None,
                         at: entry.key_span.clone(),
+                        members: None,
                     },
                 );
             }
         }
     }
 
-    // Unit: an axis whose engine token names the exchange it needs.
+    // Unit: an axis whose engine token names the exchange it needs, in the
+    // unit's own layout or a member's.
     for (p, pn) in &all {
-        let (Some(engine), Some(parallel)) = (
-            engine_of(pn),
-            pn.get("unit").and_then(|u| map_of(u, "parallel")),
-        ) else {
+        let Some(engine) = engine_of(pn) else {
             continue;
         };
-        for (axis, entry) in parallel {
-            let more_than_one = matches!(entry.node.value, pact_doc::Value::Int(n) if n > 1);
-            if !more_than_one || collective(cat, &engine, axis).is_none() {
+        let unit = pn.get("unit");
+        let mut layouts: Vec<&Map> = unit.and_then(|u| map_of(u, "parallel")).into_iter().collect();
+        for (_, member) in members_of(pn) {
+            layouts.extend(map_of(member, "parallel"));
+        }
+        let mut seen: Vec<&String> = Vec::new();
+        for parallel in layouts {
+            for (axis, entry) in parallel {
+                let more_than_one = matches!(entry.node.value, pact_doc::Value::Int(n) if n > 1);
+                if !more_than_one || seen.contains(&axis) || collective(cat, &engine, axis).is_none() {
+                    continue;
+                }
+                seen.push(axis);
+                push_both(
+                    &mut out,
+                    Strength::Does,
+                    Edge {
+                        family: Family::Unit,
+                        strength: Strength::Does,
+                        from: (*p).clone(),
+                        to: (*p).clone(),
+                        payload: Some(axis.clone()),
+                        cadence: None,
+                        at: entry.key_span.clone(),
+                        members: None,
+                    },
+                );
+            }
+        }
+        member_edges(cat, d, p, pn, &engine, &mut out);
+    }
+    out
+}
+
+/// The members of a pool's unit, `(name, member)`, in the order written.
+fn members_of(pool: &Node) -> Vec<(&String, &Node)> {
+    pool.get("unit")
+        .and_then(|u| map_of(u, "members"))
+        .map(|m| m.iter().map(|(k, e)| (k, &e.node)).collect())
+        .unwrap_or_default()
+}
+
+/// How often a member of `engine`'s kind `member` passes work on, as its
+/// `unit-members` token says, with the token's source.
+pub fn member_cadence(cat: &Catalogue, engine: &str, member: &str) -> Option<(String, String)> {
+    let Lookup::Listed(token) = lookup(cat, engine, "unit-members", member) else {
+        return None;
+    };
+    let cadence = text(token.node, "cadence")?;
+    let source = text(token.node, "source").unwrap_or_else(|| "unknown".to_string());
+    Some((cadence, source))
+}
+
+/// Between members of one unit: each member passes work to every other one,
+/// at the sending member's cadence, carrying what a route step from a work
+/// it runs to a work the other runs `carries:`.
+fn member_edges(cat: &Catalogue, d: &Node, pool: &str, pn: &Node, engine: &str, out: &mut Vec<Edge>) {
+    let members = members_of(pn);
+    let map = pn.get("unit").and_then(|u| map_of(u, "members"));
+    let route = steps(d);
+    for (a, an) in &members {
+        let cadence = member_cadence(cat, engine, a).map(|(c, _)| c);
+        let at = map
+            .and_then(|m| m.get(a.as_str()))
+            .map_or_else(|| an.span.clone(), |e| e.key_span.clone());
+        let theirs = words(an.get("runs"));
+        for (b, bn) in &members {
+            if a == b {
                 continue;
             }
+            let ours = words(bn.get("runs"));
+            let payload = route
+                .iter()
+                .find(|(x, y, _)| theirs.contains(x) && ours.contains(y))
+                .and_then(|(_, _, s)| text(s, "carries"));
             push_both(
-                &mut out,
+                out,
                 Strength::Does,
                 Edge {
                     family: Family::Unit,
                     strength: Strength::Does,
-                    from: (*p).clone(),
-                    to: (*p).clone(),
-                    payload: Some(axis.clone()),
-                    cadence: None,
-                    at: entry.key_span.clone(),
+                    from: pool.to_string(),
+                    to: pool.to_string(),
+                    payload,
+                    cadence: cadence.clone(),
+                    at: at.clone(),
+                    members: Some(((*a).clone(), (*b).clone())),
                 },
             );
         }
     }
-    out
 }
 
 /// The does-edges among `edges`.
@@ -514,7 +597,7 @@ fn collective(cat: &Catalogue, engine: &str, axis: &str) -> Option<(String, Stri
 
 /// Whether an edge needs a completion at all: not when either end is a pool
 /// the deployment does not run (`outside: yes`).
-pub fn needs_completion(deployment: &Resolved, edge: &Edge) -> bool {
+pub fn needs_completion(deployment: &Merged, edge: &Edge) -> bool {
     let d = &deployment.node;
     ![&edge.from, &edge.to]
         .iter()
@@ -522,7 +605,7 @@ pub fn needs_completion(deployment: &Resolved, edge: &Edge) -> bool {
 }
 
 /// What completes `edge`, if anything.
-pub fn completion(cat: &Catalogue, deployment: &Resolved, edge: &Edge) -> Option<Completion> {
+pub fn completion(cat: &Catalogue, deployment: &Merged, edge: &Edge) -> Option<Completion> {
     let d = &deployment.node;
     let written = hand_offs(d);
     let payload = edge.payload.as_deref();
@@ -547,6 +630,30 @@ pub fn completion(cat: &Catalogue, deployment: &Resolved, edge: &Edge) -> Option
                 .then(|| Completion::Written((*name).clone()))
             });
             found.or_else(|| in_place(cat, d, k, edge))
+        }
+        Family::Unit if edge.members.is_some() => {
+            let (from, _) = edge.members.as_ref()?;
+            written
+                .iter()
+                .find_map(|(name, h)| {
+                    let within = text(h, "within").as_deref() == Some(edge.from.as_str());
+                    let what = text(h, "carries");
+                    let carries_ok = what.is_none() || payload.is_none() || what.as_deref() == payload;
+                    (within && carries_ok).then(|| Completion::Written((*name).clone()))
+                })
+                .or_else(|| {
+                    // The unit holds both ends: what passes between its
+                    // members never leaves it. A member the engine does not
+                    // list is refused for that, once, by the resolved
+                    // deployment's checks.
+                    let engine = pool(d, &edge.from).and_then(engine_of).unwrap_or_default();
+                    Some(Completion::RecordDefault(match member_cadence(cat, &engine, from) {
+                        Some((cadence, source)) => format!(
+                            "unit-members.{from}.cadence: {cadence} in engines/{engine} (source: {source}), inside one unit"
+                        ),
+                        None => format!("inside the unit of '{}': its members pass work to each other there", edge.from),
+                    }))
+                })
         }
         Family::Unit => written
             .iter()
@@ -615,7 +722,7 @@ fn reach(d: &Node, from: &str) -> Vec<String> {
 /// lies on a loop of the route whose works are all run by the same pools and
 /// all hand on finer than `request`: that loop is the engine's own
 /// (docs/102 §4.2, a draft–verify loop on one pool).
-pub fn walked(cat: &Catalogue, deployment: &Resolved, from: &str, to: &str) -> bool {
+pub fn walked(cat: &Catalogue, deployment: &Merged, from: &str, to: &str) -> bool {
     let d = &deployment.node;
     let order = cadence_order(cat.schema);
     let Some(request) = position(&order, "request") else {
@@ -658,8 +765,8 @@ mod tests {
         s
     }
 
-    fn resolved(text: &str) -> Resolved {
-        Resolved {
+    fn resolved(text: &str) -> Merged {
+        Merged {
             name: "d".into(),
             node: pact_doc::parse_yaml(text, camino::Utf8Path::new("deployment.yaml")).unwrap(),
             origin: Default::default(),

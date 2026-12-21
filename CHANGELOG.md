@@ -3,6 +3,62 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-12 — a checked deployment compiles, locks and renders onto seven targets (21 December)
+
+Phase 2 of `docs/102-ONE-SPEC-FROM-SILICON-TO-AGENT-GRAPH.md` (§17.11 records what was built and
+where it departs from the design). A checked deployment said what is served; nothing turned it into
+what an orchestrator runs, so nothing could hold that every field reached the target or was refused,
+or that a running revision stayed what was checked. PACT now compiles a deployment, locks its
+revision and renders it, as pure functions: nothing is applied, and no cluster or network is touched.
+
+### What an author can do now
+
+- **`pact compile <deployment | catalogue>`** prints the resolved deployment as JSON: packages
+  merged, capabilities resolved under the full capability key, the three edge families derived,
+  typed ports, each pool assigned onto the cluster's device classes, stable ids, and a fields table
+  with one row per field (origin, bind time, decision, whether a target may leave it out).
+- **`pact render <deployment> --target <record> [--target …] [--mode …] [--to <folder>]`** renders
+  onto the render-target records of the catalogue: Dynamo (native and staged), AIBrix, LWS, KServe
+  (two API versions), the inference gateway (InferencePool, picker configuration, HTTPRoute), Slurm
+  and bare metal. Each target reports its mode and what it loses, its objects and ops, and an
+  account of every field: read, `unrendered` with why, `carried-by` a thin piece, or refused.
+- **`pact check --lock`** writes `deployments/<d>/lock.yaml`; a stale lock is `serving/a-stale-lock`,
+  and compile and render refuse it.
+- **In a catalogue:** `records/render-targets/<t>.yaml` and `records/substrates/<s>.yaml`, every
+  field path citing where it was read; on an engine record `image`, `ports`, `launch`, `env`,
+  `probes` and `unit-members`; `unit.members`; a device class's `platform`, `requested-as` and CPU
+  facts; `cluster.storage`; `probed.machines`; `unrendered-allowed` and `absent-means` in the schema.
+  A `.pact` file inside a catalogue folder is read as the catalogue's.
+
+### What holds now
+
+- **A launch field is read only when the launch writes it.** Each parallel axis, the model, the
+  works a pool runs and each work's kind reach the engine through its launch (`parallel.<axis>`,
+  `model.name`, an engine's `launch.runs-only.<kind>`) or the render is refused at that field; two
+  layouts of one size no longer render alike, and a pool of two models is refused, not halved.
+- **What a target runs can run.** Bare metal and the batch scheduler never put two processes that
+  listen on one port on one machine, and bare metal pins each process to its devices; pods are kept
+  on their class's machines (`node-labels:`); Dynamo workers run the Dynamo runtime beside the engine
+  and carry the runtime version admission needs; KServe names the engine's program instead of
+  passing the launch to its preset's engine; the gateway renders its endpoint picker, selects only
+  the pods that answer, and lets the walker drive one stage per call; AIBrix labels each pod's engine.
+- **Two names that render as one are refused** (`serving/two-names-that-render-as-one`), and no
+  render writes two objects of one name (`serving/an-object-written-twice`). V19 refuses an engine's
+  state handed to a pool nothing shows can read it, between pools and from a kept store.
+- **No backend default survives rendering.** A never field — written, or absent and carried with its
+  `absent-means` value — is read, carried by a piece the site runs, or refused on every target.
+- **Every refusal names the fact,** what was wanted, what is available and what to do.
+- **A target's own autoscaler or planner is turned off** and listed, and reads back off.
+- **A record edit never changes a locked revision:** it refuses until the deployment is locked again.
+- **The same revision compiles and renders to the same bytes,** from any directory and whatever
+  order its maps and keyed lists are written in: a printed place is the file, and line and column
+  stay in the diagnostics.
+- **No component branches on an engine name, and no target is named** outside its own renderer
+  module; ports that do not meet are refused (V19); a platform the engine does not run on is refused.
+- **The edge cases render or refuse by name:** a unit of members, a pool on two device classes, two
+  engines, an operator pool, the image and speech families and an edge box with processors only
+  (fixtures in `tests/trees/serving-render-edges`).
+
 ## 2026-12 — a host's catalogue says how each model is served, and is checked (21 December)
 
 Phases 0 and 1 of `docs/101-SERVING-THE-MODELS-AGENTS-BIND.md` and

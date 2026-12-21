@@ -31,6 +31,7 @@ settings:
   chunk.length:
     source: the engine's manual, how much audio each chunk holds (illustrative)
     name: --chunk-ms
+    into: flag
     bound-at: start
 verbs:
   replace: {source: "the engine's manual, replacing a process (illustrative)"}
@@ -46,3 +47,19 @@ memory:
       source: the engine's manual, what all open sessions remember (illustrative)
       amount: 2 GB
       per: unit
+
+# How the engine is packaged and started, for every renderer: illustrative,
+# and written in references (`port:`, `var:`, `model.`) that the renderer fills.
+image: {ref: "registry.example/listen-engine:1.1", command: [/usr/bin/listen-engine]}
+ports:
+  api: {number: 8000, serves: [api, health]}
+  metrics: {number: 9400, serves: [metrics]}
+launch:
+  leader: [serve, model.name, --port, "port:api", --devices, "var:devices-per-node"]
+  start-order: together
+  serves-from: leader
+env:
+  ENGINE_METRICS_PORT: "port:metrics"
+probes:
+  ready: {path: /ready, port: api}
+  alive: {path: /alive, port: api}

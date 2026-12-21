@@ -1,0 +1,4 @@
+# Written by a probe, never by hand (docs/101 §4.11c). Illustrative.
+probed-at: "2026-12-01T00:00:00Z"
+machines:
+  box-01: {address: "10.0.3.11", class: cpu-box, devices: 1}
