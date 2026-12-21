@@ -1,0 +1,17 @@
+description: Site C, one rack of eight-device machines, with the checks it runs before a member starts.
+devices:
+  gpu-80g:
+    kind: gpu
+    per-node: 8
+    scale-up: 8
+    memory: 80 GB
+    host-memory: 512 GB
+    platform: {name: device-runtime, version: "12.4"}
+sharing: [exclusive, fraction]
+levels:
+  node: {contains: []}
+  rack: {contains: [node]}
+over: [tcp]
+start-checks:
+  node-memory: {source: "the site's start-up checks, host memory free on the machine"}
+  device-count: {source: "the site's start-up checks, devices the machine reports"}

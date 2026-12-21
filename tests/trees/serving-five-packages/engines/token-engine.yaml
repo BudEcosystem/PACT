@@ -48,8 +48,20 @@ settings:
   compile.cache-artefact:
     source: the engine's manual, captured graphs
 verbs:
-  resize: {source: "the engine's manual, changing a unit's size"}
-  drain: {source: "the engine's manual, stopping without losing requests"}
+  resize:
+    source: "the engine's manual, changing a unit's size"
+    call: {shape: http-then-poll, method: POST, path: /resize, status-pointer: /state, until-value: done}
+    needs-first: [listed-elastic]
+    if-pre-empted: poison-unit
+    on-lease-expiry: hold
+    reversible: yes
+  drain:
+    source: "the engine's manual, stopping without losing requests"
+    call: {shape: http, method: POST, path: /drain}
+    needs-first: []
+    if-pre-empted: abort-safe
+    on-lease-expiry: resume
+    reversible: yes
 hand-off-protocol:
   kv/connector-a:
     dispatch: sequential-forward

@@ -1,0 +1,41 @@
+# The cache handed over the way vLLM's Mooncake connector does it: both
+# requests are sent at once and meet on one transfer id; the consumer is told
+# the producer's bootstrap address and the engine id of the producer's
+# data-parallel rank, which the proxy asks the producer's bootstrap server
+# for. Read from the clone of vLLM; every line is cited.
+description: A plugin that hands the cache over as the Mooncake connector does.
+build: {version: "1.0"}
+versions:
+  - {engine: pd-engine, range: ">=1.0"}
+tokens:
+  hand-off-protocol:
+    kv/mooncake:
+      dispatch: concurrent-rendezvous
+      source: >-
+        read from vllm examples/disaggregated/mooncake_connector/mooncake_connector_proxy.py:40-60
+        (each producer's bootstrap server asked /query, answered per data-parallel rank with its engine_id),
+        :250-275 (the producer's request: a remote decode, a transfer_id, stream false, max_tokens 1),
+        :295-301 (the consumer's: a remote prefill, the producer's bootstrap address and the rank's engine id,
+        the same transfer_id), :315-330 (the producer's request sent in a task, the consumer's beside it).
+        unverified: the bootstrap address is the producer's host and the bootstrap port the proxy was given
+        (:75-89), not an answer to a probe; the proxy also names the producer's rank in an
+        X-data-parallel-rank header (:269), which no JSON pointer reaches; and it writes the transfer id
+        as `xfer-` and the request's uuid (:257, :300), where a bare uuid is minted here.
+      producer-request:
+        set:
+          /stream: {literal: false}
+          /max_tokens: {literal: 1}
+          /kv_transfer_params/do_remote_decode: {literal: true}
+          /kv_transfer_params/do_remote_prefill: {literal: false}
+      consumer-request:
+        set:
+          /kv_transfer_params/do_remote_decode: {literal: false}
+          /kv_transfer_params/do_remote_prefill: {literal: true}
+          /kv_transfer_params/remote_bootstrap_addr: {member: bootstrap-address}
+          /kv_transfer_params/remote_engine_id: {member: engine-id}
+      both-requests:
+        set:
+          /kv_transfer_params/transfer_id: {minted: uuid}
+      member-facts:
+        bootstrap-address: {probe: "unverified: the producer's host and the bootstrap port the proxy was given", pointer: /bootstrap_addr}
+        engine-id: {probe: /query, pointer: /engine_id, per: dp-rank}

@@ -1,0 +1,104 @@
+# A token engine that reads a prompt on one pool and writes its answer on
+# another, and lists no way of handing its cache over of its own: each way
+# arrives with an engine plugin under `records/engine-plugins/`. The
+# conformance fixture of docs/102 §6.6 and §15 test 6 (slice S2). Every
+# `source:` here is illustrative except the plugins', which cite the code the
+# ways were read from; every figure is illustrative.
+description: A token engine whose ways of handing its cache to another pool are brought by engine plugins.
+kind: released
+build: {version: "1.0"}
+record-basis: exact
+work-kinds:
+  prefill:
+    source: the engine's manual, the chapter on serving modes (illustrative)
+    counted-in: tokens
+    sized-by: [text-tokens]
+    streams: nothing
+  decode:
+    source: the engine's manual, the chapter on serving modes (illustrative)
+    counted-in: tokens
+    sized-by: [text-tokens]
+    streams: tokens
+parallel-axes:
+  tp:
+    source: the engine's manual, splitting each layer across devices (illustrative)
+    occupies: multiplies
+    collective: all-reduce
+payloads:
+  kv:
+    source: the engine's manual, handing a request's cache to another instance (illustrative)
+    engine-state: yes
+    attributes: [number-format]
+transports:
+  rdma: {source: "the engine's manual, the chapter on connectors (illustrative)"}
+  tcp: {source: "the engine's manual, the chapter on connectors (illustrative)"}
+keeps:
+  kv:
+    source: the engine's manual, its own paged cache (illustrative)
+    grows: yes
+    in-place: yes
+precisions:
+  bf16:
+    source: the engine's manual, number formats (illustrative)
+    bits: 16
+verbs:
+  replace:
+    source: "the engine's manual, replacing a process (illustrative)"
+    call: {shape: restart}
+    needs-first: [drained]
+    if-pre-empted: completes
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      unit-down-for: {value: 60s, provenance: {source: "the engine's manual, restart time (illustrative)"}}
+  rebalance-pools:
+    source: "the engine's manual, moving members between serving modes (illustrative)"
+    needs-first: [drained]
+    if-pre-empted: completes
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      unit-down-for: {value: 60s, provenance: {source: "the engine's manual, restart time in another serving mode (illustrative)"}}
+  replace-role:
+    source: "the engine's manual, a member restarted in another serving mode (illustrative)"
+    needs-first: [drained]
+    if-pre-empted: poison-unit
+    on-lease-expiry: hold
+    reversible: unknown
+    costs:
+      unit-down-for: {value: 60s, provenance: {source: "the engine's manual, restart time in another serving mode (illustrative)"}}
+metrics:
+  running-requests: requests_running
+  queue-depth: requests_waiting
+  queue-wait: request_queue_seconds
+memory:
+  terms:
+    kv:
+      source: the engine's manual, how much each device sets aside for its cache (illustrative)
+      amount: 8 GB
+      per: device
+      lives-on: device
+    activations:
+      source: the engine's manual, working space (illustrative)
+      amount: 2 GB
+      per: device
+    overhead:
+      source: the engine's manual, what the process itself takes (illustrative)
+      amount: 1 GB
+      per: unit
+
+image: {ref: "registry.example/pd-engine:1.0", command: [/usr/bin/pd-engine]}
+ports:
+  api: {number: 8000, serves: [api, health]}
+  metrics: {number: 9400, serves: [metrics]}
+  hand-off: {number: 8100, serves: [hand-off]}
+launch:
+  leader: [serve, model.name, --port, "port:api", --tp, parallel.tp]
+  runs-only:
+    prefill: [--role, prefill]
+    decode: [--role, decode]
+env:
+  ENGINE_METRICS_PORT: "port:metrics"
+probes:
+  ready: {path: /ready, port: api}
+  alive: {path: /alive, port: api}

@@ -21,6 +21,9 @@ modes:
 limits:
   leader-port: {value: "29500", says: "the port a member's first machine listens on for the others", read-from: "unverified: a port this site keeps free on every machine; no clone holds it"}
   environment-folder: {value: "/etc/pact", says: "where each instance's environment file is installed on its machine", read-from: "unverified: a folder this site chooses; no clone holds it"}
+  restart-at-most: {value: "5", says: "how many restarts in place a unit is held to within restart-within when its pool writes no `restarts:` budget: the service manager's own default, written out", read-from: "unverified: systemd-system.conf manual, DefaultStartLimitBurst=5; no clone holds it"}
+  restart-within: {value: "10s", says: "the window restart-at-most is counted over when the pool writes no budget: the service manager's own default, written out", read-from: "unverified: systemd-system.conf manual, DefaultStartLimitIntervalSec=10s; no clone holds it"}
+  watchdog-every: {value: "30s", says: "how often a unit's watchdog asks the engine's alive probe", read-from: "unverified: podman-run manual, --health-interval takes a duration; a period this site chooses; no clone holds it"}
 slots:
   label:
     - {path: "# *: {}", read-from: "unverified: systemd.syntax manual, lines beginning with # are comments; no clone holds it"}
@@ -34,6 +37,23 @@ slots:
     - {path: "After={}", read-from: "unverified: systemd.unit manual, After=; no clone holds it"}
   service-section:
     - {path: "[Service]", read-from: "unverified: systemd.service manual, the [Service] section; no clone holds it"}
+  # Supervision (docs/102 §6.9): a unit that fails is restarted in place, at
+  # most restart-at-most times within restart-within (the pool's `restarts:`
+  # budget, or the limits above), then left failed for the reconciler to
+  # replace.
+  restart-at-most:
+    - {path: "StartLimitBurst={}", read-from: "unverified: systemd.unit manual, StartLimitBurst= in the [Unit] section; no clone holds it"}
+  restart-within:
+    - {path: "StartLimitIntervalSec={}", read-from: "unverified: systemd.unit manual, StartLimitIntervalSec= in the [Unit] section, a time span; systemd.time manual, the units ms, s, m, h and d; no clone holds it"}
+  restart:
+    - {path: "Restart=on-failure", read-from: "unverified: systemd.service manual, Restart=on-failure; no clone holds it"}
+  # The engine's `alive` probe, asked by the container runner's health check
+  # on the machine itself; a unit that does not answer is killed, and the
+  # service manager restarts it within its budget.
+  watchdog:
+    - {path: "\"--health-cmd=*\" --health-interval={} --health-on-failure=kill", read-from: "unverified: podman-run manual, --health-cmd, --health-interval and --health-on-failure=kill; systemd.service manual, a quoted word of ExecStart=; no clone holds it"}
+  watchdog-probe:
+    - {path: "curl -fsS http://127.0.0.1:*{}", read-from: "unverified: curl manual, -f fails on an HTTP error status, -sS silent but for errors; no clone holds it"}
   environment-file:
     - {path: "EnvironmentFile={}", read-from: "unverified: systemd.exec manual, EnvironmentFile=; no clone holds it"}
   exec-start:
@@ -62,5 +82,6 @@ supplies:
   rank: {as: "${PACT_RANK}", read-from: "unverified: systemd.service manual, ${VAR} in ExecStart= from EnvironmentFile=; no clone holds it"}
   node-rank: {as: "${PACT_NODE_RANK}", read-from: "unverified: systemd.service manual, ${VAR} in ExecStart= from EnvironmentFile=; no clone holds it"}
   local-rank: {as: "${PACT_LOCAL_RANK}", read-from: "unverified: systemd.service manual, ${VAR} in ExecStart= from EnvironmentFile=; no clone holds it"}
+  dp-start-rank: {as: "${PACT_DP_START_RANK}", read-from: "unverified: systemd.service manual, ${VAR} in ExecStart= from EnvironmentFile=; the value is the instance's machine rank times the data-parallel ranks one machine holds, written into its environment file by pact; no clone holds it"}
   leader-address: {as: "${PACT_LEADER_ADDRESS}", read-from: "unverified: systemd.service manual, ${VAR} in ExecStart= from EnvironmentFile=; no clone holds it"}
   leader-port: {as: "${PACT_LEADER_PORT}", read-from: "unverified: systemd.service manual, ${VAR} in ExecStart= from EnvironmentFile=; no clone holds it"}

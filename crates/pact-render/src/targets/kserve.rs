@@ -270,6 +270,16 @@ impl Renderer for Kserve {
         the_rest(s, w, &said);
     }
 
+    /// Each section of each service (the main workload, `prefill`) read back
+    /// as a unit: its unit label, pool (`pact/pool`), revision, the fence
+    /// generation it was rendered under (`pact/generation`), whether the
+    /// engine agent drained it (`pact/drained: yes`, never written by a
+    /// renderer), its role and replicas, all from the section's workload
+    /// labels. The service's ready replicas are reported per workload in its
+    /// status (`Status.Workloads.Primary.ReadyReplicas`, read from kserve
+    /// pkg/controller/v1alpha2/llmisvc/controller_int_test.go:196), but the
+    /// v1alpha2 types file that names their JSON fields is pruned from the
+    /// clone — unverified, so ready is left unknown, as are restarts.
     fn observe(&self, objects: &[Object], record: &TargetRecord) -> ObservedSlice {
         let mut o = ObservedSlice::default();
         let kinds: BTreeSet<&str> = record.objects.values().map(|k| k.kind.as_str()).collect();
@@ -291,8 +301,14 @@ impl Renderer for Kserve {
                     revision: label(REVISION),
                     role: Some(section.role.to_string()),
                     mode: Some(Mode::Native.word().to_string()),
-                    drained: false,
+                    drained: label(names::DRAINED).as_deref() == Some("yes"),
                     replicas,
+                    pool: label(names::POOL),
+                    generation: label(names::GENERATION).and_then(|g| g.parse().ok()),
+                    ready: None,
+                    restarts: None,
+                    started_at: None,
+                    rotations: None,
                 });
                 // The workload's own `scaling` beside its `replicas`.
                 if let Some(at) = within(section.replicas)

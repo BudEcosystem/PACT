@@ -14,6 +14,7 @@
 //! | `serving/a-pool-runs-what-it-cannot` | a pool `runs` a work that is not in its `can-run` |
 //! | `serving/a-hand-off-nobody-carries` | a route step that does cross two pools has no hand-off that carries it |
 //! | `serving/a-derived-edge-with-no-completion` | an edge that only may happen (`can-run`), a keep edge or a unit edge has no completion; or a hand-off names a `protocol:` its engines list no `hand-off-protocol` entry for, and they have no stage contract |
+//! | `serving/a-protocol-entry-that-does-not-read` | the two ends of a hand-off, on two engines, both list the `hand-off-protocol` entry that carries it (the one it writes, or, when it writes none, any both list for its payload), with another `dispatch` or other moves |
 //! | `serving/engine-state-with-no-protocol` | a hand-off carries an engine's own working state, writes no `protocol:`, and its engines' records resolve none either |
 //! | `serving/a-cache-carrying-the-wrong-thing` | a hand-off to or from a keep carries something other than the keep's `kind`; or no engine that reads a keep lists its kind, where the keep has no home, scorer `at:` or hand-off naming its readers (those are held by the records rules' `serving/an-engine-that-cannot`, one mistake, one message) |
 //! | `serving/pools-joined-below-request-cadence` | a route step between two pools whose works both hand on finer than a `chunk`, or a hand-off between two pools written `every:` that often |
@@ -48,7 +49,7 @@ use std::collections::BTreeSet;
 use pact_diag::{Diagnostic, Diagnostics, Span};
 use pact_doc::{Map, Node};
 
-use super::capability::{Lookup, lookup};
+use super::capability::{Key, Lookup, available, found_under, lookup};
 use super::edges::{
     self, Edge, Family, Reach, Strength, carries_of, hand_offs, hands_on_every, keep_reach, steps,
 };
@@ -574,22 +575,66 @@ fn state_across_models(cat: &Catalogue, r: &Merged, out: &mut Vec<Diagnostic>) {
 }
 
 fn has_stage_contract(cat: &Catalogue, engine: &str) -> bool {
-    cat.engine(engine)
-        .is_some_and(|r| r.get("stage-contract").is_some())
+    found_under(cat, &Key::engine(engine), "stage-contract", "").is_some()
 }
 
-/// The `hand-off-protocol` keys an engine lists for `payload`.
+/// The `hand-off-protocol` keys an engine lists for `payload`, on its record
+/// or an installed plugin (docs/102 §4.5).
 fn protocol_keys(cat: &Catalogue, engine: &str, payload: &str) -> Vec<String> {
     let prefix = format!("{payload}/");
-    cat.engine(engine)
-        .and_then(|r| map_of(r, "hand-off-protocol"))
-        .map(|m| {
-            m.keys()
-                .filter(|k| k.starts_with(&prefix))
-                .cloned()
-                .collect()
-        })
-        .unwrap_or_default()
+    available(cat, &Key::engine(engine), "hand-off-protocol")
+        .into_iter()
+        .filter(|k| k.starts_with(&prefix))
+        .map(str::to_string)
+        .collect()
+}
+
+/// The two ends of a hand-off list one `hand-off-protocol` key with other
+/// moves (another `dispatch`, or other request edits, copy, member facts or
+/// failure call): the route walker would make one end's moves on a request
+/// the other end's record says is made otherwise. Refused under
+/// `serving/a-protocol-entry-that-does-not-read`, naming both records. The
+/// keys looked at are the one the hand-off writes, or, when it writes none,
+/// every key both ends list for its payload.
+fn disagreeing_entries(cat: &Catalogue, d: &Node, name: &str, h: &Node, payload: &str, engines: &[String], out: &mut Vec<Diagnostic>) {
+    let [from, to] = engines else {
+        return;
+    };
+    let _ = d;
+    let keys: Vec<String> = match text(h, "protocol") {
+        Some(written) if written.contains('/') => vec![written],
+        Some(written) => vec![format!("{payload}/{written}")],
+        None => {
+            let theirs = protocol_keys(cat, to, payload);
+            protocol_keys(cat, from, payload).into_iter().filter(|k| theirs.contains(k)).collect()
+        }
+    };
+    for key in keys {
+        let (Lookup::Listed(a), Lookup::Listed(b)) = (lookup(cat, from, "hand-off-protocol", &key), lookup(cat, to, "hand-off-protocol", &key)) else {
+            continue;
+        };
+        let dispatch = |n: &Node| n.get("dispatch").and_then(text_of).unwrap_or_default();
+        let (da, db) = (dispatch(a.node), dispatch(b.node));
+        let moves_differ = super::resolved::protocols::moves_of(a.node) != super::resolved::protocols::moves_of(b.node);
+        if da == db && !moves_differ {
+            continue;
+        }
+        let differ = if da != db {
+            format!("'{from}' dispatches it `{da}` and '{to}' `{db}`")
+        } else {
+            "their request edits, copy, member facts or failure call differ".to_string()
+        };
+        out.push(Diagnostic::error(
+            "serving/a-protocol-entry-that-does-not-read",
+            field_span(h, if text(h, "protocol").is_some() { "protocol" } else { "carries" }),
+            format!(
+                "The hand-off '{name}' is carried by the `hand-off-protocol` entry '{key}', which engines/{from}.yaml and engines/{to}.yaml both list, and not alike: {differ}. The route walker makes one set of moves for both ends."
+            ),
+            format!(
+                "Make the two entries '{key}' alike — the same `dispatch` and the same moves — in engines/{from}.yaml and engines/{to}.yaml (or the plugins installed into them), or write a `protocol:` both list alike."
+            ),
+        ));
+    }
 }
 
 fn protocols(cat: &Catalogue, r: &Merged, out: &mut Vec<Diagnostic>) {
@@ -603,6 +648,7 @@ fn protocols(cat: &Catalogue, r: &Merged, out: &mut Vec<Diagnostic>) {
         if engines.is_empty() || engines.iter().any(|e| cat.engine(e).is_none()) {
             continue;
         }
+        disagreeing_entries(cat, d, name, h, &payload, &engines, out);
         let contract = engines.iter().all(|e| has_stage_contract(cat, e));
         let names = engines
             .iter()

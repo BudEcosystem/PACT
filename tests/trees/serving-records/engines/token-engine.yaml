@@ -47,7 +47,14 @@ settings:
     name: --kv-layout
     values: [paged, flat]
 verbs:
-  scale: {source: "the engine's manual, adding and removing instances"}
+  scale:
+    source: "the engine's manual, adding and removing instances"
+    needs-first: []
+    if-pre-empted: abort-safe
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      starts-within: {value: 90s, provenance: {source: "the engine's manual, start time of one instance"}}
 hand-off-protocol:
   kv/connector-a:
     dispatch: sequential-forward

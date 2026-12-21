@@ -38,7 +38,18 @@ use crate::serving::capability::{Lookup, lookup};
 use crate::serving::{Catalogue, Merged, at, text_of};
 
 /// The top-level fields the compiler reads itself.
-pub const CONSUMED_BY_COMPILER: [&str; 6] = ["uses", "cluster", "decided", "description", "expects", "lock"];
+pub const CONSUMED_BY_COMPILER: [&str; 9] = [
+    "uses",
+    "cluster",
+    "decided",
+    "description",
+    "expects",
+    "lock",
+    // Phases 3-4: read by the planner (docs/102 §8), never by a target.
+    "revision",
+    "if-it-will-not-start",
+    "on-drift",
+];
 
 /// The bind times, earliest (narrowest) first.
 pub const BIND_TIMES: [&str; 4] = ["start", "live", "request", "step"];
@@ -309,5 +320,17 @@ mod tests {
         assert_eq!(narrowest("live", "start"), "start");
         assert_eq!(narrowest("start", "step"), "start");
         assert_eq!(narrowest("request", "live"), "live");
+    }
+
+    /// Mutation, measured: leaving `revision` (or either other) out of
+    /// `CONSUMED_BY_COMPILER` fails this test, and every render of a
+    /// deployment that writes one is refused for a field no target writes.
+    #[test]
+    fn what_the_planner_reads_no_target_owes() {
+        for path in ["revision.ramp", "revision.when-unknown", "if-it-will-not-start", "on-drift.counts"] {
+            assert!(consumed(path), "{path}");
+        }
+        assert!(!consumed("route.pairs-within"));
+        assert!(!consumed("callers.batch.rate.per-second"));
     }
 }

@@ -114,12 +114,14 @@ fn a_package_whose_change_writes_models_is_refused() {
 
 const CHAT_A: &str = "deployments/chat-a/deployment.yaml";
 
+// `together` follows no signal here, so the change is its count's one
+// writer (rule 5, `serving/two-writers-for-one-field`); the topology rule is
+// what these tests hold.
 fn with_change(writes: &str) -> serving_support::Outcome {
-    check(serving_support::edited_example(&[(
-        CHAT_A,
-        "route:\n",
-        &format!("changes: [{{does: scale, writes: \"{writes}\"}}]\nroute:\n"),
-    )]))
+    check(serving_support::edited_example(&[
+        (CHAT_A, "route:\n", &format!("changes: [{{does: scale, writes: \"{writes}\"}}]\nroute:\n")),
+        (CHAT_A, "together: {at-least: 1, at-most: 4, follows: queue-depth}", "together: {at-least: 1, at-most: 4}"),
+    ]))
 }
 
 #[test]
@@ -157,4 +159,50 @@ fn a_live_write_to_a_count_or_a_live_setting_is_clean() {
         assert_eq!(out.count("serving/a-name-for-nothing"), 0, "{}", out.stdout);
         assert_eq!(out.count(RULE), 0, "{}", out.stdout);
     }
+}
+
+// The run-time half (docs/102 §8.1 "What may change live", §15 test 12): an
+// engine verb outside a revision that would write a topology field is
+// refused by the fencing admission (`pact_control::change::fence::admit`),
+// from `spec/serving-change.yaml` `topology:`. The same field written by a
+// revision is admitted; a verb may still write a count or a live setting.
+//
+// Mutation (docs/102 test 12: "let a C7 verb change `runs` outside a
+// revision"), measured: dropping the topology check of `admit` in
+// `crates/pact-control/src/change/fence.rs` fails
+// `a_verb_that_writes_runs_while_serving_is_refused` (it is then refused as
+// a second writer, not as topology, and the rule assertion fails).
+
+#[test]
+fn a_verb_that_writes_runs_while_serving_is_refused() {
+    use pact_control::change::fence::{Write, admit};
+    use pact_control::observed::Observed;
+    let o = Observed {
+        time_sync: Some(true),
+        ..Observed::default()
+    };
+    for path in ["pools.readers.runs", "pools.readers.can-run", "pools.readers.models", "pools.readers.unit.members", "work.read-input.kind"] {
+        let by_verb = Write {
+            path: path.into(),
+            writer: "engine-agent".into(),
+            verb: Some("replace-role".into()),
+            ..Write::default()
+        };
+        let r = admit(&by_verb, &o).unwrap_err();
+        assert_eq!(r.rule, RULE, "{path}");
+        assert_eq!(r.path.as_deref(), Some(path));
+        let by_revision = Write {
+            path: path.into(),
+            writer: "revision".into(),
+            ..Write::default()
+        };
+        assert_eq!(admit(&by_revision, &o), Ok(()), "{path} as a revision");
+    }
+    let count = Write {
+        path: "replicas.pools.readers.count".into(),
+        writer: "count-lane".into(),
+        verb: Some("scale".into()),
+        ..Write::default()
+    };
+    assert_eq!(admit(&count, &o), Ok(()), "a verb may move a count");
 }

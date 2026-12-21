@@ -1774,6 +1774,29 @@ groups:
           what was measured while a deployment served, one file per deployment
           under `measurements/`, named after it, every figure saying how it was
           measured
+      # docs/101 §7.1, docs/102 §6.11. The two halves of the eval gate a host
+      # keeps: which workspaces are bound to which models (written by the
+      # resolver when it binds), and what each gate run found (written by the
+      # gate). Both are host data and neither is authored by hand.
+      bindings:
+        type: map of group:binding
+        host-only: yes
+        surface: S-GOV
+        tier: expert
+        kernel-op: [store.host, actor.model]
+        help: >
+          which agents of which workspace are bound to which of this host's
+          models, as the resolver recorded each binding, one file per binding
+          under `bindings/`. Written when a binding is made, never by hand.
+      verdicts:
+        type: map of group:verdict
+        host-only: yes
+        surface: S-GOV
+        tier: expert
+        kernel-op: [store.host, check.digest]
+        help: >
+          what each run of the eval gate found, one file per run under
+          `verdicts/`, keyed by everything the run was made against
 
   # One named benchmark: what it measures, the scale its figures are on, and
   # where a figure for it comes from (96 §B4).
@@ -1948,6 +1971,18 @@ groups:
           other facts about the model that packages and engine records relate
           to, one line per fact, as its published configuration states it —
           `heads: 64`, `routed-experts: 256`
+      adapter-of:
+        # docs/101 §4.11g. An adapter is a row of its own, served by loading it
+        # onto a pool of its base (`pools.<p>.adapters.loaded`).
+        type: text
+        names: models
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.model
+        help: >
+          the model this one adapts, for a small set of weights loaded on top of
+          another model rather than served alone. Leave it out for a model that
+          is served whole.
       benchmarks:
         # 96 §B3. `needs.scores:` has filtered the catalogue on benchmark
         # figures since AC-3.2, `resolve._benchmarks` reads a `benchmarks:`
@@ -2053,6 +2088,26 @@ groups:
           which of this host's deployments serves the model this way, by the
           name of its folder under `deployments/`. Only a host's catalogue says
           this.
+      # docs/101 §4.11j. What callers name the model by on this line, and the
+      # calls it answers there, so a row says how it is reached as well as
+      # where it runs.
+      called-as:
+        type: text
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.identity
+        help: >
+          the name callers use for the model on this line, when it is not the
+          row's own name — the name a gateway routes by
+      serves:
+        type: list of one-of
+        choices: [chat, completions, responses, embeddings, rerank, classify, moderation, decisions, images, transcriptions, speech, realtime]
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.signature
+        help: >
+          the kinds of call the model answers on this line, by the names callers
+          use for them — the same words a route's `api:` takes
 
   model-can:
     describe: something a model's abilities can include
@@ -2997,6 +3052,55 @@ groups:
           the revision this deployment is locked at: the digest of every file
           it was checked against. Written by `pact check --lock` into
           `lock.yaml` beside the deployment, and never by hand.
+      # docs/102 §8, docs/101 §4.11m. How this revision replaces the one
+      # running: read by the planner, never by a render target.
+      revision:
+        type: group:revision
+        surface: S-CTRL
+        tier: expert
+        kernel-op: [store.version, flow.starts-when]
+        help: >
+          how this revision takes over from the one running — the plan, the
+          shares traffic moves in, what must hold before each step, and what
+          happens when it does not
+      # docs/102 §6.8, docs/101 §4.11j. Who calls, and what each class of
+      # caller may do: carried by the gateway.
+      callers:
+        type: map of group:caller-class
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: allowance.quantity
+        help: >
+          the classes of caller this deployment answers, one entry per class,
+          each with how fast it may call, how it retries, and where its calls go
+          when this deployment cannot answer
+      # docs/101 §4.11f. The start-up ladder: what to try, in order, when a
+      # member will not start.
+      if-it-will-not-start:
+        type: list of group:start-rung
+        surface: S-CTRL
+        tier: expert
+        kernel-op: flow.handler
+        help: >
+          what to try, in order, when a member will not start — each rung a
+          check that failed, the part of this deployment to change, and why.
+          The last rung may say `stock: yes`, the engine's own defaults alone.
+      # docs/102 §8.6. What happens when something outside PACT changes a
+      # field this revision owns: keyed by the drift families of
+      # `spec/serving-change.yaml`.
+      on-drift:
+        type: map of one-of
+        choices: [revert, adopt-as-proposal, alert-only]
+        unrendered-allowed: never
+        absent-means: the family's default in spec/serving-change.yaml
+        surface: S-CTRL
+        tier: expert
+        kernel-op: flow.handler
+        help: >
+          what to do when something outside PACT changes what this revision
+          wrote, one line per family of field — `counts: alert-only`. `revert`
+          writes it back; `adopt-as-proposal` keeps it and proposes a revision
+          that says it; `alert-only` says so and changes nothing.
 
   # docs/102 §8.6 — the revision lock, read from `lock.yaml` beside a
   # deployment the way `probed.yaml` is read beside a cluster.
@@ -3032,6 +3136,18 @@ groups:
         tier: expert
         kernel-op: store.pin
         help: the version and digest of the compiler and renderers that read it
+      needs:
+        # docs/102 §8.7 rule 14. What the pieces that run beside the engines
+        # must read to carry this revision: a control plane older than any of
+        # these refuses the revision instead of half-carrying it.
+        type: map of text
+        surface: S-GOV
+        tier: expert
+        kernel-op: store.pin
+        help: >
+          the versions the running pieces of `pact` must read to carry this
+          revision — `schema`, `walker-ir`, `reconciler` — each the least it
+          needs
       digest:
         type: text
         surface: S-GOV
@@ -3227,6 +3343,79 @@ groups:
         tier: expert
         kernel-op: shape.parse
         help: which of the engine's readers it uses for tool calls and reasoning, and which chat template
+      adapters:
+        # docs/101 §4.11g. How many adapters a member holds at once and how
+        # large each may be are neutral settings (`adapters.slots`,
+        # `adapters.rank-at-most`), mapped by the engine record; this says how
+        # they are applied and which are loaded.
+        type: group:adapters
+        surface: S-TOPO
+        tier: expert
+        kernel-op: actor.model
+        help: >
+          the adapters every member loads on top of the pool's model, and
+          whether each is applied as calls arrive or merged into the weights
+      restarts:
+        # docs/102 §6.7. A unit that restarts more often than this is
+        # replaced, never restarted again in place.
+        type: group:restart-budget
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.quantity
+        help: >
+          how many times a member may be restarted in place within a length of
+          time before it is replaced instead
+
+  adapters:
+    describe: something a pool's adapters can have
+    fields:
+      applied:
+        type: one-of
+        choices: [on-the-fly, merged]
+        surface: S-TOPO
+        tier: expert
+        kernel-op: actor.model
+        help: >
+          `on-the-fly` to apply each adapter to the calls that name it, or
+          `merged` to fold it into the weights when the member starts
+      loaded:
+        type: map of group:adapter-load
+        surface: S-TOPO
+        tier: expert
+        kernel-op: actor.model
+        bound-at: live
+        help: the adapters loaded, one entry per adapter, named as callers name it
+
+  adapter-load:
+    describe: something a loaded adapter can have
+    fields:
+      model:
+        type: text
+        required: yes
+        names: models
+        surface: S-TOPO
+        tier: expert
+        kernel-op: actor.model
+        help: the catalogue's row for the adapter, which says the model it adapts
+
+  restart-budget:
+    describe: something a budget of restarts can have
+    fields:
+      at-most:
+        type: integer
+        required: yes
+        at-least: 0
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.quantity
+        help: how many restarts in place are allowed
+      within:
+        type: duration
+        required: yes
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.period
+        help: the length of time they are counted over — `10m`
 
   unit:
     describe: something a pool's unit of devices can have
@@ -3602,6 +3791,41 @@ groups:
         help: >
           how old a kept entry may be and still be read, as a length of time, or
           `none` when it must never be stale
+      # docs/101 §7.1, docs/102 §6.11. A cache of whole answers (`kind:
+      # answers`) changes what callers are told, so how far it is trusted is
+      # written, and the eval gate reads it.
+      mode:
+        type: one-of
+        choices: [off, shadow, reads, writes, reads-and-writes]
+        surface: S-GOV
+        tier: expert
+        kernel-op: [store.read, store.write]
+        help: >
+          for a cache of whole answers, how far it is used — `off`, `shadow`
+          (looked up and compared, never answered from), `reads`, `writes`, or
+          `reads-and-writes`
+      skips-when:
+        type: group:cache-skip
+        surface: S-GOV
+        tier: expert
+        kernel-op: store.find
+        help: for a cache of whole answers, the requests it never answers from
+
+  cache-skip:
+    describe: something a rule for skipping a cache can have
+    fields:
+      temperature-above:
+        type: number
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.compare
+        help: a request sampled above this temperature is never answered from the cache
+      tools:
+        type: yes-no
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.compare
+        help: "`yes` to skip every request that offers tools"
 
   tier:
     describe: something a tier of kept state can have
@@ -3631,6 +3855,18 @@ groups:
         tier: expert
         kernel-op: store.tier
         help: the shared store this tier lives in, by its name under `records/stores/`
+      reads-at:
+        type: text
+        surface: S-TOPO
+        tier: expert
+        kernel-op: store.tier
+        help: how fast an entry is read back from this tier, as a rate of bytes — `25 GB/s`
+      writes-at:
+        type: text
+        surface: S-TOPO
+        tier: expert
+        kernel-op: store.tier
+        help: how fast an entry is written to this tier, as a rate of bytes — `12 GB/s`
 
   forgetting:
     describe: something a rule for forgetting can have
@@ -3838,6 +4074,23 @@ groups:
         kernel-op: flow.split
         help: the most of each quantity one call to the engine carries; a larger request is split
           into calls this size
+      pairs-within:
+        # docs/102 §6.6, §8.7. The two members of one hop are paired only if
+        # what one hands on the other can read: within one revision, or
+        # within one fingerprint across revisions.
+        # Best-effort, not `never`, deliberately (phases 3-4 foundation): only
+        # a thin piece of `pact` carries it, no render target writes it, and a
+        # `never` row would refuse every render whose renderer does not mark
+        # it carried. The absence is still stated: see the help.
+        type: one-of
+        choices: [revision, fingerprint]
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: flow.choose
+        help: >
+          which members of two pools may be paired on one hop — only members of
+          the same revision, or any two whose handed-on state has the same
+          fingerprint. Leave it out for `revision`.
 
   route-edge:
     describe: something a step of a route can have
@@ -3957,6 +4210,15 @@ groups:
         tier: expert
         kernel-op: flow.choose
         help: the pool whose members this scorer chooses between
+      by-pool:
+        # docs/102 §6.8 and Q1 (closed): a scorer answered by a pool of this
+        # deployment, as any other work is.
+        type: text
+        names: ^pools
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: flow.choose
+        help: the pool of this deployment that answers this scorer, for a scorer that is itself served
 
   admission:
     describe: something a rule for letting requests in can have
@@ -3983,6 +4245,23 @@ groups:
         tier: expert
         kernel-op: allowance.quantity
         help: how many sessions may be open at once
+      sheds-when:
+        type: group:hold-condition
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: flow.await
+        help: >
+          the condition over a measured value that turns new requests away —
+          `{statistic: percentile, at: p95, over: 1m, more-than: 2s}` named by
+          what it measures
+      sheds-first:
+        type: list of text
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: flow.choose
+        help: >
+          the classes of caller turned away first when requests are shed, in
+          order, by their names under `callers:`
 
   round:
     describe: something a repeated work can have
@@ -4001,6 +4280,17 @@ groups:
         tier: expert
         kernel-op: allowance.quantity
         help: how many times it may repeat in one request — a number, or a setting that holds one
+      counted-in:
+        # docs/101 §5.1. What one round adds to a request's size, so demand
+        # read from a trace counts rounds in the quantity they cost. Text, not
+        # `one-of *quantities`: that list is anchored further down this file
+        # (`work-kind-token.sized-by`), and an alias cannot be read before its
+        # anchor. `serving::demand` holds the word to `serving::quantities`.
+        type: text
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: allowance.quantity
+        help: the quantity one round adds to — `text-tokens` for a round that writes text
 
   # docs/101 §4.7.
   replicas:
@@ -4029,6 +4319,23 @@ groups:
         tier: expert
         kernel-op: allowance.devices
         help: how many devices the whole deployment may use
+      when-bounds-conflict:
+        # docs/102 §8.7. After a fault the floors, the ratio and the ceiling
+        # may not all hold at once; this is the order they give way in, the
+        # first named kept longest.
+        # Best-effort, not `never`, deliberately (phases 3-4 foundation): only
+        # a thin piece of `pact` carries it, no render target writes it, and a
+        # `never` row would refuse every render whose renderer does not mark
+        # it carried. The absence is still stated: see the help.
+        type: list of one-of
+        choices: [floors, ratio, ceiling]
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.quantity
+        help: >
+          which bounds are kept first when they cannot all hold, in order — the
+          pools' floors, the ratio between pools, the ceiling on devices. Leave
+          it out for `[floors, ratio, ceiling]`.
 
   replica-bounds:
     describe: something a pool's count can have
@@ -4055,6 +4362,154 @@ groups:
         tier: expert
         kernel-op: flow.starts-when
         help: the signal that moves the count, by a name the engine lists under `metrics:`
+      # docs/101 §4.11h, docs/102 §8.7. How the count moves, as data the
+      # controller's count lane reads.
+      kept-warm:
+        type: group:kept-warm
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.quantity
+        help: how many members are kept started beyond what the load needs, and whether running or asleep
+      yields-first:
+        type: yes-no
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.quantity
+        help: >
+          `yes` for a pool whose members are given back first when devices are
+          short. Leave it out for no.
+      settles-for:
+        type: group:settle
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.period
+        help: how long the count waits after one change before it moves again, up and down
+      grows-by-at-most:
+        type: group:step-limit
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.quantity
+        help: the most the count may grow in one length of time
+      shrinks-by-at-most:
+        type: group:step-limit
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.quantity
+        help: the most the count may shrink in one length of time
+      sleeps-after:
+        type: duration
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.period
+        help: how long a member with nothing to do waits before it is put to sleep
+      wakes-with:
+        type: integer
+        at-least: 1
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.quantity
+        help: how many members are woken at once when a request arrives for a pool that sleeps
+      spends-at-most:
+        type: text
+        needs-also: [resets-every]
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.value
+        help: the most this pool's members may cost in one period — `400 USD`
+      resets-every:
+        type: duration
+        needs-also: [spends-at-most]
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.period
+        help: the period a spending ceiling is counted over — `1d`
+      when-it-runs-out:
+        # Best-effort, not `never`, deliberately (phases 3-4 foundation): only
+        # a thin piece of `pact` carries it, no render target writes it, and a
+        # `never` row would refuse every render whose renderer does not mark
+        # it carried. The absence is still stated: see the help.
+        type: one-of
+        choices: [hold-at-floor, shrink-to-floor]
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.value
+        help: >
+          what happens when the spending ceiling is reached — the count is held
+          where it is, never below its floor, or shrunk to its floor. Leave it
+          out for `hold-at-floor`.
+      on-signal-loss:
+        # Best-effort, not `never`, deliberately (phases 3-4 foundation): only
+        # a thin piece of `pact` carries it, no render target writes it, and a
+        # `never` row would refuse every render whose renderer does not mark
+        # it carried. The absence is still stated: see the help.
+        type: one-of
+        choices: [hold, floor]
+        surface: S-CTRL
+        tier: expert
+        kernel-op: flow.handler
+        help: >
+          what the count does when the signal it follows stops arriving — `hold`
+          where it is, or go to its `floor`. Leave it out for `hold`.
+
+  kept-warm:
+    describe: something a number of members kept warm can have
+    fields:
+      count:
+        type: integer
+        required: yes
+        at-least: 0
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.quantity
+        help: how many members beyond the load's need
+      as:
+        type: one-of
+        choices: [running, asleep]
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.quantity
+        help: whether they are kept running or asleep. Leave it out for `running`.
+
+  settle:
+    describe: something a settling time can have
+    fields:
+      up:
+        type: duration
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.period
+        help: how long after the count grows before it may move again
+      down:
+        type: duration
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.period
+        help: how long after the count shrinks before it may move again
+
+  step-limit:
+    describe: something a limit on one step of a count can have
+    fields:
+      count:
+        type: integer
+        at-least: 1
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.quantity
+        help: the most members, as a whole number
+      share:
+        type: number
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.quantity
+        help: the most members, as a share of the count now — `0.5`
+      every:
+        type: duration
+        required: yes
+        needs-one-of: [count, share]
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.period
+        help: the length of time the limit is counted over
 
   ratio-bound:
     describe: something a proportion between two pools can have
@@ -4215,6 +4670,31 @@ groups:
         help: >
           the latest the value may change — at `start` only, while serving, per
           request, or per step. It may only be narrower than the engine allows.
+      instead-of:
+        # docs/101 §4.10. The values that were weighed and not chosen, each
+        # with why, so a reviewer sees what was given up.
+        type: list of group:alternative
+        surface: S-GOV
+        tier: expert
+        kernel-op: label.origin
+        help: the other values that were weighed and not chosen, each with why it lost
+
+  alternative:
+    describe: something a value not chosen can have
+    fields:
+      value:
+        type: text
+        required: yes
+        surface: S-GOV
+        tier: expert
+        kernel-op: label.origin
+        help: the value that was weighed
+      because:
+        type: text
+        required: yes
+        surface: S-GOV
+        tier: expert
+        help: why it was not chosen
 
   # docs/101 §4.9.
   serving-promise:
@@ -4262,12 +4742,45 @@ groups:
         kernel-op: check.aggregate
         help: how many sessions it must hold open at once
       statistic:
+        # Its own list, not the shared `&statistic` anchor: a promise may be
+        # written over the mean, which is typical and never a worst case
+        # (docs/101 §5.2), and a quantile a decision is computed at may not.
         type: one-of
-        choices: *statistic
+        choices: [p50, p95, p99, mean]
         surface: S-GOV
         tier: expert
         kernel-op: check.aggregate
-        help: which share of requests the lengths of time hold for — `p95`
+        help: >
+          which share of requests the lengths of time hold for — `p95`. `mean`
+          is the typical value and never a promise about the worst case.
+      tokens-per-second-at-least:
+        type: group:stream-rate
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.aggregate
+        help: how many tokens a second must stream, to one caller and over the whole deployment
+      power-at-most:
+        type: text
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.aggregate
+        help: the most power the deployment may draw, in watts — `12000 W`
+      prefer:
+        type: one-of
+        choices: [cheapest, fastest, balanced]
+        surface: S-GOV
+        tier: expert
+        kernel-op: flow.choose
+        help: what to favour when more than one way of serving keeps every promise
+      measured-at:
+        type: one-of
+        choices: [typical, worst-case]
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.aggregate
+        help: >
+          whether the promise holds for the load as typically measured, or for
+          the worst case the deployment was planned for
 
   serving-load:
     describe: something a planned load can have
@@ -4332,6 +4845,22 @@ groups:
         surface: S-GEN
         tier: expert
         help: how much each answer carries out
+      reuse:
+        # docs/101 §5.1. What requests of this shape share with the request
+        # before them, read from a trace by `pact demand`.
+        type: group:reuse
+        surface: S-GEN
+        tier: expert
+        help: how much of each request repeats the start of the one before it
+
+  reuse:
+    describe: something a request's reuse can have
+    fields:
+      shared-prefix-tokens:
+        type: group:distribution
+        surface: S-GEN
+        tier: expert
+        help: how many tokens at the start of a request repeat the one before it, as a spread
 
   turns:
     describe: something a session's turns can have
@@ -4342,10 +4871,14 @@ groups:
         tier: expert
         help: how many requests one session makes — a number, or a spread
       gap:
+        # docs/101 §5.1: the p95 gap, the one a kept cache has to outlast;
+        # `pact demand` prints the whole spread beside it.
         type: duration
         surface: S-GEN
         tier: expert
-        help: the time between one request of a session and the next
+        help: >
+          the time between one request of a session and the next, as the p95 —
+          ninety-five gaps in a hundred are no longer than this
 
   # docs/101 §4.8 and docs/102 §4.5 — what an engine can do, every capability a
   # TOKEN with where it is documented. A record never decides at start on its
@@ -4427,10 +4960,27 @@ groups:
         tier: expert
         help: the neutral setting names it understands, each with when it may change
       verbs:
-        type: map of group:token
+        # docs/102 §6.4. Every verb names its precondition, what happens when
+        # it is pre-empted or its lease runs out, whether it can be undone,
+        # and the call that makes it; a verb with no call is `unsupported`,
+        # and a change that needs it falls back to replacing the unit.
+        type: map of group:verb-token
         surface: S-CAP
         tier: expert
-        help: the changes it can make while it serves
+        kernel-op: actor.write-set
+        help: >
+          the changes it can make while it serves, each with the call that
+          makes it, what must hold first, and whether it can be undone
+      boot-failures:
+        # docs/101 §4.11f. A start-up ladder's rung names one of these as
+        # `boot-failed:<name>`.
+        type: map of group:boot-failure
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.handler
+        help: >
+          the ways a member is known to fail at start, each with the line in
+          its output that shows it and what it means
       hand-off-protocol:
         type: map of group:protocol-entry
         surface: S-CAP
@@ -4541,6 +5091,17 @@ groups:
           the program the packaged build starts, which the launch's arguments
           are given to — `[token-engine]`. Written for a target that layers its
           own program under the engine's unless one is named.
+      fetches-at-start:
+        # docs/102 §6.7. A build that fetches anything when it starts cannot
+        # run at a site with no way out.
+        type: one-of
+        choices: [yes, no, unknown]
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.remote
+        help: >
+          whether the build fetches anything over the network when it starts —
+          `no` for one that runs from what it was given
 
   engine-port:
     describe: something a port can have
@@ -4869,6 +5430,12 @@ groups:
         help: >
           `yes` when devices of one unit read it where it lies, with nothing
           handed on. Leave it out for no.
+      per-token:
+        type: text
+        surface: S-CAP
+        tier: expert
+        kernel-op: check.fit
+        help: how much memory one token of this state takes, as an amount — `160 KiB`
 
   precision-token:
     describe: something a number format can have
@@ -5005,6 +5572,294 @@ groups:
       exposure: *token-exposure
       requires: *token-requires
       cannot-combine: *token-cannot-combine
+      # docs/102 §6.6: the bridge, a hand-off protocol as data the route
+      # walker reads, from a closed set of moves — never code per connector.
+      producer-request:
+        type: group:request-edit
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.hand-off
+        help: what is set in the request to the pool that hands state on, by JSON pointer
+      consumer-request:
+        type: group:request-edit
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.hand-off
+        help: what is set in the request to the pool that takes the state, by JSON pointer
+      both-requests:
+        type: group:request-edit
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.hand-off
+        help: what is set the same in both requests, by JSON pointer
+      copy:
+        type: group:copy-rule
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.hand-off
+        help: what is copied from the first pool's answer into the second pool's request
+      member-facts:
+        type: map of group:member-fact
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.figures
+        help: >
+          the facts about each member the requests are filled in from, each with
+          where it is asked for and where in the answer it is
+      on-producer-failure:
+        type: group:failure-call
+        unrendered-allowed: never
+        absent-means: fail-consumer
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.handler
+        help: >
+          what the walker does with the second request when the first fails.
+          Leave it out for `fail-consumer`.
+
+  request-edit:
+    describe: something a change to a request can have
+    fields:
+      set:
+        type: map of group:value-source
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.hand-off
+        help: >
+          each JSON pointer set, with where its value comes from —
+          `/max_tokens: {literal: 1}`
+
+  value-source:
+    describe: something a source of a value can have
+    fields:
+      literal:
+        type: anything
+        needs-one-of: [literal, minted, member, from-response]
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.hand-off
+        help: the value itself, written as it is sent
+      minted:
+        type: one-of
+        choices: [uuid, u63]
+        needs-one-of: [literal, minted, member, from-response]
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.hand-off
+        help: a fresh value made for each request — a `uuid`, or a whole number below 2^63
+      member:
+        type: text
+        needs-one-of: [literal, minted, member, from-response]
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.hand-off
+        help: a fact about the chosen member, by its name under `member-facts:`
+      from-response:
+        type: text
+        needs-one-of: [literal, minted, member, from-response]
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.hand-off
+        help: a value read from the first pool's answer, by JSON pointer
+
+  copy-rule:
+    describe: something a copy between requests can have
+    fields:
+      from-response:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.hand-off
+        help: the JSON pointer in the first pool's answer to copy
+      to-request:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.hand-off
+        help: the JSON pointer in the second pool's request to copy it to
+
+  member-fact:
+    describe: something a fact about a member can have
+    fields:
+      probe:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.figures
+        help: the path on the member that answers it — `/query`
+      pointer:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.figures
+        help: the JSON pointer in that answer the fact is at
+      per:
+        type: one-of
+        choices: [member, rank, dp-rank]
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.unit
+        help: whether the fact is one per member, per process, or per data-parallel rank. Leave it out for `member`.
+
+  failure-call:
+    describe: something a policy for a failed hand-over can have
+    fields:
+      then:
+        type: one-of
+        choices: [fail-consumer, abort-consumer, retry, recompute]
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.handler
+        help: >
+          fail the second request, abort it on its pool, send the pair again, or
+          have the second pool compute what was not handed over
+      call:
+        type: group:call-shape
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.cancel
+        help: the call that does it, for `abort-consumer`
+
+  # docs/102 §6.4: one verb of the engine agent's kernel. The token fields
+  # every capability has, and what the verb needs, risks and calls.
+  verb-token:
+    describe: something an engine's change while serving can have
+    fields:
+      source: *token-source
+      versions: *token-versions
+      exposure: *token-exposure
+      requires: *token-requires
+      cannot-combine: *token-cannot-combine
+      costs: *token-costs
+      lossy: *token-lossy
+      call:
+        type: group:call-shape
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.effect
+        help: >
+          the call that makes the change. Leave it out for a change the engine
+          cannot make while it runs: the unit is replaced instead.
+      needs-first:
+        type: list of one-of
+        choices: [drained, idle, slots-free, equal-fingerprint, listed-in-place, listed-elastic]
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.await
+        help: what must hold before the call is made — `[drained]`
+      if-pre-empted:
+        type: one-of
+        choices: [abort-safe, completes, poison-unit]
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.cancel
+        help: >
+          what stopping it halfway leaves — nothing changed, a change that
+          finishes anyway, or a unit that must be replaced
+      on-lease-expiry:
+        type: one-of
+        choices: [resume, hold, nothing]
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.handler
+        help: what the unit does when the control plane's lease on it runs out
+      reversible:
+        type: one-of
+        choices: [yes, no, unknown]
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.effect
+        help: whether the change can be undone. `unknown` is read as no.
+      undone-by:
+        type: text
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.effect
+        help: the verb that undoes it, by its name under `verbs:`
+
+  call-shape:
+    describe: something a call to an engine can have
+    fields:
+      shape:
+        type: one-of
+        choices: [http, http-then-poll, file-replace-then-reload, signal, restart]
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.effect
+        help: >
+          how the call is made — one HTTP call, one then a poll until done, a
+          file replaced and reloaded, a signal, or a restart
+      method:
+        type: one-of
+        choices: [GET, POST, PUT, DELETE]
+        surface: S-CAP
+        tier: expert
+        help: the HTTP method, for `http` and `http-then-poll`
+      path:
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: the path called, for `http` and `http-then-poll`
+      body:
+        type: map of group:value-source
+        surface: S-CAP
+        tier: expert
+        help: what the body holds, by JSON pointer, each with where its value comes from
+      status-pointer:
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: for `http-then-poll`, the JSON pointer in the poll's answer that says how far it is
+      until-value:
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: for `http-then-poll`, the value at that pointer that means it is done
+      file:
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: for `file-replace-then-reload`, the file replaced
+      reload-path:
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: for `file-replace-then-reload`, the path called to reload it
+      signal:
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: for `signal`, which signal is sent — `HUP`
+
+  boot-failure:
+    describe: something a known failure at start can have
+    fields:
+      pattern:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        help: the text in a member's output that shows it
+      means:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        help: what it means, in one line
+      source:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.figures
+        help: where this failure is documented, or `unknown`
 
   parsers:
     describe: something an engine's readers can have
@@ -5180,6 +6035,16 @@ groups:
         help: >
           the places members may read files from and write them to, one entry
           per place, named as you like
+      start-checks:
+        # docs/101 §4.11f. A start-up ladder's rung names one of these.
+        type: map of group:token
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.await
+        help: >
+          the checks this site runs before a member starts, each by a name of
+          your choosing with where it is documented — a rung of a deployment's
+          `if-it-will-not-start:` names the one that failed
 
   storage:
     describe: something a place for files can have
@@ -5291,6 +6156,43 @@ groups:
         tier: expert
         kernel-op: check.capability
         help: the instruction sets the processors offer, as engine records name them
+      # docs/101 §5.2. What one device can do and costs, each a figure with
+      # where it came from; a figure nobody can give is left out, and a figure
+      # left out is unknown.
+      compute:
+        type: map of group:figure
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.figures
+        help: >
+          how many operations a second one device does, one figure per number
+          format it computes in — `fp8: {value: "1979 TFLOP/s", ...}`
+      memory-bandwidth:
+        type: group:figure
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.figures
+        help: how fast one device reads its own memory — `3.35 TB/s`
+      power:
+        type: group:figure
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.figures
+        help: how much power one device draws at most, in watts
+      price:
+        type: map of group:figure
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.figures
+        help: >
+          what one device costs an hour, one figure per kind of capacity —
+          `on-demand`, `spot`, `reserved`
+      bought-for:
+        type: group:figure
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.figures
+        help: what one device cost to buy, for a site that owns its machines
 
   platform-use:
     describe: something a platform in use can have
@@ -5571,6 +6473,103 @@ groups:
         tier: expert
         kernel-op: actor.location
         help: on an artefact, where it lies, as one of the cluster's `storage:` places and a path — `models:/chat-a`
+      # Phases 3 and 4 (docs/102 §4.6, §6.6-§6.8, §6.11).
+      kernel-members:
+        type: map of list of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: check.capability
+        help: >
+          on a build of one of `pact`'s own pieces, the members of each closed
+          kernel it carries — `route: [sequence, fork, join]` — so a route it
+          cannot carry is refused before it is sent
+      rendered-as:
+        type: map of text
+        surface: S-CAP
+        tier: expert
+        help: on a scorer, the name each render target's gateway knows it by, keyed by the target's record
+      remote:
+        type: group:remote-scorer
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.remote
+        help: on a scorer answered by a pool rather than by a gateway, what kind of work answers it and how soon
+      egress:
+        type: one-of
+        choices: [open, none]
+        surface: S-GOV
+        tier: expert
+        kernel-op: allowance.reach
+        help: on a site profile, whether anything at the site may reach outside it — `none` for a site with no way out
+      time-sync:
+        type: one-of
+        choices: [known, unknown]
+        unrendered-allowed: never
+        absent-means: unknown
+        surface: S-GOV
+        tier: expert
+        kernel-op: allowance.period
+        help: >
+          on a site profile, whether the machines' clocks are known to agree, so
+          a lease can be trusted to run out when it says. Leave it out for
+          `unknown`.
+      gates-locally:
+        type: yes-no
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.aggregate
+        help: on a site profile, `yes` when the eval gate runs at the site, with its suites and judges in the bundle
+      min-suite-cases:
+        type: integer
+        at-least: 1
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.count
+        help: on a site profile, the fewest cases a workspace's suite needs to vouch for a change. Leave it out for one.
+      signature-roots:
+        type: list of text
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.digest
+        help: on a site profile, the artefacts whose signatures everything else a bundle holds is checked against
+      artefact:
+        type: one-of
+        choices: [image, plugin, weights, compile-cache, tokenizer, eval-set, judge-model, signature-root]
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.pin
+        help: on an artefact, what kind of file it is
+      digest:
+        type: text
+        surface: S-CAP
+        tier: expert
+        kernel-op: check.digest
+        help: "on an artefact, `sha256:` and the digest that names exactly this file"
+      fetches-at-start:
+        type: one-of
+        choices: [yes, no, unknown]
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.remote
+        help: on an artefact or a plugin, whether it fetches anything over the network when it starts
+
+  remote-scorer:
+    describe: something a served scorer can have
+    fields:
+      work-kind:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.choose
+        help: the kind of work, as engine records name it, that answers the scorer
+      within:
+        type: duration
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.choose
+        help: how long the scorer may take before the choice is made without it
 
   record-tokens:
     describe: something a record's capabilities can have
@@ -5611,10 +6610,23 @@ groups:
         tier: expert
         help: settings it adds
       verbs:
-        type: map of group:token
+        type: map of group:verb-token
         surface: S-CAP
         tier: expert
-        help: changes while serving it adds
+        kernel-op: actor.write-set
+        help: changes while serving it adds, each with the call that makes it
+      hand-off-protocol:
+        type: map of group:protocol-entry
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.hand-off
+        help: ways of handing over it adds, keyed by payload and connector — `kv/connector-a`
+      stage-contract:
+        type: group:token
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.hand-off
+        help: that it adds the one neutral hand-off between stages, with where that is documented
       unit-members:
         type: map of group:member-token
         surface: S-CAP
@@ -6155,6 +7167,645 @@ groups:
         surface: S-GEN
         tier: expert
         help: how many sessions one member keeps at once on each device class, keyed by class
+      throughput:
+        type: map of number
+        surface: S-GEN
+        tier: expert
+        help: >
+          how much was got through each second, keyed by the quantity counted or
+          `requests` — `text-tokens: 41000`
+      queued-for:
+        type: duration
+        surface: S-GEN
+        tier: expert
+        help: how long a request waited before it was started
+      error-rate:
+        type: number
+        surface: S-GEN
+        tier: expert
+        help: the share of requests that failed, as a fraction
+      cache-hit-rate:
+        type: number
+        surface: S-GEN
+        tier: expert
+        help: the share of requests that found what they needed already kept, as a fraction
+      acceptance-rate:
+        type: number
+        surface: S-GEN
+        tier: expert
+        help: the share of drafted tokens a round accepted, as a fraction
+      served-window:
+        type: integer
+        at-least: 0
+        surface: S-GEN
+        tier: expert
+        help: the context window the deployment served with, in tokens — the window as served, which a row publishes as its context window (docs/101 §5.2)
+
+  # ── Phases 3 and 4 (docs/101 §5, §7.1; docs/102 §6.8, §6.11, §8) ─────────
+  # The groups a deployment's `revision:`, `callers:` and
+  # `if-it-will-not-start:` hold, the stream-rate a promise reads, and the
+  # host records the eval gate keeps (`bindings/`, `verdicts/`).
+
+  stream-rate:
+    describe: something a rate of streaming can have
+    fields:
+      per-stream:
+        type: number
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.aggregate
+        help: how many tokens a second one caller's answer must stream at
+      overall:
+        type: number
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.aggregate
+        help: how many tokens a second the whole deployment must stream, all callers together
+
+  # docs/102 §8, docs/101 §4.11m — how one revision replaces another.
+  revision:
+    describe: something a revision's plan can have
+    fields:
+      plan:
+        type: one-of
+        choices: [surge, interleaved, refuse]
+        surface: S-CTRL
+        tier: expert
+        kernel-op: flow.starts-when
+        help: >
+          how it takes over — `surge` builds the new pools beside the old,
+          `interleaved` replaces a few members at a time on a full cluster, and
+          `refuse` means it is never changed while it serves. Leave it out and
+          the planner chooses.
+      ramp:
+        type: list of number
+        surface: S-CTRL
+        tier: expert
+        kernel-op: flow.split
+        help: the shares of traffic moved to it, one step at a time, increasing and ending at `1`
+      holds-if:
+        type: map of group:hold-condition
+        surface: S-CTRL
+        tier: expert
+        kernel-op: check.aggregate
+        help: >
+          what must stay true at each step before the next, one line per
+          measured value or promise, all of them together
+      at-least-samples:
+        type: integer
+        at-least: 1
+        surface: S-CTRL
+        tier: expert
+        kernel-op: check.count
+        help: how many requests a step must see before its conditions are read
+      when-unknown:
+        type: one-of
+        choices: [hold, restore-previous]
+        unrendered-allowed: never
+        absent-means: hold
+        surface: S-CTRL
+        tier: expert
+        kernel-op: flow.handler
+        help: >
+          what a step does when a value it must read is not known — wait, or put
+          the previous revision back. Leave it out for `hold`.
+      on-stall:
+        type: one-of
+        choices: [restore-previous, hold]
+        unrendered-allowed: never
+        absent-means: hold
+        surface: S-CTRL
+        tier: expert
+        kernel-op: flow.handler
+        help: what happens when it has not finished within `finish-within`. Leave it out for `hold`.
+      finish-within:
+        type: duration
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.period
+        help: how long the whole change may take
+      keeps-previous-for:
+        type: duration
+        surface: S-CTRL
+        tier: expert
+        kernel-op: store.lifetime
+        help: how long the previous revision's pools are kept after it has taken over, so going back is quick
+      when-superseded:
+        type: one-of
+        choices: [at-next-op, after-finish]
+        unrendered-allowed: never
+        absent-means: at-next-op
+        surface: S-CTRL
+        tier: expert
+        kernel-op: flow.cancel
+        help: >
+          when a newer revision takes over from this change while it is under
+          way — at its next step, or once it has finished. Leave it out for
+          `at-next-op`.
+      restores:
+        type: text
+        surface: S-CTRL
+        tier: expert
+        kernel-op: store.version
+        help: >
+          the revision this one puts back, for a rollback — `<revision>@sha256:<lock
+          digest>`. A rollback goes ahead of any other change.
+      sessions:
+        type: group:session-policy
+        surface: S-CTRL
+        tier: expert
+        kernel-op: flow.join
+        help: what happens to sessions still pinned to the previous revision
+      splits-traffic:
+        type: group:traffic-split
+        unrendered-allowed: never
+        surface: S-CTRL
+        tier: expert
+        kernel-op: flow.split
+        help: how traffic is split between the two revisions while it takes over
+      migrate:
+        type: list of text
+        surface: S-CTRL
+        tier: expert
+        kernel-op: store.hand-off
+        help: the kept state carried over from the previous revision, by its name under `keeps:`
+      planned-for:
+        type: group:serving-load
+        surface: S-CTRL
+        tier: expert
+        help: the load the change was planned for; a load outside it is reported
+      predicted:
+        type: map of group:prediction
+        surface: S-CTRL
+        tier: expert
+        kernel-op: actor.figures
+        help: >
+          what is expected of it, before it is measured — `first-reply-within`,
+          `per-word-under`, `tokens-per-second`, `starts-within` — each a range
+          and how it was worked out. A prediction is never published as a figure.
+
+  # docs/102 §6.10. One condition over one measured value (AD-16).
+  hold-condition:
+    describe: something a condition over a measured value can have
+    fields:
+      over:
+        type: duration
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.period
+        help: the length of time the value is read over — `5m`
+      statistic:
+        type: one-of
+        choices: [share, mean, percentile, rate, count]
+        required: yes
+        needs-one-of: [less-than, more-than, kept]
+        surface: S-CTRL
+        tier: expert
+        kernel-op: check.aggregate
+        help: how the value is summed up — a share, a mean, a percentile, a rate or a count
+      at:
+        type: one-of
+        choices: *statistic
+        surface: S-CTRL
+        tier: expert
+        kernel-op: check.aggregate
+        help: which percentile, for a percentile — `p95`
+      less-than:
+        type: text
+        surface: S-CTRL
+        tier: expert
+        kernel-op: check.compare
+        help: the value must stay below this
+      more-than:
+        type: text
+        surface: S-CTRL
+        tier: expert
+        kernel-op: check.compare
+        help: the value must stay above this
+      kept:
+        type: yes-no
+        surface: S-CTRL
+        tier: expert
+        kernel-op: check.compare
+        help: "`yes` for a promise of the deployment's that must stay kept"
+
+  session-policy:
+    describe: something a policy for pinned sessions can have
+    fields:
+      then:
+        type: one-of
+        choices: [drain, migrate, end, re-pin-at-turn-boundary]
+        unrendered-allowed: never
+        absent-means: drain
+        surface: S-CTRL
+        tier: expert
+        kernel-op: flow.join
+        help: >
+          what is done with a session still pinned to the previous revision —
+          wait for it, move it, end it, or re-pin it between two turns. Leave
+          it out for `drain`.
+      up-to:
+        type: duration
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.period
+        help: the longest a pinned session is waited for
+
+  traffic-split:
+    describe: something a split of traffic can have
+    fields:
+      by:
+        type: one-of
+        choices: [share, tenant, workspace]
+        unrendered-allowed: never
+        absent-means: share
+        surface: S-CTRL
+        tier: expert
+        kernel-op: flow.split
+        help: >
+          what traffic is split by — a share of requests, or whole tenants or
+          workspaces kept on one revision. Leave it out for `share`.
+      shares:
+        type: map of number
+        surface: S-CTRL
+        tier: expert
+        kernel-op: flow.split
+        help: the share each revision, tenant or workspace is given
+
+  prediction:
+    describe: something a prediction can have
+    fields:
+      low:
+        type: text
+        required: yes
+        surface: S-CTRL
+        tier: expert
+        kernel-op: actor.figures
+        help: the lowest it is expected to be
+      high:
+        type: text
+        required: yes
+        surface: S-CTRL
+        tier: expert
+        kernel-op: actor.figures
+        help: the highest it is expected to be
+      by:
+        type: text
+        required: yes
+        surface: S-CTRL
+        tier: expert
+        kernel-op: label.origin
+        help: how it was worked out — the model or the measurement it came from
+      grounded:
+        type: yes-no
+        surface: S-CTRL
+        tier: expert
+        kernel-op: label.origin
+        help: "`yes` when it was worked out from measurements of this deployment"
+
+  # docs/102 §6.8, docs/101 §4.11j — one class of caller.
+  caller-class:
+    describe: something a class of caller can have
+    fields:
+      rate:
+        type: group:caller-rate
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: allowance.quantity
+        help: how fast callers of this class may call
+      retries:
+        type: group:caller-retries
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: flow.handler
+        help: how a failed call is tried again
+      falls-back-to:
+        type: list of text
+        names: models
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: actor.model
+        help: the models a call goes to, in order, when this deployment cannot answer it
+      falls-back-when:
+        type: group:hold-condition
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: flow.handler
+        help: the condition that sends calls to the fallbacks
+      breaks-after:
+        type: integer
+        at-least: 1
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: flow.handler
+        help: how many failures in a row stop calls being sent here for a while
+      screened-by:
+        type: text
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: check.detector
+        help: what screens a call before it is let in, by the name its record gives it
+      served-first:
+        type: yes-no
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: flow.choose
+        help: "`yes` for a class whose calls go ahead of the others when calls wait"
+      shares-fairly-by:
+        type: one-of
+        choices: [tenant, project, caller]
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: flow.choose
+        help: what the class's share of the deployment is divided fairly between
+
+  caller-rate:
+    describe: something a rate limit can have
+    fields:
+      per-second:
+        type: number
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: allowance.quantity
+        help: how many calls a second
+      per-minute:
+        type: number
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: allowance.quantity
+        help: how many calls a minute
+      per-hour:
+        type: number
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: allowance.quantity
+        help: how many calls an hour
+      burst:
+        type: integer
+        at-least: 1
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: allowance.quantity
+        help: how many calls may arrive at once above the rate
+      at-once-at-most:
+        type: integer
+        at-least: 1
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: allowance.quantity
+        help: how many calls may be in flight at once
+      counted-by:
+        type: one-of
+        choices: [token-bucket, fixed-window, sliding-window]
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: allowance.period
+        help: how calls are counted against the rate
+      counted-per:
+        type: one-of
+        choices: [tenant, project, caller]
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: allowance.quantity
+        help: whose calls are counted together
+
+  caller-retries:
+    describe: something a policy for retrying can have
+    fields:
+      at-most:
+        type: integer
+        at-least: 0
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: flow.handler
+        help: how many times a failed call is tried again
+      waits-at-most:
+        type: duration
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: allowance.period
+        help: the longest a retry waits before it is sent
+      after-first-word:
+        type: yes-no
+        unrendered-allowed: never
+        absent-means: no
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: flow.handler
+        help: >
+          `yes` to try a call again even after its answer has started to stream.
+          Leave it out for no: a caller would be told the start twice.
+
+  # docs/101 §4.11f — one rung of the start-up ladder.
+  start-rung:
+    describe: something a rung of the start-up ladder can have
+    fields:
+      when:
+        type: text
+        required: yes
+        surface: S-CTRL
+        tier: expert
+        kernel-op: flow.handler
+        help: >
+          the check that failed — one the cluster lists under `start-checks:`,
+          or `boot-failed:<name>` for one of the engine's `boot-failures:`
+      then:
+        type: map of anything
+        surface: S-CTRL
+        tier: expert
+        kernel-op: flow.handler
+        help: >
+          the part of this deployment to change, written as the deployment
+          writes it and merged over it
+      because:
+        type: text
+        required: yes
+        surface: S-CTRL
+        tier: expert
+        help: why this rung is worth trying
+      stock:
+        type: yes-no
+        surface: S-CTRL
+        tier: expert
+        kernel-op: flow.handler
+        help: "`yes` for the last rung: the engine's own defaults alone"
+
+  # docs/101 §7.1, docs/102 §6.11 — what the resolver recorded when it bound
+  # a workspace (`bindings/<name>.yaml`).
+  binding:
+    describe: something a binding can have
+    fields:
+      workspace:
+        type: text
+        required: yes
+        surface: S-GOV
+        tier: expert
+        kernel-op: actor.identity
+        help: the workspace that is bound, by its name
+      digest:
+        type: text
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.digest
+        help: "`sha256:` and the digest of the workspace as it was bound"
+      binds:
+        type: list of group:bound-agent
+        required: yes
+        surface: S-GOV
+        tier: expert
+        kernel-op: actor.model
+        help: each agent of the workspace and the model it is bound to
+      suite:
+        type: group:suite-fact
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.digest
+        help: the workspace's eval suite, by digest. Leave it out for a workspace with none, which cannot vouch for a change.
+      judges:
+        type: list of text
+        names: [models, pact:models]
+        surface: S-GOV
+        tier: expert
+        kernel-op: actor.model
+        help: the models that grade the suite's judged rules — a row of this catalogue, or a model `pact` ships
+
+  bound-agent:
+    describe: something a bound agent can have
+    fields:
+      agent:
+        type: text
+        required: yes
+        surface: S-GOV
+        tier: expert
+        kernel-op: actor.identity
+        help: the agent, by its name in the workspace
+      model:
+        type: text
+        required: yes
+        names: models
+        surface: S-GOV
+        tier: expert
+        kernel-op: actor.model
+        help: the model it is bound to, by its name in this catalogue
+
+  suite-fact:
+    describe: something a suite can have
+    fields:
+      digest:
+        type: text
+        required: yes
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.digest
+        help: "`sha256:` and the digest of the suite"
+      cases:
+        type: integer
+        required: yes
+        at-least: 0
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.count
+        help: how many cases it has
+      must-pass:
+        type: text
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.aggregate
+        help: what share of its cases must pass — `100%`
+
+  # docs/102 §6.11 — one gate run (`verdicts/<name>.yaml`).
+  verdict:
+    describe: something a verdict can have
+    fields:
+      key:
+        type: group:verdict-key
+        required: yes
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.digest
+        help: everything the run was made against; a change to any of it makes the verdict stale
+      gate:
+        type: one-of
+        choices: [full, smoke]
+        required: yes
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.aggregate
+        help: whether every case was run, or the smoke subset
+      dark:
+        type: yes-no
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.aggregate
+        help: "`yes` when it was run against pools built and not yet sent traffic"
+      results:
+        type: map of group:verdict-result
+        required: yes
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.aggregate
+        help: what each bound workspace's suite found, keyed by workspace
+
+  verdict-key:
+    describe: something a verdict's key can have
+    fields:
+      revision:
+        type: text
+        required: yes
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.digest
+        help: the revision gated, as `<deployment digest>@<lock digest>`
+      bound-set:
+        type: text
+        required: yes
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.digest
+        help: "`sha256:` of the set of workspaces bound to the models it reaches"
+      suites:
+        type: map of text
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.digest
+        help: each workspace's suite digest, keyed by workspace
+      judges:
+        type: map of text
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.digest
+        help: each judge's digest, keyed by model
+      digest:
+        type: text
+        required: yes
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.digest
+        help: "`sha256:` over everything above"
+
+  verdict-result:
+    describe: something a workspace's verdict can have
+    fields:
+      passed:
+        type: yes-no
+        required: yes
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.aggregate
+        help: whether its suite passed
+      cases-run:
+        type: integer
+        at-least: 0
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.count
+        help: how many cases were run
+      failed:
+        type: list of text
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.aggregate
+        help: the cases that failed, by name
 
   # Capability requirements. These are a cheap PRE-FILTER over the model
   # catalogue; the evals are the actual proof. Never the other way round.

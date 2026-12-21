@@ -1,0 +1,50 @@
+# The eval gate as data (docs/101 §7.1, docs/102 §6.11): which change runs
+# which gate. Read by `pact-control`'s gate (`crates/pact-control/src/gate/`);
+# compiled into `pact` and an input of every revision lock.
+#
+# Each row's `when:` is one fact the gate computes about a change, from a
+# closed list:
+#
+#   class-worsens                 the derived answer class of some work worsens
+#   models-change                 a pool's `models` change
+#   compute-precision-changes     a pool computes in another number format
+#   fallback-added                a caller class gains a fallback model
+#   reachable-models-change       a routing or admission change alters the set of
+#                                 models a bound workspace reaches, or what
+#                                 chooses among them
+#   numerics-change               for `exact-up-to-numerics` work: the device
+#                                 class, platform, layout, a setting that
+#                                 decides kernels, or the engine build changes
+#   topology-changes              what pools run, or how units are made, changes
+#                                 (class T: docs/102 §8.1, "smoke always")
+#   first-binding-of-package      the first binding of a package or package version
+#   newly-bound-or-suite-changed  a workspace newly bound, or a changed suite
+#   unpinned                      a managed endpoint that is `unpinned`
+#   counts-or-placement-only      re-weighting among members of equal model and
+#                                 fingerprint; counts; placement within one class
+#
+# `gate:` is `full`, `smoke`, `none`, or `key` (the run of that one verdict
+# key: the full suite of every workspace bound now, with traffic). The
+# heaviest gate any matching row asks for is run; `dark: yes` runs it against
+# pools built and not yet sent traffic, when a row of that weight says so.
+# `counts-or-placement-only` holds when something changed and no other fact
+# does. A change of a deployment no workspace is bound to (directly, or
+# through a caller's fallback) has no suite to run: no gate, whatever matched.
+triggers:
+  - {when: class-worsens, gate: full, dark: yes, says: an answer may now differ, so every bound workspace's suite runs against the built pools before any traffic}
+  - {when: models-change, gate: full, dark: yes, says: another model answers, so every bound workspace's suite runs against the built pools before any traffic}
+  - {when: compute-precision-changes, gate: full, dark: yes, says: the model computes in another number format, so every bound workspace's suite runs before any traffic}
+  - {when: fallback-added, gate: full, dark: yes, says: a fallback model may answer, so every bound workspace's suite runs against it before any traffic}
+  - {when: reachable-models-change, gate: full, dark: no, says: the models a workspace reaches change, so its suite runs on the new mix}
+  - {when: numerics-change, gate: smoke, dark: yes, says: answers may move by rounding alone, so the smoke subset runs}
+  - {when: topology-changes, gate: smoke, dark: yes, says: other pools carry the work, so the smoke subset runs against them before any traffic}
+  - {when: first-binding-of-package, gate: smoke, dark: yes, says: a package or version is bound for the first time, so the smoke subset runs}
+  - {when: newly-bound-or-suite-changed, gate: key, dark: no, says: that binding's own run; until it passes it is served only by revisions whose verdict covers it}
+  - {when: unpinned, gate: full, dark: no, says: a managed endpoint that may change is treated as approximate for binding and watched for drift}
+  - {when: counts-or-placement-only, gate: none, dark: no, says: nothing a caller is told can change}
+
+# The fewest cases a workspace's suite needs to vouch for a change, where the
+# site's profile names no `min-suite-cases:` (docs/102 Q5 stays open). A
+# workspace with fewer, or with no suite, cannot vouch: it never passes a gate
+# by having nothing to fail.
+minimum-cases: 1

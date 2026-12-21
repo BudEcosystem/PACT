@@ -1,0 +1,71 @@
+# Live change as data (docs/102 §8.1, §8.6, §8.7): the change classes a diff
+# of a running deployment falls into, what makes a change a change of
+# topology, which inputs are the platform's, what is never diffed, the
+# families drift is reported in, which writer owns each field while it serves,
+# and the fencing rules every writer is held to. Read by `pact-control`'s
+# diff, planner and laws (`crates/pact-control/src/change/`,
+# `crates/pact-control/src/laws/`); compiled into `pact` and an input of every
+# revision lock, as `spec/serving-fit.yaml` is.
+#
+# Paths are dotted field paths of the resolved deployment's fields table; `*`
+# stands for one segment and `**` for any number of them, as in
+# `spec/serving-fit.yaml` `carriers:`.
+
+# The class of one changed field (docs/102 §8.1). The first row that matches
+# wins; a row matches by `path:` or by the field's `bound-at:`. Each `class` is
+# a member of the `change-classes` kernel of `spec/kernel.yaml`:
+#   R routing, A admission, C counts, E an engine verb while serving,
+#   U a unit replacement, T topology, S kept state carried across, P platform.
+classes:
+  - {path: "route.admits.**", class: A}
+  - {path: "callers.*.rate.**", class: A}
+  - {path: "route.**", class: R}
+  - {path: "callers.**", class: R}
+  - {path: "replicas.**", class: C}
+  - {path: "pools.*.adapters.loaded.**", class: E}
+  - {bound-at: live, class: E}
+  - {bound-at: request, class: R}
+  - {bound-at: step, class: R}
+  - {bound-at: start, class: U}
+
+# A change to any of these is a change of topology (class T): which work there
+# is, which pools may run it and run it, which models they load, and what one
+# unit is built from.
+topology: [work, "pools.*.can-run", "pools.*.runs", "pools.*.models", "pools.*.unit.members"]
+
+# Lock inputs whose change is the platform's (class P): an engine, a plugin, a
+# render target or a gateway record moved under a running revision.
+platform-inputs: ["engines/*", "records/engine-plugins/*", "records/render-targets/*", "records/gateways/*"]
+
+# Fields a diff of the running and the target revision never compares: they
+# say how a revision is planned, described or locked, not what runs.
+not-diffed: [revision, decided, expects, description, uses, lock, on-drift, if-it-will-not-start]
+
+# The family an out-of-band write is reported in, and what is done about it
+# when the deployment's `on-drift:` says nothing of that family. First match
+# wins.
+drift-families:
+  - {path: "replicas.**", family: counts, default: alert-only}
+  - {path: "pools.*.settings.**", family: settings, default: revert}
+  - {path: "route.**", family: routing, default: revert}
+  - {path: "**", family: meaning, default: revert}
+
+# One writer per field while it serves (docs/102 §8.7 rules 1 and 2). First
+# match wins; a row with `how:` matches only a field `decided:` says was
+# chosen that way.
+writers:
+  - {path: "replicas.pools.*.count", writer: count-lane}
+  - {path: "replicas.**", writer: revision}
+  - {path: "decided.*", how: tuned, writer: tuner-lane}
+  - {path: "pools.*.adapters.loaded.**", writer: engine-agent}
+  - {path: "**", writer: revision}
+
+# Fencing (docs/102 §8.7 rules 3, 5, 6, 9 and 12): which change goes first,
+# how leases are taken, how a generation is held, what a unit does when its
+# lease runs out, and what needs the machines' clocks to agree.
+fencing:
+  priority: [fault, rollback, rollout, scaling, optimisation]
+  leases: {order: unit-id, all-or-nothing-per-op: yes}
+  generation: {monotonic: yes, rejects-lower: yes}
+  on-lease-expiry: {drained-units: resume}
+  needs-time-sync: [lease]

@@ -36,6 +36,7 @@
 //! | a setting the pool writes below the model fact its token names in `lossy-below: model.<fact>` — fewer sampling steps than the row's `facts.steps` | `approximate` |
 //! | a part run in fewer `bits:` than its checkpoint: `precision.parts.<part>` against the part's `checkpoint-precision`, else the row's, for the work whose `uses-part:` is that part | `approximate` |
 //! | `stale-at-most:` other than `none` (or zero) on a hand-off into the pool, or on a kept store it reads | `approximate` |
+//! | a cache of whole answers (`kind: answers`) the pool reads, or that stands before the route's `answers-from` work when no pool reads it, found by `similar-meaning` and answered from (`mode:` absent, `reads` or `reads-and-writes`) — a request may be given what was answered to another (docs/101 §4.11k) | `approximate` |
 //!
 //! A kept store is read by a pool when a hand-off leaves it for that pool, or
 //! its `home` is that pool. A hand-off is on the path when it arrives at
@@ -59,12 +60,14 @@
 //! | `serving/approximate-answers-unmarked` | a written `answers:` claims a better class than the derived one; the message names every cause and the line it is on |
 //! | `serving/a-narrower-precision-unmarked` | the cause is a pool precision, or a part's precision, of fewer bits than the checkpoint (docs/101 §4.11a). Said instead of the rule above for that cause, so one mistake draws one message |
 //! | `serving/a-part-the-model-does-not-have` | a key of `precision.parts:` names no part of any model the pool loads, so the format written for it decides nothing |
+//! | `serving/an-answer-cache-that-does-not-read` | a kept store writes `mode:` or `skips-when:` and is not a cache of whole answers (`kind: answers`), so they decide nothing; or a cache of whole answers says no `found-by:`, or one that is neither `same-request` (exact) nor `similar-meaning` (approximate), so whether its answers may change cannot be derived |
 //! | `serving/a-tuned-range-that-changes-answers` | a `decided:` entry `how: tuned` with `within: [low, high]` over `pools.<pool>.settings.<name>`, where a value in the range is in the setting token's `lossy-values:` (or the token is `lossy: yes`), and some work through that pool would be better than `approximate` at the value written |
 //!
 //! A refusal decided on a baseline record arrives as a note under the same
 //! rule ([`decide_on`]). A written `answers:` that came from a package is left
 //! to `serving/a-package-that-writes-what-is-derived`. The eval gate on a
-//! revision that makes work approximate is phase 4 (docs/101 §7.1), not here.
+//! revision that makes work approximate is `pact-control`'s gate (docs/101
+//! §7.1), which reads the class derived here.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -78,6 +81,17 @@ const UNMARKED: &str = "serving/approximate-answers-unmarked";
 const NARROWER: &str = "serving/a-narrower-precision-unmarked";
 const TUNED: &str = "serving/a-tuned-range-that-changes-answers";
 const NO_SUCH_PART: &str = "serving/a-part-the-model-does-not-have";
+/// A cache of whole answers that cannot be read, or its words on a store
+/// that is not one.
+pub const ANSWER_CACHE: &str = "serving/an-answer-cache-that-does-not-read";
+
+/// The kind of kept store that holds whole answers (docs/101 §4.11k).
+pub const ANSWERS_KIND: &str = "answers";
+/// How a cache of whole answers is found: exact, and approximate.
+pub const FOUND_BY_SAME_REQUEST: &str = "same-request";
+pub const FOUND_BY_SIMILAR_MEANING: &str = "similar-meaning";
+/// The `mode:`s in which a cache of whole answers never answers a request.
+const NEVER_ANSWERS: [&str; 3] = ["off", "shadow", "writes"];
 
 /// The three number formats a pool may set, in the order they are read.
 const PRECISION_FIELDS: [&str; 3] = ["weights", "kv", "activations"];
@@ -177,6 +191,8 @@ pub enum CauseKind {
     NarrowerPart,
     /// A `stale-at-most:` other than `none`.
     Stale,
+    /// A cache of whole answers found by similar meaning, answered from.
+    SimilarMeaning,
 }
 
 /// One fact on a work's path that holds its class down.
@@ -313,6 +329,42 @@ fn record_file(engine: &str) -> String {
     format!("engines/{engine}.yaml")
 }
 
+/// Whether a kept store is a cache of whole answers (`kind: answers`).
+fn is_answer_cache(k: &Node) -> bool {
+    k.get("kind").and_then(text_of).as_deref() == Some(ANSWERS_KIND)
+}
+
+/// Whether a cache of whole answers in `mode` answers requests from what it
+/// holds: absent, `reads` or `reads-and-writes`; never `off`, `shadow` or
+/// `writes`.
+fn answers_from(mode: Option<&str>) -> bool {
+    mode.is_none_or(|m| !NEVER_ANSWERS.contains(&m))
+}
+
+/// The caches of whole answers no pool reads — no pool is their `home` and no
+/// hand-off leaves them — by name: they stand before the route.
+fn at_the_door(d: &Node) -> Vec<String> {
+    let Some(keeps) = d.get("keeps").and_then(Node::as_map) else {
+        return Vec::new();
+    };
+    let left: BTreeSet<String> = d
+        .get("hand-offs")
+        .and_then(Node::as_map)
+        .into_iter()
+        .flatten()
+        .filter_map(|(_, h)| h.node.get("from").and_then(text_of))
+        .collect();
+    keeps
+        .iter()
+        .filter(|(name, k)| {
+            is_answer_cache(&k.node)
+                && k.node.get("home").is_none()
+                && !left.contains(name.as_str())
+        })
+        .map(|(name, _)| name.clone())
+        .collect()
+}
+
 /// One number format a pool holds something in, as [`Walk::held_in`] reads
 /// it.
 struct Held<'h> {
@@ -419,6 +471,20 @@ impl Walk<'_, '_> {
             self.settings(work, pool, p, &engine);
             self.axes(pool, p, &engine);
             self.arriving(pool, &engine);
+        }
+        // A cache of whole answers no pool reads stands before the work the
+        // route answers from: on a hit, that work's answer is the cache's.
+        if self
+            .d
+            .get("route")
+            .and_then(|r| r.get("answers-from"))
+            .and_then(text_of)
+            .as_deref()
+            == Some(work)
+        {
+            for keep in at_the_door(self.d) {
+                self.answer_cache(&keep);
+            }
         }
     }
 
@@ -987,6 +1053,31 @@ impl Walk<'_, '_> {
         }
     }
 
+    /// A cache of whole answers found by similar meaning and answered from
+    /// gives a request what was answered to another: `approximate`.
+    fn answer_cache(&mut self, keep: &str) {
+        let Some(k) = self.d.get("keeps").and_then(|k| k.get(keep)) else {
+            return;
+        };
+        if !is_answer_cache(k) {
+            return;
+        }
+        let found_by = k.get("found-by").and_then(text_of);
+        let mode = k.get("mode").and_then(text_of);
+        if found_by.as_deref() != Some(FOUND_BY_SIMILAR_MEANING) || !answers_from(mode.as_deref()) {
+            return;
+        }
+        let at = super::span_of(k, "found-by").unwrap_or_else(|| k.span.clone());
+        let mode_words = mode.map_or_else(String::new, |m| format!(" in `mode: {m}`"));
+        self.cause(
+            CauseKind::SimilarMeaning,
+            AnswerClass::Approximate,
+            format!("the kept store `{keep}` is a cache of whole answers found by `similar-meaning`{mode_words}, so a request may be given the answer to another that only means much the same"),
+            at,
+            Basis::Exact,
+        );
+    }
+
     fn kept(&mut self, keep: &str, engine: &str) {
         let Some(k) = self.d.get("keeps").and_then(|k| k.get(keep)).cloned() else {
             return;
@@ -1001,6 +1092,7 @@ impl Walk<'_, '_> {
             );
         }
         self.stale(&k, format!("what the kept store `{keep}` holds"));
+        self.answer_cache(keep);
         if let Some(kind) = k.get("kind").and_then(text_of)
             && let Lookup::Listed(token) = capability::lookup(self.cat, engine, "keeps", &kind)
         {
@@ -1020,6 +1112,64 @@ pub fn check(cat: &Catalogue, resolved: &[Merged], diags: &mut Diagnostics) {
         claims(cat, deployment, diags);
         tuned_ranges(cat, deployment, diags);
         part_precisions(cat, deployment, diags);
+        answer_caches(deployment, diags);
+    }
+}
+
+/// `serving/an-answer-cache-that-does-not-read`: `mode:` and `skips-when:`
+/// written where they decide nothing, and a cache of whole answers whose
+/// `found-by:` says neither how an exact nor how an approximate one is found.
+fn answer_caches(deployment: &Merged, diags: &mut Diagnostics) {
+    let Some(keeps) = deployment.node.get("keeps").and_then(Node::as_map) else {
+        return;
+    };
+    for (name, entry) in keeps {
+        let k = &entry.node;
+        let kind = k.get("kind").and_then(text_of).unwrap_or_default();
+        if !is_answer_cache(k) {
+            for field in ["mode", "skips-when"] {
+                if k.get(field).is_none() {
+                    continue;
+                }
+                let at = super::span_of(k, field).unwrap_or_else(|| k.span.clone());
+                diags.push(Diagnostic::error(
+                    ANSWER_CACHE,
+                    at,
+                    format!(
+                        "The kept store `{name}` in the deployment `{}` writes `{field}:`, which says how a cache of whole answers is used, and it keeps `{kind}`, not `{ANSWERS_KIND}`: the line decides nothing.",
+                        deployment.name
+                    ),
+                    format!("Delete `{field}:`, or make `{name}` a cache of whole answers (`kind: {ANSWERS_KIND}`)."),
+                ));
+            }
+            continue;
+        }
+        let found_by = k.get("found-by").and_then(text_of);
+        if matches!(
+            found_by.as_deref(),
+            Some(FOUND_BY_SAME_REQUEST | FOUND_BY_SIMILAR_MEANING)
+        ) {
+            continue;
+        }
+        let (at, said) = match &found_by {
+            Some(f) => (
+                super::span_of(k, "found-by").unwrap_or_else(|| k.span.clone()),
+                format!("is found by `{f}`, which is"),
+            ),
+            None => (
+                entry.key_span.clone(),
+                "says no `found-by:`, so it is".to_string(),
+            ),
+        };
+        diags.push(Diagnostic::error(
+            ANSWER_CACHE,
+            at,
+            format!(
+                "The cache of whole answers `{name}` in the deployment `{}` {said} neither `{FOUND_BY_SAME_REQUEST}` (the same request answered again: exact) nor `{FOUND_BY_SIMILAR_MEANING}` (a request that means much the same: answers may change), so whether its answers may change cannot be derived.",
+                deployment.name
+            ),
+            format!("Write `found-by: {FOUND_BY_SAME_REQUEST}` or `found-by: {FOUND_BY_SIMILAR_MEANING}` on `{name}`."),
+        ));
     }
 }
 

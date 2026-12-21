@@ -39,6 +39,7 @@ pub mod ids;
 pub mod json;
 pub mod members;
 pub mod ports;
+pub mod protocols;
 pub mod settings;
 pub mod tokens;
 
@@ -49,7 +50,12 @@ use std::collections::BTreeMap;
 
 /// The version of this shape. A consumer that meets a version it does not
 /// know refuses the resolved deployment rather than guessing at it.
-pub const RESOLVED_VERSION: u32 = 1;
+///
+/// 2 (phases 3-4): a revision may carry the fence generation the planner
+/// rendered it under, a cut edge the hand-off protocol it is carried by, and
+/// the observed slice what a control plane reads back (pools, generations,
+/// readiness, restarts, gateway replicas, out-of-band field values).
+pub const RESOLVED_VERSION: u32 = 2;
 
 /// The level of doc 102 §7.1 a node lives at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -98,6 +104,11 @@ pub struct Revision {
     /// The lock's `digest:`, when it is locked.
     pub lock: Option<String>,
     pub locked: bool,
+    /// The fence generation this revision is rendered under (docs/102 §8.7
+    /// rule 9). Set only by the planner before it renders a target
+    /// revision; `pact compile` and `pact render` never set it. Printed, and
+    /// in the digest, only when set.
+    pub generation: Option<u64>,
 }
 
 /// One deployment, resolved.
@@ -590,7 +601,32 @@ pub struct EdgeNode {
     /// when every step lies on a loop the engine runs on its own).
     pub walked: Option<bool>,
     pub compatible: Compatible,
+    /// For a cut edge between two pools: the hand-off protocol that carries
+    /// it, as the engines' records say (docs/102 §6.6). Filled by
+    /// [`protocols::fill`]; printed only when known.
+    pub protocol: Option<ProtocolUse>,
     pub provenance: Provenance,
+}
+
+/// How one cut edge is carried between two engines (docs/102 §6.6): the
+/// stage contract, or one entry of a record's `hand-off-protocol:`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ProtocolUse {
+    /// The connector it is carried over (the capability key's).
+    pub connector: String,
+    /// A member of the dispatch kernel: `sequential-forward`,
+    /// `concurrent-rendezvous` or `consumer-only`.
+    pub dispatch: String,
+    /// The `hand-off-protocol` entry as the record writes it (its
+    /// `producer-request`, `consumer-request`, `both-requests`, `copy`,
+    /// `member-facts` and `on-producer-failure`), as JSON; `null` under the
+    /// stage contract.
+    pub entry: serde_json::Value,
+    /// Both engines take the one neutral hand-off between stages.
+    pub stage_contract: bool,
+    /// The `records/engine-plugins/` record the entry comes from, when not
+    /// the engine's own.
+    pub plugin: Option<String>,
 }
 
 /// One change while serving (`changes[]`, keyed by `does`).
@@ -786,7 +822,8 @@ pub struct FieldFact {
     /// `never` or `best-effort`, inherited down the path.
     pub unrendered_allowed: String,
     /// Whether the compiler itself reads it (`uses`, `cluster`, `decided`,
-    /// `description`, `expects`, `lock`), so no target owes it.
+    /// `description`, `expects`, `lock`, and the planner's `revision`,
+    /// `if-it-will-not-start`, `on-drift`), so no target owes it.
     pub consumed_by_compiler: bool,
     /// `file:line:col`, catalogue-relative; `None` for an absent-means.
     pub at: Option<String>,
@@ -828,6 +865,30 @@ pub struct ObservedUnit {
     pub mode: Option<String>,
     pub drained: bool,
     pub replicas: Option<i64>,
+    /// The pool the unit belongs to, when the target says.
+    pub pool: Option<String>,
+    /// The fence generation it was written under (`pact/generation`).
+    pub generation: Option<u64>,
+    /// How many of its members are ready.
+    pub ready: Option<i64>,
+    /// How many times it has been restarted in place.
+    pub restarts: Option<i64>,
+    /// When the substrate started the unit's allocation, a tick (docs/102
+    /// §6.7: a job is rotated at started-at + walltime − rotate-before).
+    pub started_at: Option<u64>,
+    /// How many times it was replaced before its walltime.
+    pub rotations: Option<u64>,
+}
+
+/// One field's value as a target holds it, read back so a diff can see a
+/// write PACT did not make (docs/102 §8.6).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ObservedField {
+    /// The field's path in the fields table.
+    pub path: String,
+    pub value: serde_json::Value,
+    /// Who the target says wrote it, when it says.
+    pub written_by: Option<String>,
 }
 
 /// What a renderer's `observe()` reads back from target objects (O).
@@ -840,4 +901,9 @@ pub struct ObservedSlice {
     pub co_writers: Vec<(String, CoWriterState)>,
     /// split name → share, sorted by name.
     pub split_shares: Vec<(String, f64)>,
+    /// gateway replica → the configuration generation it acknowledges,
+    /// sorted by replica.
+    pub gateway_replicas: Vec<(String, Option<u64>)>,
+    /// Field values the target holds, sorted by path.
+    pub fields: Vec<ObservedField>,
 }

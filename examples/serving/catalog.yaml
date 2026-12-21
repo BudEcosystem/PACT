@@ -27,6 +27,12 @@ models:
     served-by:
       - runtime: token-engine-b
         deployment: chat-b-pd
+        called-as: chat-b
+        serves: [chat]
+    cost:
+      input-per-mtok: 0.40 USD
+      output-per-mtok: 1.20 USD
+      cache-read-per-mtok: 0.10 USD
     size:
       value: 32B
       provenance: {source: the model card's parameter count (illustrative)}

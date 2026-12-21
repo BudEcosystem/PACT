@@ -39,6 +39,13 @@ pub const REVISION: &str = "pact/revision";
 pub const SERVES: &str = "pact/serves";
 /// The label of the pods of a picker a gateway target starts.
 pub const PICKER: &str = "pact/picker";
+/// The label naming the fence generation a revision was rendered under
+/// (docs/102 §8.7 rule 9): written only when the planner set
+/// `revision.generation`, so `pact render` never writes it.
+pub const GENERATION: &str = "pact/generation";
+/// The label a target's own objects carry on a unit the engine agent has
+/// drained. Read back by `observe`; never written by a renderer.
+pub const DRAINED: &str = "pact/drained";
 
 /// The name of an object for `pool` of deployment `d` (and a `suffix` for a
 /// second object of the same pool), as the record's target takes names.
@@ -76,6 +83,9 @@ pub fn pod_labels_of(rd: &ResolvedDeployment, lock: &Lock, pool: &str, wanted: &
         (UNIT.to_string(), hex(unit_id(d, pool).as_bytes())[..12].to_string()),
         (REVISION.to_string(), lock.short()),
     ];
+    if let Some(g) = rd.revision.generation {
+        out.push((GENERATION.to_string(), g.to_string()));
+    }
     for w in wanted.iter().filter(|w| w.pool == pool && (serves || !w.serving)) {
         if !out.iter().any(|(k, _)| *k == w.key) {
             out.push((w.key.clone(), w.value.clone()));
@@ -84,4 +94,27 @@ pub fn pod_labels_of(rd: &ResolvedDeployment, lock: &Lock, pool: &str, wanted: &
     out.sort();
     out.dedup_by(|a, b| a.0 == b.0);
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Mutation, measured: writing `pact/generation` whatever the revision
+    /// says (as `0` when unset) fails the first assertion, and every phase-2
+    /// golden with it; never writing it fails the second.
+    #[test]
+    fn the_generation_label_is_written_only_when_the_planner_set_one() {
+        let mut rd = ResolvedDeployment {
+            deployment: "d".into(),
+            ..ResolvedDeployment::default()
+        };
+        let lock = Lock::default();
+        let keys = |labels: Vec<(String, String)>| labels.into_iter().map(|(k, _)| k).collect::<Vec<_>>();
+        assert!(!keys(pod_labels(&rd, &lock, "p", &[])).contains(&GENERATION.to_string()));
+        rd.revision.generation = Some(7);
+        let labels = pod_labels(&rd, &lock, "p", &[]);
+        assert!(labels.contains(&(GENERATION.to_string(), "7".to_string())), "{labels:?}");
+        assert!(!keys(labels).contains(&DRAINED.to_string()), "a renderer never writes `pact/drained`");
+    }
 }

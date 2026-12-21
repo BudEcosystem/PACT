@@ -1,0 +1,6 @@
+# A scorer no gateway has built in: a pool of the deployment answers it, as
+# any other work is answered (docs/102 §6.8; Q1, operator pools are
+# configuration). Illustrative.
+description: Picks the member an operator pool scores best, within a latency budget.
+build: {version: "1.0"}
+remote: {work-kind: score, within: 20ms}

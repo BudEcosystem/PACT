@@ -1,0 +1,96 @@
+# An overlay onto `examples/serving`: a token engine built to run at a site
+# with no way out. It fetches nothing when it starts (`image.fetches-at-start:
+# no`), and reads its weights and tokenizer from files it is given, named by
+# the artefacts a pool's settings name. Each `source:` is an illustrative
+# pointer, and every figure is illustrative.
+description: A token engine that runs from the files it is given, reading the prompt and writing the answer on one pool.
+kind: released
+build: {version: "1.0"}
+record-basis: exact
+work-kinds:
+  prefill:
+    source: the engine's manual, the chapter on serving modes (illustrative)
+    counted-in: tokens
+    sized-by: [text-tokens]
+    streams: nothing
+  decode:
+    source: the engine's manual, the chapter on serving modes (illustrative)
+    counted-in: tokens
+    sized-by: [text-tokens]
+    streams: tokens
+parallel-axes:
+  tp:
+    source: the engine's manual, splitting each layer across devices (illustrative)
+    occupies: multiplies
+    collective: all-reduce
+keeps:
+  kv:
+    source: the engine's manual, its own paged cache, which grows with the requests in flight (illustrative)
+    grows: yes
+    in-place: yes
+precisions:
+  bf16:
+    source: the engine's manual, number formats (illustrative)
+    bits: 16
+  fp8:
+    source: the engine's manual, number formats (illustrative)
+    bits: 8
+settings:
+  weights.artefact:
+    source: the engine's manual, loading weights from a file (illustrative)
+    name: --weights
+    into: flag
+    bound-at: start
+  tokenizer.artefact:
+    source: the engine's manual, loading a tokenizer from a file (illustrative)
+    name: --tokenizer
+    into: flag
+    bound-at: start
+  batch.max-running:
+    source: the engine's manual, scheduling (illustrative)
+    name: --max-running-requests
+    into: flag
+    bound-at: start
+verbs:
+  drain:
+    source: "the engine's manual, stopping without losing requests (illustrative)"
+    call: {shape: http, method: POST, path: /drain}
+    needs-first: []
+    if-pre-empted: abort-safe
+    on-lease-expiry: resume
+    reversible: yes
+metrics:
+  running-requests: requests_running
+  queue-depth: requests_waiting
+memory:
+  terms:
+    kv:
+      source: the engine's manual, how much each device sets aside for its cache (illustrative)
+      amount: 8 GB
+      per: device
+      lives-on: device
+    overhead:
+      source: the engine's manual, what the process itself takes (illustrative)
+      amount: 1 GB
+      per: unit
+
+# How the engine is packaged and started: one image, imported by digest, that
+# fetches nothing when it starts.
+image:
+  ref: "registry.example/offline-engine:1.0"
+  digest: "sha256:93f6c78956e4f2be22c8bd3ba411420334e2f57f303bcf38b8f458de806becd5"
+  command: [/usr/bin/offline-engine]
+  fetches-at-start: no
+ports:
+  api: {number: 8000, serves: [api, health]}
+  metrics: {number: 9400, serves: [metrics]}
+launch:
+  leader: [serve, model.name, --port, "port:api", --tp, parallel.tp]
+  workers: [serve, model.name, --port, "port:api", --tp, parallel.tp]
+  start-order: together
+  serves-from: leader
+env:
+  ENGINE_METRICS_PORT: "port:metrics"
+probes:
+  ready: {path: /ready, port: api}
+  alive: {path: /alive, port: api}

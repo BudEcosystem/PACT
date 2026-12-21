@@ -2,10 +2,21 @@
 //!
 //! From each object of the record's kind `graph` — as rendered, or as the
 //! target returns it with a `status` — per component that is not the
-//! frontend: the unit (from its pods' `pact/deployment` and `pact/pool`
-//! labels), the revision label, the component type as the role, the mode
-//! the graph was rendered in, its replica count, and whether it is drained
-//! (no replicas). The graph's `status.observedGeneration` is the generation.
+//! frontend: the unit and its pool (from its pods' `pact/deployment` and
+//! `pact/pool` labels), the revision label, the fence generation it was
+//! rendered under (`pact/generation`), the component type as the role, the
+//! mode the graph was rendered in, its replica count, its ready replicas,
+//! and whether it is drained (no replicas, or `pact/drained: yes` on its
+//! pods, which the engine agent sets and no renderer writes). The graph's
+//! `status.observedGeneration` is the target's own generation.
+//!
+//! Ready replicas are the graph's per-component status,
+//! `status.components.<component name>.readyReplicas` (read from dynamo
+//! docs/fern/pages/reference/kubernetes-api/dynamo-graph-deployment.mdx:373
+//! and :628), the component named through the record's `component-name`
+//! slot. Restarts are not a count the graph's status carries (its
+//! `status.restart` is the state of a requested restart, :383), so they are
+//! left unknown.
 //! A co-writer is `enabled` when a graph shows it as the record says it
 //! would (`spellings.co-writers`: a component of the planner's type, or a
 //! component carrying the scaling adapter's key), and `disabled` otherwise.
@@ -19,7 +30,7 @@ use serde_json::Value;
 use super::GRAPH;
 use super::graph::MODE_ANNOTATION;
 use crate::contract::{Body, CoWriterState, Object, ObservedSlice, ObservedUnit};
-use crate::names::{DEPLOYMENT, POOL, REVISION};
+use crate::names::{DEPLOYMENT, DRAINED, GENERATION, POOL, REVISION};
 use crate::record::TargetRecord;
 
 fn segments(path: &str) -> Vec<String> {
@@ -46,6 +57,7 @@ pub fn observe(objects: &[Object], record: &TargetRecord) -> ObservedSlice {
     let components_at = record.slot("components").map(|s| segments(&s.full())).unwrap_or_default();
     let annotations_at = record.slot("graph-annotation").ok().and_then(|s| s.within.clone()).map(|w| segments(&w)).unwrap_or_default();
     let type_at = below(record, "component-type");
+    let name_at = below(record, "component-name");
     let replicas_at = below(record, "component-replicas");
     let pod_at = below(record, "component-pod-template");
     let roles_at = below(record, "component-roles");
@@ -86,13 +98,23 @@ pub fn observe(objects: &[Object], record: &TargetRecord) -> ObservedSlice {
             let label = |k: &str| word(labels.and_then(|l| l.get(k)));
             let (Some(d), Some(p)) = (label(DEPLOYMENT), label(POOL)) else { continue };
             let replicas = get(c, &replicas_at).and_then(Value::as_i64);
+            let ready = word(get(c, &name_at))
+                .and_then(|n| get(v, &segments("status.components")).and_then(|s| s.get(n.as_str())))
+                .and_then(|s| s.get("readyReplicas"))
+                .and_then(Value::as_i64);
             o.units.push(ObservedUnit {
                 unit: unit_id(&d, &p),
                 revision: label(REVISION),
                 role: ty,
                 mode: mode.clone(),
-                drained: replicas == Some(0),
+                drained: replicas == Some(0) || label(DRAINED).as_deref() == Some("yes"),
                 replicas,
+                pool: Some(p),
+                generation: label(GENERATION).and_then(|g| g.parse().ok()),
+                ready,
+                restarts: None,
+                started_at: None,
+                rotations: None,
             });
         }
     }
@@ -108,6 +130,11 @@ pub fn observe(objects: &[Object], record: &TargetRecord) -> ObservedSlice {
                     (a, b) => a.or(b),
                 };
                 last.drained = last.drained && u.drained;
+                last.ready = match (last.ready, u.ready) {
+                    (Some(a), Some(b)) => Some(a + b),
+                    _ => None,
+                };
+                last.generation = last.generation.min(u.generation);
             }
             _ => merged.push(u),
         }

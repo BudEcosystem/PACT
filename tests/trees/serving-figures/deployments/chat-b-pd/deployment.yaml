@@ -1,0 +1,58 @@
+# chat-b-pd as examples/serving writes it, and how callers reach it (docs/101
+# §4.11j): the kind of call its route answers, and two classes of caller with
+# their rate, retries and fallback. An overlay of tests/trees/serving-figures.
+# Every figure is illustrative.
+description: chat-model-b with prompts and answers on separate pools, and a conversation cache.
+cluster: site-a
+uses:
+  - {package: pd-split, version: 2, digest: "sha256:bd14d9a322d58de5a070f01026646701a65776789dab61c9222209dc86787251", roles: {readers: readers, writers: writers}}
+  - {package: kv-tiers, version: 1, digest: "sha256:623b7d13c58451a8aa635e6e19265bc1df0e154a75fd49951fa36689329d8e3a", roles: {home: readers}}
+pools:
+  readers:
+    engine: token-engine-b
+    models: [chat-model-b]
+    unit: {devices-per-pod: 2, parallel: {tp: 2}}
+    runs-on: {devices: [{class: gpu-80g}]}
+  writers:
+    engine: token-engine-b
+    models: [chat-model-b]
+    unit: {devices-per-pod: 2, parallel: {tp: 2}}
+    runs-on: {devices: [{class: gpu-80g}]}
+keeps:
+  conversations:
+    tiers:
+      host: {holds: 256 GiB}
+      nvme: {holds: 2 TB}
+      remote: {medium: remote-pool, scope: cluster, store: cluster-kv}
+    forgets: {after: 60s}
+route:
+  api: chat
+  admits: {memory-under: 0.9}
+callers:
+  interactive:
+    rate: {per-second: 20, burst: 40, counted-by: token-bucket, counted-per: tenant}
+    retries: {at-most: 2, waits-at-most: 500ms}
+    falls-back-to: [chat-model-a]
+    breaks-after: 5
+    served-first: yes
+  batch:
+    rate: {per-minute: 600, counted-per: project}
+    shares-fairly-by: project
+replicas:
+  pools:
+    readers: {at-least: 1, at-most: 8, follows: queue-depth}
+    writers: {at-least: 1, at-most: 16, follows: running-requests}
+  ratio:
+    - {of: readers, to: writers, at-least: 0.25, at-most: 4}
+  devices-at-most: 48
+promises:
+  first-reply-within: 1s
+  per-word-under: 50ms
+  statistic: p95
+expects:
+  arrivals: {per-second: 20, pattern: poisson}
+  requests:
+    - share: 1
+      in: {text-tokens: {typical: 3900, at-most: 32000}}
+      out: {text-tokens: {typical: 300, at-most: 2000}}
+  turns: {per-session: "5", gap: 41s}

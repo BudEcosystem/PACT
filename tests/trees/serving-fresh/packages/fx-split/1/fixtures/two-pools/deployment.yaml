@@ -1,0 +1,21 @@
+description: fx-split@1 on two pools of one device each.
+cluster: site-f
+uses:
+  - {package: fx-split, version: 1, digest: "sha256:f3f483eb05bb9ec7dbf1ea4b890394c20f938d289473fe96048a49f92568af69", roles: {readers: readers, writers: writers}}
+pools:
+  readers:
+    engine: fx-engine
+    models: [chat-model-f]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+  writers:
+    engine: fx-engine
+    models: [chat-model-f]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+route:
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    readers: {at-least: 1, at-most: 2, follows: queue-depth}
+    writers: {at-least: 1, at-most: 2, follows: running-requests}

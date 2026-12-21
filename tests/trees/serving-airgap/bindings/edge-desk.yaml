@@ -1,0 +1,7 @@
+# As the resolver recorded it: the edge desk binds chat-model-a here, its
+# suite of three cases graded by rank-model-a. Illustrative.
+workspace: edge-desk
+binds:
+  - {agent: edge-desk, model: chat-model-a}
+suite: {digest: "sha256:72cc4d0287fa097ec93350a6a2d9715e3ec261140c38788f4ef93f7c616f3bee", cases: 3}
+judges: [rank-model-a]

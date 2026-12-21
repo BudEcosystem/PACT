@@ -1,0 +1,13 @@
+# A plugin for fx-engine that adds the window it serves as a neutral setting
+# (`context.window`), mapped to the engine's own flag. Illustrative.
+description: A plugin that lets fx-engine be told the longest context it serves.
+build: {version: "0.1"}
+versions:
+  - {engine: fx-engine, range: ">=1.0"}
+tokens:
+  settings:
+    context.window:
+      source: the plugin's readme, settings (illustrative)
+      name: --max-context
+      into: flag
+      bound-at: start

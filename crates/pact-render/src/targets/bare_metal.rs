@@ -305,7 +305,9 @@ pub(crate) fn put(w: &mut Writer, out: &mut String, slot: &str, keys: &[&str], v
 }
 
 /// The header of a text object: the labels that tie it to its deployment,
-/// pool, unit and revision, and the extra ones given.
+/// pool, unit and revision, the fence generation when the planner set one
+/// (`pact/generation`, docs/102 §8.7 rule 3; `pact render` never sets it), and
+/// the extra ones given.
 pub(crate) fn header(w: &mut Writer, out: &mut String, rd: &ResolvedDeployment, lock: &Lock, pool: &PoolNode, extra: &[(&str, String)]) {
     let mut labels: Vec<(&str, String)> = vec![
         (names::DEPLOYMENT, rd.deployment.clone()),
@@ -313,6 +315,9 @@ pub(crate) fn header(w: &mut Writer, out: &mut String, rd: &ResolvedDeployment, 
         (names::UNIT, pool.unit.id.clone()),
         (names::REVISION, lock.short()),
     ];
+    if let Some(g) = rd.revision.generation {
+        labels.push((names::GENERATION, g.to_string()));
+    }
     labels.extend(extra.iter().cloned());
     for (k, v) in labels {
         put(w, out, "label", &[k], &v);
@@ -659,10 +664,30 @@ pub(crate) fn account(s: &Slice, w: &mut Writer, own: &dyn Fn(&FieldFact) -> Opt
     }
 }
 
+/// What the headers of one unit's objects at one revision say.
+#[derive(Default)]
+struct HeaderUnit {
+    pool: Option<String>,
+    replicas: BTreeSet<String>,
+    /// The lowest generation any of its objects carries: a fence rejects a
+    /// lower generation, so the lowest is what a write must clear.
+    generation: Option<u64>,
+    drained: bool,
+}
+
+/// Whether a `pact/drained` label says yes.
+fn says_yes(v: &str) -> bool {
+    matches!(v, "true" | "yes")
+}
+
 /// Read the labels back from the headers of rendered text: one unit per
-/// `pact/unit`, its revision, and how many replicas carry it.
+/// (`pact/unit`, `pact/revision`) — while a ramp runs, the jobs or services of
+/// the old revision and the new are both there — its pool, how many replicas
+/// carry it, the fence generation it was written under (`pact/generation`,
+/// the lowest of its objects') and whether it was drained (`pact/drained`
+/// on any of its objects; the label a driver writes, never a renderer).
 pub(crate) fn observe_text(objects: &[Object]) -> ObservedSlice {
-    let mut units: BTreeMap<String, (Option<String>, BTreeSet<String>)> = BTreeMap::new();
+    let mut units: BTreeMap<(String, Option<String>), HeaderUnit> = BTreeMap::new();
     for o in objects {
         let Body::Text { text, .. } = &o.body else {
             continue;
@@ -681,27 +706,36 @@ pub(crate) fn observe_text(objects: &[Object]) -> ObservedSlice {
         let Some(unit) = labels.get(names::UNIT) else {
             continue;
         };
-        let e = units.entry((*unit).to_string()).or_default();
-        if e.0.is_none() {
-            e.0 = labels.get(names::REVISION).map(|r| (*r).to_string());
+        let revision = labels.get(names::REVISION).map(|r| (*r).to_string());
+        let e = units.entry(((*unit).to_string(), revision)).or_default();
+        if e.pool.is_none() {
+            e.pool = labels.get(names::POOL).map(|p| (*p).to_string());
         }
-        e.1.insert(labels.get(REPLICA).copied().unwrap_or("0").to_string());
+        e.replicas.insert(labels.get(REPLICA).copied().unwrap_or("0").to_string());
+        if let Some(g) = labels.get(names::GENERATION).and_then(|g| g.parse::<u64>().ok()) {
+            e.generation = Some(e.generation.map_or(g, |was| was.min(g)));
+        }
+        e.drained |= labels.get(names::DRAINED).is_some_and(|d| says_yes(d));
     }
     ObservedSlice {
         generation: None,
         units: units
             .into_iter()
-            .map(|(unit, (revision, replicas))| ObservedUnit {
+            .map(|((unit, revision), u)| ObservedUnit {
                 unit,
                 revision,
                 role: None,
                 mode: None,
-                drained: false,
-                replicas: i64::try_from(replicas.len()).ok(),
+                drained: u.drained,
+                replicas: i64::try_from(u.replicas.len()).ok(),
+                pool: u.pool,
+                generation: u.generation,
+                ..Default::default()
             })
             .collect(),
         co_writers: Vec::new(),
         split_shares: Vec::new(),
+        ..Default::default()
     }
 }
 
@@ -778,7 +812,126 @@ const REQUIRED: [&str; 16] = [
     "endpoint-label",
 ];
 
-const OPTIONAL: [&str; 4] = ["cpu-affinity", "numa-policy", "numa-mask", "device-selection"];
+/// Spelled where the record has them: CPU affinity, device selection, the
+/// restart budget, and a watchdog from the engine's `alive` probe.
+const OPTIONAL: [&str; 9] = [
+    "cpu-affinity",
+    "numa-policy",
+    "numa-mask",
+    "device-selection",
+    "restart",
+    "restart-at-most",
+    "restart-within",
+    "watchdog",
+    "watchdog-probe",
+];
+
+/// The units a length of time may be written in for the service manager to
+/// read it as `pact` does: a strict subset both readers share. A length
+/// written any other way is left unrendered, never guessed at.
+const SPAN_UNITS: [&str; 5] = ["ms", "s", "m", "h", "d"];
+
+/// `text` as the service manager's time span, when it is a run of
+/// `<digits><unit>` parts in [`SPAN_UNITS`] (`10m`, `1m30s`).
+fn time_span(text: &str) -> Option<String> {
+    let t: String = text.chars().filter(|c| !c.is_whitespace()).collect();
+    let mut rest = t.as_str();
+    if rest.is_empty() {
+        return None;
+    }
+    while !rest.is_empty() {
+        let digits = rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len());
+        if digits == 0 {
+            return None;
+        }
+        let after = &rest[digits..];
+        let unit_len = after.find(|c: char| c.is_ascii_digit()).unwrap_or(after.len());
+        if !SPAN_UNITS.contains(&&after[..unit_len]) {
+            return None;
+        }
+        rest = &after[unit_len..];
+    }
+    Some(t)
+}
+
+/// How often a unit may be restarted in place, and within how long.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct RestartBudget {
+    at_most: u64,
+    within: String,
+}
+
+fn field_text(rd: &ResolvedDeployment, path: &str) -> Option<String> {
+    rd.field(path).and_then(|f| match &f.value {
+        Value::String(s) => Some(s.clone()),
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
+    })
+}
+
+/// The restart budget of `pool`'s units: the pool's `restarts:` when it
+/// writes one, else the record's `restart-at-most` and `restart-within`
+/// limits (the service manager's own defaults, written out so a unit says
+/// what it is held to). `None` — no restart in place, a failed unit is
+/// replaced — when the budget is zero, when the record spells no restart, or
+/// when the window cannot be written as a time span (then the field is left
+/// unrendered by [`restart_reading`]).
+fn restart_budget(rd: &ResolvedDeployment, record: &TargetRecord, pool: &PoolNode) -> Option<RestartBudget> {
+    if !record.slots.contains_key("restart") {
+        return None;
+    }
+    let written = field_text(rd, &format!("pools.{}.restarts.at-most", pool.name));
+    let (at_most, within) = match written {
+        Some(n) => (n, field_text(rd, &format!("pools.{}.restarts.within", pool.name))?),
+        None => (record.limit("restart-at-most")?.value.clone()?, record.limit("restart-within")?.value.clone()?),
+    };
+    let at_most: u64 = at_most.trim().parse().ok()?;
+    if at_most == 0 {
+        return None;
+    }
+    Some(RestartBudget {
+        at_most,
+        within: time_span(&within)?,
+    })
+}
+
+/// How this target reads `pools.<p>.restarts.*`: written as the unit's
+/// restart lines, or left with why.
+fn restart_reading(rd: &ResolvedDeployment, record: &TargetRecord, pool: &str) -> Reading {
+    if !record.slots.contains_key("restart") {
+        return Reading::Leave(format!("{} spells no restart of a failed unit", record.file));
+    }
+    let within = field_text(rd, &format!("pools.{pool}.restarts.within")).unwrap_or_default();
+    if time_span(&within).is_none() {
+        return Reading::Leave(format!(
+            "the window '{within}' is not written in whole {} only, the parts the service manager reads as pact does",
+            SPAN_UNITS.join(", ")
+        ));
+    }
+    Reading::Read
+}
+
+/// `text` inside a quoted word of a unit's command line: `%` and `$` doubled
+/// (the service manager's own specifiers), `\` and `"` escaped.
+fn inside_quotes(text: &str) -> String {
+    text.replace('\\', "\\\\").replace('"', "\\\"").replace('%', "%%").replace('$', "$$")
+}
+
+/// The watchdog of `pool`'s units: the container runner's health check,
+/// asking the engine's `alive` probe on the machine itself, every
+/// `watchdog-every`, and killing a unit that does not answer so the service
+/// manager restarts it within its budget. `None` where the engine spells no
+/// `alive` probe or the record no watchdog.
+fn watchdog(w: &mut Writer, record: &TargetRecord, pool: &PoolNode) -> Option<String> {
+    if !w.has_slot("watchdog") {
+        return None;
+    }
+    let probe = pool.engine.probes.iter().find(|p| p.name == "alive")?;
+    let port = pool.engine.ports.iter().find(|p| p.name == probe.port)?;
+    let every = record.limit("watchdog-every").and_then(|l| l.value.clone())?;
+    let ask = w.line("watchdog-probe", &[&port.number.to_string()], &probe.path)?;
+    w.line("watchdog", &[&inside_quotes(&ask)], &every)
+}
 
 const OBJECTS: [&str; 3] = ["service-unit", "environment", "endpoints"];
 
@@ -922,6 +1075,11 @@ impl BareMetal {
             let value = match *var {
                 "rank" | "node-rank" => Some(rank.to_string()),
                 "local-rank" => Some("0".to_string()),
+                // One process per machine: the first data-parallel rank this
+                // machine holds is its place among the member's machines times
+                // the ranks one machine holds, worked out here, never on the
+                // machine.
+                "dp-start-rank" => launch::statics(&part.pool).get("dp-local").and_then(|n| n.parse::<u64>().ok()).map(|n| (rank * n).to_string()),
                 "leader-address" => leader.and_then(|l| l.address.clone()),
                 "leader-port" => match record.limit("leader-port").and_then(|l| l.value.clone()) {
                     Some(v) => Some(v),
@@ -945,7 +1103,7 @@ impl BareMetal {
                             NOT_SUPPLIED,
                             format!("{} supplies the launch variable '{other}', and {} has no value for it on a machine", record.file, s.target),
                             format!("a value of '{other}' for each process"),
-                            "values are known for rank, node-rank, local-rank, leader-address and leader-port".to_string(),
+                            "values are known for rank, node-rank, local-rank, dp-start-rank, leader-address and leader-port".to_string(),
                             format!("Render pool '{}' on a target that supplies '{other}'.", pool.name),
                         )
                         .on(format!("pools.{}.engine", pool.name)),
@@ -1009,9 +1167,21 @@ impl BareMetal {
             }
             _ => {}
         }
+        // Supervision: restarted in place on failure, at most the pool's
+        // budget within its window; past it the service manager stops
+        // restarting it and the unit is replaced (docs/102 §6.7, §6.9).
+        let budget = restart_budget(rd, record, pool);
+        if let Some(b) = &budget {
+            put(w, &mut unit, "restart-at-most", &[], &b.at_most.to_string());
+            put(w, &mut unit, "restart-within", &[], &b.within);
+        }
         put(w, &mut unit, "service-section", &[], "");
         put(w, &mut unit, "environment-file", &[], &env_path);
-        if let Some(image) = image(w, pool)
+        let image = image(w, pool).map(|i| match watchdog(w, record, pool) {
+            Some(watch) => format!("{watch} {i}"),
+            None => i,
+        });
+        if let Some(image) = image
             && let Some(runner) = w.line("run-image", &[&env_path, &image], "")
         {
             let args = if is_leader { &a.leader } else { &a.workers };
@@ -1033,6 +1203,9 @@ impl BareMetal {
                 put(w, &mut unit, "numa-policy", &[], "");
                 put(w, &mut unit, "numa-mask", &[], &nodes);
             }
+        }
+        if budget.is_some() {
+            put(w, &mut unit, "restart", &[], "");
         }
         let file_name = unit_name(w, &name);
         if let Some(id) = emit(w, "service-unit", &name, &format!("{folder}{file_name}"), "text/plain", unit) {
@@ -1098,12 +1271,14 @@ impl Renderer for BareMetal {
             let list = endpoints(s.record, rd, &pools, placed);
             write_endpoints(w, rd, lock, &list);
         }
+        let record = s.record;
         account(s, w, &|f| {
             let segs: Vec<&str> = f.path.split('.').collect();
             match segs.as_slice() {
                 ["pools", _, "runs-on", "keep-together", ..] => Some(Reading::Leave(
                     "machines are filled first-fit in name order, and the placement knows no level above the machine".to_string(),
                 )),
+                ["pools", p, "restarts", ..] => Some(restart_reading(rd, record, p)),
                 _ => None,
             }
         });

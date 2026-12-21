@@ -169,11 +169,17 @@ pub fn provenance(p: &Provenance) -> Value {
 }
 
 fn revision(r: &Revision) -> Value {
-    obj(vec![
+    let mut pairs = vec![
         ("spec", json!(r.spec)),
         ("lock", opt(r.lock.as_deref())),
         ("locked", json!(r.locked)),
-    ])
+    ];
+    // Only when the planner set it, so a compile's bytes and digest are what
+    // they were before the field existed.
+    if let Some(g) = r.generation {
+        pairs.push(("generation", json!(g)));
+    }
+    obj(pairs)
 }
 
 fn platform(p: &PlatformUse) -> Value {
@@ -583,8 +589,30 @@ fn end(e: &EndRef) -> Value {
     obj(vec![("kind", json!(e.kind)), ("name", json!(e.name))])
 }
 
-/// One derived edge, as it is printed and signed.
+/// How a cut edge is carried, as it is printed and signed.
+pub fn protocol(p: &ProtocolUse) -> Value {
+    obj(vec![
+        ("connector", json!(p.connector)),
+        ("dispatch", json!(p.dispatch)),
+        ("stage-contract", json!(p.stage_contract)),
+        ("plugin", opt(p.plugin.as_deref())),
+        ("entry", p.entry.clone()),
+    ])
+}
+
+/// One derived edge, as it is printed and signed. `protocol` is printed only
+/// when it is known.
 pub fn edge(e: &EdgeNode) -> Value {
+    let mut v = edge_body(e);
+    if let (Some(p), Some(map)) = (&e.protocol, v.as_object_mut()) {
+        let provenance = map.shift_remove("provenance").unwrap_or(Value::Null);
+        map.insert("protocol".into(), protocol(p));
+        map.insert("provenance".into(), provenance);
+    }
+    v
+}
+
+fn edge_body(e: &EdgeNode) -> Value {
     obj(vec![
         ("id", json!(e.id)),
         ("sig", json!(e.sig)),
@@ -729,14 +757,25 @@ pub fn observed(o: &ObservedSlice) -> Value {
                 o.units
                     .iter()
                     .map(|u| {
-                        obj(vec![
+                        let mut pairs = vec![
                             ("unit", json!(u.unit)),
                             ("revision", opt(u.revision.as_deref())),
                             ("role", opt(u.role.as_deref())),
                             ("mode", opt(u.mode.as_deref())),
                             ("drained", json!(u.drained)),
                             ("replicas", opt(u.replicas)),
-                        ])
+                            ("pool", opt(u.pool.as_deref())),
+                            ("generation", opt(u.generation)),
+                            ("ready", opt(u.ready)),
+                            ("restarts", opt(u.restarts)),
+                        ];
+                        if let Some(s) = u.started_at {
+                            pairs.push(("started-at", json!(s)));
+                        }
+                        if let Some(r) = u.rotations {
+                            pairs.push(("rotations", json!(r)));
+                        }
+                        obj(pairs)
                     })
                     .collect(),
             ),
@@ -748,6 +787,24 @@ pub fn observed(o: &ObservedSlice) -> Value {
         (
             "split-shares",
             Value::Array(o.split_shares.iter().map(|(n, s)| obj(vec![("name", json!(n)), ("share", json!(s))])).collect()),
+        ),
+        (
+            "gateway-replicas",
+            Value::Array(
+                o.gateway_replicas
+                    .iter()
+                    .map(|(n, g)| obj(vec![("replica", json!(n)), ("generation", opt(*g))]))
+                    .collect(),
+            ),
+        ),
+        (
+            "fields",
+            Value::Array(
+                o.fields
+                    .iter()
+                    .map(|f| obj(vec![("path", json!(f.path)), ("value", f.value.clone()), ("written-by", opt(f.written_by.as_deref()))]))
+                    .collect(),
+            ),
         ),
     ])
 }
@@ -778,5 +835,67 @@ mod tests {
         assert_eq!(v["digest"], json!(before));
         rd.deployment = "e".into();
         assert_ne!(rd.digest(), before);
+    }
+
+    /// Mutation, measured: printing `generation` as `null` when it is not
+    /// set fails the first assertion (every compile's bytes would move);
+    /// leaving it out when set fails the second.
+    #[test]
+    fn a_generation_is_printed_and_signed_only_when_the_planner_set_one() {
+        let mut rd = ResolvedDeployment::default();
+        let v = to_json(&rd);
+        assert!(v["revision"].get("generation").is_none(), "{v}");
+        let before = rd.digest();
+        rd.revision.generation = Some(3);
+        let v = to_json(&rd);
+        assert_eq!(v["revision"]["generation"], json!(3));
+        assert_ne!(rd.digest(), before);
+    }
+
+    /// Mutation, measured: leaving `gateway-replicas` or `fields` out of
+    /// `observed` fails this test.
+    #[test]
+    fn an_observed_slice_prints_its_gateway_replicas_and_field_values() {
+        let o = ObservedSlice {
+            gateway_replicas: vec![("gw-0".into(), Some(7)), ("gw-1".into(), None)],
+            fields: vec![ObservedField {
+                path: "replicas.pools.p.count".into(),
+                value: json!(3),
+                written_by: Some("scaler".into()),
+            }],
+            units: vec![ObservedUnit {
+                unit: "u".into(),
+                pool: Some("p".into()),
+                generation: Some(4),
+                ready: Some(1),
+                restarts: Some(0),
+                ..ObservedUnit::default()
+            }],
+            ..ObservedSlice::default()
+        };
+        let v = observed(&o);
+        assert_eq!(v["gateway-replicas"][1], json!({"replica": "gw-1", "generation": null}));
+        assert_eq!(v["fields"][0]["written-by"], json!("scaler"));
+        assert_eq!(v["units"][0]["generation"], json!(4));
+    }
+
+    /// Mutation, measured: printing `protocol` as `null` on an edge with
+    /// none fails the first assertion; leaving it out when known fails the
+    /// second; putting it after `provenance` fails the third.
+    #[test]
+    fn an_edge_prints_how_it_is_carried_only_when_that_is_known() {
+        let mut e = EdgeNode::default();
+        assert!(edge(&e).get("protocol").is_none());
+        e.protocol = Some(ProtocolUse {
+            connector: "connector-a".into(),
+            dispatch: "sequential-forward".into(),
+            entry: json!({"copy": {"from-response": "/a", "to-request": "/b"}}),
+            stage_contract: false,
+            plugin: None,
+        });
+        let v = edge(&e);
+        assert_eq!(v["protocol"]["dispatch"], json!("sequential-forward"));
+        let keys: Vec<&String> = v.as_object().unwrap().keys().collect();
+        assert_eq!(keys[keys.len() - 2..], ["protocol", "provenance"]);
     }
 }

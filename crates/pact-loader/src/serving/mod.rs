@@ -32,6 +32,15 @@
 //! | [`fit`] | layouts, replicas, shares, memory and placement |
 //! | [`answers`] | answer classes |
 //! | [`packages`] | packages, fill-ins and relation atoms |
+//! | [`resolved`], [`lock`], [`launch`] | the resolved deployment, the revision lock, launch references |
+//! | [`demand`] | demand derived from a trace; a kept cache against the gap between turns (S1) |
+//! | [`protocols`] | the stage contract and hand-off protocol maps (S2) |
+//! | [`verbs`], [`ladder`], [`adapters`] | the verb kernel, the start-up ladder, adapters (S3) |
+//! | [`exposure`] | how a model is reached and priced (S4) |
+//! | [`profiles`] | site profiles beyond Kubernetes (S5) |
+//! | [`revision`] | a revision's plan, checked statically (S7) |
+//! | [`writers`], [`decisions`] | one writer per field; control laws and replica behaviour (S8) |
+//! | [`bindings`] | the eval gate's host records (S9) |
 //!
 //! Three shared pieces sit beside them: [`resolve`] merges packages into the
 //! deployments that use them before the schema sees anything (as `based-on:`
@@ -42,21 +51,32 @@
 //! from its record; the closed words a check acts on are read from the schema
 //! ([`cadence_order`], [`quantities`]).
 
+pub mod adapters;
 pub mod answers;
+pub mod bindings;
 pub mod capability;
+pub mod decisions;
+pub mod demand;
 pub mod edges;
+pub mod exposure;
 pub mod fit;
+pub mod ladder;
 pub mod launch;
 pub mod load;
 pub mod lock;
 pub mod packages;
+pub mod profiles;
+pub mod protocols;
 pub mod records;
 pub mod resolve;
 pub mod resolved;
+pub mod revision;
 pub mod route;
 pub mod rows;
 pub mod time;
 pub mod topology;
+pub mod verbs;
+pub mod writers;
 
 use std::collections::BTreeMap;
 
@@ -257,6 +277,25 @@ impl<'a> Catalogue<'a> {
     pub fn measurement(&self, deployment: &str) -> Option<&'a Node> {
         self.measurements()?.get(deployment).map(|e| &e.node)
     }
+
+    /// The bindings the resolver recorded (`bindings/<name>.yaml`), keyed by
+    /// file name.
+    pub fn bindings(&self) -> Option<&'a Map> {
+        self.section("bindings")
+    }
+
+    pub fn binding(&self, name: &str) -> Option<&'a Node> {
+        self.bindings()?.get(name).map(|e| &e.node)
+    }
+
+    /// The eval gate's verdicts (`verdicts/<name>.yaml`), keyed by file name.
+    pub fn verdicts(&self) -> Option<&'a Map> {
+        self.section("verdicts")
+    }
+
+    pub fn verdict(&self, name: &str) -> Option<&'a Node> {
+        self.verdicts()?.get(name).map(|e| &e.node)
+    }
 }
 
 /// Where one line of a merged deployment came from.
@@ -454,6 +493,18 @@ pub fn check(root: &Node, schema: &Schema, diags: &mut Diagnostics) {
     resolved::check(&cat, &resolved, &mut said);
     lock::check(&cat, &resolved, &mut said);
     launch::check(&cat, &resolved, &mut said);
+    // Phases 3-4, one file per slice, in this order.
+    demand::check(&cat, &resolved, &mut said);
+    protocols::check(&cat, &resolved, &mut said);
+    verbs::check(&cat, &resolved, &mut said);
+    ladder::check(&cat, &resolved, &mut said);
+    adapters::check(&cat, &resolved, &mut said);
+    exposure::check(&cat, &resolved, &mut said);
+    profiles::check(&cat, &resolved, &mut said);
+    revision::check(&cat, &resolved, &mut said);
+    writers::check(&cat, &resolved, &mut said);
+    decisions::check(&cat, &resolved, &mut said);
+    bindings::check(&cat, &resolved, &mut said);
     once(&said, diags);
     unresolved_uses_say_nothing_missing(&cat, diags);
 }

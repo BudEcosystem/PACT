@@ -37,7 +37,15 @@ settings:
     into: flag
     bound-at: start
 verbs:
-  replace: {source: "the engine's manual, replacing a process (illustrative)"}
+  replace:
+    source: "the engine's manual, replacing a process (illustrative)"
+    call: {shape: restart}
+    needs-first: [drained]
+    if-pre-empted: completes
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      unit-down-for: {value: 60s, provenance: {source: "the engine's manual, restart time (illustrative)"}}
 metrics:
   queue-depth: items_waiting
 memory:

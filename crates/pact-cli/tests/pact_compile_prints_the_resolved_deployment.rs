@@ -20,7 +20,7 @@ fn a_deployment_compiles_to_json_the_same_every_time_and_from_anywhere() {
     let one = compile("examples/serving/deployments/chat-b-pd");
     assert!(one.ok(), "{}", one.stderr);
     let v = one.json();
-    assert_eq!(v["resolved-version"], 1);
+    assert_eq!(v["resolved-version"], 2, "phases 3-4 moved the shape to 2");
     assert_eq!(v["deployment"], "chat-b-pd");
     assert_eq!(v["revision"]["locked"], false);
     assert!(v["digest"].as_str().unwrap().starts_with("sha256:"));

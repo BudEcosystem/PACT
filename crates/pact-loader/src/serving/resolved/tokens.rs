@@ -9,7 +9,7 @@
 //! | engine@build | the pool's `engine:` and that record's `build.version` |
 //! | platform@version | the `platform:` of the device class the pool is placed on first ([`super::assign::classes`]) |
 //! | device class | that class |
-//! | connector | the connector of the first hand-off touching the pool (by name) that has one: its written `protocol: <payload>/<connector>`, else the `hand-off-protocol` entry for its payload every engine at its ends lists, at an exposure the site allows, the first in the first end's record |
+//! | connector | the connector of the first hand-off touching the pool (by name) that has one: its written `protocol: <payload>/<connector>`, else the `hand-off-protocol` entry for its payload every engine at its ends lists (on its record or an installed plugin), at an exposure the site allows, the first the first end lists |
 //! | layout | the pool's `unit.parallel`, axis → size |
 //!
 //! **The tokens** a pool uses, each looked up through
@@ -154,12 +154,13 @@ pub(crate) fn protocol_of(cat: &Catalogue, merged: &Merged, h: &Node, payload: &
     let first = engines.first()?;
     let refused = refused_exposures(cat, merged);
     let prefix = format!("{payload}/");
-    let mut candidates: Vec<String> = cat
-        .engine(first)
-        .and_then(|r| r.get("hand-off-protocol"))
-        .and_then(Node::as_map)
-        .map(|m| m.keys().filter(|k| k.starts_with(&prefix)).cloned().collect())
-        .unwrap_or_default();
+    // The engine's own entries and those of the plugins installed into it
+    // (docs/102 §4.5): a plugin may add the connector a hand-off uses.
+    let mut candidates: Vec<String> = capability::available(cat, &Key::engine(first), "hand-off-protocol")
+        .into_iter()
+        .filter(|k| k.starts_with(&prefix))
+        .map(str::to_string)
+        .collect();
     candidates.retain(|k| {
         engines.iter().all(|e| match lookup(cat, e, "hand-off-protocol", k) {
             Lookup::Listed(t) => !refused.iter().any(|r| r == t.exposure.unwrap_or("stable")),

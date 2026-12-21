@@ -8,9 +8,15 @@
 //! engine or a vendor: a target is a record's name, and its renderer is found
 //! by the record's `renderer:`.
 
+pub mod bundle;
 pub mod compile;
+pub mod demand;
 pub mod lock;
+pub mod observe;
+pub mod plan_change;
+pub mod publish;
 pub mod render;
+pub mod walk;
 
 use anyhow::{Result, bail};
 use camino::{Utf8Path, Utf8PathBuf};
@@ -18,6 +24,44 @@ use pact_diag::{Diagnostic, Diagnostics};
 use pact_loader::serving::lock::{Lock, compute, read, stale, stale_diagnostic};
 use pact_loader::serving::resolved::ResolvedDeployment;
 use pact_loader::serving::{Checked, Merged, resolve};
+
+/// What every phase-3/4 command is given (plan §3.7): the path it was
+/// pointed at, the whole command line (each command reads its own options
+/// from it), the specification and the built-in model catalogue, and whether
+/// it prints one JSON document (`--json`).
+// Read by the slices' commands; the foundation's stubs read none of it yet.
+#[allow(dead_code)]
+pub struct Invocation<'a> {
+    pub path: &'a Utf8Path,
+    pub args: &'a [String],
+    pub spec_text: &'a str,
+    pub builtin_models: &'a str,
+    pub unsafe_spec: bool,
+    pub json: bool,
+}
+
+#[allow(dead_code)]
+impl Invocation<'_> {
+    /// The value after `flag`, the first time it is given.
+    pub fn value_of(&self, flag: &str) -> Option<&str> {
+        self.args.iter().position(|a| a == flag).and_then(|i| self.args.get(i + 1)).map(String::as_str)
+    }
+
+    /// Every value given after `flag`, in order (`--target a --target b`).
+    pub fn values_of(&self, flag: &str) -> Vec<String> {
+        self.args
+            .iter()
+            .enumerate()
+            .filter(|(_, a)| *a == flag)
+            .filter_map(|(i, _)| self.args.get(i + 1).cloned())
+            .collect()
+    }
+
+    /// Whether `flag` was given.
+    pub fn has(&self, flag: &str) -> bool {
+        self.args.iter().any(|a| a == flag)
+    }
+}
 
 /// The files that make a folder a host's catalogue.
 const CATALOGUE_FILES: [&str; 2] = ["catalog.yaml", "catalog.yml"];

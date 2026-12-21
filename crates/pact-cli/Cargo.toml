@@ -17,6 +17,7 @@ pact-doc = { workspace = true }
 pact-lang = { workspace = true }
 pact-loader = { workspace = true }
 pact-render = { workspace = true }
+pact-control = { workspace = true }
 pact-schema = { workspace = true }
 anyhow = { workspace = true }
 camino = { workspace = true }

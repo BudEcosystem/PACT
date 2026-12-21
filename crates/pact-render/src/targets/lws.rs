@@ -90,6 +90,18 @@ impl Renderer for Lws {
         the_rest(s, w, &said);
     }
 
+    /// Each template of each group set read back as a unit: its unit label,
+    /// pool (`pact/pool`), revision, the fence generation it was rendered
+    /// under (`pact/generation`), whether the engine agent drained it
+    /// (`pact/drained: yes`, never written by a renderer), its role, and the
+    /// group count. Ready groups are the set's `status.readyReplicas` (its
+    /// JSON name read from lws
+    /// api/disaggregatedset/v1/disaggregatedset_types.go:445, the set that
+    /// embeds an LWS; a controller that builds LWS objects for another
+    /// target reads the same status field, cited in the phase 3-4 notes).
+    /// LWS keeps no restart count (its status holds conditions and counts,
+    /// lws api/leaderworkerset/v1/zz_generated.deepcopy.go:240-249), so
+    /// restarts are left unknown.
     fn observe(&self, objects: &[Object], record: &TargetRecord) -> ObservedSlice {
         let mut o = ObservedSlice::default();
         let Some(kind) = record.objects.get(OBJECT).map(|k| k.kind.clone()) else {
@@ -102,6 +114,7 @@ impl Renderer for Lws {
                 continue;
             };
             let replicas = full("replicas").and_then(|p| get(v, &p)).and_then(Value::as_i64);
+            let ready = get(v, "status.readyReplicas").and_then(Value::as_i64);
             for (slot, role) in [("leader-template", "leader"), ("worker-template", "worker")] {
                 let Some(template) = full(slot).and_then(|p| get(v, &p)) else {
                     continue;
@@ -113,8 +126,14 @@ impl Renderer for Lws {
                     revision: label(REVISION),
                     role: Some(role.to_string()),
                     mode: Some(Mode::Native.word().to_string()),
-                    drained: false,
+                    drained: label(names::DRAINED).as_deref() == Some("yes"),
                     replicas,
+                    pool: label(names::POOL),
+                    generation: label(names::GENERATION).and_then(|g| g.parse().ok()),
+                    ready,
+                    restarts: None,
+                    started_at: None,
+                    rotations: None,
                 });
             }
         }

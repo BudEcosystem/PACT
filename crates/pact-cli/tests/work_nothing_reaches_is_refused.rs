@@ -88,3 +88,30 @@ fn a_work_that_never_reaches_the_answer_is_refused() {
     assert_refused(&out, "serving/work-that-never-reaches-the-answer");
     assert!(out.stdout.contains("'write-output'"), "{}", out.stdout);
 }
+
+/// docs/102 §6.8 and Q1 (closed): a scorer the gateway has not built in is
+/// answered by an operator pool, an ordinary pool running a `score` work.
+/// The gateway asks that pool when it chooses a member, so the chooser
+/// (`route.chooses-by[].by-pool`) reaches its work, and its answer goes to
+/// the chooser rather than to the caller. `tests/trees/serving-fresh`'s
+/// `chat-one` writes no step to its `score` work and is clean; with the
+/// chooser no longer naming the pool, nothing reaches it.
+///
+/// Mutation, measured: `Graph::chosen_by` returning nothing refuses
+/// `chat-one`'s `score` and fails the first assertion; counting a work run
+/// by any pool of the deployment as chosen fails the second.
+#[test]
+fn a_work_a_chooser_asks_its_pool_for_is_reached() {
+    const FRESH: &str = "serving-fresh";
+    const CHAT_ONE: &str = "deployments/chat-one/deployment.yaml";
+    assert_clean(&check_with(&["--deny-warnings"], tree(FRESH)));
+    let out = check(edited(
+        FRESH,
+        CHAT_ONE,
+        "    - {scorer: fx-scorer, by-pool: fx-pool-scorers}",
+        "    - {scorer: fx-scorer}",
+    ));
+    assert_refused(&out, "serving/work-nothing-reaches");
+    assert_eq!(out.count("serving/work-nothing-reaches"), 1, "{}", out.stdout);
+    assert!(out.stdout.contains("'score' is work this deployment lists"), "{}", out.stdout);
+}

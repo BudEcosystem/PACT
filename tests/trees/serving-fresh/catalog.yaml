@@ -1,0 +1,43 @@
+# The fresh-names fixture (docs/102 §3.1, §15 test 1): a small catalogue
+# whose engine, engine plugin, scorer, store, transport, site profile,
+# packages and pools all have names beginning `fx-`.
+# `fresh_names_need_no_binary_change` renames every one of them to a name
+# minted while the test runs, and holds that the renamed catalogue checks,
+# compiles, renders, walks and publishes as this one does: no binary knows
+# a name a catalogue gives. The render targets and the substrate keep their
+# names: a target is found by its record's `renderer:`, and those records
+# are the targets'. Every name is neutral and every figure is illustrative.
+version: 1
+models:
+  chat-model-f:
+    description: A chat model, served whole on one pool and split across two.
+    kind: language
+    served-by:
+      - runtime: fx-engine
+        deployment: chat-one
+      - runtime: fx-engine
+        deployment: chat-split
+    size:
+      value: 8B
+      provenance: {source: the model card's parameter count (illustrative)}
+    requires:
+      memory:
+        value: 16 GB
+        provenance: {source: the model card's weights at sixteen bits (illustrative)}
+    checkpoint-precision: bf16
+    facts:
+      fingerprint: "chat-model-f weights r1, tokenizer r1"
+    cost:
+      input-per-mtok: 0.20 USD
+      output-per-mtok: 0.60 USD
+  judge-model-f:
+    description: A small model that scores which member suits a request best.
+    kind: language
+    size:
+      value: 1B
+      provenance: {source: the model card's parameter count (illustrative)}
+    requires:
+      memory:
+        value: 2 GB
+        provenance: {source: the model card's weights at sixteen bits (illustrative)}
+    checkpoint-precision: bf16

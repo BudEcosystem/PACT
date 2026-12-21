@@ -1,0 +1,59 @@
+# base-model-a on one pool with two adapters loaded on top of it, the changes
+# its sidecar can make while it serves, and the rungs to try when a member
+# will not start: each changes how it starts, never what it serves, and the
+# last is the engine's own defaults alone. Every figure is illustrative.
+description: base-model-a on one pool, with two adapters and a start-up ladder.
+cluster: site-c
+work:
+  read-input: {kind: read-input, counted-in: tokens, hands-on-every: request}
+  write-output: {kind: write-output, counted-in: tokens, hands-on-every: step}
+pools:
+  together:
+    engine: agent-engine
+    can-run: [read-input, write-output]
+    runs: [read-input, write-output]
+    models: [base-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g, count: 1}]}
+    precision: {weights: bf16}
+    settings:
+      batch.max-running: "64"
+      memory.device-fraction: "0.9"
+      adapters.slots: "2"
+      adapters.rank-at-most: "16"
+    adapters:
+      applied: on-the-fly
+      loaded:
+        support-tone: {model: adapter-tone}
+        billing-terms: {model: adapter-terms}
+route:
+  starts-at: read-input
+  then:
+    - {from: read-input, to: write-output}
+  answers-from: write-output
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    together: {at-least: 1, at-most: 4, follows: queue-depth}
+changes:
+  - does: drain
+    in-flight: drain
+    drain-within: 60s
+    costs:
+      unit-idle-for: {value: 60s, provenance: {source: "the drain-within above"}}
+  - {does: adapters.load, writes: pools.together.adapters.loaded}
+  - {does: replace, in-flight: drain, drain-within: 120s}
+if-it-will-not-start:
+  - when: boot-failed:out-of-device-memory
+    then: {pools: {together: {settings: {memory.device-fraction: "0.8"}}}}
+    because: a smaller share of device memory for the cache leaves the weights room
+  - when: node-memory
+    then: {pools: {together: {settings: {batch.max-running: "32"}}}}
+    because: fewer requests at once need less host memory
+  - when: device-count
+    stock: yes
+    because: the engine's own defaults alone, when nothing else has started it
+promises:
+  first-reply-within: 1s
+  per-word-under: 50ms
+  statistic: p95

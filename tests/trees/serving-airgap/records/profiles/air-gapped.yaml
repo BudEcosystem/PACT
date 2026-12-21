@@ -1,0 +1,10 @@
+# An overlay onto `examples/serving`: what an air-gapped edge box runs
+# (docs/102 §6.7, the edge profile). No controller, so nothing tunes a value
+# while it runs; no way out, so everything a revision needs comes in its
+# bundle, checked against the site's signature root; and the eval gate runs
+# here, with its suites and judges in the bundle.
+description: An air-gapped edge box's profile, the three pieces of pact it runs, no way out, and the eval gate run at the site.
+runs: [engine-agent, gateway, walker]
+egress: none
+gates-locally: yes
+signature-roots: [site-root]

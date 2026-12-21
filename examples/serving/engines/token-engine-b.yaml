@@ -109,14 +109,71 @@ settings:
     values: [static, balanced]
     written-as: {static: fixed, balanced: dynamic}
 verbs:
-  replace: {source: "the engine's manual, replacing a process (illustrative)"}
-  scale: {source: "the engine's manual, adding and removing instances (illustrative)"}
-  drain: {source: "the engine's manual, stopping without losing requests (illustrative)"}
-  resize: {source: "the engine's manual, changing the size of a running unit (illustrative)"}
-  rebalance-pools: {source: "the engine's manual, moving members between serving modes (illustrative)"}
-  replace-role: {source: "the engine's manual, a member restarted in another serving mode (illustrative)"}
-  rebalance-experts: {source: "the engine's manual, moving experts between devices (illustrative)"}
-  resize-unit: {source: "the engine's manual, changing the size of a running unit (illustrative)"}
+  replace:
+    source: "the engine's manual, replacing a process (illustrative)"
+    call: {shape: restart}
+    needs-first: [drained]
+    if-pre-empted: completes
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      unit-down-for: {value: 60s, provenance: {source: "the engine's manual, restart time (illustrative)"}}
+  scale:
+    source: "the engine's manual, adding and removing instances (illustrative)"
+    needs-first: []
+    if-pre-empted: abort-safe
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      starts-within: {value: 90s, provenance: {source: "the engine's manual, start time of one instance (illustrative)"}}
+  drain:
+    source: "the engine's manual, stopping without losing requests (illustrative)"
+    call: {shape: http, method: POST, path: /drain}
+    needs-first: []
+    if-pre-empted: abort-safe
+    on-lease-expiry: resume
+    reversible: yes
+  resize:
+    source: "the engine's manual, changing the size of a running unit (illustrative)"
+    call: {shape: http-then-poll, method: POST, path: /resize, status-pointer: /state, until-value: done}
+    needs-first: [listed-elastic]
+    if-pre-empted: poison-unit
+    on-lease-expiry: hold
+    reversible: yes
+  rebalance-pools:
+    source: "the engine's manual, moving members between serving modes (illustrative)"
+    needs-first: [drained]
+    if-pre-empted: completes
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      unit-down-for: {value: 60s, provenance: {source: "the engine's manual, restart time in another serving mode (illustrative)"}}
+  replace-role:
+    source: "the engine's manual, a member restarted in another serving mode (illustrative)"
+    needs-first: [drained]
+    if-pre-empted: poison-unit
+    on-lease-expiry: hold
+    reversible: unknown
+    costs:
+      unit-down-for: {value: 60s, provenance: {source: "the engine's manual, restart time in another serving mode (illustrative)"}}
+  rebalance-experts:
+    source: "the engine's manual, moving experts between devices (illustrative)"
+    call: {shape: http, method: POST, path: /rebalance}
+    needs-first: [listed-in-place]
+    if-pre-empted: poison-unit
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      paused-for: {value: 5s, provenance: {source: "the engine's manual, moving experts between devices (illustrative)"}}
+  resize-unit:
+    source: "the engine's manual, changing the size of a running unit (illustrative)"
+    call: {shape: http-then-poll, method: POST, path: /resize, status-pointer: /state, until-value: done}
+    needs-first: [listed-elastic]
+    if-pre-empted: poison-unit
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      paused-for: {value: 30s, provenance: {source: "the engine's manual, changing the size of a running unit (illustrative)"}}
 hand-off-protocol:
   kv/connector-a:
     dispatch: sequential-forward

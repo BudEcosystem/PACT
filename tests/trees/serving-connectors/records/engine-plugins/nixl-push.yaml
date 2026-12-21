@@ -1,0 +1,49 @@
+# The cache handed over the way vLLM's NIXL connector does it in push mode:
+# both requests are sent at once and meet on one transfer id; the consumer
+# is told where the producer is, registers its blocks, and the producer
+# writes the cache into them. Read from the clone of vLLM; every line is
+# cited. Its dispatch is `concurrent-rendezvous`: no new member of the
+# dispatch kernel is needed.
+description: A plugin that hands the cache over as the NIXL connector does in push mode.
+build: {version: "1.0"}
+versions:
+  - {engine: pd-engine, range: ">=1.0"}
+tokens:
+  hand-off-protocol:
+    kv/nixl-push:
+      dispatch: concurrent-rendezvous
+      source: >-
+        read from vllm examples/disaggregated/disaggregated_serving/disagg_proxy_pushconnector_demo.py:3-16
+        (push mode: both requests carry one transfer_id, the consumer is given the producer's coordinates),
+        :106-117 (those coordinates), :210-220 (the consumer's kv_transfer_params), :239-257 (the
+        producer's request: max_tokens 1, a remote decode, the transfer_id), :265-284 (both sent at once,
+        the producer's in a task beside the consumer's).
+        unverified: the demo is given the producer's engine id, address, side-channel port and layout on
+        its command line (:90-117), not by asking the member, so each member fact's probe below says it
+        has none; the demo also sends remote_request_id to the producer as its X-Request-Id header
+        (:267), which no JSON pointer reaches; and it writes the transfer id as `xfer-` and a uuid
+        (:242), where a bare uuid is minted here.
+      producer-request:
+        set:
+          /max_tokens: {literal: 1}
+          /kv_transfer_params/do_remote_decode: {literal: true}
+          /kv_transfer_params/do_remote_prefill: {literal: false}
+      consumer-request:
+        set:
+          /kv_transfer_params/do_remote_decode: {literal: false}
+          /kv_transfer_params/do_remote_prefill: {literal: true}
+          /kv_transfer_params/remote_engine_id: {member: engine-id}
+          /kv_transfer_params/remote_host: {member: kv-address}
+          /kv_transfer_params/remote_port: {member: side-channel-port}
+          /kv_transfer_params/tp_size: {member: tp-size}
+          /kv_transfer_params/pp_size: {member: pp-size}
+          /kv_transfer_params/remote_request_id: {minted: uuid}
+      both-requests:
+        set:
+          /kv_transfer_params/transfer_id: {minted: uuid}
+      member-facts:
+        engine-id: {probe: "unverified: given to the proxy on its command line", pointer: /engine_id}
+        kv-address: {probe: "unverified: given to the proxy on its command line", pointer: /kv_host}
+        side-channel-port: {probe: "unverified: given to the proxy on its command line", pointer: /side_channel_port}
+        tp-size: {probe: "unverified: given to the proxy on its command line", pointer: /tp_size}
+        pp-size: {probe: "unverified: given to the proxy on its command line", pointer: /pp_size}

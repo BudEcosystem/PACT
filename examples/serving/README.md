@@ -79,6 +79,56 @@ deployment when anything it names has changed, until it is locked again.
 No deployment here is locked; a deployment with no lock compiles and renders
 as `"locked": false`.
 
+## Demand, walking, figures and live change
+
+Phases 3 and 4 plan how a deployment is used and changed. As before, nothing
+here applies anything: each command prints a plan, a report or a patch, and
+writes a file only where it is told to (`--into`, `--to`).
+
+```bash
+pact demand examples/refund-desk --traces tests/trees/serving-demand/refund-desk-run.json \
+  --agent refund-desk --against examples/serving/deployments/chat-b-pd
+pact walk examples/serving/deployments/chat-b-pd
+pact publish examples/serving/deployments/chat-a
+pact observe examples/serving/deployments/chat-b-pd --target lws --objects rendered/chat-b-pd
+pact plan-change <deployment> --observed observed.json --target lws --target llm-d
+pact bundle <locked deployment> --from <artefacts> --to <bundle>
+```
+
+`pact demand` reads what a workspace asks of its model from an eval trace —
+its promises, the shape and spread of its requests, the gap between turns as
+its p95, the prompt start every step repeats — and never the volume, which is
+the host's `arrivals:`. Against a deployment it says whether each kept cache
+outlasts the gap between turns. `pact walk` prints the route walker's plan:
+every hop between pools, how the hand-off protocol's moves set each request's
+fields, and who answers each scorer. `pact publish` prints the row a
+deployment's measurements publish, as a patch for `catalog.yaml`, with every
+figure naming its measurement. `pact observe` reads rendered objects back;
+`pact plan-change` diffs the target revision against what is observed running
+and plans the change: a surge, an interleaved ramp, or a refusal naming the
+invariant, with the eval gate it needs before any traffic moves. `pact bundle`
+gathers a locked revision's artefacts for a site with no way out and verifies
+them by digest.
+
+The trees the repository keeps for these phases, under its tests folder,
+each laid over a copy of this folder unless it has a `catalog.yaml` of its
+own:
+
+| Tree | What it holds |
+|---|---|
+| `serving-demand` | The refund desk's six eval cases as one trace (mean gap between turns 15s, p95 45s), and a deployment whose session cache it is compared with. |
+| `serving-connectors` | One `pd-split@2` deployment and four engine plugins, each a way of handing the cache over read from an upstream proxy and cited; the walker's plan is the same on all four. |
+| `serving-walker` | Stage contracts, served and named scorers, and a walker build that lists the kernel members it carries. |
+| `serving-agent` | A standalone catalogue: an engine whose every verb says what must hold first and the call that makes it, a start-up ladder, two adapters, and an engine's start-up report as recorded and drifted (`.describe/`). |
+| `serving-figures` | `chat-b-pd` measured (harness, sample size), site A's device figures and prices, and its callers. |
+| `serving-fresh` | A standalone catalogue whose every renamable name is renamed at test time to one minted then, so nothing can branch on a name. |
+| `serving-batch` | Two one-machine jobs on the batch scheduler, rotated before their walltime. |
+| `serving-airgap` | An edge site with no way out, its artefacts by digest (`.artefacts/`), for `pact bundle`. |
+| `serving-observed` | Two deployments read back while they serve: a kept cache carried over, and two pools that can trade roles. |
+| `serving-live` | Aggregated to disaggregated on a full site of sixteen devices: r12 (in its README) running, r13 the target. |
+| `serving-laws` | `pd-split@2` with the replica behaviour the count lane keeps, a shedding line at the gateway, and a decision that says what it set aside. |
+| `serving-gate` | The refund desk bound to `chat-model-b`; a revision that quantises the writers' weights, held at its dark gate until the suite passes. |
+
 ## What each file is for
 
 | Path | What it says |

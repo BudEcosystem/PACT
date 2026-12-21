@@ -143,8 +143,9 @@ pub const CATALOGUE: &[(&str, &str, Filed)] = &[
 /// The catalogue's collections that are written as settings of the
 /// `catalogue` block, and filed as `<field>/<name>.yaml` in the folder form
 /// (`measurements/<deployment>.yaml`). `models:` (the rows) stays in
-/// `catalog.yaml`, as do the plain settings.
-pub const CATALOGUE_FOLDERS: &[&str] = &["measurements", "rewrites"];
+/// `catalog.yaml`, as do the plain settings. `bindings` and `verdicts` are
+/// the eval gate's host records (phases 3-4, docs/102 §6.11).
+pub const CATALOGUE_FOLDERS: &[&str] = &["measurements", "rewrites", "bindings", "verdicts"];
 
 /// The catalogue's collections that stay in `catalog.yaml` in the folder
 /// form, as settings of the `catalogue` block: its model rows and their

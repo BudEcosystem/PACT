@@ -1,0 +1,14 @@
+{
+  "describe-version": 1,
+  "engine": "agent-engine",
+  "build": "2.1",
+  "platform": {"name": "device-runtime", "version": "12.4"},
+  "tokens": {
+    "work-kinds": ["read-input", "write-output"],
+    "parallel-axes": ["tp"],
+    "precisions": ["bf16"],
+    "settings": ["adapters.rank-at-most", "batch.max-running", "memory.device-fraction"]
+  },
+  "verbs": ["adapters.unload", "describe", "drain", "replace", "resume", "scale"],
+  "ports": {"api": 8000}
+}

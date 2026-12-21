@@ -3,6 +3,75 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-12 — demand, figures and live change, planned and never applied (21 December)
+
+Phases 3, 3b and 4 of `docs/102-ONE-SPEC-FROM-SILICON-TO-AGENT-GRAPH.md` and phases 2–4 of
+`docs/101-SERVING-THE-MODELS-AGENTS-BIND.md` (doc 102 §17.12 records what was built and where it
+departs from the design). A rendered deployment said what to start; nothing said what an agent asks
+of its model, what a deployment can publish, how a request is walked across its pools, or how a
+running revision becomes the next one. PACT now answers each, as pure functions in a new crate,
+`pact-control`: they return plans, ops and refusals, and nothing applies them, calls a cluster or
+touches the network.
+
+### What an author can do now
+
+- **`pact demand <workspace> --traces <trace>`** derives what each agent asks of the model it binds:
+  promises (written, or implied by `feel:`), a request shape of measured values, turns, the gap
+  between turns as its p95, the shared prefix, and the totals with and without reuse. It never
+  invents the volume. `--against <deployment>` holds each kept cache to the p95 gap; `--into` writes
+  `deployments/<d>/expects.yaml`, keeping the host's `arrivals:`.
+- **`pact walk <deployment>`** prints the walker's plan: every hop, its dispatch and the fields it
+  sets from the hand-off protocol's moves, every scorer and who answers it, the fallback when the
+  picker is down, and what is billed.
+- **`pact publish <deployment>`** prints the row a deployment's measurements publish, as a patch for
+  the host's `catalog.yaml`, every figure naming its measurement, and the cost to serve beside the
+  price as a report.
+- **`pact bundle <deployment> --from <folder> --to <folder>`** gathers a locked revision's artefacts
+  for a site with no way out, verified by digest; `pact bundle <bundle> --verify` checks one.
+- **`pact observe <deployment> --target <t> --objects <folder>`** reads a target's objects back as
+  observed state; **`pact plan-change <deployment> --observed <file> --target <t>`** plans one live
+  change from it: surge, interleaved or refused naming the invariant, one DAG of fenced ops across
+  every target, with the eval gate it needs.
+- **In a catalogue:** `revision:` (ramp, holds, supersede, `restores:`, sessions), `callers:`,
+  `if-it-will-not-start:` rungs, adapters, replica behaviour (`kept-warm`, step limits, spending),
+  answer caches, engine `verbs:` with their call shapes and semantics, hand-off protocol entries with
+  the dispatch kernel's moves, `bindings/` and `verdicts/` as host records.
+
+### What holds now
+
+- **Every closed kernel is one list, counted** in `spec/kernel.yaml`; four connectors read from
+  upstream code fit the dispatch kernel with no walker change and no growth.
+- **The walker parses no hand-off field**; KV never crosses fingerprints; a prompt is billed once.
+- **A rung of the start-up ladder may not change the promise**, and the last rung is stock.
+- **A published figure names its measurement**; a mean is typical, never a promise; a row's price is
+  what callers are charged, never the cost to serve; prefix reuse is read off the deployment.
+- **One field, one writer** — statically (rule 5) and at run time, against a target's own autoscaler.
+- **The diff is taken from observed state**; a stale observation plans nothing; an out-of-band
+  write is an event; a fault replacement keeps its revision and fingerprint.
+- **No shift precedes its dark gate**, nor the verify of anything it routes to; a full cluster plans
+  interleaved or refuses; supersede converges at every op boundary; a rollback pre-empts and is
+  gate-exempt only by its verdict key.
+- **An approximate revision waits for every bound workspace's evals**; a workspace with no suite
+  cannot vouch; the judge is outside the change; a verdict goes stale when its key moves; reports
+  are scoped to their workspace.
+- **A Slurm job is rotated before its walltime** at its own revision; every launch variable is
+  supplied or refused; an edge profile refuses what it does not run; an air-gapped bundle is
+  complete from the lock.
+- **A plan is held to what is observed and applied** (after review): units already drained are
+  taken over before more are drained, so a plan resumed or superseded after a drain converges; old
+  units are costed at their own revision's size; a build says what its objects restart and how many
+  instances of each pool it leaves, and a verify waits for that many on the revision it verifies;
+  shifts follow the written ramp, never past the canary before a gate that is not dark; leased ops
+  need time sync and wait behind another holder's lease; a build done and not seen plans nothing.
+- **What a change can alter is gated as such**: an adapter's weights are a model; a topology change
+  runs the smoke subset, dark, and a pool the target adds is no models change; no verb runs before
+  its gate, and none in place under a dark one; a judge reached through a fallback is inside the
+  change; a rollback that is not the stored revision is refused; a split by workspace the planner
+  cannot route is refused.
+- **An air-gapped lock pins what its bundle reads** (bindings, judges, signature roots), the bundle
+  holds the gate's own bound set, and `pact bundle --verify --against <deployment>` holds a bundle to
+  its lock; a trace or a measurement that cannot be what it says is refused.
+
 ## 2026-12 — a checked deployment compiles, locks and renders onto seven targets (21 December)
 
 Phase 2 of `docs/102-ONE-SPEC-FROM-SILICON-TO-AGENT-GRAPH.md` (§17.11 records what was built and

@@ -28,6 +28,11 @@
 //! the harness, the pod template, the lock and the CLI know targets only as
 //! records.
 //!
+//! Phases 3-4 widened it again: the control plane's pure halves
+//! (`crates/pact-control/src/`, every file below it) and the two tables they
+//! read (`spec/serving-change.yaml`, `spec/serving-gate.yaml`). The new crate
+//! has no target module, so a render target's name is refused anywhere in it.
+//!
 //! Measured before this file: nothing read these files for names.
 //!
 //! Mutation, measured: the branch docs/102 names, `if engine == "vllm"`,
@@ -100,11 +105,14 @@ fn files() -> Vec<PathBuf> {
     under(&root.join("crates/pact-loader/src/serving"), &mut out);
     under(&root.join("crates/pact-render/src"), &mut out);
     under(&root.join("crates/pact-cli/src/serving"), &mut out);
+    under(&root.join("crates/pact-control/src"), &mut out);
     for f in [
         "crates/pact-loader/src/hardware.rs",
         "crates/pact-loader/src/kindfiles.rs",
         "spec/serving-fit.yaml",
         "spec/hardware-fit.yaml",
+        "spec/serving-change.yaml",
+        "spec/serving-gate.yaml",
     ] {
         out.push(root.join(f));
     }
@@ -181,6 +189,9 @@ fn no_target_is_named_outside_its_own_module() {
     assert_eq!(target_module(&root.join("dynamo.rs")).as_deref(), Some("dynamo"));
     assert_eq!(target_module(&root.join("lws/mod.rs")).as_deref(), Some("lws"));
     assert_eq!(target_module(&repo().join("crates/pact-render/src/harness.rs")), None);
+    // The control plane has no target module: a target named there is refused.
+    assert_eq!(target_module(&repo().join("crates/pact-control/src/change/mod.rs")), None);
+    assert!(files().contains(&repo().join("crates/pact-control/src/walker/mod.rs")));
     // The registry's exemption covers its declaration and its list, never a branch.
     assert!(registers("pub mod dynamo;", "dynamo"));
     assert!(registers("    let mut all = vec![&aibrix::Aibrix, &dynamo::Dynamo];", "dynamo"));
@@ -214,7 +225,17 @@ fn named(text: &str) -> Vec<(usize, String)> {
 fn no_engine_or_vendor_is_named() {
     let files = files();
     assert!(files.len() >= 30, "the serving, render and command modules are found ({})", files.len());
-    for must in ["crates/pact-loader/src/serving/resolved/build.rs", "crates/pact-loader/src/serving/lock.rs", "crates/pact-render/src/harness.rs", "crates/pact-cli/src/serving/render.rs"] {
+    for must in [
+        "crates/pact-loader/src/serving/resolved/build.rs",
+        "crates/pact-loader/src/serving/lock.rs",
+        "crates/pact-render/src/harness.rs",
+        "crates/pact-cli/src/serving/render.rs",
+        "crates/pact-control/src/lib.rs",
+        "crates/pact-control/src/change/mod.rs",
+        "crates/pact-cli/src/serving/plan_change.rs",
+        "spec/serving-change.yaml",
+        "spec/serving-gate.yaml",
+    ] {
         assert!(files.contains(&repo().join(must)), "{must} is read");
     }
     let mut found = Vec::new();

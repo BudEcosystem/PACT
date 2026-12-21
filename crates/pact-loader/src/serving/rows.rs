@@ -112,9 +112,11 @@ fn listed(names: &[&str]) -> String {
 // ── serving/a-served-by-line-its-deployment-does-not-bear-out ───────────────
 
 /// A `served-by:` line naming a deployment is held to what that deployment
-/// runs: one of its own pools (not one marked `outside:`) loads the model,
-/// and the line's `runtime:` is that pool's engine. A deployment the
-/// catalogue lacks is the schema's (`names: deployments`).
+/// runs: one of its own pools (not one marked `outside:`) loads the model —
+/// under `models:`, or as an adapter under `adapters.loaded.<a>.model`
+/// (docs/101 §4.11g: an adapter is a row of its own, served by its base
+/// model's deployment) — and the line's `runtime:` is that pool's engine. A
+/// deployment the catalogue lacks is the schema's (`names: deployments`).
 fn served_by(model: &str, row: &Node, resolved: &[Merged], diags: &mut Diagnostics) {
     for line in row.get("served-by").and_then(Node::as_list).into_iter().flatten() {
         let Some(named) = line.get("deployment").and_then(text_of) else {
@@ -127,7 +129,7 @@ fn served_by(model: &str, row: &Node, resolved: &[Merged], diags: &mut Diagnosti
         let loading: Vec<(&str, bool, Option<String>)> = pools
             .into_iter()
             .flatten()
-            .filter(|(_, e)| words(e.node.get("models")).iter().any(|m| m == model))
+            .filter(|(_, e)| words(e.node.get("models")).iter().any(|m| m == model) || loads_as_adapter(&e.node, model))
             .map(|(p, e)| {
                 (
                     p.as_str(),
@@ -176,6 +178,16 @@ fn served_by(model: &str, row: &Node, resolved: &[Merged], diags: &mut Diagnosti
             format!("Write `runtime: {}` on this line.", engines[0]),
         ));
     }
+}
+
+/// Whether `pool` loads `model` as an adapter (`adapters.loaded.<a>.model`).
+fn loads_as_adapter(pool: &Node, model: &str) -> bool {
+    pool.get("adapters")
+        .and_then(|a| a.get("loaded"))
+        .and_then(Node::as_map)
+        .into_iter()
+        .flatten()
+        .any(|(_, a)| a.node.get("model").and_then(text_of).as_deref() == Some(model))
 }
 
 // ── loader/two-regions-for-one-deployment ──────────────────────────────────
@@ -479,7 +491,8 @@ fn measurements(cat: &Catalogue, diags: &mut Diagnostics) {
         };
         let missing: Vec<&str> = ["harness", "sample-size"]
             .into_iter()
-            .filter(|f| provenance.get(f).is_none())
+            // A blank harness names no harness.
+            .filter(|f| provenance.get(f).and_then(text_of).is_none_or(|t| t.trim().is_empty()))
             .collect();
         if missing.is_empty() {
             continue;

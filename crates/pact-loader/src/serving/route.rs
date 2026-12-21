@@ -6,8 +6,8 @@
 //!
 //! | Rule | Research rule | Fires when |
 //! |---|---|---|
-//! | `serving/work-nothing-reaches` | 1 | a work no step of `route.then` reaches from `starts-at` or `also-starts-at` |
-//! | `serving/work-that-never-reaches-the-answer` | — | a work the route reaches from which no step leads to `answers-from`: what it does never reaches the caller |
+//! | `serving/work-nothing-reaches` | 1 | a work no step of `route.then` reaches from `starts-at` or `also-starts-at`, and that is not run only by pools a scorer is answered by (`route.chooses-by[].by-pool`) |
+//! | `serving/work-that-never-reaches-the-answer` | — | a work the route reaches from which no step leads to `answers-from`: what it does never reaches the caller; a work run only by pools a scorer is answered by answers the chooser, not the caller, and is not held to it |
 //! | `serving/a-route-that-can-go-round-forever` | 8 | a circle of `route.then` steps with no `turns-at-most` on the route and no `rounds:` entry on any work in it; or a `rounds:` bound that is neither a whole number nor a setting the pool writes, a package leaves to be filled in, or a decision sets |
 //! | `serving/a-fork-that-never-joins` | 14 | a work started together with others (a step with `together:`) from which no path reaches a step that waits for them (`waits-for:`) |
 //! | `serving/a-join-with-nothing-forked` | 14 | a step that waits for requests started together, leaving a work no `together:` step started |
@@ -154,6 +154,29 @@ impl<'a> Graph<'a> {
         seen
     }
 
+    /// The works every pool running which answers a scorer of the route
+    /// (`chooses-by[].by-pool`): the gateway asks that operator pool when it
+    /// chooses a member for a request (docs/102 §6.8, Q1 closed), so its work
+    /// is reached by the chooser, and its answer goes to the chooser.
+    pub fn chosen_by(&self, deployment: &Node) -> BTreeSet<String> {
+        let by: BTreeSet<String> = self
+            .route
+            .get("chooses-by")
+            .and_then(Node::as_list)
+            .unwrap_or_default()
+            .iter()
+            .filter_map(|c| c.get("by-pool").and_then(text_of))
+            .collect();
+        self.works
+            .iter()
+            .filter(|w| {
+                let pools = pools_running(deployment, w);
+                !pools.is_empty() && pools.iter().all(|p| by.contains(p))
+            })
+            .cloned()
+            .collect()
+    }
+
     /// The steps that leave `work`.
     pub fn out_of<'s>(&'s self, work: &'s str) -> impl Iterator<Item = &'s Step<'a>> + 's {
         self.steps.iter().filter(move |s| s.from == work)
@@ -195,7 +218,8 @@ fn unreached(deployment: &Merged, graph: &Graph, diags: &mut Diagnostics) {
     let Some(reached) = graph.reachable() else {
         return;
     };
-    for work in graph.works.iter().filter(|w| !reached.contains(*w)) {
+    let chosen = graph.chosen_by(&deployment.node);
+    for work in graph.works.iter().filter(|w| !reached.contains(*w) && !chosen.contains(*w)) {
         diags.push(Diagnostic::error(
             "serving/work-nothing-reaches",
             span_or(&deployment.node, &format!("work.{work}"), &deployment.node),
@@ -228,7 +252,8 @@ fn dead_ends(deployment: &Merged, graph: &Graph, diags: &mut Diagnostics) {
     else {
         return;
     };
-    for work in reached.iter().filter(|w| **w != answers) {
+    let chosen = graph.chosen_by(&deployment.node);
+    for work in reached.iter().filter(|w| **w != answers && !chosen.contains(*w)) {
         if graph.walk([work.clone()], |_| true).contains(&answers) {
             continue;
         }

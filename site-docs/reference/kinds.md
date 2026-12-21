@@ -1,11 +1,11 @@
-# The 167 kinds
+# The 201 kinds
 
 Generated from `spec/schema.yaml`. Every kind, what it is for, and how
 many fields it has. You do not need to learn these — `pact check` names the
 right one when you need it.
 
 
-**167 kinds.** A kind is a *shape a document can take*, not a file you must
+**201 kinds.** A kind is a *shape a document can take*, not a file you must
 write: most workspaces use a dozen.
 
 
@@ -69,11 +69,11 @@ write: most workspaces use a dozen.
 |---|---:|---|
 | `call-order` | 2 | `call`, `first` |
 | `benchmark` | 5 | — |
-| `catalog` | 11 | — |
+| `catalog` | 13 | — |
 | `copied-from` | 1 | — |
 | `figure` | 2 | — |
 | `limits` | 24 | `feel`, `finishes-within`, `starts-from`, `paused-during`, `milestones` |
-| `model` | 17 | — |
+| `model` | 18 | — |
 | `model-can` | 12 | — |
 | `model-cost` | 6 | — |
 | `model-cost-tier` | 5 | — |
@@ -82,7 +82,7 @@ write: most workspaces use a dozen.
 | `needs` | 12 | `reasoning`, `tool-calling`, `images`, `audio`, `computer-use` |
 | `provenance` | 9 | — |
 | `figure-interval` | 3 | — |
-| `served-by` | 4 | — |
+| `served-by` | 6 | — |
 
 ## Memory and context
 
@@ -141,10 +141,10 @@ These kinds are written only in a host's catalogue — the folder with `catalog.
 | `quantity-counts` | 16 | — |
 | `quantity-rates` | 16 | — |
 | `distribution` | 5 | — |
-| `deployment` | 14 | — |
+| `deployment` | 18 | — |
 | `package-use` | 4 | — |
 | `work` | 6 | — |
-| `pool` | 11 | — |
+| `pool` | 13 | — |
 | `unit` | 8 | — |
 | `unit-mode` | 1 | — |
 | `placement` | 6 | — |
@@ -153,50 +153,50 @@ These kinds are written only in a host's catalogue — the folder with `catalog.
 | `pool-precision` | 4 | — |
 | `pool-memory` | 1 | — |
 | `speaks` | 3 | — |
-| `kept` | 11 | — |
-| `tier` | 4 | — |
+| `kept` | 13 | — |
+| `tier` | 6 | — |
 | `forgetting` | 2 | — |
 | `hand-off` | 12 | — |
-| `route` | 12 | — |
+| `route` | 13 | — |
 | `route-edge` | 8 | — |
 | `fork` | 2 | — |
 | `join` | 1 | — |
-| `chooser` | 4 | — |
-| `admission` | 3 | — |
-| `round` | 2 | — |
-| `replicas` | 3 | — |
-| `replica-bounds` | 3 | — |
+| `chooser` | 5 | — |
+| `admission` | 5 | — |
+| `round` | 3 | — |
+| `replicas` | 4 | — |
+| `replica-bounds` | 14 | — |
 | `ratio-bound` | 4 | — |
 | `change` | 6 | — |
-| `decision` | 11 | — |
-| `serving-promise` | 7 | — |
+| `decision` | 12 | — |
+| `serving-promise` | 11 | — |
 | `serving-load` | 3 | — |
 | `arrivals` | 4 | — |
-| `request-shape` | 3 | — |
+| `request-shape` | 4 | — |
 | `turns` | 2 | — |
-| `engine` | 25 | — |
+| `engine` | 26 | — |
 | `build` | 2 | — |
 | `token` | 7 | — |
 | `work-kind-token` | 14 | — |
 | `axis-token` | 11 | — |
 | `payload-token` | 9 | — |
-| `keep-token` | 9 | — |
+| `keep-token` | 10 | — |
 | `precision-token` | 8 | — |
 | `setting-token` | 17 | — |
-| `protocol-entry` | 6 | — |
+| `protocol-entry` | 12 | — |
 | `parsers` | 2 | — |
 | `engine-memory` | 1 | — |
 | `memory-term` | 4 | — |
 | `token-need` | 3 | — |
 | `version-range` | 4 | — |
-| `cluster` | 10 | — |
-| `device-class` | 13 | — |
+| `cluster` | 11 | — |
+| `device-class` | 18 | — |
 | `level` | 1 | — |
 | `link-class` | 3 | — |
 | `probed` | 3 | — |
 | `records` | 9 | — |
-| `record` | 21 | — |
-| `record-tokens` | 9 | — |
+| `record` | 32 | — |
+| `record-tokens` | 11 | — |
 | `compiled-for` | 4 | — |
 | `package` | 10 | — |
 | `fill-in` | 3 | — |
@@ -211,10 +211,10 @@ These kinds are written only in a host's catalogue — the folder with `catalog.
 | `atom-listed` | 2 | — |
 | `pays-when` | 2 | — |
 | `rewrite` | 2 | — |
-| `measurement` | 7 | — |
-| `revision-lock` | 5 | — |
+| `measurement` | 13 | — |
+| `revision-lock` | 6 | — |
 | `unit-member` | 4 | — |
-| `engine-image` | 3 | — |
+| `engine-image` | 4 | — |
 | `engine-port` | 3 | — |
 | `engine-launch` | 6 | — |
 | `engine-probes` | 2 | — |
@@ -229,6 +229,40 @@ These kinds are written only in a host's catalogue — the folder with `catalog.
 | `render-limit` | 3 | — |
 | `target-slot` | 4 | — |
 | `supplied-variable` | 2 | — |
+| `adapters` | 2 | — |
+| `adapter-load` | 1 | — |
+| `restart-budget` | 2 | — |
+| `cache-skip` | 2 | — |
+| `kept-warm` | 2 | — |
+| `settle` | 2 | — |
+| `step-limit` | 3 | — |
+| `alternative` | 2 | — |
+| `reuse` | 1 | — |
+| `request-edit` | 1 | — |
+| `value-source` | 4 | — |
+| `copy-rule` | 2 | — |
+| `member-fact` | 3 | — |
+| `failure-call` | 2 | — |
+| `verb-token` | 13 | — |
+| `call-shape` | 9 | — |
+| `boot-failure` | 3 | — |
+| `remote-scorer` | 2 | — |
+| `stream-rate` | 2 | — |
+| `revision` | 15 | — |
+| `hold-condition` | 6 | — |
+| `session-policy` | 2 | — |
+| `traffic-split` | 2 | — |
+| `prediction` | 4 | — |
+| `caller-class` | 8 | — |
+| `caller-rate` | 7 | — |
+| `caller-retries` | 3 | — |
+| `start-rung` | 4 | — |
+| `binding` | 5 | — |
+| `bound-agent` | 2 | — |
+| `suite-fact` | 3 | — |
+| `verdict` | 4 | — |
+| `verdict-key` | 5 | — |
+| `verdict-result` | 3 | — |
 
 ## How to read a kind
 

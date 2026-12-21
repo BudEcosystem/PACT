@@ -1,0 +1,5 @@
+# A scorer a render target's gateway already has, by the name that gateway
+# knows it by (docs/102 §6.8). Illustrative.
+description: Picks the least loaded member, by the gateway's own scorer.
+build: {version: "1.0"}
+rendered-as: {llm-d: least-load}

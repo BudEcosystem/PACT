@@ -37,4 +37,11 @@ metrics:
   running-requests: requests_running
   queue-depth: requests_waiting
 verbs:
-  rebalance-pools: {source: "the engine's manual, moving work between pools"}
+  rebalance-pools:
+    source: "the engine's manual, moving work between pools"
+    needs-first: [drained]
+    if-pre-empted: completes
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      unit-down-for: {value: 60s, provenance: {source: "the engine's manual, restart time in another serving mode"}}

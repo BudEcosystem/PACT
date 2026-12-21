@@ -1569,10 +1569,129 @@ pub enum Solved {
 
 /// A count past which a pool's least count is taken to grow without end:
 /// lower bounds that keep rising mean no whole number meets them all. It is
-/// above the largest count the schema reads ([`COUNTABLE`]), so a bound an
-/// author can write is never mistaken for one that grows without end, and
-/// below 2^53, so every count still reads exactly as a figure.
-const ENDLESS: u64 = 1 << 52;
+/// above every count an author can write (an integer field reads as a signed
+/// 64-bit whole number, so at most 2^63 − 1), so a written bound is never
+/// mistaken for one that grows without end. Every count is a whole number
+/// here and every product of a count is taken exactly ([`Proportion`]), so a
+/// bound above 2^53 — where a double can no longer tell one count from the
+/// next — is held exactly as written (phases 3-4, S8).
+const ENDLESS: u64 = 1 << 63;
+
+/// The most decimal places a proportion is read to. A ratio or a share of a
+/// device is written with a handful; past eighteen the figure is cut, which
+/// keeps every product inside 128 bits.
+const PLACES: u32 = 18;
+
+/// A ratio or a number of devices, held exactly as the decimal it was
+/// written as — `0.25` is a quarter, not the double nearest it — so `0.1 × 10`
+/// is one member and not two, and a count above 2^53 multiplies without
+/// losing a member. Every product is a whole-number division in 128 bits,
+/// saturating where it would overflow (a product that large is past every
+/// count anyway).
+///
+/// Mutation, measured: taking `ceil_times` as the double product it
+/// replaced (`(num / den × n as f64).ceil()`) fails
+/// `a_count_above_two_to_the_fifty_three_multiplies_exactly`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Proportion {
+    num: u128,
+    den: u128,
+}
+
+impl Proportion {
+    /// The decimal a figure is shortest written as (what a reader wrote:
+    /// `0.25`, `4`), cut at [`PLACES`]. A figure below zero, or not a
+    /// figure, is zero.
+    pub fn of(x: f64) -> Proportion {
+        if !x.is_finite() || x <= 0.0 {
+            return Proportion { num: 0, den: 1 };
+        }
+        let text = format!("{x}");
+        let (whole, frac) = text.split_once('.').unwrap_or((text.as_str(), ""));
+        let frac = &frac[..frac.len().min(PLACES as usize)];
+        let mut num: u128 = 0;
+        for d in whole.bytes().chain(frac.bytes()) {
+            num = num.saturating_mul(10).saturating_add(u128::from(d.saturating_sub(b'0')));
+        }
+        Proportion {
+            num,
+            den: 10u128.pow(frac.len() as u32),
+        }
+    }
+
+    /// A whole number, as a proportion.
+    pub fn whole(n: u64) -> Proportion {
+        Proportion { num: u128::from(n), den: 1 }
+    }
+
+    pub fn is_zero(self) -> bool {
+        self.num == 0
+    }
+
+    fn saturate(x: u128) -> u64 {
+        u64::try_from(x).unwrap_or(u64::MAX)
+    }
+
+    /// ⌈self × n⌉.
+    pub fn ceil_times(self, n: u64) -> u64 {
+        let top = self.num.saturating_mul(u128::from(n));
+        Self::saturate(top.div_ceil(self.den))
+    }
+
+    /// ⌊self × n⌋.
+    pub fn floor_times(self, n: u64) -> u64 {
+        Self::saturate(self.num.saturating_mul(u128::from(n)) / self.den)
+    }
+
+    /// ⌈n ÷ self⌉; `None` for a proportion of zero.
+    pub fn ceil_over(self, n: u64) -> Option<u64> {
+        (self.num > 0).then(|| Self::saturate(u128::from(n).saturating_mul(self.den).div_ceil(self.num)))
+    }
+
+    /// ⌊n ÷ self⌋; `None` for a proportion of zero.
+    pub fn floor_over(self, n: u64) -> Option<u64> {
+        (self.num > 0).then(|| Self::saturate(u128::from(n).saturating_mul(self.den) / self.num))
+    }
+
+    /// The numerator over the denominator `10^places` (`places` at least
+    /// this one's own), for summing proportions exactly.
+    fn scaled_to(self, places: u32) -> u128 {
+        let own = self.den.ilog10();
+        self.num.saturating_mul(10u128.pow(places.saturating_sub(own)))
+    }
+
+    fn places(self) -> u32 {
+        self.den.ilog10()
+    }
+}
+
+#[cfg(test)]
+mod proportion_tests {
+    use super::*;
+
+    #[test]
+    fn a_proportion_is_its_decimal() {
+        assert_eq!(Proportion::of(0.1).ceil_times(10), 1, "a tenth of ten is one member");
+        assert_eq!(Proportion::of(0.25).ceil_times(9), 3);
+        assert_eq!(Proportion::of(0.25).floor_times(9), 2);
+        assert_eq!(Proportion::of(0.6).floor_over(3), Some(5));
+        assert_eq!(Proportion::of(0.4).ceil_over(2), Some(5));
+        assert_eq!(Proportion::of(0.0).ceil_over(2), None);
+        assert_eq!(Proportion::of(-1.0), Proportion::of(0.0));
+    }
+
+    /// Above 2^53 a double cannot tell one count from the next; a
+    /// proportion multiplies the count as the whole number it is.
+    #[test]
+    fn a_count_above_two_to_the_fifty_three_multiplies_exactly() {
+        let n: u64 = (1 << 53) + 1;
+        assert_eq!(Proportion::of(1.0).ceil_times(n), n);
+        assert_eq!(Proportion::of(1.0).floor_times(n), n);
+        assert_eq!(Proportion::of(1.0).floor_over(n), Some(n));
+        assert_eq!(Proportion::whole(2).ceil_times(n), 2 * n);
+        assert_eq!(Proportion::of(0.5).ceil_times(n), n / 2 + 1);
+    }
+}
 
 /// Narrow every pool's count to the least fixed point of its bounds, its
 /// ratios and the deployment's device ceiling, over whole numbers.
@@ -1584,7 +1703,6 @@ pub fn solve(
     ratios: &[Ratio],
     devices_at_most: Option<u64>,
 ) -> Solved {
-    const EPS: f64 = 1e-9;
     let mut lo: BTreeMap<String, (u64, BTreeSet<Bound>)> = BTreeMap::new();
     let mut hi: BTreeMap<String, (Option<u64>, BTreeSet<Bound>)> = BTreeMap::new();
     for (pool, c) in counts {
@@ -1656,9 +1774,9 @@ pub fn solve(
                 continue;
             };
             let (hi_of, hi_to) = (hi[&r.of].clone(), hi[&r.to].clone());
-            if let Some(least) = r.at_least {
+            if let Some(least) = r.at_least.map(Proportion::of) {
                 // of ≥ least × to
-                let want = (least * lo_to.0 as f64 - EPS).ceil().max(0.0) as u64;
+                let want = least.ceil_times(lo_to.0);
                 let why: BTreeSet<Bound> = lo_to
                     .1
                     .iter()
@@ -1666,8 +1784,7 @@ pub fn solve(
                     .chain([Bound::RatioAtLeast(i)])
                     .collect();
                 changed |= raise(&mut lo, &r.of, want, why);
-                if let (Some(most_of), true) = (hi_of.0, least > 0.0) {
-                    let cap = (most_of as f64 / least + EPS).floor() as u64;
+                if let Some(cap) = hi_of.0.and_then(|most_of| least.floor_over(most_of)) {
                     let why: BTreeSet<Bound> = hi_of
                         .1
                         .iter()
@@ -1677,10 +1794,10 @@ pub fn solve(
                     changed |= lower(&mut hi, &r.to, cap, why);
                 }
             }
-            if let Some(most) = r.at_most {
+            if let Some(most) = r.at_most.map(Proportion::of) {
                 // of ≤ most × to
                 if let Some(most_to) = hi_to.0 {
-                    let cap = (most * most_to as f64 + EPS).floor() as u64;
+                    let cap = most.floor_times(most_to);
                     let why: BTreeSet<Bound> = hi_to
                         .1
                         .iter()
@@ -1689,8 +1806,7 @@ pub fn solve(
                         .collect();
                     changed |= lower(&mut hi, &r.of, cap, why);
                 }
-                if most > 0.0 {
-                    let want = (lo_of.0 as f64 / most - EPS).ceil().max(0.0) as u64;
+                if let Some(want) = most.ceil_over(lo_of.0) {
                     let why: BTreeSet<Bound> = lo_of
                         .1
                         .iter()
@@ -1704,25 +1820,35 @@ pub fn solve(
             }
         }
         if let Some(ceiling) = devices_at_most {
-            let taken: f64 = counts.iter().map(|(p, c)| c.devices * lo[p].0 as f64).sum();
+            // Every member's devices, over one denominator, so the sum of
+            // members × devices is taken exactly.
+            let each: BTreeMap<&String, Proportion> = counts.iter().map(|(p, c)| (p, Proportion::of(c.devices))).collect();
+            let places = each.values().map(|d| d.places()).max().unwrap_or(0);
+            let scaled: BTreeMap<&String, u128> = each.iter().map(|(p, d)| (*p, d.scaled_to(places))).collect();
+            let taken: u128 = counts
+                .keys()
+                .map(|p| scaled[p].saturating_mul(u128::from(lo[p].0)))
+                .fold(0u128, u128::saturating_add);
+            let room = u128::from(ceiling).saturating_mul(10u128.pow(places));
             let why_taken: BTreeSet<Bound> = counts
-                .iter()
-                .filter(|(p, c)| c.devices > 0.0 && lo[*p].0 > 0)
-                .flat_map(|(p, _)| lo[p].1.iter().cloned())
+                .keys()
+                .filter(|p| scaled[p] > 0 && lo[*p].0 > 0)
+                .flat_map(|p| lo[p].1.iter().cloned())
                 .chain([Bound::DevicesAtMost])
                 .collect();
-            if taken > ceiling as f64 + EPS {
+            if taken > room {
                 return Solved::Conflict(why_taken);
             }
-            for (pool, c) in counts {
-                if c.devices <= 0.0 {
+            for pool in counts.keys() {
+                let own = scaled[pool];
+                if own == 0 {
                     continue;
                 }
-                let rest = taken - c.devices * lo[pool].0 as f64;
-                let cap = ((ceiling as f64 - rest) / c.devices + EPS).floor().max(0.0) as u64;
+                let rest = taken - own.saturating_mul(u128::from(lo[pool].0));
+                let cap = u64::try_from((room - rest) / own).unwrap_or(u64::MAX);
                 let why: BTreeSet<Bound> = counts
                     .iter()
-                    .filter(|(p, q)| *p != pool && q.devices > 0.0 && lo[*p].0 > 0)
+                    .filter(|(p, _)| *p != pool && scaled[p] > 0 && lo[*p].0 > 0)
                     .flat_map(|(p, _)| lo[p].1.iter().cloned())
                     .chain([Bound::DevicesAtMost])
                     .collect();

@@ -1,0 +1,37 @@
+# Site A, as examples/serving writes it, with what one device can do and
+# costs (docs/101 §4.11c): compute per number format, memory bandwidth,
+# power, a price per kind of capacity and what one cost to buy. An overlay of
+# tests/trees/serving-figures. Every figure is illustrative.
+description: Site A, racks of machines with eight devices each.
+region: region-1
+devices:
+  gpu-80g:
+    kind: gpu
+    per-node: 8
+    scale-up: 8
+    memory: 80 GB
+    host-memory: 1024 GB
+    facts:
+      number-formats: "bf16 fp8 q8_0"
+    platform: {name: device-runtime, version: "12.4"}
+    requested-as: {kubernetes: example.com/accelerator, bare-metal: ACCELERATOR_VISIBLE_DEVICES}
+    node-labels: {example.com/device-class: gpu-80g}
+    compute:
+      bf16: {value: "989 TFLOP/s", provenance: {source: "the device's data sheet, dense (illustrative)"}}
+      fp8: {value: "1979 TFLOP/s", provenance: {source: "the device's data sheet, dense (illustrative)"}}
+    memory-bandwidth: {value: "3.35 TB/s", provenance: {source: "the device's data sheet (illustrative)"}}
+    power: {value: "700 W", provenance: {source: "the device's data sheet, at most (illustrative)"}}
+    price:
+      on-demand: {value: "2.50 USD", provenance: {source: "the site's rate card, per device-hour (illustrative)"}}
+      spot: {value: "1.10 USD", provenance: {source: "the site's rate card, per device-hour (illustrative)"}}
+    bought-for: {value: "30000 USD", provenance: {source: "the site's purchase records (illustrative)"}}
+sharing: [exclusive, fraction]
+levels:
+  node: {contains: []}
+  rack: {contains: [node]}
+over: [rdma, tcp]
+profile: site
+# Where members read their files from. Illustrative names and paths.
+storage:
+  models: {kind: shared-filesystem, at: /mnt/models, holds: [weights]}
+  caches: {kind: volume-claim, at: compile-caches, holds: [caches]}

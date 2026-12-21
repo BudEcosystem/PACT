@@ -109,8 +109,9 @@ fn golden(rel: &str, text: &str) {
     assert_eq!(text, want, "the render differs from {}; review, then bless with PACT_BLESS=1", path.display());
 }
 
-/// A copy of the worked catalogue with `files` written over it.
-fn overlay(label: &str, files: &[(&str, &str)], edits: &[(&str, &str, &str)]) -> Checked {
+/// A copy of the worked catalogue with `files` written over it, and what
+/// checking it says.
+fn overlay_said(label: &str, files: &[(&str, &str)], edits: &[(&str, &str, &str)]) -> Checked {
     let dir = fresh(label);
     copy_tree(&repo().join("examples/serving"), &dir);
     for (path, text) in files {
@@ -124,7 +125,12 @@ fn overlay(label: &str, files: &[(&str, &str)], edits: &[(&str, &str, &str)]) ->
         assert!(text.contains(from), "{path} holds {from}");
         std::fs::write(&p, text.replace(from, to)).unwrap();
     }
-    let c = checked(&as_utf8(&dir));
+    checked(&as_utf8(&dir))
+}
+
+/// [`overlay_said`], which must check clean.
+fn overlay(label: &str, files: &[(&str, &str)], edits: &[(&str, &str, &str)]) -> Checked {
+    let c = overlay_said(label, files, edits);
     assert!(!c.diags.has_errors(), "{}", c.diags.render());
     c
 }
@@ -332,11 +338,18 @@ runs: [engine-agent, gateway, walker]
 
 #[test]
 fn the_edge_profile_leaves_the_count_unrendered_and_refuses_only_a_tuned_never_field() {
-    let c = overlay(
+    let c = overlay_said(
         "bare-metal-edge",
         &[("records/profiles/edge.yaml", EDGE)],
         &[("clusters/site-a/cluster.yaml", "profile: site", "profile: edge")],
     );
+    // Checking already refuses every tuned decision at a site that runs no
+    // controller (docs/102 §15 test 34, `serving/a-feature-this-profile-lacks`),
+    // and nothing else; the render below holds the same line where a
+    // tuned field is `never`, for a catalogue rendered anyway.
+    let errors: Vec<(&str, String)> = c.diags.items().iter().filter(|d| d.severity == pact_diag::Severity::Error).map(|d| (d.rule, d.message.clone())).collect();
+    assert!(errors.iter().all(|(rule, m)| *rule == "serving/a-feature-this-profile-lacks" && m.contains(" tunes '")), "{errors:#?}");
+    assert!(errors.iter().any(|(_, m)| m.contains("Deployment 'moe-pd' tunes 'pools.writers.settings.spec.drafts-per-round'")), "{errors:#?}");
     let (rd, lock) = compile(&c, "chat-a");
     assert_eq!(profile_of(&rd), [Piece::EngineAgent, Piece::Gateway, Piece::Walker]);
     let set = run(&rd, &lock, record_of(&c));

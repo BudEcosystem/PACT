@@ -33,7 +33,14 @@ settings:
     source: the engine's manual, scheduling
 verbs:
   resize-batch:
-    source: the engine's manual, the call that changes the batch while serving
+    source: "the engine's manual, the call that changes the batch while serving"
+    call: {shape: http, method: POST, path: /batch}
+    needs-first: []
+    if-pre-empted: abort-safe
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      paused-for: {value: 1s, provenance: {source: "the engine's manual, the call that changes the batch while serving"}}
 metrics:
   running-requests: requests_running
   queue-depth: requests_waiting

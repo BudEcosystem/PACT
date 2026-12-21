@@ -45,6 +45,22 @@ USAGE:
     pact render <PATH> --target <TARGET>
                           Write one deployment out as the objects a target
                           reads, with the ops that would apply them
+    pact demand <WORKSPACE> --traces <FILE> [--agent <A>] [--against <DEPLOYMENT|CATALOGUE>] [--model <ROW>] [--into <DEPLOYMENT>] [--json]
+                          Derive what a workspace asks of its models from an
+                          eval trace, and compare it with a deployment
+    pact walk <DEPLOYMENT> [--json]
+                          Print the route walker's plan of one deployment
+    pact publish <DEPLOYMENT> [--json]
+                          Print the catalogue rows a deployment's
+                          measurements publish
+    pact observe <DEPLOYMENT> --target <T> --objects <FOLDER> [--json]
+                          Read a target's objects back as observed state
+    pact plan-change <DEPLOYMENT> --observed <FILE> --target <T> [--target <T2>…] [--json]
+                          Plan one live change from what is observed running
+    pact bundle <DEPLOYMENT> --from <FOLDER> --to <FOLDER>
+    pact bundle <BUNDLE> --verify [--against <DEPLOYMENT>]
+                          Gather a locked revision's artefacts for a site with
+                          no way out, or verify a bundle
     pact about            Say which commit this `pact` was built from, and
                           whether it was built with uncommitted changes
     pact help             Show this message (also written -h or --help)
@@ -66,6 +82,21 @@ OPTIONS:
     --lock                For `pact check` of a host's catalogue or one of its
                           deployments: write each deployment's revision lock
                           (`lock.yaml` beside it) when nothing it reads is wrong.
+    --json                For `pact demand`, `walk`, `publish`, `observe`,
+                          `plan-change`: print one JSON document and nothing
+                          else.
+    --traces <file>       For `pact demand`: the eval trace to derive demand from.
+    --agent <name>        For `pact demand`: one agent of the workspace.
+    --against <path>      For `pact demand`: the deployment (or catalogue) to
+                          compare the demand with. For `pact bundle --verify`:
+                          the deployment whose lock says what the bundle holds.
+    --model <row>         For `pact demand`: the catalogue row to bind against.
+    --into <path>         For `pact demand`: the deployment whose `expects.yaml`
+                          to write.
+    --observed <file>     For `pact plan-change`: the observed state to plan from.
+    --objects <folder>    For `pact observe`: the target objects to read back.
+    --from <folder>       For `pact bundle`: the folder to gather artefacts from.
+    --verify              For `pact bundle`: verify a bundle instead of making one.
     --base-url <url>      For `pact card`: where your agents actually answer.
                           Without it the card carries the path and no host — a
                           tree is not deployed anywhere, and an address PACT
@@ -109,6 +140,16 @@ const OPTIONS: &[&str] = &[
     "--target",
     "--mode",
     "--lock",
+    "--json",
+    "--traces",
+    "--agent",
+    "--against",
+    "--model",
+    "--into",
+    "--observed",
+    "--objects",
+    "--from",
+    "--verify",
 ];
 
 /// The options that are followed by a value, which is theirs and not a path.
@@ -120,6 +161,14 @@ const TAKES_A_VALUE: &[&str] = &[
     "--field",
     "--target",
     "--mode",
+    "--traces",
+    "--agent",
+    "--against",
+    "--model",
+    "--into",
+    "--observed",
+    "--objects",
+    "--from",
 ];
 
 /// What a diagnostic points at when the mistake is in the command rather than in
@@ -491,6 +540,27 @@ fn run() -> Result<i32> {
                 None => Ok(not_a_catalogue("render", &path)),
             }
         }
+        // Phases 3-4: one file per command under `serving/`, each given the
+        // whole command line to read its own options from.
+        "demand" | "walk" | "publish" | "observe" | "plan-change" | "bundle" => {
+            let spec = find_spec(unsafe_spec).text()?;
+            let inv = serving::Invocation {
+                path: &path,
+                args: &args,
+                spec_text: &spec,
+                builtin_models: BUILTIN_CATALOGUE,
+                unsafe_spec,
+                json: args.iter().any(|a| a == "--json"),
+            };
+            match cmd {
+                "demand" => serving::demand::run(&inv),
+                "walk" => serving::walk::run(&inv),
+                "publish" => serving::publish::run(&inv),
+                "observe" => serving::observe::run(&inv),
+                "plan-change" => serving::plan_change::run(&inv),
+                _ => serving::bundle::run(&inv),
+            }
+        }
         "show" => show(&path, unsafe_spec, leave_out_broken),
         "waits" => waits_cmd(&path, unsafe_spec),
         "discover" => discover_cmd(&path, unsafe_spec, leave_out_broken),
@@ -539,7 +609,8 @@ fn run() -> Result<i32> {
             // two functions up already uses.
             let verbs = [
                 "check", "show", "waits", "discover", "card", "fill", "write", "build", "compile",
-                "render", "about", "help",
+                "render", "demand", "walk", "publish", "observe", "plan-change", "bundle", "about",
+                "help",
             ];
             let fix = match pact_schema::suggest::closest(other, &verbs) {
                 Some(near) => format!("Did you mean `pact {near}`?"),
@@ -2303,6 +2374,16 @@ fn validate(
 )> {
     let (node, diags, substituted, _) = validate_as(path, unsafe_spec)?;
     Ok((node, diags, substituted))
+}
+
+/// A workspace loaded and validated whole, as `pact check` reads it: the
+/// document (when it loads) and every problem. For `pact demand`, which
+/// derives demand only from a workspace that loads clean.
+// Read by `serving::demand` once slice S1 builds it.
+#[allow(dead_code)]
+pub(crate) fn load_workspace(path: &Utf8Path, unsafe_spec: bool) -> Result<(Option<pact_doc::Node>, Diagnostics)> {
+    let isolated = isolate(&path.to_path_buf(), unsafe_spec, false)?;
+    Ok((isolated.node, isolated.diags))
 }
 
 /// A workspace as a runtime reads it: whole when it loads, or without the

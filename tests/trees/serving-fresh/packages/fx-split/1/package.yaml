@@ -1,0 +1,38 @@
+# fx-split@1 — the prompt read on one pool and the answer written on
+# another, the cache handed over once per request over the fixture's own
+# transport: examples/serving's pd-split@2 under names of the fixture's own.
+description: Prompts and answers on separate pools; the cache is handed over once per request.
+roles: [readers, writers]
+shape:
+  work:
+    read-prompt: {kind: prefill, counted-in: tokens, hands-on-every: request}
+    write-answer: {kind: decode, counted-in: tokens, hands-on-every: step}
+  pools:
+    readers:
+      can-run: [read-prompt]
+      runs: [read-prompt]
+    writers:
+      can-run: [write-answer]
+      runs: [write-answer]
+  route:
+    starts-at: read-prompt
+    then:
+      - {from: read-prompt, to: write-answer, carries: kv, returns: none, bills: prompt}
+    answers-from: write-answer
+    when-the-picker-is-down: refuse
+  hand-offs:
+    kv: {from: readers, to: writers, carries: kv, every: request, over: [fx-link, tcp], how: pull, on-failure: fail}
+fill-in:
+  - {path: pools.readers.models, type: model-name}
+  - {path: pools.writers.models, type: model-name}
+  - {path: pools.readers.runs-on.devices, type: device-request}
+  - {path: pools.writers.runs-on.devices, type: device-request}
+  - {path: replicas.pools.readers, type: count-range}
+  - {path: replicas.pools.writers, type: count-range}
+requires:
+  readers: [work-kinds.prefill, hand-off-protocol.kv]
+  writers: [work-kinds.decode, hand-off-protocol.kv]
+must-hold:
+  - same: {fact: model.fingerprint, across: [readers, writers]}
+pays-when: {freedom: [device-class, layout, batch-size], between: [readers, writers]}
+status: released

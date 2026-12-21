@@ -16,9 +16,12 @@ ACCELERATOR_VISIBLE_DEVICES=0
 # pact/rank: 0
 [Unit]
 Description=pool together of deployment chat-a, machine rank 0 of replica 0
+StartLimitBurst=5
+StartLimitIntervalSec=10s
 [Service]
 EnvironmentFile=/etc/pact/chat-a-together.env
-ExecStart=/usr/bin/podman run --rm --network=host --env-file=/etc/pact/chat-a-together.env registry.example/token-engine-a:1.4 serve chat-model-a --port 8000 --devices 1 --tp 1 --pp 1 --max-running-requests 128
+ExecStart=/usr/bin/podman run --rm --network=host --env-file=/etc/pact/chat-a-together.env "--health-cmd=curl -fsS http://127.0.0.1:8000/alive" --health-interval=30s --health-on-failure=kill registry.example/token-engine-a:1.4 serve chat-model-a --port 8000 --devices 1 --tp 1 --pp 1 --max-running-requests 128
+Restart=on-failure
 === chat-a-endpoints.yaml
 "endpoints":
   - "name": "chat-a-together"

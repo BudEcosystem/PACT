@@ -26,6 +26,14 @@
 //!
 //! No line it writes computes with `$((`: a record line that does is
 //! refused, and so is any object that would hold one.
+//!
+//! **Before a job's walltime** (docs/102 §6.7) the reconciler replaces it at
+//! its own revision (`pact_control::substrate::rotate`): the replacement is
+//! submitted from the same render, its job name suffixed with the rotation
+//! count and its pin to the old job's machines dropped ([`rotated`]); the
+//! endpoints file is then rewritten with where the replacement landed. Every object's header carries
+//! `pact/generation` when the planner set a fence generation, and `observe`
+//! reads it and `pact/drained` back.
 
 use pact_loader::serving::resolved::{PoolNode, ResolvedDeployment};
 
@@ -292,6 +300,9 @@ impl Renderer for Slurm {
                         None => Some(Reading::Leave("no level is named to keep the machines inside".to_string())),
                     }
                 }
+                ["pools", _, "restarts", ..] => Some(Reading::Leave(
+                    "the scheduler restarts no process of a job in place: a job that fails ends, and the unit is replaced by a new one".to_string(),
+                )),
                 _ => None,
             }
         });
@@ -300,6 +311,48 @@ impl Renderer for Slurm {
     fn observe(&self, objects: &[Object], _record: &TargetRecord) -> ObservedSlice {
         super::bare_metal::observe_text(objects)
     }
+}
+
+/// The suffix the `n`th replacement of a job is named with.
+pub fn rotation_suffix(n: u64) -> String {
+    format!("r{n}")
+}
+
+/// The batch script that replaces a job before its walltime, for the `n`th
+/// time: the same render, but for two lines. Its job name gains
+/// [`rotation_suffix`], so the scheduler holds the old job and its
+/// replacement apart while both run; and it is not pinned to the machines the
+/// render placed the job on (the `machines` slot's line), which the old job
+/// still holds for the overlap — the scheduler places it on what the
+/// rotation reserved, and the endpoints file is rewritten with where it
+/// landed. `None` when `script` has no job-name line the record's `job-name`
+/// slot wrote, or `n` is zero (the job itself).
+pub fn rotated(script: &str, record: &TargetRecord, n: u64) -> Option<String> {
+    if n == 0 {
+        return None;
+    }
+    let around = |slot: &str| {
+        let s = record.slot(slot).ok()?;
+        s.full().split_once("{}").map(|(a, b)| (a.to_string(), b.to_string()))
+    };
+    let (before, after) = around("job-name")?;
+    let pinned = around("machines");
+    let mut found = false;
+    let mut out = String::with_capacity(script.len() + 4);
+    for line in script.split_inclusive('\n') {
+        let (body, end) = line.strip_suffix('\n').map_or((line, ""), |b| (b, "\n"));
+        if pinned.as_ref().is_some_and(|(a, b)| body.starts_with(a.as_str()) && body.ends_with(b.as_str())) {
+            continue;
+        }
+        match body.strip_prefix(before.as_str()).and_then(|x| x.strip_suffix(after.as_str())) {
+            Some(name) if !found && !name.is_empty() => {
+                found = true;
+                out.push_str(&format!("{before}{name}-{}{after}{end}", rotation_suffix(n)));
+            }
+            _ => out.push_str(line),
+        }
+    }
+    found.then_some(out)
 }
 
 #[cfg(test)]

@@ -547,6 +547,18 @@ carriers:
   - piece: observer
     carries: [promises.**]
     says: the observer measures what a deployment promised and reports where it is not kept
+  # Phases 3 and 4 (docs/102 §6.4, §6.6, §6.8). `revision`, `if-it-will-not-start`
+  # and `on-drift` are read by the planner and consumed by the compiler, so no
+  # target or piece owes them.
+  - piece: gateway
+    carries: [callers.**, route.admits.sheds-when, route.admits.sheds-first, keeps.*.mode, keeps.*.skips-when, route.pairs-within]
+    says: the gateway holds each class of caller to its rate and retries, sheds by class, answers from a cache of answers as far as it is trusted, and pairs members within a revision
+  - piece: walker
+    carries: [route.pairs-within, route.chooses-by.*.by-pool]
+    says: the walker pairs the members of a hop within a revision or a fingerprint, and asks the pool that answers a served scorer
+  - piece: engine-agent
+    carries: [pools.*.adapters.**]
+    says: the engine agent loads and unloads each pool's adapters
 
 # The launch variables a substrate gives a process (docs/102 §4.5): a closed
 # kernel, written in an engine's `launch:` and `env:` as `var:<name>`, never as
@@ -577,3 +589,27 @@ references:
   - {root: "port:", names: the engine's `ports:`, says: the number of that port}
   - {root: "storage:", names: the cluster's `storage:` places, says: where that place is, as the cluster names it}
   - {root: "parallel.", names: the engine's `parallel-axes:`, says: how many ways the pool's unit splits on that axis (1 where it does not split on it)}
+
+# How a promise's single word `feel:` reads (docs/101 §5.1): the lengths of time
+# it stands for, the first reply and the whole answer. The same values the
+# Python adapters' `slo.FEELS` holds; a demand derived from a trace compares
+# against these when an agent writes `feel:` and no lengths of its own.
+feels:
+  - {feel: voice, first-reply-within: 0.3s, finishes-within: 5s}
+  - {feel: interactive, first-reply-within: 1s, finishes-within: 30s}
+  - {feel: conversational, first-reply-within: 2s, finishes-within: 60s}
+  - {feel: background, first-reply-within: 10s, finishes-within: 600s}
+  - {feel: batch, first-reply-within: 60s, finishes-within: 3600s}
+
+# The stage contract (docs/102 §6.6): the one neutral hand-off between stages
+# an engine that lists `stage-contract:` takes and passes on. One member of the
+# request body and one of the response body, both under `/pact/stage`. The
+# walker writes the request's member, reads the response's, and forwards
+# `token` to the next stage without reading it; the heavy payload moves out of
+# band, by the engine's own connector.
+stage-contract:
+  - {pointer: /pact/stage/revision, in: request, holds: the revision the walker routes within, says: the stage refuses a call of another revision}
+  - {pointer: /pact/stage/hop, in: request, holds: the id of the hop being called, says: which step of the route this call is}
+  - {pointer: /pact/stage/token, in: request, holds: the token the previous stage returned, says: opaque to the walker; absent on the first stage}
+  - {pointer: /pact/stage/token, in: response, holds: the token the next stage is to be given, says: opaque to the walker}
+  - {pointer: /pact/stage/decided, in: response, holds: yes or no, says: for a join, that this answer decides it and the others need not be waited for}

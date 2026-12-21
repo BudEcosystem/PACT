@@ -1,0 +1,20 @@
+# What the resolver recorded when it bound the refund desk
+# (examples/refund-desk) here: its three agents to chat-model-b, its suite by
+# digest with its six cases and its bar. The workspace is named by name and
+# digest, never by where it lies. Every value is held equal to
+# examples/refund-desk by
+# `gate_the_fixture_is_the_refund_desk_and_the_worked_deployment`.
+#
+# The refund desk's judge (`graded-by: qwen2.5-14b-instruct`) is a model `pact`
+# ships, not a row of this catalogue; `judges:` names either.
+workspace: refund-desk
+digest: "sha256:06ce6de675911af68ebd8026feb87cca614218c1c6d1bbb0f85df976010a23ed"
+binds:
+  - {agent: fraud-checker, model: chat-model-b}
+  - {agent: policy-checker, model: chat-model-b}
+  - {agent: refund-desk, model: chat-model-b}
+judges: [qwen2.5-14b-instruct]
+suite:
+  digest: "sha256:5dec8ae42163d2ffef8ffb604364155b08bc192bff2940f2ce1ec56ad7e40b1a"
+  cases: 6
+  must-pass: 70%

@@ -294,3 +294,14 @@ pub fn render(path: impl AsRef<Path>, args: &[&str]) -> Run {
     all.extend_from_slice(args);
     run_in(None, &all)
 }
+
+/// `pact <args…> --json` from the repository, its stdout read as the one
+/// JSON document `--json` promises. Panics, naming stderr, when the run
+/// printed anything else.
+pub fn run_json(args: &[&str]) -> serde_json::Value {
+    let mut all: Vec<&str> = args.to_vec();
+    if !all.contains(&"--json") {
+        all.push("--json");
+    }
+    run_in(None, &all).json()
+}

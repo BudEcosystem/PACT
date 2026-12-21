@@ -188,6 +188,7 @@ pub fn resolve(cat: &Catalogue, merged: &Merged, lock: Option<&Lock>) -> Result<
             spec: lock.deployment.clone(),
             lock: Some(lock.digest.clone()),
             locked: true,
+            generation: None,
         },
         None => {
             let mut bare = super::super::resolve::keyed_lists_in_order(cat.schema, d);
@@ -198,11 +199,12 @@ pub fn resolve(cat: &Catalogue, merged: &Merged, lock: Option<&Lock>) -> Result<
                 spec: pact_doc::digest(&bare),
                 lock: None,
                 locked: false,
+                generation: None,
             }
         }
     };
 
-    Ok(ResolvedDeployment {
+    let mut rd = ResolvedDeployment {
         deployment: name.to_string(),
         revision,
         cluster,
@@ -217,7 +219,14 @@ pub fn resolve(cat: &Catalogue, merged: &Merged, lock: Option<&Lock>) -> Result<
         changes,
         fields,
         observed: None,
-    })
+    };
+    // How each cut edge is carried (S2), then the edges signed again, so what
+    // it says is in their `sig`.
+    super::protocols::fill(cat, merged, &mut rd);
+    for e in &mut rd.edges {
+        e.sig = ids::sig(&json::edge(e));
+    }
+    Ok(rd)
 }
 
 fn package_labels(cat: &Catalogue, merged: &Merged) -> Vec<(String, String)> {
@@ -697,6 +706,7 @@ fn edges_of(cat: &Catalogue, merged: &Merged, places: &Places, works: &[WorkNode
             needs_completion: edges::needs_completion(merged, &e),
             walked: None,
             compatible: Compatible::Unknown,
+            protocol: None,
             provenance: places.span(&e.at),
         });
         if e.strength == Strength::Does {

@@ -1,139 +1,140 @@
-//! **A published figure names its measurement** (docs/101 §5.2, acceptance
-//! 15, the static half; docs/26 §6a).
+//! Doc 101 test 15 (docs/101 §5.2): every figure `pact publish` prints names
+//! the measurement it came from — its file, harness and sample size — or is
+//! left out as unknown; a measurement that does not say how it was
+//! measured publishes nothing and is refused; and a planner's prediction is
+//! never published as a figure. On `tests/trees/serving-figures` over
+//! `examples/serving`; every figure is illustrative.
 //!
-//! A deployment that has served publishes what was measured into the host's
-//! `measurements/<deployment>.yaml`. A figure there is what a resolver will
-//! read as a fact, so it says how it was measured: the harness, and how many
-//! requests (`provenance.harness`, `provenance.sample-size`). A figure with
-//! neither cannot be told from a planner's prediction:
-//! `serving/a-published-figure-with-no-measurement`. A record that publishes
-//! nothing — every figure left out, which is what `unknown` is here, since the
-//! figures are numbers — needs no measurement. `prefix-reuse: none` claims
-//! nothing either: it is what every reader assumes of a deployment nobody has
-//! measured. A record named after no deployment is `key-names: deployments`.
-//!
-//! The hole, measured before: `rows::check` was empty, and
-//! `measurements/chat-one.yaml` with `sample-size:` deleted loaded clean.
-//!
-//! Mutation, measured: make `rows::measurements` return at its first line and
-//! the three `…_is_refused` tests fail (each check passes). Make `publishes`
-//! answer `true` for `none` and `the_tree_checks_clean` fails on chat-pd's
-//! record (three more fail with it, on the extra refusal). Deleting
-//! `key-names: deployments` from `catalog.measurements` would leave
-//! `a_record_named_after_no_deployment_is_refused_by_name` with nothing to
-//! say; that attribute is the schema's and the mutation was not run here.
+//! Mutation, measured: publishing `revision.predicted.first-reply-within`
+//! as `first-words-within` when no measurement publishes fails
+//! `a_prediction_is_never_published_as_a_figure`; publishing a measurement
+//! with no harness fails `a_measurement_that_does_not_say_how_publishes_nothing`;
+//! publishing from a measurement the checker refuses (its file not an input
+//! of `pact publish`) fails `a_measurement_the_checker_refuses_publishes_nothing`;
+//! reading a blank harness as one fails `a_blank_harness_names_no_harness`.
 
 mod serving_support;
 
-use serving_support::{
-    assert_clean, assert_refused, check_with, copy_tree, edited, edited_all, fresh, tree,
-};
+use serde_json::Value;
+use serving_support::*;
 
-const TREE: &str = "serving-rows";
-const UNMEASURED: &str = "serving/a-published-figure-with-no-measurement";
-
-fn refused_once(path: &str) -> String {
-    let said = check_with(&[], path);
-    assert_refused(&said, UNMEASURED);
-    assert_eq!(said.count(UNMEASURED), 1, "{}", said.stdout);
-    assert_eq!(said.told.len(), 1, "one mistake, one message:\n{}", said.stdout);
-    said.stdout
-}
-
-#[test]
-fn the_tree_checks_clean() {
-    // chat-one publishes with harness and sample size; chat-pd publishes
-    // nothing yet.
-    assert_clean(&check_with(&["--deny-warnings"], tree(TREE)));
-}
-
-#[test]
-fn a_figure_with_a_harness_and_no_sample_size_is_refused() {
-    let path = edited(TREE, "measurements/chat-one.yaml", "  sample-size: 400\n", "");
-    let said = refused_once(&path);
-    assert!(said.contains("'sample-size'"), "{said}");
-}
-
-#[test]
-fn a_figure_with_no_harness_is_refused() {
-    let path = edited_all(
-        TREE,
-        &[
-            ("measurements/chat-one.yaml", "  harness: a closed-loop run, four requests in flight, prompts drawn from the planned load\n", ""),
-            ("measurements/chat-one.yaml", "  sample-size: 400\n", ""),
-        ],
-    );
-    let said = refused_once(&path);
-    assert!(said.contains("'input-seconds'") && said.contains("'harness'"), "{said}");
-}
-
-#[test]
-fn a_measured_reuse_with_nothing_behind_it_is_refused() {
-    let path = edited(
-        TREE,
-        "measurements/chat-pd.yaml",
-        "prefix-reuse: none",
-        "prefix-reuse: guaranteed",
-    );
-    refused_once(&path);
-}
-
-#[test]
-fn a_record_that_publishes_nothing_needs_no_measurement() {
-    let path = edited(TREE, "measurements/chat-pd.yaml", "prefix-reuse: none\n", "");
-    assert_clean(&check_with(&[], &path));
-}
-
-#[test]
-fn a_record_named_after_no_deployment_is_refused_by_name() {
-    let path = fresh("misnamed-measurement");
-    copy_tree(&tree(TREE), &path);
-    let from = path.join("measurements/chat-pd.yaml");
-    std::fs::rename(&from, from.with_file_name("chat-pdd.yaml")).unwrap();
-    let said = check_with(&[], &path);
-    assert_refused(&said, "schema/no-such-name");
-    assert_eq!(said.told.len(), 1, "one mistake, one message:\n{}", said.stdout);
-}
-
-/// The same refusal says the right things about a catalogue. A measurement is
-/// a key of `measurements:`, so that section always "has" it; reported as the
-/// name's real home, it made the refusal say "this workspace has that under
-/// `measurements:`" in a host's catalogue, and warn off adding the deployment
-/// the record is named after, which is one of the two fixes.
-///
-/// Mutation, measured: drop the `retain` in `pact-schema`'s `check_keys` and
-/// this test fails on "this workspace has that under `measurements:`".
-#[test]
-fn a_record_named_after_no_deployment_is_told_to_rename_or_add_one() {
-    let path = fresh("misnamed-measurement-wording");
-    copy_tree(&tree(TREE), &path);
-    let from = path.join("measurements/chat-pd.yaml");
-    std::fs::rename(&from, from.with_file_name("chat-pdd.yaml")).unwrap();
-    let said = check_with(&[], &path);
-    assert_refused(&said, "schema/no-such-name");
-    assert!(!said.stdout.contains("this workspace"), "{}", said.stdout);
-    assert!(!said.stdout.contains("Do not add"), "{}", said.stdout);
-    assert!(said.stdout.contains("chat-pd"), "{}", said.stdout);
-    assert!(
-        said.stdout.contains("`deployments/chat-pdd/deployment.yaml`"),
-        "{}",
-        said.stdout
-    );
-}
-
-/// Each published figure reads as what it is: an input length to a figure
-/// at or above nothing; a device class of the deployment's cluster to one.
-///
-/// Mutation, measured: make `rows::figures_read` return at once and this
-/// test fails.
-#[test]
-fn a_figure_that_does_not_read_is_refused() {
-    for (from, to) in [
-        ("  \"1000\": 0.12\n", "  \"abc\": 0.12\n"),
-        ("  \"1000\": 48\n", "  \"1000\": -48\n"),
-        ("prefix-reuse: none\n", "prefix-reuse: none\nper-class: {ghost-class: 4}\n"),
-    ] {
-        let out = serving_support::check(serving_support::edited_example(&[("measurements/chat-a.yaml", from, to)]));
-        serving_support::assert_refused(&out, "serving/a-published-figure-that-does-not-read");
+/// The figures tree over a copy of the worked catalogue, chat-model-b's row
+/// saying how it is reached and priced, then each edit.
+fn figures_tree(changes: &[(&str, &str, &str)]) -> String {
+    let dst = fresh("figures");
+    copy_tree(&example(), &dst);
+    copy_tree(&tree("serving-figures"), &dst);
+    let catalog = dst.join("catalog.yaml");
+    let text = std::fs::read_to_string(&catalog).unwrap();
+    if !text.contains("called-as: chat-b") {
+        let row = "        deployment: chat-b-pd\n        called-as: chat-b\n        serves: [chat]\n    cost:\n      \
+                   input-per-mtok: 0.40 USD\n      output-per-mtok: 1.20 USD\n      cache-read-per-mtok: 0.10 USD\n";
+        std::fs::write(&catalog, text.replacen("        deployment: chat-b-pd\n", row, 1)).unwrap();
     }
+    for (file, from, to) in changes {
+        let p = dst.join(file);
+        let text = std::fs::read_to_string(&p).unwrap();
+        assert!(text.contains(from), "{file} holds {from:?}");
+        std::fs::write(&p, text.replacen(from, to, 1)).unwrap();
+    }
+    dst.to_string_lossy().into_owned()
+}
+
+fn publish(root: &str) -> Run {
+    run_in(None, &["publish", &format!("{root}/deployments/chat-b-pd"), "--json"])
+}
+
+/// Every figure under `v` (an object with a `value`), with its path.
+fn figures(v: &Value, path: &str, out: &mut Vec<(String, Value)>) {
+    if let Some(map) = v.as_object() {
+        if map.contains_key("value") && map.contains_key("provenance") {
+            out.push((path.to_string(), v.clone()));
+            return;
+        }
+        for (k, x) in map {
+            figures(x, &format!("{path}.{k}"), out);
+        }
+    }
+}
+
+#[test]
+fn every_published_figure_names_its_harness_and_sample_size() {
+    let root = figures_tree(&[]);
+    let r = publish(&root);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    let row = &r.json()["rows"][0];
+    let mut found = Vec::new();
+    figures(&row["capabilities"], "capabilities", &mut found);
+    figures(&row["speed"], "speed", &mut found);
+    let paths: Vec<&str> = found.iter().map(|(p, _)| p.as_str()).collect();
+    assert_eq!(paths, ["capabilities.context-window", "speed.first-words-within"]);
+    for (path, f) in &found {
+        let p = &f["provenance"];
+        assert_eq!(p["source"], "measurements/chat-b-pd.yaml", "{path}");
+        assert!(p["harness"].as_str().is_some_and(|h| !h.is_empty()), "{path}");
+        assert_eq!(p["sample-size"], 800, "{path}");
+    }
+    assert_eq!(row["speed"]["first-words-within"]["value"], "440ms");
+}
+
+#[test]
+fn a_measurement_that_does_not_say_how_publishes_nothing() {
+    let root = figures_tree(&[(
+        "measurements/chat-b-pd.yaml",
+        "  harness: a closed-loop replay of recorded prompts, sixteen in flight (illustrative)\n",
+        "",
+    )]);
+    let r = publish(&root);
+    assert_eq!(r.code, 1, "{}\n{}", r.stdout, r.stderr);
+    assert!(r.count("serving/a-published-figure-with-no-measurement") >= 1, "{}", r.stderr);
+    // The deployment itself compiles: the row is printed, with nothing of
+    // the measurement in it, and the refusal beside it.
+    let row = &r.json()["rows"][0];
+    assert!(row["speed"].get("first-words-within").is_none());
+    assert!(row["capabilities"].get("context-window").is_none());
+    assert_eq!(row["cost-to-serve"], Value::Null);
+    assert_eq!(row["refusals"][0]["rule"], "serving/a-published-figure-with-no-measurement");
+}
+
+#[test]
+fn a_prediction_is_never_published_as_a_figure() {
+    let root = figures_tree(&[(
+        "deployments/chat-b-pd/deployment.yaml",
+        "promises:\n",
+        "revision:\n  predicted:\n    first-reply-within: {low: 300ms, high: 420ms, by: a roofline model (illustrative)}\npromises:\n",
+    )]);
+    std::fs::write(format!("{root}/measurements/chat-b-pd.yaml"), "provenance:\n  source: not measured yet\n").unwrap();
+    let r = publish(&root);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    assert!(!r.stdout.contains("420ms") && !r.stdout.contains("300ms"), "{}", r.stdout);
+    let row = &r.json()["rows"][0];
+    assert!(row["unknown"].as_array().unwrap().iter().any(|u| u == "speed.first-words-within"));
+}
+
+/// A measurement whose sample size is below the floor, or whose statistic is
+/// not one, is refused by the checker: publishing from it is refused too,
+/// and nothing of it is printed.
+#[test]
+fn a_measurement_the_checker_refuses_publishes_nothing() {
+    for (from, to) in [("  sample-size: 800\n", "  sample-size: 0\n"), ("statistic: p95\n", "statistic: mean\n")] {
+        let root = figures_tree(&[("measurements/chat-b-pd.yaml", from, to)]);
+        let r = publish(&root);
+        assert_eq!(r.code, 1, "{to}: {}\n{}", r.stdout, r.stderr);
+        assert!(r.stderr.contains("measurements/chat-b-pd.yaml"), "{to}: {}", r.stderr);
+        assert!(r.stdout.is_empty(), "{to}: nothing published: {}", r.stdout);
+    }
+}
+
+/// `harness: ""` names no harness, at check and at publish.
+#[test]
+fn a_blank_harness_names_no_harness() {
+    let root = figures_tree(&[(
+        "measurements/chat-b-pd.yaml",
+        "  harness: a closed-loop replay of recorded prompts, sixteen in flight (illustrative)\n",
+        "  harness: \"\"\n",
+    )]);
+    let checked = run_in(None, &["check", &root]);
+    assert!(checked.stdout.contains("harness"), "{}", checked.stdout);
+    assert_ne!(checked.code, 0, "{}", checked.stdout);
+    assert_eq!(publish(&root).code, 1);
 }

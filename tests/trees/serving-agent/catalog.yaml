@@ -1,0 +1,44 @@
+# A fixture: the engine agent's verbs, start-up ladder and adapters (docs/101
+# §4.11f-g, docs/102 §6.4). One base model served on one pool with two
+# adapters loaded on top of it, an engine whose every verb says what must hold
+# first, what stopping it halfway leaves and the call that makes it, and a
+# deployment with a ladder of rungs to try when a member will not start.
+# Beside the catalogue, in `.describe/` (a dot-folder, so the loader never
+# reads it), what the engine reports at start: as the record says, and drifted.
+# Every name is neutral and every figure illustrative. Each test that uses it
+# changes one line.
+version: 1
+models:
+  base-model-a:
+    description: A chat model one device holds, served with adapters on top.
+    served-by:
+      - runtime: agent-engine
+        deployment: assist
+    size:
+      value: 8B
+      provenance: {source: the model card's parameter count}
+    requires:
+      memory:
+        value: 16 GB
+        provenance: {source: the model card's weights at sixteen bits}
+    checkpoint-precision: bf16
+  adapter-tone:
+    description: A small set of weights that makes base-model-a answer in the support desk's tone.
+    adapter-of: base-model-a
+    served-by:
+      - runtime: agent-engine
+        deployment: assist
+  adapter-terms:
+    description: A small set of weights that teaches base-model-a the billing terms.
+    adapter-of: base-model-a
+    served-by:
+      - runtime: agent-engine
+        deployment: assist
+  other-model-b:
+    description: Another chat model, served nowhere here.
+    size:
+      value: 8B
+      provenance: {source: the model card's parameter count}
+  adapter-of-b:
+    description: An adapter made for other-model-b.
+    adapter-of: other-model-b

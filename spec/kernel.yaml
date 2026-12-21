@@ -389,3 +389,184 @@ ops:
     primitive: Allowance
     meaning: "which capabilities a site lets a deployment use, by how stable the record says each one is"
     keyword: "token.exposure, record.refuses-exposure, cluster.profile"
+
+# ── The closed kernels (docs/102 §4.6, phases 3 and 4) ─────────────────────────
+#
+# A name the gateway, the walker, the engine agent, the checker or the control
+# plane EXECUTES belongs to a closed kernel: a new member is a spec release,
+# counted here, never a line of an engine record. The kernels are not
+# operations of the seven primitives above and carry no `primitive:`; they are
+# the closed word lists those operations are written in.
+#
+# Each kernel says who executes it and the one other place its words are
+# listed (`one-list-with`: a `schema` field's choices or field names, a `spec`
+# table, or a `rust` constant). That list holds exactly `members` and
+# `proposed`, nothing else:
+#
+#   members    words a fixture needs today, each with the fixture that writes it
+#              (AD-16) and `since:` — `design` for a word of docs/102's own
+#              baseline, a phase for one the tree needed beyond it.
+#   proposed   words of the design no fixture writes yet. They are in the one
+#              list (so an author may write one, and it is checked), are not
+#              members and are not counted. The first fixture that writes one
+#              moves it to `members` with `since: design`.
+#   considered words the design has weighed and the executor does not know.
+#              In no list; writing one is refused.
+#
+# `kernel-growth.added` counts the members whose `since:` is not `design`.
+kernel-growth:
+  baseline: docs/102 §4.6 (2026-12-21)
+  added: 5
+kernels:
+  route:
+    executor: walker
+    one-list-with: rust pact_control::walker::RouteKind::WORDS
+    members:
+      sequence: {since: design, fixture: examples/serving/packages/pd-split/2}
+      fork: {since: design, fixture: tests/trees/serving-routes}
+      join: {since: design, fixture: tests/trees/serving-routes}
+      loop: {since: design, fixture: examples/serving/packages/draft-verify/1}
+      width: {since: design, fixture: tests/trees/serving-routes}
+      until: {since: design, fixture: tests/trees/serving-routes}
+    proposed: []
+    considered: [condition, cancel, combine, accept, warmup, let]
+  dispatch:
+    executor: walker
+    one-list-with: schema protocol-entry.dispatch
+    members:
+      sequential-forward: {since: design, fixture: examples/serving/engines/token-engine-a.yaml}
+      concurrent-rendezvous: {since: design, fixture: examples/serving/engines/token-engine-b.yaml}
+    proposed: [consumer-only]
+  value-sources:
+    executor: walker
+    one-list-with: schema value-source (field names)
+    members:
+      literal: {since: design, fixture: tests/trees/serving-connectors}
+      minted: {since: design, fixture: tests/trees/serving-connectors}
+      member: {since: design, fixture: tests/trees/serving-connectors}
+      from-response: {since: design, fixture: tests/trees/serving-walker/engines/walk-engine.yaml}
+    proposed: []
+  minted:
+    executor: walker
+    one-list-with: schema value-source.minted
+    members:
+      uuid: {since: design, fixture: tests/trees/serving-connectors}
+      u63: {since: design, fixture: tests/trees/serving-connectors}
+    proposed: []
+  producer-failure:
+    executor: walker
+    one-list-with: schema failure-call.then
+    members:
+      fail-consumer: {since: design, fixture: tests/trees/serving-connectors}
+      abort-consumer: {since: design, fixture: tests/trees/serving-connectors}
+    proposed: [retry, recompute]
+  verbs:
+    executor: engine-agent
+    one-list-with: rust pact_control::agent::VERBS
+    members:
+      drain: {since: design, fixture: tests/trees/serving-five-packages}
+      replace-role: {since: design, fixture: examples/serving/packages/pd-split/2}
+      resize: {since: design, fixture: examples/serving/packages/wide-ep/1}
+      rebalance-experts: {since: design, fixture: examples/serving/packages/wide-ep/1}
+      rebalance-pools: {since: phase-1, fixture: examples/serving/packages/pd-split/2}
+      replace: {since: phase-1, fixture: examples/serving/deployments/listen}
+      resize-batch: {since: phase-1, fixture: tests/trees/serving-tuned-package}
+      resize-unit: {since: phase-1, fixture: examples/serving/packages/wide-ep/1}
+      scale: {since: phase-1, fixture: tests/trees/serving-records/deployments/chat-split}
+      describe: {since: design, fixture: tests/trees/serving-agent}
+      resume: {since: design, fixture: tests/trees/serving-agent}
+      weights.update: {since: design, fixture: tests/trees/serving-agent}
+      memory.release: {since: design, fixture: tests/trees/serving-agent}
+      memory.resume: {since: design, fixture: tests/trees/serving-agent}
+      adapters.load: {since: design, fixture: tests/trees/serving-agent}
+      adapters.unload: {since: design, fixture: tests/trees/serving-agent}
+    proposed: [kv.export, kv.import, kv.events, step.hook, metrics]
+  call-shapes:
+    executor: engine-agent
+    one-list-with: schema call-shape.shape
+    members:
+      http: {since: design, fixture: examples/serving/engines/token-engine-a.yaml}
+      http-then-poll: {since: design, fixture: examples/serving/engines/token-engine-b.yaml}
+      restart: {since: design, fixture: examples/serving/engines/token-engine-a.yaml}
+      file-replace-then-reload: {since: design, fixture: tests/trees/serving-agent/engines/agent-engine.yaml}
+      signal: {since: design, fixture: tests/trees/serving-agent/engines/agent-engine.yaml}
+    proposed: []
+  laws:
+    executor: controller
+    one-list-with: schema decision.law
+    members:
+      at-least-quantile: {since: design, fixture: examples/serving/packages/kv-tiers/1}
+      step-bounded: {since: design, fixture: examples/serving/packages/draft-verify/1}
+      follow-ratio: {since: design, fixture: examples/serving/packages/pd-split/2}
+    proposed: [target-track]
+  statistics:
+    executor: observer
+    one-list-with: schema hold-condition.statistic
+    members:
+      share: {since: design, fixture: tests/trees/serving-live/deployments/chat-live}
+      percentile: {since: design, fixture: tests/trees/serving-live/deployments/chat-live}
+    proposed: [mean, rate, count]
+  change-classes:
+    executor: reconciler
+    one-list-with: rust pact_control::change::Class::WORDS
+    members: {}
+    proposed: [R, A, C, E, U, T, S, P]
+  plan-ops:
+    executor: reconciler
+    one-list-with: rust pact_control::change::OpKind::WORDS
+    members: {}
+    proposed: [reserve, build-pool, verify, gate, shift-split, drain, rebuild, retire, verb, rotate, release]
+  launch-variables:
+    executor: substrate drivers
+    one-list-with: spec serving-fit.yaml launch-variables
+    members:
+      node-rank: {since: design, fixture: examples/serving/engines/token-engine-a.yaml}
+      nodes: {since: design, fixture: examples/serving/engines/token-engine-a.yaml}
+      devices-per-node: {since: design, fixture: examples/serving/engines/decision-engine.yaml}
+      leader-address: {since: design, fixture: examples/serving/engines/token-engine-a.yaml}
+      leader-port: {since: design, fixture: tests/trees/serving-render-edges/engines/token-engine-c.yaml}
+    proposed: [rank, local-rank, world-size, dp-start-rank, dp-local, dp-size]
+  relation-atoms:
+    executor: checker
+    one-list-with: schema atom (field names)
+    members:
+      same: {since: design, fixture: examples/serving/packages/pd-split/2}
+      within: {since: design, fixture: examples/serving/packages/wide-ep/1}
+      bounded: {since: design, fixture: examples/serving/packages/pd-split/2}
+      compatible: {since: design, fixture: examples/serving/packages/graph-capture/1}
+      divides: {since: design, fixture: examples/serving/packages/wide-ep/1}
+      at-least: {since: design, fixture: tests/trees/serving-five-packages/packages/experts/1}
+      listed: {since: design, fixture: tests/trees/serving-five-packages/packages/split/1}
+    proposed: []
+  apis:
+    executor: walker
+    one-list-with: schema route.api
+    members:
+      chat: {since: design, fixture: examples/serving/deployments/chat-pp2}
+      embeddings: {since: design, fixture: examples/serving/deployments/embed-items}
+      rerank: {since: design, fixture: examples/serving/deployments/rerank-items}
+      decisions: {since: design, fixture: examples/serving/deployments/decide}
+      images: {since: design, fixture: examples/serving/packages/staged-diffusion/1}
+      speech: {since: design, fixture: examples/serving/deployments/speak}
+      realtime: {since: design, fixture: examples/serving/packages/streaming-asr/1}
+    proposed: [completions, responses, classify, moderation, transcriptions]
+  cadences:
+    executor: everyone
+    one-list-with: schema work.hands-on-every
+    members:
+      turn: {since: design, fixture: examples/serving/packages/kv-tiers/1}
+      request: {since: design, fixture: examples/serving/deployments/chat-pp2}
+      chunk: {since: design, fixture: examples/serving/deployments/speak}
+      step: {since: design, fixture: examples/serving/deployments/chat-pp2}
+      layer: {since: design, fixture: examples/serving/packages/wide-ep/1}
+    proposed: [session, phase, round]
+  pieces:
+    executor: harness
+    one-list-with: rust pact_render::Piece::ALL
+    members:
+      walker: {since: design, fixture: examples/serving/records/profiles/site.yaml}
+      engine-agent: {since: design, fixture: examples/serving/records/profiles/site.yaml}
+      controller: {since: design, fixture: examples/serving/records/profiles/site.yaml}
+      gateway: {since: design, fixture: examples/serving/records/profiles/site.yaml}
+      observer: {since: design, fixture: examples/serving/records/profiles/site.yaml}
+    proposed: []

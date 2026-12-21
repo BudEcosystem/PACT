@@ -267,7 +267,10 @@ fn no_engine_or_vendor_is_named_in_the_serving_vocabulary_or_its_messages() {
         .filter(|f| f.ends_with(".rs"))
         .collect();
     serving.sort();
-    assert!(serving.len() >= 4, "the serving commands are read: {serving:?}");
+    // Phases 3-4 added `demand`, `walk`, `publish`, `observe`, `plan_change`
+    // and `bundle` beside the four of phase 2.
+    assert!(serving.len() >= 10, "the serving commands are read: {serving:?}");
+    assert!(serving.iter().any(|f| f.ends_with("/plan_change.rs")), "{serving:?}");
     read.extend(serving);
     for file in &read {
         let text = std::fs::read_to_string(repo().join(file)).unwrap();

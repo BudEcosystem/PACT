@@ -1,0 +1,58 @@
+# The control laws (docs/102 §6.1 C9, §8.7; docs/101 §4.10, §4.11i): the
+# pd-split deployment of the worked catalogue with the replica behaviour the
+# count lane keeps, a shedding line at the gateway and a decision that says
+# what it set aside. Laid over a copy of examples/serving. Every figure is
+# illustrative.
+description: chat-model-b on separate prompt and answer pools, with how their counts move written out.
+cluster: site-a
+uses:
+  - {package: pd-split, version: 2, digest: "sha256:bd14d9a322d58de5a070f01026646701a65776789dab61c9222209dc86787251", roles: {readers: readers, writers: writers}}
+pools:
+  readers:
+    engine: token-engine-b
+    models: [chat-model-b]
+    unit: {devices-per-pod: 2, parallel: {tp: 2}}
+    runs-on: {devices: [{class: gpu-80g}]}
+  writers:
+    engine: token-engine-b
+    models: [chat-model-b]
+    unit: {devices-per-pod: 2, parallel: {tp: 2}}
+    runs-on: {devices: [{class: gpu-80g}]}
+route:
+  admits:
+    memory-under: 0.9
+    sheds-when: {statistic: percentile, at: p95, over: 1m, more-than: 2s}
+replicas:
+  pools:
+    readers:
+      at-least: 1
+      at-most: 8
+      follows: queue-depth
+      yields-first: yes
+      settles-for: {up: 30s, down: 5m}
+      grows-by-at-most: {count: 2, every: 1m}
+      on-signal-loss: floor
+    writers:
+      at-least: 2
+      at-most: 16
+      follows: running-requests
+      kept-warm: {count: 1, as: running}
+      shrinks-by-at-most: {share: 0.5, every: 2m}
+      spends-at-most: 400 USD
+      resets-every: 1d
+      when-it-runs-out: hold-at-floor
+  ratio:
+    - {of: readers, to: writers, at-least: 0.25, at-most: 4}
+  devices-at-most: 48
+  when-bounds-conflict: [floors, ratio, ceiling]
+decided:
+  pools.writers.unit.parallel.tp:
+    how: pinned
+    source: the site's layout sweep
+    instead-of:
+      - {value: "4", because: four devices a member halves how many members fit the ceiling}
+      - {value: "1", because: one device does not hold the model's weights}
+promises:
+  first-reply-within: 1s
+  per-word-under: 50ms
+  statistic: p95

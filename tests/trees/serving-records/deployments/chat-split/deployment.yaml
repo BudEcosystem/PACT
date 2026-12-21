@@ -65,7 +65,7 @@ replicas:
     - {of: readers, to: writers, at-least: 0.25, at-most: 2}
   devices-at-most: 32
 changes:
-  - {does: scale, writes: replicas.pools.writers, on: signal}
+  - {does: scale, on: signal}
 promises:
   first-reply-within: 1s
   per-word-under: 50ms

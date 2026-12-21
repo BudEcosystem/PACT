@@ -58,9 +58,30 @@ settings:
     into: flag
     bound-at: live
 verbs:
-  replace: {source: "the engine's manual, replacing a process (illustrative)"}
-  scale: {source: "the engine's manual, adding and removing instances (illustrative)"}
-  drain: {source: "the engine's manual, stopping without losing requests (illustrative)"}
+  replace:
+    source: "the engine's manual, replacing a process (illustrative)"
+    call: {shape: restart}
+    needs-first: [drained]
+    if-pre-empted: completes
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      unit-down-for: {value: 60s, provenance: {source: "the engine's manual, restart time (illustrative)"}}
+  scale:
+    source: "the engine's manual, adding and removing instances (illustrative)"
+    needs-first: []
+    if-pre-empted: abort-safe
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      starts-within: {value: 90s, provenance: {source: "the engine's manual, start time of one instance (illustrative)"}}
+  drain:
+    source: "the engine's manual, stopping without losing requests (illustrative)"
+    call: {shape: http, method: POST, path: /drain}
+    needs-first: []
+    if-pre-empted: abort-safe
+    on-lease-expiry: resume
+    reversible: yes
 hand-off-protocol:
   kv/connector-a:
     dispatch: sequential-forward

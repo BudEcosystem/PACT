@@ -1,0 +1,26 @@
+# fx-together@1 — reading the prompt and writing the answer on one pool, the
+# shape of examples/serving's aggregated@1 under a name of the fixture's own.
+description: Reading the prompt and writing the answer on one pool.
+roles: [together]
+shape:
+  work:
+    read-prompt: {kind: prefill, counted-in: tokens, hands-on-every: request}
+    write-answer: {kind: decode, counted-in: tokens, hands-on-every: step}
+  pools:
+    together:
+      can-run: [read-prompt, write-answer]
+      runs: [read-prompt, write-answer]
+  route:
+    starts-at: read-prompt
+    then:
+      - {from: read-prompt, to: write-answer}
+    answers-from: write-answer
+    api: chat
+fill-in:
+  - {path: pools.together.models, type: model-name}
+  - {path: pools.together.runs-on.devices, type: device-request}
+  - {path: replicas.pools.together, type: count-range}
+requires:
+  together: [work-kinds.prefill, work-kinds.decode]
+pays-when: {freedom: [device-class, batch-size], between: [together]}
+status: released

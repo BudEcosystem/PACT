@@ -1,7 +1,12 @@
 //! **What a StormService says back** (plan §5.7): each role read as a unit
-//! — its pool's unit id from the standard labels, the revision label, the
-//! role's name, the object's mode and the role's count — and each co-writer's
-//! state. Every place is found through the record's own slots, so a record
+//! — its pool's unit id and its pool from the standard labels, the revision
+//! label, the fence generation it was rendered under (`pact/generation`),
+//! whether the engine agent drained it (`pact/drained: yes`, never written
+//! by a renderer), the role's name, the object's mode and the role's count —
+//! and each co-writer's state. A StormService's status fields are not in the
+//! clone (its API types are pruned; the design document names a status of
+//! replicas without its field names), so ready replicas and restarts are
+//! left unknown. Every place is found through the record's own slots, so a record
 //! that moves a field moves where it is read back from too.
 
 use pact_loader::serving::resolved::ids;
@@ -56,8 +61,14 @@ pub fn observe(objects: &[Object], record: &TargetRecord) -> ObservedSlice {
                 revision: label(names::REVISION),
                 role: text(&name_at),
                 mode: mode.clone(),
-                drained: false,
+                drained: label(names::DRAINED).as_deref() == Some("yes"),
                 replicas: replicas_at.as_deref().and_then(|p| at(role, p)).and_then(Value::as_i64),
+                pool: label(names::POOL),
+                generation: label(names::GENERATION).and_then(|g| g.parse().ok()),
+                ready: None,
+                restarts: None,
+                started_at: None,
+                rotations: None,
             });
         }
     }

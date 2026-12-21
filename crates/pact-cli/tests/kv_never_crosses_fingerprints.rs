@@ -1,127 +1,86 @@
-//! **Kept state never crosses fingerprints** — the static half (docs/102
-//! §4.4, §5.4 (5); acceptance 102-21).
+//! Engine state never crosses fingerprints (docs/102 §6.8 walker invariants,
+//! §10 "KV fingerprint mismatch across revisions", §15 test 21).
 //!
-//! Every kept entry is keyed by the state fingerprint — the model, tokenizer,
-//! cache number format, block size, head layout, parallel layout, engine wire
-//! format and salt epoch — so a revision with another fingerprint never reads
-//! an entry written under this one. `valid-while` left out means exactly
-//! that. Writing it narrower is the refusal,
-//! `serving/a-keep-shared-across-fingerprints`, for a keep read beyond one
-//! unit (a tier at `scope: node` or wider, `medium: remote-pool`, a `store:`)
-//! or shared between requests (`shared-as:` other than `private`): an entry
-//! keyed by its prefix alone would be read under another model. A keep inside
-//! one unit and private may say what it likes.
+//! A hop that hands an engine's own working state between two pools pairs
+//! one member of each. Under `pairs-within: revision` (or nothing written)
+//! the two are members of one revision, which was checked as a whole. Under
+//! `pairs-within: fingerprint` they may be of two revisions, and are paired
+//! only when the state one hands on has the fingerprint the other reads
+//! (docs/102 §4.4: model, engine build, connector, layout and the payload's
+//! attributes). Two ports whose fingerprints are known and differ can never
+//! be paired, and one whose fingerprint has an unknown part shows nothing:
+//! `pact walk` refuses both, under `serving/kv-across-fingerprints`.
 //!
-//! The same fixture holds the store's name to `records/stores/`
-//! (`serving/a-name-for-nothing`).
+//! The fixture is `tests/trees/serving-walker`'s `paired`, laid over a copy
+//! of `examples/serving`: both pools split the model two ways, so the
+//! fingerprints agree.
 //!
-//! The hole, measured before: `valid-while: [weights, tokenizer]` — docs/101's
-//! own old default — loaded clean on a store shared across the site.
-//!
-//! Mutation (docs/102 test 21: "key a shared tier by prefix alone"),
-//! measured: drop the `fingerprint` test in `serving/topology.rs` (treat
-//! every written list as keyed) and the three refusals below fail; accept
-//! every store name and `a_store_no_record_describes_is_a_name_for_nothing`
-//! fails.
+//! Mutation, measured: pairing across pools without comparing the
+//! fingerprints (`across_fingerprints` returning `None`) fails
+//! `two_layouts_are_two_states_and_are_never_paired` and
+//! `an_unknown_part_shows_nothing_and_is_refused`; comparing them under
+//! `revision` too fails `within_one_revision_the_pair_is_the_revisions`.
 
 mod serving_support;
 
-use serving_support::{assert_clean, assert_refused, check, edited, edited_all};
+use std::path::PathBuf;
 
-const TREE: &str = "serving-split";
-const REMOTE: &str = "deployments/remote/deployment.yaml";
-const SPLIT: &str = "deployments/split/deployment.yaml";
-const RULE: &str = "serving/a-keep-shared-across-fingerprints";
-const SHARED: &str = "    shared-as: dedup\n";
+use serving_support::*;
 
-#[test]
-fn a_shared_store_keyed_without_the_fingerprint_is_refused() {
-    let said = check(edited(
-        TREE,
-        REMOTE,
-        SHARED,
-        "    shared-as: dedup\n    valid-while: [weights, tokenizer]\n",
-    ));
-    assert_refused(&said, RULE);
-    assert_eq!(said.count(RULE), 1, "{}", said.stdout);
-    assert!(
-        said.stdout.contains("without `fingerprint`"),
-        "{}",
-        said.stdout
-    );
+const RULE: &str = "serving/kv-across-fingerprints";
+
+fn laid(changes: &[(&str, &str, &str)]) -> PathBuf {
+    let dst = fresh("serving-walker");
+    copy_tree(&example(), &dst);
+    copy_tree(&tree("serving-walker"), &dst);
+    for (file, from, to) in changes {
+        let p = dst.join(file);
+        let text = std::fs::read_to_string(&p).unwrap();
+        assert!(text.contains(from), "fixture drifted: {from:?} is not in {file}");
+        std::fs::write(&p, text.replacen(from, to, 1)).unwrap();
+    }
+    dst
+}
+
+const DEPLOYMENT: &str = "deployments/paired/deployment.yaml";
+/// The writers' unit, the second written in the file.
+const WRITERS: &str = "    runs: [write-answer]\n    models: [chat-model-b]\n    unit: {devices-per-pod: 2, parallel: {tp: 2}}";
+const WRITERS_ONE_WAY: &str = "    runs: [write-answer]\n    models: [chat-model-b]\n    unit: {devices-per-pod: 1, parallel: {tp: 1}}";
+
+fn walk(root: &PathBuf) -> Run {
+    let checked = check_with(&["--deny-warnings"], root);
+    assert_clean(&checked);
+    run_in(None, &["walk", &root.join("deployments/paired").to_string_lossy()])
 }
 
 #[test]
-fn a_shared_store_keyed_by_prefix_alone_is_refused() {
-    assert_refused(
-        &check(edited(
-            TREE,
-            REMOTE,
-            SHARED,
-            "    shared-as: dedup\n    valid-while: [prefix]\n",
-        )),
-        RULE,
-    );
+fn one_state_on_both_ends_is_paired() {
+    let r = walk(&laid(&[]));
+    assert!(r.ok(), "{}", r.stderr);
+    assert_eq!(r.count(RULE), 0);
+    assert!(r.stdout.contains("pairs within fingerprint"), "{}", r.stdout);
 }
 
 #[test]
-fn a_machine_tier_keyed_without_the_fingerprint_is_refused() {
-    // Private, and kept on the machine beside the unit: still beyond one unit.
-    assert_refused(
-        &check(edited(
-            TREE,
-            SPLIT,
-            "    found-by: session-prefix\n",
-            "    found-by: session-prefix\n    valid-while: [weights]\n",
-        )),
-        RULE,
-    );
+fn two_layouts_are_two_states_and_are_never_paired() {
+    let r = walk(&laid(&[(DEPLOYMENT, WRITERS, WRITERS_ONE_WAY)]));
+    assert_eq!(r.code, 1, "{}", r.stdout);
+    assert_eq!(r.count(RULE), 1, "{}", r.stderr);
+    assert!(r.stderr.contains("fingerprints differ"), "{}", r.stderr);
 }
 
 #[test]
-fn the_fingerprint_written_or_left_out_is_clean() {
-    assert_clean(&check(edited(
-        TREE,
-        REMOTE,
-        SHARED,
-        "    shared-as: dedup\n    valid-while: [weights, tokenizer, fingerprint]\n",
-    )));
-    // The fixture leaves it out: every entry is keyed by the whole fingerprint.
-    assert_clean(&check(serving_support::tree(TREE)));
+fn within_one_revision_the_pair_is_the_revisions() {
+    let r = walk(&laid(&[(DEPLOYMENT, WRITERS, WRITERS_ONE_WAY), (DEPLOYMENT, "  pairs-within: fingerprint\n", "")]));
+    assert!(r.ok(), "{}", r.stderr);
+    assert_eq!(r.count(RULE), 0);
+    assert!(r.stdout.contains("pairs within revision"), "{}", r.stdout);
 }
 
 #[test]
-fn a_private_keep_inside_one_unit_may_say_what_it_likes() {
-    assert_clean(&check(edited_all(
-        TREE,
-        &[
-            (
-                SPLIT,
-                "      host: {medium: host, scope: node, holds: 256 GiB}\n",
-                "",
-            ),
-            (
-                SPLIT,
-                "    found-by: session-prefix\n",
-                "    found-by: session-prefix\n    valid-while: [weights]\n    shared-as: private\n",
-            ),
-            // Nothing beyond the unit to reload from.
-            (
-                SPLIT,
-                "  reload:\n    from: conversations\n    to: readers\n    carries: kv\n    every: turn\n",
-                "",
-            ),
-        ],
-    )));
-}
-
-#[test]
-fn a_store_no_record_describes_is_a_name_for_nothing() {
-    let said = check(edited(TREE, REMOTE, "store: shared-kv", "store: other-kv"));
-    assert_refused(&said, "serving/a-name-for-nothing");
-    assert!(
-        said.stdout.contains("Name one of shared-kv"),
-        "{}",
-        said.stdout
-    );
+fn an_unknown_part_shows_nothing_and_is_refused() {
+    let r = walk(&laid(&[("engines/walk-engine.yaml", "attributes: [number-format]", "attributes: [number-format, block-size]")]));
+    assert_eq!(r.code, 1, "{}", r.stdout);
+    assert_eq!(r.count(RULE), 1, "{}", r.stderr);
+    assert!(r.stderr.contains("unknown: block-size"), "{}", r.stderr);
 }

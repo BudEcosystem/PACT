@@ -1,0 +1,43 @@
+# Prompts and answers on separate pools whose members are paired by the
+# fingerprint of the cache they hand on, across revisions (slice S2, docs/102
+# §6.8, §15 test 21). Both pools are in one state, so every pair holds. Every
+# figure is illustrative.
+description: chat-model-b with prompts and answers paired by their cache's fingerprint.
+cluster: site-a
+work:
+  read-prompt: {kind: prefill, counted-in: tokens, hands-on-every: request}
+  write-answer: {kind: decode, counted-in: tokens, hands-on-every: step}
+pools:
+  readers:
+    engine: walk-engine
+    can-run: [read-prompt]
+    runs: [read-prompt]
+    models: [chat-model-b]
+    unit: {devices-per-pod: 2, parallel: {tp: 2}}
+    runs-on: {devices: [{class: gpu-80g}]}
+  writers:
+    engine: walk-engine
+    can-run: [write-answer]
+    runs: [write-answer]
+    models: [chat-model-b]
+    unit: {devices-per-pod: 2, parallel: {tp: 2}}
+    runs-on: {devices: [{class: gpu-80g}]}
+route:
+  api: chat
+  starts-at: read-prompt
+  then:
+    - {from: read-prompt, to: write-answer, carries: kv, returns: none, bills: prompt}
+  answers-from: write-answer
+  pairs-within: fingerprint
+  when-the-picker-is-down: refuse
+  admits: {memory-under: 0.9}
+hand-offs:
+  kv: {from: readers, to: writers, carries: kv, every: request, over: [rdma], how: pull, on-failure: fail}
+replicas:
+  pools:
+    readers: {at-least: 1, at-most: 4}
+    writers: {at-least: 1, at-most: 4}
+promises:
+  first-reply-within: 1s
+  per-word-under: 50ms
+  statistic: p95

@@ -926,11 +926,15 @@ impl<'s, 'a> Render<'s, 'a> {
         w.op(&svc_id, Phase::Build, Vec::new());
     }
 
-    /// The labels every object of this target carries: the deployment, and
-    /// the revision it was rendered from.
+    /// The labels every object of this target carries: the deployment, the
+    /// revision it was rendered from, and the fence generation it was written
+    /// under when the render has one (docs/102 §8.7 rule 3).
     fn object_labels(&self, w: &mut Writer, d: &mut Draft, deployment: &str) {
         w.set(d, "object-label", &[names::DEPLOYMENT], json!(deployment));
         w.set(d, "object-label", &[names::REVISION], json!(self.lock.short()));
+        if let Some(g) = self.rd.revision.generation {
+            w.set(d, "object-label", &[names::GENERATION], json!(g.to_string()));
+        }
     }
 
     /// Refuse a group whose role filters would also pick the members of a
@@ -1158,6 +1162,14 @@ fn picker_of(record: &TargetRecord, cm: &Value) -> Option<Value> {
 /// the revision it was rendered from, the role label the picker keeps its
 /// members by, and the failure mode; and every scorer's weight in every
 /// profile, as a share of the pick (`<pool>/<profile>/<plugin>`).
+///
+/// Each unit names its pool, and the fence generation the InferencePool was
+/// written under when its labels carry `pact/generation`. Gateway replicas'
+/// configuration generations are left empty: the InferencePool's status
+/// holds, per parent Gateway, its `parentRef` and `conditions` (read from
+/// gateway-api-inference-extension site-src/guides/implementers.md:196-204)
+/// and no generation a replica acknowledged; PACT's own gateway reports its
+/// acknowledgements through the observed-state file.
 pub fn observe(objects: &[Object], record: &TargetRecord) -> ObservedSlice {
     let mut out = ObservedSlice::default();
     let kind_of = |k: &str| record.objects.get(k).map(|o| o.kind.clone()).unwrap_or_default();
@@ -1166,6 +1178,7 @@ pub fn observe(objects: &[Object], record: &TargetRecord) -> ObservedSlice {
         let Some(v) = manifest(o) else { continue };
         let deployment = o.id.split_once('#').map_or("", |(d, _)| d);
         let revision = at(record, v, "object-label", &[names::REVISION]).and_then(Value::as_str).map(str::to_string);
+        let generation = at(record, v, "object-label", &[names::GENERATION]).and_then(Value::as_str).and_then(|g| g.parse().ok());
         let failure = at(record, v, "picker-failure-mode", &[]).and_then(Value::as_str).map(str::to_string);
         let epp = at(record, v, "picker-ref-name", &[]).and_then(Value::as_str).unwrap_or_default();
         let picker = objects
@@ -1213,6 +1226,12 @@ pub fn observe(objects: &[Object], record: &TargetRecord) -> ObservedSlice {
                 mode: failure.clone(),
                 drained: false,
                 replicas: None,
+                pool: Some(pool),
+                generation,
+                ready: None,
+                restarts: None,
+                started_at: None,
+                rotations: None,
             });
         }
     }

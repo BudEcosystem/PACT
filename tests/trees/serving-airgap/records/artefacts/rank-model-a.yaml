@@ -1,0 +1,5 @@
+# The judge the edge desk's suite is graded by, as the site imports it: the
+# artefact of the judge model's own name. Illustrative.
+description: The judge model rank-model-a, one file.
+artefact: judge-model
+digest: "sha256:383046d470fe7abf4018f222141043c267fc38058c1cc169cbc6c634126ccce3"

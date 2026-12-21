@@ -1,0 +1,39 @@
+# A chat pool that keeps each session on one member and finds its cache again
+# by the session's own prefix, so the cache has to outlast the p95 gap between
+# a session's turns (docs/101 §5.1). `expects:` is what `pact demand` derived
+# from `refund-desk-run.json` beside this tree, with the host's arrivals.
+# Every figure is illustrative.
+description: chat-model-a on one pool, keeping each session's conversation for its next turn.
+cluster: site-a
+uses:
+  - {package: aggregated, version: 1, digest: "sha256:f3868d6497414f69da50b803da28dc85445b4d28aff4d9052d6b8a61a2a363c7", roles: {together: together}}
+pools:
+  together:
+    engine: token-engine-a
+    models: [chat-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+keeps:
+  sessions:
+    kind: kv
+    tiers:
+      device: {medium: device, scope: unit}
+      host: {medium: host, scope: node, holds: 256 GiB, reads-at: 25 GB/s, writes-at: 12 GB/s}
+    forgets: {by: lease, after: 60s}
+    found-by: session-prefix
+    kept-apart-by: tenant
+    home: together
+route:
+  sticks-by: session
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    together: {at-least: 1, at-most: 4, follows: queue-depth}
+expects:
+  arrivals: {per-second: 2, pattern: poisson}
+  requests:
+    - share: 1
+      in: {text-tokens: {at-least: 4120, typical: 6804, p95: 11732, at-most: 13146}}
+      out: {text-tokens: {at-least: 150, typical: 270, p95: 420, at-most: 420}}
+      reuse: {shared-prefix-tokens: {at-least: 3380, typical: 3380, p95: 3380, at-most: 3380}}
+  turns: {per-session: "4-12", gap: 45s}

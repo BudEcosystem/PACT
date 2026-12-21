@@ -1,0 +1,44 @@
+# chat-model-f on one pool (fx-together@1), and a scorer the route chooses
+# members by, answered by an operator pool of the same engine running a
+# `score` work. Every figure is illustrative.
+description: chat-model-f on one pool, members chosen by a served scorer.
+cluster: site-f
+uses:
+  - {package: fx-together, version: 1, digest: "sha256:ae45e6a6fcbb784f64d6f9dcb240fbd71fc840271b079a0eddb74fb1bcccdb22", roles: {together: fx-pool-together}}
+work:
+  score: {kind: score, counted-in: items, hands-on-every: request}
+pools:
+  fx-pool-together:
+    engine: fx-engine
+    models: [chat-model-f]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+    settings:
+      batch.max-running: "64"
+      context.window: "32768"
+    speaks: {tool-calls: json-calls}
+  fx-pool-scorers:
+    engine: fx-engine
+    can-run: [score]
+    runs: [score]
+    models: [judge-model-f]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+route:
+  chooses-by:
+    - {scorer: fx-scorer, by-pool: fx-pool-scorers}
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    fx-pool-together: {at-least: 1, at-most: 4, follows: queue-depth}
+    fx-pool-scorers: {at-least: 1, at-most: 2, follows: queue-depth}
+promises:
+  first-reply-within: 1s
+  per-word-under: 50ms
+  statistic: p95
+expects:
+  arrivals: {per-second: 5, pattern: poisson}
+  requests:
+    - share: 1
+      in: {text-tokens: {typical: 600, at-most: 4000}}
+      out: {text-tokens: {typical: 200, at-most: 1000}}

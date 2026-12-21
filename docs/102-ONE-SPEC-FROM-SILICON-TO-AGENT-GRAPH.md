@@ -2230,6 +2230,31 @@ first.
 > drivers, the walltime rotation and `pact bundle` stay in 3b. Ray Serve and
 > managed endpoints are not built.
 
+> **Status, 2026-12-21: phases 3, 3b and 4 are built as pure functions and
+> data** (§17.12), in the crate `pact-control`, with the owner's scope: what
+> PACT owns, never a process. *Phase 3*: the stage contract and protocol maps
+> resolved at compile time; the walker's planning function over the route and
+> dispatch kernels (`pact walk`), with zero walker diff across NIXL pull,
+> NIXL push, Mooncake and SGLang's bootstrap connector, each read from the
+> upstream code and cited; the engine agent's verb kernel, `confirm`, the
+> start-up ladder and adapters as functions; published rows and the
+> resolver's binding (`pact publish`); the fresh-names fixture (test 1). Not
+> built: C7's in-engine halves and sidecars, rendering the remote-scorer
+> plugin, the Kubernetes driver as a process, C10 calibration, and serving on
+> two targets *with measured rows* — no figure here was measured. *Phase 3b*:
+> walltime rotation, launch variables, the endpoints file and service-manager
+> supervision on the batch scheduler and bare metal; the edge profile;
+> `pact bundle`; fixtures `tests/trees/serving-batch` and
+> `tests/trees/serving-airgap`. *Phase 4*: the observed diff, drift and
+> fencing as admission (`pact observe`); the planner — surge, interleaved,
+> or refused — with the global DAG, holds, supersede and `restores:`
+> (`pact plan-change`); C9's count and tuner lanes and rule 5; the eval gate
+> with verdict keys; fixtures `tests/trees/serving-live` (aggregated →
+> disaggregated on a full site) and `tests/trees/serving-gate` (an fp8 swap
+> held by the dark gate, planned with no render target, §17.12). The fence
+> object and webhook are data the planner writes on every op, not a running
+> admission controller.
+
 | Phase | What lands | Fixture |
 |---|---|---|
 | **0 — the ground** | doc 97's admission test on the six facets (R1); serving rows in `spec/kernel.yaml`; the doc 101 amendment for three groups; the cadence type; `bound-at` as single source; the record shape with folders, exposure levels and the capability key; **the re-score of the 73 serving rows on four columns per target, and a hold-out set** (R14, R15) | the shipped catalogue still loads; `may-change-live` imports with a reported drop; the re-score is published |
@@ -2263,6 +2288,17 @@ first.
 > `every_field_has_a_reader_an_unrendered_entry_or_a_refusal_on_every_target`.
 > Test 1 (`fresh_names_need_no_binary_change`) is not built: it ends in
 > serving, which is phase 3. §17.11 lists the rest.
+
+> **Amended, 2026-12-21: phases 3, 3b and 4.** Tests 1, 6, 12 (its run-time
+> half, `a_live_write_to_runs_is_refused::a_verb_that_writes_runs_while_serving_is_refused`),
+> 14–18, 20, 21, 23–28, 30, 33, 34 and 42 are built under the names in the
+> table. Test 1 ends in `pact walk` and `pact publish` rather than in a
+> running server. Test 6 is two files, the conformance and
+> `the_walker_parses_no_hand_off_field`. Test 11's run-time half is
+> `a_tuned_range_may_not_cross_an_answer_class_at_run_time`, and test 29's is
+> `one_writer_per_count_at_run_time`. Test 2 keeps its phase-2 name and reads
+> the control plane too. Tests 35–41 belong to phases 5 and 6. §17.12 lists
+> the scenario tests of §10.
 
 | # | Test | Mutation that must kill it |
 |---|---|---|
@@ -2323,9 +2359,17 @@ of §6.3 with modes, phases, co-writers, `unrendered-allowed` and
 `absent-means`, and renderers for Dynamo, AIBrix, LWS, KServe, the inference
 gateway, Slurm and bare metal, through `pact compile`, `pact render` and
 `pact check --lock`. A renderer writes objects and ops and never applies
-them. Everything else in this document is still design: the optimiser IR, the
-walker, the engine agent, the controller, the drivers, live change and
-`pact bundle`.
+them.
+
+**Built: phases 3, 3b and 4** (2026-12-21), recorded in §17.12, as pure
+functions and data in `pact-control`: the walker's plan, the engine agent's
+verbs, published figures and binding, walltime rotation and `pact bundle`,
+the observed diff, drift, fencing and the fault lane, the planner, the
+control laws and the eval gate, through `pact walk`, `pact publish`,
+`pact bundle`, `pact observe` and `pact plan-change`. Each returns ops,
+plans and refusals; nothing is applied. Everything else in this document is
+still design: the optimiser IR and rewrites, every component as a running
+process, C7's sidecars, and calibration.
 
 **Ships today, and is used here unchanged:** the `catalog`, `model`,
 `served-by`, `provenance` and `figure` groups; `spec/kernel.yaml` and its
@@ -2358,8 +2402,9 @@ placement, the revision lock, `restores:`, fencing and the writer table; the
 renderings onto Dynamo and AIBrix; `pact bundle`.
 
 **A reader must not believe** that PACT can serve an architecture package
-today (since phases 0 and 1 it can describe and check one, and since phase 2
-render one into a target's objects, which nothing yet applies); that any figure in a YAML block was measured;
+today (since phases 0 and 1 it can describe and check one, since phase 2
+render one into a target's objects, and since phases 3–4 plan how it is
+walked, published and changed live — none of which anything yet applies); that any figure in a YAML block was measured;
 that the survey's counts (114 rows, 73 serving rows, 55 config-only at the
 engine) were scored independently — they were not, and phase 0 re-scores
 them; that the no-code line holds for every future architecture — it holds
@@ -3226,3 +3271,401 @@ optimiser IR or to the phase that applies and observes (§14):
   that table, not lifted themselves, and there is no lower(lift(ir)) half
   (§15 test 35, narrowed).
 
+
+### 17.12 Amendments recorded while building phases 3, 3b and 4
+
+*Added 2026-12-21, while phases 3, 3b and 4 were built. Like the sections
+before it, this one records where the build departed from the design above,
+what it decided that the design left open, and what it could not do. Where it
+and an earlier section disagree, this one is the later decision.*
+
+**Scope, as the owner decided it.** What PACT owns, as pure functions and
+data. The walker, the engine agent, the controller, the reconciler, the
+gateway's admission, the drivers and the observer are each built as a
+*planning function* over the resolved deployment and an observed state: it
+returns ops, plans, decisions and refusals, and nothing applies them, calls a
+cluster or touches the network. The optimiser IR of §7 (L0, L1, L5, L6, choice
+nodes, costs, rewrites) is not built; live change diffs and plans over the
+resolved deployment of §17.11 and its observed slice. Operator pools count as
+configuration (Q1 closed).
+
+**Where it lives.** A new crate, `pact-control`, above `pact-loader` and
+`pact-render`, with one module per component: `demand`, `walker`, `agent`,
+`figures`, `substrate`, `bundle`, `observed`, `change` (the diff, drift,
+fencing, the fault lane and the planner), `laws` and `gate`. Each module's
+`mod.rs` holds the types and signatures every other module calls; each
+signature delegates to the body in a submodule of the same module, and no
+module reaches another's submodules. Checker rules the new components need
+are in `pact-loader` (`serving/{demand,protocols,verbs,ladder,adapters,exposure,profiles,revision,writers,decisions,bindings,answers}.rs`),
+so `pact check` holds them without the control plane. The new commands —
+`pact demand`, `pact walk`, `pact publish`, `pact bundle`, `pact observe`,
+`pact plan-change` — print, and write files only where they are told to
+(`--into`, `--to`). Three runtime-state formats are PACT JSON read strictly
+(unknown keys refused), not schema groups: the per-step trace, the observed
+state (documented in `crates/pact-control/src/observed.rs`) and an engine's
+`describe` output. The guard `no_checker_branches_on_an_engine_name` reads
+the whole new crate and `spec/serving-{change,gate}.yaml`; a render target's
+name is refused anywhere in it.
+
+**Two new tables.** `spec/serving-change.yaml` — change classes by path or
+bind time, what is topology, which inputs are platform, what is never
+diffed, drift families, the writer table and fencing (priority, leases,
+generation, on-lease-expiry, time sync); first matching row wins, topology
+before classes. `spec/serving-gate.yaml` — ten facts of a change and the gate
+each needs (`full`, `smoke`, `none`, `key`; dark or not), and
+`minimum-cases: 1` (Q5's default). Both are lock inputs.
+
+**The schema, as the foundation wrote it.** Thirty-four groups were added
+(`revision`, `hold-condition`, `session-policy`, `traffic-split`,
+`prediction`, `caller-class` and its rates and retries, `start-rung`,
+`boot-failure`, `adapters`, `restart-budget`, `kept-warm`, `settle`,
+`step-limit`, `alternative`, `reuse`, `request-edit`, `value-source`,
+`copy-rule`, `member-fact`, `failure-call`, `verb-token`, `call-shape`,
+`remote-scorer`, `stream-rate`, `cache-skip`, `binding`, `bound-agent`,
+`suite-fact`, `verdict` and its key and result). Departures from the plan:
+the lock's `needs.schema` is the spec version string `pact.dev/v1`;
+`route.pairs-within`, `replicas.when-bounds-conflict` and
+`replica-bounds.on-signal-loss` / `when-it-runs-out` are best-effort, not
+`never`, because no renderer marks them carried yet (a `never` field no
+target writes refuses every render) — they become `never` when the
+renderers mark them carried by the walker and the controller;
+`round.counted-in` is text held to the quantity list by the checker (a YAML
+alias cannot precede its anchor); a plugin's `verbs:` are `verb-token`s as an
+engine's are; `stage-contract:` rows carry `in: request | response`;
+`Demand.totals` names no family; `pact compile` does not print the lock's
+`needs` (the lock does). Integration then changed three: `binding.judges`
+names `[models, pact:models]`, so a suite graded by a model `pact` ships can
+be recorded; `measurement.served-window` is the context window as served, in
+tokens (§5.2 of doc 101), not seconds; and an observed unit gains
+`started-at` and `rotations` (below).
+
+**The closed kernels, counted.** `spec/kernel.yaml` `kernels:` holds
+sixteen kernels, each one list shared with exactly one other place (a schema
+field's choices or field names, a spec table, or a Rust constant), and
+`every_closed_kernel_is_one_list_and_counted` holds the two equal (§15 test
+42, extended). A word is a *member* when a fixture writes it, *proposed* when
+it is design no fixture writes yet (in the list, checkable, not counted), or
+*considered* (in no list). `kernel-growth.added` is **5** — the five phase-1
+verbs (`rebalance-pools`, `replace`, `resize-batch`, `resize-unit`,
+`scale`), admitted and counted (Q1 of the plan: packages are immutable) —
+and phases 3–4 added none: every connector read fit the existing dispatch
+members (NIXL push is `concurrent-rendezvous`). Words moved from proposed to
+members because a fixture now writes them, each `since: design`: value
+sources `literal`, `minted`, `member`, `from-response`; minted `uuid`, `u63`;
+producer failure `fail-consumer`, `abort-consumer`; verbs `describe`,
+`resume`, `weights.update`, `memory.release`, `memory.resume`,
+`adapters.load`, `adapters.unload`; call shapes `file-replace-then-reload`,
+`signal`; statistics `share`, `percentile`. The reconciler's plan ops and
+change classes stay proposed: no author writes them, a plan prints them, and
+the rule is about what a fixture writes. Found and not taken (candidates for
+a fixture that needs them): a value that is the chosen member's own address
+or a port it was configured with, a request header, removing a field, and a
+minted value with a fixed prefix — all four used by the proxies of the
+connectors read, and marked `unverified:` in the fixture's entries.
+
+**Demand (doc 101 §5.1; phase 2 of doc 101).** `pact demand` derives one
+demand per agent and the model it binds (`unpinned` when PACT picks by
+`needs:`; a `model-for-checking:` gives a second demand whose measured lines
+are unknown). Every spread figure is a value the trace holds — the lower
+median as typical, the nearest-rank p95 — and reuse is unknown unless every
+step says `prefix-tokens`. `turns.gap` is the p95 gap (Q3); the mean is
+printed and never compared (doc 101 test 13). A round's load is keyed
+`<work>.<quantity>` and counted only against a deployment. `--into` writes
+`deployments/<d>/expects.yaml`, keeping the host's `arrivals:` (Q2), and
+refuses a deployment that writes its own `expects:`. The served window is the
+row's `capabilities.context-window` until an engine declares a neutral
+setting for it. `pact check` warns of a sticky route's session cache that
+forgets before the p95 gap (`serving/a-cache-that-forgets-before-the-next-turn`).
+Not derived: `knowledge:` as an embedding work kind; request shapes split by
+case (one shape, share 1).
+
+**The stage contract, the dispatch kernel and the walker (§6.6, §6.8).**
+Each cut edge's hand-off is resolved at compile time to the producer end's
+`hand-off-protocol` entry — the engine record's or an installed plugin's,
+under the capability key — and copied into `edges[].protocol` as its six
+moves only, keys sorted; the stage contract wins where both ends take it.
+Integration made the checker and the capability key read plugins' entries
+too, so a deployment on a plugin-provided connector need not write
+`protocol:` (pd-split@2's own comment). `walker::plan` turns the moves into
+field sets sorted by pointer and never reads a pointer's meaning
+(`the_walker_parses_no_hand_off_field`). Under `pairs-within: fingerprint`
+an engine-state hop whose fingerprints are unequal *or unknown* is refused
+(fail closed); billing counts route steps; a chooser's scorer is answered
+by the gateway, by the walker, or remotely by an operator pool. Integration
+made the checker count a work run only by a chooser's `by-pool` pools as
+reached by that chooser (its answer goes to the chooser), so an operator
+pool needs no route step of its own. The resolved deployment still names a
+scorer's record but not its `rendered-as`, `remote` or `by-pool`, so
+`walker::plan(rd)` alone plans every scorer as the walker's; `pact walk`
+reads the records (`plan_with`). Walk-time rules beyond the plan's:
+`serving/a-scorer-no-pool-answers`, `serving/a-recompute-the-receiver-cannot-run`.
+
+**The engine agent's verbs, the start-up ladder and adapters (§6.4; doc 101
+§4.11f, g).** The verb kernel is read by the checker from
+`spec/kernel.yaml` and held equal to `pact_control::agent::VERBS`. A change
+target's token must say `needs-first`, `if-pre-empted`, `on-lease-expiry` and
+every field its call shape needs. `confirm` holds an engine's `describe`
+output to the pool's engine, build, platform and tokens; the verbs a change
+names are held by `confirm_in`, because a pool carries no changes. A verb
+with no call is `unsupported`, and the planner replaces the unit. A
+pre-empted `poison-unit` call leaves the unit unroutable, replaced at its own
+revision; unknown words fail closed. Each rung of `if-it-will-not-start:` is
+an RFC 7386 patch, and the whole deployment is checked with it applied; a
+precision change in a rung is a note held by the eval gate, not an error;
+the stock rung removes every pool's settings and is tried last whatever
+failed. Adapters' slots and rank are neutral settings (Q5); an adapter row's
+`served-by` names the deployment that loads it as an adapter. Nothing
+checks an adapter's rank (no row records one).
+
+**Figures come up (doc 101 §5.2, §4.11c, j, l, m).** Prefix reuse is read
+off the deployment in one place (`exposure::prefix_reuse`), which the check
+and the publisher share; `found-by: prefix` counts as found by the request's
+start. A measurement's `guaranteed` reuse is held to the build;
+`opportunistic` is what a run saw and is not. `pact publish` prints the row
+patch and the cost to serve — it writes nothing into a tree; a measurement
+with no harness or sample size publishes nothing; no figure is extrapolated
+past the longest input measured; a planner's `predicted:` is never read;
+`tool-calling: parallel` is never published. `figures::bind` rebuilds a run
+from the demand's spreads (a demand carries no single trace), prints both
+bounds, decides on the optimistic one only when the row's deployment
+guarantees reuse, makes a promise implied by `feel:` provisional rather than
+refusing on it, and names the first other measured row that would bind. It
+checks `per-word-under`, `first-reply-within` and `finishes-within` only,
+and does not compare a measurement's statistic with the promise's. §15 test
+1 is built: the fresh-names catalogue, every renamable name minted at test
+time, checks, compiles, renders on two targets per deployment, walks and
+publishes to output equal to the original's under the renaming.
+
+**Beyond Kubernetes (§6.7; phase 3b).** A job on a substrate whose record
+states `max-walltime` is rotated at `started-at + max-walltime −
+rotate-before`, at its own revision and stored fingerprint, through reserve
+→ rotate → verify → shift-split (the endpoints file) → retire, the old and new
+serving together for `rotate-before`; no capacity for the overlap is the
+on-stall trigger, carried as a reserve-op check. The job's start is a fact
+the substrate reports: integration added `started-at` and `rotations` to the
+observed unit, so `substrate::rotate` reads them from an observed-state file.
+The replacement job is the same render, renamed `-r<n>` and unpinned. The
+job script still writes the scheduler's own `walltime` beside the neutral
+`max-walltime`, held equal by a test (one source needs the schema crate in
+the render crate). Every launch variable of the kernel is supplied or
+refused by name on both text targets. Bare metal's supervision is a restart
+budget (the pool's, or the record's defaults written out), the container
+runner's health check on the engine's `alive` probe, and one failure domain
+per unit. The edge profile refuses what it does not run
+(`serving/a-feature-this-profile-lacks`), and an engine, plugin or image
+that may fetch at start on a site with no way out
+(`serving/fetches-at-start-unknown-offline`); approximate work there needs a
+local gate whose judges are bundled. `pact bundle` builds a manifest from the
+lock, verifies a bundle by digest on read, fetches nothing, and reads only
+`artefacts/sha256-<hex>` files its manifest names; the mirror check refuses
+collecting what a revision may still run. Signatures are not checked (no
+format exists).
+
+**Observed state, the diff, drift, fencing and the fault lane (§8.1, §8.6,
+§8.7).** The diff reads each path's running value from what the target
+reports, else from the stored compile output of the revision the pool's units
+run (the revision most replicas run), never from the previous revision's
+intent; a role change is T and U, never R; derived edges are compared by
+strength. A platform change (P) needs each running revision's lock inputs,
+which an observed state may carry; without them the diff says nothing of P.
+Kept state *moves* only when the running end lists `kv.export`, the target
+end `kv.import`, and both fingerprints are fully known and equal; otherwise
+it is replayed, which is exact; a move in a codec its engine marks lossy is
+lossy. A stale observation plans nothing. Drift is an event; `adopt-as-proposal`
+prints a patch and never applies it. Admission holds a live write to the
+topology rule, the fence generation, the writer table, time sync for leased
+ops and kv fingerprints; leases are taken all or nothing in unit-id order;
+on lease expiry a drained unit resumes and nothing else moves. The fault lane
+replaces a unit from its own stored revision; another device class is
+refused as a revision; a pre-emption notice drains within it. Every
+Kubernetes target's `observe` reads `pact/pool`, `pact/generation` and
+`pact/drained` from the labels it wrote, and ready replicas where the
+upstream status field was read; integration made the inference gateway write
+`pact/generation` on every object it labels. `lock::unmet` refuses a
+revision whose `needs:` the control plane does not meet. Not covered: hung
+detection (the fault lane is given the unit), per-verb lease-expiry words
+beyond `drained-units: resume`, time sync from the site profile.
+
+**The planner (§8.2–§8.5).** Capacity decides the kind: a surge when the
+devices the target needs beyond what is running fit the observed free
+devices, else interleaved with the largest `k` keeping every invariant at
+every step in a pure simulator, else refused naming the invariant and the
+free devices. `capacity-at-least` counts units; measured capacity at
+`planned-for` is not computed. A dark gate goes before any shift; no shift
+precedes the verify of every object a build before it applied, on any target;
+holds never pass an unknown value and stall past `finish-within`; retirement
+waits for pinned sessions. Supersede and resume plan from observed state
+only. A rollback pre-empts, keeps the restored revision's running units,
+re-applies its stored render, and is gate-exempt only while the restored
+revision's verdict key still matches. Not built: counts sized by the count
+lane during a ramp (shifts say `counts-sized-by-share`), migrations (class
+S), the package's `must-hold` atoms as plan invariants, and rotation and
+fault ops inside one plan.
+
+**Control laws (C9) and rule 5.** The four laws clamp every value to the
+revision's bounds; the count lane decides all pools together through the
+checker's own replica solver, gives bounds way in the written
+`when-bounds-conflict` order with the critical-path floor kept, and proposes
+a unit replacement where a law asks past `at-most`; the tuner lane never
+crosses an answer class, read by the checker's own class function. What a
+pool's inputs do not say — the line a signal is held to, the critical-path
+pool, devices, money, idle time — is a separate input the controller fills
+(the observed-state format carries none of money or idle time). Rule 5
+(`serving/two-writers-for-one-field`) refuses a change writing a count its
+pool `follows:` a signal for, a change writing a `tuned` value other than
+the one its `by:` names, and two changes writing one path; the phase-1 trees
+`serving-records` (chat-split) and `serving-split` had that conflict and now
+have one writer. At run time a target's own controller observed writing a
+count stops the count lane (`serving/two-writers-at-run-time`). A
+`spends-at-most` with no `when-it-runs-out` holds at its floor, as the schema
+reads the absence, rather than being refused (doc 101 §4.11i says refused).
+`admits.sheds-when` fails open on an unknown value; its schema type names no
+measured value (an owner's question, below). Replica bounds above 2^53 are
+held exactly. `on-schedule` is not built.
+
+**The eval gate (C11; doc 101 §7.1).** A change's facts are taken from the
+stored and target compile outputs and the diff; the gate each needs is read
+from `spec/serving-gate.yaml`, the heaviest winning. The bound set is direct
+and through callers' fallbacks. A verdict key is
+`<deployment digest>@<lock digest>` (the computed lock's when unlocked),
+with the bound set, suites and judges; it goes stale naming the part that
+moved; a smoke verdict does not satisfy a full need, nor a lit one a dark
+need. Nobody bound means no gate, with the facts kept as reasons. A
+workspace with no suite, or fewer cases than its site asks, cannot vouch. A
+change that would upgrade its own judge is refused. Reports are scoped: a
+held workspace's owner sees its failed cases, everyone else that it is held.
+A fallback no verdict covers is a hold reason, not a refusal. An answer
+cache found by similar meaning makes the works it answers approximate. The
+gate's acceptance tests are library-level: no render target carries a pool's
+non-checkpoint number format, so the fixture's fp8 revision is planned with
+no render target (an owner's question, below).
+
+**§15, the names.** Tests 6, 12 (run-time half), 14–18, 20, 21, 23–28, 30,
+33, 34 and 42 (extended) are built under their own names; test 1 is
+`fresh_names_need_no_binary_change`; test 2 is still
+`no_checker_branches_on_an_engine_name`, now reading the control plane too;
+test 11's run-time half is `a_tuned_range_may_not_cross_an_answer_class_at_run_time`;
+test 29's run-time half is `one_writer_per_count_at_run_time`; test 22
+remains the static rule of phase 1. §10's scenarios each have a test named
+for what PACT decides (`a_fault_replacement_keeps_revision_and_fingerprint`,
+`a_preemption_notice_drains_within_it`, `leases_are_taken_in_one_global_order`,
+`lease_based_ops_need_time_sync`, `follow_ratio_moves_counts_within_bounds`,
+`infeasible_bounds_keep_the_critical_path_floor`,
+`a_shift_waits_for_every_target_it_routes_to`,
+`gateway_replicas_that_disagree_hold_the_shift`,
+`retirement_waits_for_pinned_sessions_then_applies_the_policy`,
+`a_plan_resumes_from_observed_state`, `a_numerics_change_runs_the_smoke_subset`,
+`a_gate_report_is_scoped_to_its_workspace`, `a_new_binding_needs_its_own_key`).
+
+**Fixes after the phases 3–4 review.** What the review found the planner,
+the gate, the bundle and the readers did that §8 does not, and what they do
+now:
+
+- *Plans are held to what is observed and applied.* Units an earlier (or a
+  superseded) plan drained are taken over by the next rebuild before more is
+  drained, so a plan resumed or superseded after a drain converges. Every
+  instance is costed by its own revision's shape, not the target's. A
+  build's `disturbs` folds in every instance of another revision the render
+  says its objects restart (`Op.disturbs`, widened by `rollout-coupling`);
+  the simulator removes them and counts their pool as serving whatever is
+  routed to it from then on. Each build, rebuild and verify op says, under
+  `replicas`, how many target instances of each pool exist once it is
+  applied: a build applies its objects at that count, not the render's
+  floor (a reduced dark unit is one of each), and a verify waits for that
+  many ready at the plan's generation. A drain advances once as many
+  replicas as it names are drained. With nothing running and too few
+  devices, or any plan that ends below a floor, the plan is refused.
+- *The ramp.* An interleaved plan shifts along `revision.ramp`, each step no
+  further than the capacity built so far carries; before a gate that is not
+  dark only the canary step runs.
+- *Fencing (rules 5, 12).* Every leased op (reserve, build, rebuild, drain,
+  retire, verb) takes its leases against the observed state: a plan is
+  refused where time sync is not known (`serving/a-lease-without-time-sync`)
+  and held at the first op whose lease another holder has.
+- *Stale observations.* An in-flight plan now says which of its ops built
+  units (`in-flight.builds`, from its stored plan); a build done and not
+  seen, or done ops with no `builds:`, refuse planning
+  (`serving/a-stale-observation`).
+- *Measurement on the canary.* A metric sample names the revision it was
+  measured on (`metrics[].revision`); verify's routed request and hand-off,
+  and every `holds-if` condition, read only samples of the revision the op
+  acts at, over exactly the window the condition names; a sample of no
+  revision never passes.
+- *Verbs and the gate.* An adapter's weights (`adapters.loaded.<a>.model`)
+  are part of what a pool loads: changing them is `models-change`. Under a
+  dark gate no verb is called in place (the pool is a unit replacement,
+  flagged `verb-under-a-dark-gate:<pool>`); under another gate the verb goes
+  after it; `serving/a-verb-before-its-gate` refuses any other order.
+- *Topology.* `spec/serving-gate.yaml` has a `topology-changes` row (smoke,
+  dark): class T is "smoke always", as §8.1 says, whatever the class. A pool
+  only the target has is topology: its `models` and `precision` are not a
+  models or precision change (aggregated to disaggregated with one model is
+  smoke, dark, as §8.3 writes).
+- *Splits by workspace.* No op routes by caller identity, so a revision
+  whose `splits-traffic` (by workspace) keeps a workspace on the previous
+  revision is refused by the planner
+  (`serving/a-split-the-planner-cannot-carry`) rather than planned as if
+  every caller moved; the gate still names the split and leaves the
+  workspace's suite out of the key.
+- *Rollback.* A rollback must compile to the restored revision's stored
+  output but for `revision.*`; one that adds a fallback or changes anything
+  else is refused (`serving/a-restore-that-is-not-the-stored-revision`), so
+  it is never gate-exempt by the restored revision's key. Drained units of
+  the restored revision are taken over or retired, never left drained.
+- *The judge.* A judge is inside the change when a deployment serving it
+  may fall back to a model the change serves (`gate::bound::moved_by`).
+- *One bound set.* The bound set is read in `pact-loader`
+  (`bindings::bound`): the gate, the air-gap bundle's eval sets and judges,
+  the edge profile's judge check and the lock all read it. An air-gapped
+  revision's lock (`egress: none`) pins the bindings bound to it, their
+  judges and the signature roots, so one lock digest gives one bundle and an
+  error in a binding it reads refuses the bundle. `pact bundle --verify`
+  refuses a manifest that cannot be a whole bundle (no deployment, a lock
+  that is no digest, no artefact, no image or weights), and `--against
+  <deployment>` rebuilds the manifest from the lock and requires every
+  artefact of it.
+- *Hand-off entries.* Two ends of a hand-off on two engines that list the
+  entry carrying it unlike (another `dispatch`, other moves) are refused at
+  check (`serving/a-protocol-entry-that-does-not-read`, naming both records).
+- *Readers.* A trace whose prefix is longer than its prompt, a step that
+  ends before it starts, a step number twice, a case run twice, audio below
+  zero, or counts (or totals) above 2^53 is refused; `pact publish` refuses
+  a measurement the checker refuses, and a blank `harness:` names none.
+
+Recorded as not built after that review: reserving the devices an
+interleaved plan drains for the rebuild that follows (its `reserve` holds
+only what is free at the start); `keeps-previous-for` defaulted from the
+gate's detection horizon (the mirror and `retire` read only a written
+value); a unit that exhausts its restart budget during a rollout as a
+`holds-if` hit; refusing U or T ops on an `egress: none` site whose bundle
+lacks an artefact (`pact bundle` refuses it; `pact plan-change` does not
+read the bundle); `capacity-at-least` from observed load (it is the smaller
+floor sum); `served-first` derived from an agent's `feel:`, and the caller
+policy fields `blocks`, `mirrors-to` and `meters`; a measurement's
+`statistic` carried into what it publishes and binds; and a deployment that
+scales to zero priced at a measured throughput.
+
+**Not built in phases 3, 3b and 4.** Anything that runs: no walker, engine
+agent, controller, reconciler, gateway, driver or observer process — each is
+a planning function. C7's in-engine halves and sidecars; C10 calibration
+beyond publishing measurements; rendering the remote-scorer plugin into a
+gateway's own configuration (the walker's plan carries it); the sidecar mode
+of any renderer; Ray Serve; managed endpoints (`unpinned` is computed and
+nothing derives it); the optimiser IR and `pact plan` (phase 5); the Python
+port of any of it. Phase 3's fixture of doc 101 — "one deployment measured
+on real hardware" — is not met: every measurement in this repository is
+illustrative. §10's rows that are not PACT's in these phases: the optimiser
+on a stale base, managed-endpoint drift, region failover at run time (the
+static rule exists), and a record edit proposing a revision N+1 (phase 2
+holds running revisions; proposals are C12's).
+
+**Questions left to the owner.** (1) No renderer carries a pool's
+non-checkpoint `precision.weights` (every target refuses it), so an fp8
+revision is checked and gated but cannot be rendered: either an engine record
+spells the weights' format as a setting a renderer writes, or doc 101 §11's
+phase-4 fixture is read as planned with no render target, as built.
+(2) `admits.sheds-when` is one `hold-condition` with no name for what it
+measures; a `map of group:hold-condition` keyed by the measured value, as
+`revision.holds-if` is, would let the gateway's admission read it without
+its caller naming it. (3) The four best-effort fields above become `never`
+once the renderers mark them carried.

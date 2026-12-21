@@ -1,0 +1,5 @@
+# What site F runs: the pieces of pact beside the engines, and the exposure
+# of capability it refuses. Illustrative.
+description: Site F's profile, the pieces of pact it runs and the exposure of capability it refuses.
+refuses-exposure: [dev-flag, internal-hook]
+runs: [walker, engine-agent, controller, gateway, observer]

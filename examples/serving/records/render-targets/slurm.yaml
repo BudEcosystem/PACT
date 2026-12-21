@@ -20,6 +20,8 @@ modes:
       - "a job ends at its walltime; replacing it before then is the reconciler's (docs/102 §6.7, rotate before walltime)"
 limits:
   walltime: {value: "7-00:00:00", says: "the longest a job runs before the scheduler stops it; a unit is replaced before then", read-from: "unverified: sbatch's manual, --time; no clone holds it"}
+  max-walltime: {value: "7d", says: "walltime in pact's own words, for the reconciler to schedule a rotation by (docs/102 §6.7, a substrate's max-walltime); the same length as walltime, which is how the scheduler spells it", read-from: "unverified: sbatch's manual, --time in days-hours:minutes:seconds; no clone holds it"}
+  rotate-before: {value: "1h", says: "how long before a job's walltime its replacement starts, the old and new jobs serving together until the old one is retired (docs/102 §6.7, rotate before walltime)", read-from: "unverified: sbatch's manual, --time and --signal, a job is stopped at its walltime; a margin this site chooses; no clone holds it"}
 slots:
   interpreter:
     - {path: "#!/bin/bash", read-from: "unverified: sbatch's manual, a batch script begins with an interpreter line; no clone holds it"}
@@ -68,6 +70,7 @@ slots:
 supplies:
   rank: {as: "$SLURM_PROCID", read-from: "read from tensorrt-llm tensorrt_llm/llmapi/trtllm-llmapi-launch:9"}
   node-rank: {as: "$SLURM_PROCID", read-from: "read from tensorrt-llm tensorrt_llm/llmapi/trtllm-llmapi-launch:9"}
+  local-rank: {as: "0", read-from: "unverified: sbatch's manual, --ntasks-per-node=1 as this record writes it, so every process is the only one of its job on its machine; no clone holds it"}
   leader-address: {as: "$PACT_LEADER_ADDRESS", read-from: "unverified: defined by this record's define-leader-address line; no clone holds it"}
   leader-port: {as: "29500", read-from: "unverified: a port this site keeps free on every machine of a job for a member's first machine to listen on; the scheduler gives none, and no clone holds it"}
 spellings:

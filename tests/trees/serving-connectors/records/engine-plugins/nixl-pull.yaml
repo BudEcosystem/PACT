@@ -1,0 +1,33 @@
+# The cache handed over the way vLLM's NIXL connector does it in pull mode:
+# the producer is asked for one token and answers with where its cache lies;
+# that answer is copied into the consumer's request, which then reads the
+# cache. Read from the clone of vLLM; every line is cited.
+description: A plugin that hands the cache over as the NIXL connector does in pull mode.
+build: {version: "1.0"}
+versions:
+  - {engine: pd-engine, range: ">=1.0"}
+tokens:
+  hand-off-protocol:
+    kv/nixl-pull:
+      dispatch: sequential-forward
+      source: >-
+        read from vllm examples/disaggregated/disaggregated_serving/disagg_proxy_multiturn.py:200-225
+        (the producer's request: stream false, max_tokens 1, sent and answered first),
+        :420-428 (its kv_transfer_params ask for a remote decode),
+        :447-451 (the producer's kv_transfer_params copied into the consumer's request);
+        read from vllm tests/v1/kv_connector/unit/test_nixl_connector.py:426-440
+        (a request with do_remote_decode and max_tokens 1 finishes and returns kv_transfer_params).
+        unverified: line 450 also overwrites remote_host with the producer's own address; the copy
+        keeps the host the producer answered with; and the producer's request also has
+        max_completion_tokens, min_tokens and stream_options taken out (:215-217), which no move of
+        the dispatch kernel does.
+      producer-request:
+        set:
+          /stream: {literal: false}
+          /max_tokens: {literal: 1}
+          /kv_transfer_params/do_remote_decode: {literal: true}
+          /kv_transfer_params/do_remote_prefill: {literal: false}
+      copy: {from-response: /kv_transfer_params, to-request: /kv_transfer_params}
+      # The producer's request failing raises (:224), so the consumer's is
+      # never sent: the consumer's request fails.
+      on-producer-failure: {then: fail-consumer}

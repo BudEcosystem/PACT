@@ -35,7 +35,17 @@
 //! | each store | `records/stores/<s>` | `keeps.<k>.tiers.<t>.store` |
 //! | each transport | `records/transports/<t>` | `hand-offs.<h>.over` |
 //! | every render-target and substrate record | `records/render-targets/<t>`, `records/substrates/<s>` | what a render reads |
-//! | the specification compiled into `pact` | `spec/schema.yaml`, `spec/serving-fit.yaml`, `spec/hardware-fit.yaml` | what the checks and the fit read |
+//! | on a site whose profile says `egress: none` | `records/artefacts/<root>` of each `signature-roots:` entry, `bindings/<b>` of every workspace bound to the deployment (directly or through a fallback) and `records/artefacts/<judge>` of each of its judges | what its air-gap bundle holds |
+//! | the specification compiled into `pact` | `spec/schema.yaml`, `spec/serving-fit.yaml`, `spec/hardware-fit.yaml`, `spec/serving-change.yaml`, `spec/serving-gate.yaml` | what the checks, the fit, the diff, the planner and the gate read |
+//!
+//! **What a revision needs** ([`needs`], docs/102 §8.7 rule 14): the versions
+//! the pieces of `pact` that run beside the engines must read to carry it —
+//! `schema` (the format version, [`pact_doc::SPEC_VERSION`]), `walker-ir`
+//! ([`RESOLVED_VERSION`]) and `reconciler` ([`RECONCILER_VERSION`]). Written
+//! as the lock's `needs:`, in its digest, and held against the running control
+//! plane by the diff: [`unmet`] names each piece missing or older than the
+//! revision needs ([`version_meets`]), and [`inputs_moved`] names the inputs
+//! two locks disagree on (the platform's among them are a P-class change).
 //!
 //! Everything is read from the MERGED deployment, so what a package brings
 //! (its scorers, its stores) is read as well as what the deployment writes.
@@ -53,7 +63,7 @@ use pact_diag::{Diagnostic, Diagnostics, Span};
 use pact_doc::Node;
 
 use super::capability::{Key, installed};
-use super::resolved::json;
+use super::resolved::{RESOLVED_VERSION, json};
 use super::{Catalogue, Merged, at, span_of, text_of, words};
 
 /// The shape of lock this module writes and reads.
@@ -78,6 +88,92 @@ pub const HEADER: &str = "# Written by `pact check --lock`. Never by hand: a loc
 pub const SPEC_SCHEMA: &str = include_str!("../../../../spec/schema.yaml");
 pub const SPEC_SERVING_FIT: &str = include_str!("../../../../spec/serving-fit.yaml");
 pub const SPEC_HARDWARE_FIT: &str = include_str!("../../../../spec/hardware-fit.yaml");
+/// Live change as data (docs/102 §8): classes, topology, drift families,
+/// writers and fencing.
+pub const SPEC_SERVING_CHANGE: &str = include_str!("../../../../spec/serving-change.yaml");
+/// The eval gate as data (docs/102 §6.11): triggers and the minimum cases.
+pub const SPEC_SERVING_GATE: &str = include_str!("../../../../spec/serving-gate.yaml");
+
+/// The version of the planner's reading of a revision (the diff, the change
+/// classes, the op DAG). `pact-control` states the same constant, and a test
+/// holds the two equal.
+pub const RECONCILER_VERSION: u32 = 1;
+
+/// `spec/serving-change.yaml` as compiled into `pact`, read.
+pub fn serving_change() -> Option<Node> {
+    pact_doc::parse_yaml(SPEC_SERVING_CHANGE, camino::Utf8Path::new("spec/serving-change.yaml")).ok()
+}
+
+/// `spec/serving-gate.yaml` as compiled into `pact`, read.
+pub fn serving_gate() -> Option<Node> {
+    pact_doc::parse_yaml(SPEC_SERVING_GATE, camino::Utf8Path::new("spec/serving-gate.yaml")).ok()
+}
+
+/// What every revision this `pact` locks needs of the pieces that carry it:
+/// `schema`, `walker-ir` and `reconciler`, each the version this build reads.
+pub fn needs() -> BTreeMap<String, String> {
+    [
+        ("reconciler".to_string(), RECONCILER_VERSION.to_string()),
+        ("schema".to_string(), pact_doc::SPEC_VERSION.to_string()),
+        ("walker-ir".to_string(), RESOLVED_VERSION.to_string()),
+    ]
+    .into_iter()
+    .collect()
+}
+
+/// One thing a revision needs that a running control plane does not give
+/// (docs/102 §8.7 rule 13): the piece, the version the revision needs, and
+/// the version running (`None`: the piece did not say).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unmet {
+    pub piece: String,
+    pub needs: String,
+    pub has: Option<String>,
+}
+
+/// A version as its trailing number, with what comes before it:
+/// `pact.dev/v1` is (`pact.dev/v`, 1), `2` is (``, 2).
+fn version_parts(v: &str) -> (&str, Option<u64>) {
+    let v = v.trim();
+    let digits = v.len() - v.trim_end_matches(|c: char| c.is_ascii_digit()).len();
+    let (head, tail) = v.split_at(v.len() - digits);
+    (head, tail.parse().ok())
+}
+
+/// Whether version `has` is at least `needs`: the same words before the
+/// trailing number and a number no lower; a version that reads otherwise
+/// meets a need only by being the same text.
+pub fn version_meets(has: &str, needs: &str) -> bool {
+    match (version_parts(has), version_parts(needs)) {
+        ((h, Some(a)), (n, Some(b))) if h == n => a >= b,
+        _ => has.trim() == needs.trim(),
+    }
+}
+
+/// What of `needs` (a lock's `needs:`) the running pieces `has` (piece →
+/// version) leave unmet, in piece order: a piece that is missing, or older
+/// than the revision needs. The read side of [`needs`]: the diff refuses a
+/// revision whose needs are unmet rather than half-carry it.
+pub fn unmet(needs: &BTreeMap<String, String>, has: &BTreeMap<String, String>) -> Vec<Unmet> {
+    needs
+        .iter()
+        .filter(|(piece, need)| !has.get(*piece).is_some_and(|h| version_meets(h, need)))
+        .map(|(piece, need)| Unmet {
+            piece: piece.clone(),
+            needs: need.clone(),
+            has: has.get(piece).cloned(),
+        })
+        .collect()
+}
+
+/// The input keys whose digest differs between two locks' `inputs` (moved,
+/// added or gone), in key order, kept to the keys `keep` holds. The diff
+/// reads it with the platform's inputs (`spec/serving-change.yaml`
+/// `platform-inputs`) to find a P-class change under a running revision.
+pub fn inputs_moved(was: &BTreeMap<String, String>, now: &BTreeMap<String, String>, keep: impl Fn(&str) -> bool) -> Vec<String> {
+    let keys: std::collections::BTreeSet<&String> = was.keys().chain(now.keys()).collect();
+    keys.into_iter().filter(|k| keep(k) && was.get(*k) != now.get(*k)).cloned().collect()
+}
 
 /// `spec/serving-fit.yaml` as compiled into `pact`, read: the tables the
 /// render harness reads (`carriers:`, `launch-variables:`, `references:`).
@@ -104,6 +200,9 @@ pub struct Lock {
     /// Catalogue path → `sha256:`, sorted.
     pub inputs: BTreeMap<String, String>,
     pub compiler: CompilerId,
+    /// What the pieces that carry the revision must read ([`needs`]):
+    /// `schema`, `walker-ir`, `reconciler`, sorted.
+    pub needs: BTreeMap<String, String>,
     /// `sha256:` over everything above.
     pub digest: String,
 }
@@ -157,6 +256,25 @@ pub fn inputs(cat: &Catalogue, merged: &Merged) -> BTreeMap<String, String> {
         out.insert(format!("clusters/{name}"), pact_doc::digest(cluster));
         if let Some(profile) = cluster.get("profile").and_then(text_of) {
             add_record(&mut out, "profiles", &profile);
+            // A site with no way out runs what its bundle holds, and its
+            // bundle holds what the lock pinned: the roots its signatures are
+            // checked against, and the eval set and judges of every workspace
+            // bound to the deployment (the gate's bound set).
+            if let Some(p) = cat.records("profiles", &profile)
+                && p.get("egress").and_then(text_of).as_deref() == Some("none")
+            {
+                for root in words(p.get("signature-roots")) {
+                    add_record(&mut out, "artefacts", &root);
+                }
+                for b in super::bindings::bound(cat, &merged.name) {
+                    if let Some(entry) = cat.bindings().and_then(|all| all.get(b.record.name.as_str())) {
+                        out.insert(format!("bindings/{}", b.record.name), pact_doc::digest(&entry.node));
+                    }
+                    for judge in &b.record.judges {
+                        add_record(&mut out, "artefacts", judge);
+                    }
+                }
+            }
         }
     }
 
@@ -232,6 +350,8 @@ pub fn inputs(cat: &Catalogue, merged: &Merged) -> BTreeMap<String, String> {
     out.insert("spec/schema.yaml".into(), text_digest(SPEC_SCHEMA, "spec/schema.yaml"));
     out.insert("spec/serving-fit.yaml".into(), text_digest(SPEC_SERVING_FIT, "spec/serving-fit.yaml"));
     out.insert("spec/hardware-fit.yaml".into(), text_digest(SPEC_HARDWARE_FIT, "spec/hardware-fit.yaml"));
+    out.insert("spec/serving-change.yaml".into(), text_digest(SPEC_SERVING_CHANGE, "spec/serving-change.yaml"));
+    out.insert("spec/serving-gate.yaml".into(), text_digest(SPEC_SERVING_GATE, "spec/serving-gate.yaml"));
     out
 }
 
@@ -259,11 +379,17 @@ fn body(lock: &Lock) -> serde_json::Value {
         .iter()
         .map(|(k, v)| (k.clone(), serde_json::Value::String(v.clone())))
         .collect();
+    let needs: serde_json::Map<String, serde_json::Value> = lock
+        .needs
+        .iter()
+        .map(|(k, v)| (k.clone(), serde_json::Value::String(v.clone())))
+        .collect();
     serde_json::json!({
         "lock-version": lock.lock_version,
         "deployment": lock.deployment,
         "inputs": inputs,
         "compiler": {"version": lock.compiler.version, "digest": lock.compiler.digest},
+        "needs": needs,
     })
 }
 
@@ -284,6 +410,7 @@ pub fn compute(cat: &Catalogue, authored: &Node, merged: &Merged, compiler: &Com
         deployment: deployment_digest(cat.schema, written),
         inputs: inputs(cat, merged),
         compiler: compiler.clone(),
+        needs: needs(),
         digest: String::new(),
     };
     lock.digest = digest_of(&lock);
@@ -314,6 +441,15 @@ pub fn read(deployment: &Node) -> Option<Lock> {
             version: at(l, "compiler.version").and_then(text_of).unwrap_or_default(),
             digest: at(l, "compiler.digest").and_then(text_of).unwrap_or_default(),
         },
+        needs: l
+            .get("needs")
+            .and_then(Node::as_map)
+            .map(|m| {
+                m.iter()
+                    .filter_map(|(k, e)| text_of(&e.node).map(|v| (k.clone(), v)))
+                    .collect()
+            })
+            .unwrap_or_default(),
         digest: text("digest"),
     })
 }
@@ -340,6 +476,17 @@ pub fn print(lock: &Lock) -> String {
     out.push_str("compiler:\n");
     out.push_str(&format!("  version: {}\n", quoted(&lock.compiler.version)));
     out.push_str(&format!("  digest: {}\n", quoted(&lock.compiler.digest)));
+    if lock.needs.is_empty() {
+        out.push_str("needs: {}\n");
+    } else {
+        out.push_str("needs:\n");
+        for (k, v) in &lock.needs {
+            // A plain word unquoted, as `compiler:`'s keys are, so only an
+            // input's line starts with a quote.
+            let key = if !k.is_empty() && k.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '-') { k.clone() } else { quoted(k) };
+            out.push_str(&format!("  {key}: {}\n", quoted(v)));
+        }
+    }
     out.push_str(&format!("digest: {}\n", quoted(&lock.digest)));
     out
 }
@@ -357,7 +504,7 @@ pub struct Stale {
 
 /// Everything that differs between the lock written and the lock as it
 /// stands now: inputs in path order, then the lock's version, the
-/// deployment, then the compiler.
+/// deployment, the compiler, then what it needs.
 pub fn stale(written: &Lock, now: &Lock) -> Vec<Stale> {
     let mut out = Vec::new();
     let keys: std::collections::BTreeSet<&String> = written.inputs.keys().chain(now.inputs.keys()).collect();
@@ -392,6 +539,14 @@ pub fn stale(written: &Lock, now: &Lock) -> Vec<Stale> {
             now: Some(now.compiler.digest.clone()),
         });
     }
+    if written.needs != now.needs {
+        let said = |m: &BTreeMap<String, String>| m.iter().map(|(k, v)| format!("{k} {v}")).collect::<Vec<_>>().join(", ");
+        out.push(Stale {
+            what: "needs".into(),
+            was: Some(said(&written.needs)),
+            now: Some(said(&now.needs)),
+        });
+    }
     out
 }
 
@@ -400,7 +555,7 @@ pub fn stale(written: &Lock, now: &Lock) -> Vec<Stale> {
 fn restore(deployment: &str, what: &str) -> String {
     match what {
         "deployment" => format!("restore `deployments/{deployment}/deployment.yaml` as it was locked"),
-        "compiler" => "check it with the `pact` that locked it".to_string(),
+        "compiler" | "needs" => "check it with the `pact` that locked it".to_string(),
         "lock-version" => format!("nothing else: this `pact` reads and writes lock-version {LOCK_VERSION} only"),
         _ if what.starts_with("spec/") => format!("check it with the `pact` whose `{what}` it was locked against"),
         _ => match what.split_once('#') {
@@ -457,7 +612,7 @@ pub fn stale_diagnostic(deployment: &str, span: Span, s: &Stale) -> Diagnostic {
 pub fn stale_span(lock: &Node, s: &Stale) -> Option<Span> {
     let inputs = lock.get("inputs").and_then(Node::as_map);
     match s.what.as_str() {
-        "lock-version" | "deployment" | "compiler" => span_of(lock, &s.what),
+        "lock-version" | "deployment" | "compiler" | "needs" => span_of(lock, &s.what),
         what => inputs
             .and_then(|m| m.get(what))
             .map(|e| e.key_span.clone())
@@ -571,6 +726,7 @@ mod tests {
                 version: "0.1.0".into(),
                 digest: "sha256:c".into(),
             },
+            needs: needs(),
             digest: String::new(),
         };
         l.digest = digest_of(&l);
@@ -629,6 +785,84 @@ mod tests {
         };
         let keys: Vec<String> = inputs(&cat, &merged).into_keys().filter(|k| !k.starts_with("spec/")).collect();
         assert_eq!(keys, ["catalog.yaml#models/row-a", "records/artefacts/one", "records/artefacts/two"]);
+    }
+
+    /// Mutation, measured: `body` leaving out `needs` fails the digest
+    /// assertion; `read` leaving it out fails the round trip; `stale` not
+    /// comparing it fails the last assertion; `needs()` saying the resolved
+    /// version as `1` fails the first.
+    #[test]
+    fn what_a_revision_needs_is_printed_read_back_signed_and_compared() {
+        let n = needs();
+        assert_eq!(n.get("walker-ir").map(String::as_str), Some(RESOLVED_VERSION.to_string().as_str()));
+        assert_eq!(n.get("reconciler").map(String::as_str), Some(RECONCILER_VERSION.to_string().as_str()));
+        assert_eq!(n.get("schema").map(String::as_str), Some(pact_doc::SPEC_VERSION));
+        let l = lock();
+        let text = print(&l);
+        assert!(text.contains("needs:\n  reconciler: \"1\"\n"), "{text}");
+        let doc = pact_doc::parse_yaml(&text, camino::Utf8Path::new("deployments/d/lock.yaml")).unwrap();
+        let wrapped = pact_doc::parse_yaml(&format!("lock:\n{}", text.lines().filter(|l| !l.starts_with('#')).map(|l| format!("  {l}\n")).collect::<String>()), camino::Utf8Path::new("d.yaml")).unwrap();
+        assert_eq!(read(&wrapped).map(|r| r.needs), Some(l.needs.clone()));
+        assert!(stale_span(&doc, &Stale { what: "needs".into(), was: None, now: None }).is_some());
+        let mut other = l.clone();
+        other.needs.insert("walker-ir".into(), "1".into());
+        assert_ne!(digest_of(&other), digest_of(&l), "what a revision needs is in its digest");
+        let moved = stale(&other, &l);
+        assert_eq!(moved.iter().map(|s| s.what.as_str()).collect::<Vec<_>>(), ["needs"]);
+    }
+
+    /// Mutation, measured: comparing versions as text (`"10" >= "9"` false)
+    /// fails the third assertion; reading a missing piece as met fails the
+    /// fourth; ignoring the words before the number (so `other/v9` meets
+    /// `pact.dev/v1`) fails the last.
+    #[test]
+    fn a_control_plane_older_than_what_a_revision_needs_is_named() {
+        let n = needs();
+        assert!(unmet(&n, &n).is_empty(), "a control plane built with the lock meets it");
+        let mut older = n.clone();
+        older.insert("walker-ir".into(), "1".into());
+        assert_eq!(unmet(&n, &older), vec![Unmet { piece: "walker-ir".into(), needs: RESOLVED_VERSION.to_string(), has: Some("1".into()) }]);
+        assert!(version_meets("10", "9"));
+        let mut missing = n.clone();
+        missing.remove("reconciler");
+        assert_eq!(unmet(&n, &missing).iter().map(|u| u.piece.as_str()).collect::<Vec<_>>(), ["reconciler"]);
+        assert!(version_meets("pact.dev/v2", "pact.dev/v1") && !version_meets("pact.dev/v1", "pact.dev/v2"));
+        assert!(!version_meets("other/v9", "pact.dev/v1"));
+    }
+
+    /// Mutation, measured: `inputs_moved` ignoring `keep` fails the first
+    /// assertion; comparing keys only fails the second.
+    #[test]
+    fn the_inputs_that_moved_are_read_from_two_locks() {
+        let was: BTreeMap<String, String> = [("engines/e", "sha256:a"), ("clusters/c", "sha256:c")].into_iter().map(|(k, v)| (k.into(), v.into())).collect();
+        let mut now = was.clone();
+        now.insert("clusters/c".into(), "sha256:d".into());
+        assert!(inputs_moved(&was, &now, |k| k.starts_with("engines/")).is_empty());
+        now.insert("engines/e".into(), "sha256:b".into());
+        assert_eq!(inputs_moved(&was, &now, |k| k.starts_with("engines/")), ["engines/e"]);
+    }
+
+    /// Mutation, measured: leaving either new spec file out of `inputs`
+    /// fails this test.
+    #[test]
+    fn the_change_and_gate_tables_are_inputs_of_every_revision() {
+        const SPEC: &str = include_str!("../../../../spec/schema.yaml");
+        let mut diags = Diagnostics::new();
+        let schema = pact_schema::from_doc::schema_from_yaml(SPEC, &mut diags);
+        let root = pact_doc::parse_yaml("deployments:\n  d: {}\n", camino::Utf8Path::new("catalog.yaml")).unwrap();
+        let cat = Catalogue::new(&root, &schema);
+        let merged = Merged {
+            name: "d".into(),
+            node: root.get("deployments").and_then(|d| d.get("d")).unwrap().clone(),
+            origin: BTreeMap::new(),
+            is_fixture: false,
+        };
+        let keys: Vec<String> = inputs(&cat, &merged).into_keys().collect();
+        for f in ["spec/serving-change.yaml", "spec/serving-gate.yaml"] {
+            assert!(keys.iter().any(|k| k == f), "{f} in {keys:?}");
+        }
+        assert!(serving_change().is_some_and(|n| n.get("classes").is_some()));
+        assert!(serving_gate().is_some_and(|n| n.get("minimum-cases").is_some()));
     }
 
     /// Mutation, measured: `stale` leaving out `lock-version` fails this test.

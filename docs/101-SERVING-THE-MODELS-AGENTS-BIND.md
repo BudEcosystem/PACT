@@ -1036,6 +1036,20 @@ A revision that changes only counts, placement or transports changes no answer
 (the Lean `step_preserves_links` result, and `answers: exact` throughout) and
 needs no eval run.
 
+A cache of whole answers (`keeps.<k>.kind: answers`, §4.11k) found by
+`similar-meaning` and answered from (`mode` `reads` or `reads-and-writes`)
+makes the works it answers `approximate`, so adding one is gated like a
+quantised pool; in `off`, `shadow` or `writes` it answers nothing and changes
+no class.
+
+*Amended 2026-12-21, as built (doc 102 §17.12).* Reports are scoped: a held
+workspace's owner sees its own failed cases; everyone else sees that it is
+held. A workspace with no suite, or fewer cases than its site asks, cannot
+vouch: it holds the revision, or a `splits-traffic: {by: workspace}` keeps its
+callers on the previous one — "your agent is served by a model that may
+change answers; add `must-pass:` to take part". The refusal above therefore
+names a failed workspace to everyone and its cases only to its owner.
+
 ### 7.2 One release story
 
 `revision.splits-traffic:` (the research's `mix`) is the mechanism by which a
@@ -1425,9 +1439,9 @@ Each phase lands only when its tests exist and fail first.
 > |---|---|---|
 > | `pools.<p>.batching` | 2 | the renderers, which write the engine's batching flags |
 > | route-edge `when`, `decided-at` | 2 | the renderers of the gateway's routing rules |
-> | `request-shape.reuse` | 2 | `pact demand` and §5.1's agent-loop cache comparison |
-> | tier `reads-at`, `writes-at` | 2 | the same cache comparison |
-> | `rounds[].counted-in` | 2 | `pact demand`, which counts a round's load |
+> | `request-shape.reuse` | 2 | `pact demand` and §5.1's agent-loop cache comparison — read since phase 2 (demand) |
+> | tier `reads-at`, `writes-at` | 2 | the same cache comparison — read since phase 2 (demand) |
+> | `rounds[].counted-in` | 2 | `pact demand`, which counts a round's load — read since phase 2 (demand) |
 > | `cluster.storage` | 2 | the renderers (volumes, where weights are read from) |
 > | device-class `cores`, `sockets`, `numa-nodes`, `instructions` | 2 | the renderers' CPU placement |
 > | engine `image`, `launch`, `ports`, `env`, `probes` | 2 | the renderers (doc 102 §4.5's `launch`) |
@@ -1457,6 +1471,94 @@ Each phase lands only when its tests exist and fail first.
 > tier `reads-at` and `writes-at`, and `rounds[].counted-in` stay with
 > `pact demand`, this document's phase 2, which is not built. The rows of
 > phases 3 and 4 are unchanged. Doc 102 §17.11 records the rest.
+
+> **Status, 2026-12-21: phases 2 (demand), 3 (figures) and 4 (change and
+> revision) are built as pure functions and data**, with doc 102's phases 3,
+> 3b and 4; doc 102 §17.12 records where the build departed. Nothing applies
+> anything: each command prints, or writes a file it is told to.
+>
+> *Phase 2, demand.* `pact demand <workspace> --traces <trace>` derives, per
+> agent and the model it binds, the promises (written, or implied by `feel:`
+> through `spec/serving-fit.yaml` `feels:` and marked so), one request shape
+> whose figures are values the trace measured, turns per session under
+> `steps-at-most`, the gap between turns written as its p95 (the spread and
+> the mean printed beside it), the prefix every step repeats (`unknown`
+> unless every step says it), and doc 26 §6's totals with and without reuse.
+> It never writes the volume: `arrivals:` is the host's, kept as written in
+> `deployments/<d>/expects.yaml`, which `--into` writes and which a
+> `deployment.yaml` writing its own `expects:` refuses. `--against` a
+> deployment holds each kept cache's `forgets.after` to the p95 gap (test 13)
+> and says how long the shared prefix takes to read back from each tier;
+> `--against` a catalogue binds each demand there. `pact check` warns of a
+> sticky route's session cache that forgets before the p95 gap
+> (`serving/a-cache-that-forgets-before-the-next-turn`). Fixture:
+> `tests/trees/serving-demand` (the refund desk's six cases as one trace;
+> mean gap 15s, p95 45s) against `examples/serving`'s `chat-b-pd`. Not
+> derived: `knowledge:` as an embedding work kind.
+>
+> *Phase 3, figures come up.* `pact publish <deployment>` prints a
+> deployment's row as a patch for the host's `catalog.yaml`: `served-by` with
+> `called-as` and `serves`, the context window as served, tool calling from
+> the engine's readers, and `first-words-within` read off
+> `measurements/<d>.yaml` at the load's typical input — every figure naming
+> its file, harness, sample size and date, none extrapolated past the longest
+> input measured, and a measurement with no harness or sample size publishing
+> nothing. The price is the row's own `cost:`; the cost to serve (devices at
+> their floor × the class's price per hour ÷ measured throughput) is printed
+> beside it as a report (test 28). A planner's `predicted:` is never read
+> (test 15). Prefix reuse is read off the deployment, and a measurement may
+> not claim `guaranteed` beyond it (test 14). The resolver's binding sums
+> doc 26 §6 over measured rows, prints both bounds, decides on the
+> pessimistic one unless reuse is guaranteed, makes a `feel:` promise
+> provisional, and names the first row that would bind. §4.11c's device
+> figures and prices, (j)'s `callers` and (l)'s promises are checked; (m)'s
+> predictions are read and never published; a mean is only ever typical
+> (test 27). The edge profile and the air-gapped bundle of doc 102's phase
+> 3b are built: a site with no way out refuses an engine or plugin that may
+> fetch at start, and approximate work unless the eval gate runs at the site
+> with its judges in the bundle. Not built: a runtime that writes rows
+> (nothing is written into a tree), calibration fitting, and this phase's
+> fixture as written — no figure in this repository was measured on real
+> hardware; `tests/trees/serving-figures` carries `harness:` and
+> `sample-size:` on illustrative figures.
+>
+> *Phase 4, change and revision.* `revision:` is planned (`plan`, `ramp`,
+> `holds-if`, `at-least-samples`, `when-unknown`, `on-stall`,
+> `finish-within`, `when-superseded`, `restores`, `sessions`) by `pact
+> plan-change`; `keeps-previous-for`, `migrate`, `planned-for` and
+> `predicted` are checked and read by no planner yet; `splits-traffic` by
+> workspace is read by the gate (a workspace kept on the previous revision
+> is out of its key) and by the planner only to refuse it
+> (`serving/a-split-the-planner-cannot-carry`): no op routes by caller
+> identity yet, so a plan would move that workspace onto the new revision. Rule
+> 5 is built: `serving/two-writers-for-one-field` refuses a change that
+> writes a count the controller's count lane writes (`follows:`), a change
+> writing a `tuned` value other than the one its `by:` names, and two changes
+> writing one path (test 8); at run time `serving/two-writers-at-run-time`
+> stops the count lane where a target's own controller writes a count.
+> Replica behaviour (i) is read by the count lane — `kept-warm`,
+> `yields-first`, `settles-for`, step limits, `sleeps-after`/`wakes-with`,
+> `spends-at-most` with `when-it-runs-out`, `on-signal-loss` — and checked
+> where it cannot happen; `on-schedule` is not built. `decided.<path>.instead-of`
+> is held to values that were not chosen and say why. The start-up ladder
+> (f) is built: each rung is merged over the deployment as an RFC 7386 patch
+> and the whole deployment checked with it; a rung that changes `promises:`,
+> a `kept-apart-by` or a pool's `models` is refused, a precision change is
+> noted and held by §7.1's gate, and the last rung is `stock: yes` (test 23).
+> Adapters (g) are built, with slots and rank as the neutral settings
+> `adapters.slots` and `adapters.rank-at-most`; an adapter row's `served-by`
+> names the deployment that loads it as an adapter. A change with no
+> `costs:` is refused (test 20). Answer caches (k) derive `approximate`.
+> The observed state and drift are data (`pact observe`). The eval gate of
+> §7.1 is built with `spec/serving-gate.yaml`: the bound set (directly and
+> through a caller's fallback), verdict keys by digest, full / smoke / none,
+> cannot vouch, the judge outside the change, scoped reports; bindings and
+> verdicts are host records checked by `pact check` (tests 10, 11, 24). The
+> fixture `tests/trees/serving-gate` holds a revision that quantises the
+> writers' weights at its dark gate, naming the refund desk, until a verdict
+> under its key says the suite passed. Not built: rendering a pool's
+> non-checkpoint number format on any target, so that revision is planned
+> with no render target (doc 102 §17.12, an owner's question).
 
 | Phase | What lands | Fixture |
 |---|---|---|
@@ -1542,7 +1644,10 @@ Each phase lands only when its tests exist and fail first.
 ## 13. What was built here, and what was not
 
 **Built: phases 0 and 1** (2026-12-21); doc 102 §17 lists what, and where the
-build departed from this draft. The rest of this section describes the draft.
+build departed from this draft. **Phases 2, 3 and 4** followed the same day,
+as pure functions and data (§11's status; doc 102 §17.12): `pact demand`,
+`pact publish` and the eval gate, with live change planned and never
+applied. The rest of this section describes the draft.
 
 **Ships today, and is used here unchanged:** the `catalog`, `model`,
 `served-by`, `provenance`, `figure` and `benchmark` groups; `requires.memory`
@@ -1580,7 +1685,8 @@ serving deployment; reading `prefix-reuse` off the deployment; the cache
 against turn-gap comparison; the eval gate on approximate revisions; one
 release story across serving and workflows; `spec/serving-fit.yaml`.
 
-**A reader must not believe** that PACT can serve a deployment, or derive its
-demand, today (since phases 0 and 1 it can describe and check one); that the research's figures quoted here were re-measured in
+**A reader must not believe** that PACT can serve a deployment today (since
+phases 0 and 1 it can describe and check one, and since phases 2–4 derive its
+demand, publish its row and plan its changes, none of which applies anything); that the research's figures quoted here were re-measured in
 this repository; that any figure in §9 was measured at all; or that the
 research's third-party material has any place in this tree.

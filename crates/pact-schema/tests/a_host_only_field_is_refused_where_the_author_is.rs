@@ -111,7 +111,10 @@ fn every_serving_collection_of_the_shipped_catalogue_is_host_only() {
             "packages",
             "records",
             "rewrites",
-            "measurements"
+            "measurements",
+            // Phases 3-4: the eval gate's host records (docs/102 §6.11).
+            "bindings",
+            "verdicts"
         ]
     );
     let served_by = schema.group("served-by").expect("served-by");
