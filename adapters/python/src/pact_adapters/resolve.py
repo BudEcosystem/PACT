@@ -67,6 +67,10 @@ from .harness import delegate_by_running, run
 from .holes import holes_in
 from .ir import AgentSpec
 from .loader import REPO, pact_binary, shipped
+from .serving import prices as _prices
+from .serving import statistic as _statistic
+from .serving.binding import bind as _bind
+from .serving.counted import Counted
 from .yes_no import said_yes
 
 #: Where the distribution keeps its catalogue: `<repo>/models/catalog.yaml` in a
@@ -232,6 +236,17 @@ class ModelEntry:
     #: catalogue does not say — which ranks last under `prefer: fastest`, the
     #: same rule an unpriced row obeys under `cheapest`.
     first_words_ms: "float | None" = None
+    #: `speed.statistic:`, the share of requests that speed was measured for
+    #: (`p95`), or `""` when the row does not say. A figure that does not say
+    #: keeps no promise made at a percentile (`serving.statistic`).
+    first_words_statistic: str = ""
+    #: The row's `cost:` block as written, for what the per-token figures above
+    #: cannot say: a price `per:` picture, second of sound or question. Empty
+    #: when the row has none.
+    cost_written: "Mapping[str, Any]" = field(default_factory=dict)
+    #: `served-by.deployment`, in the order written: the deployments of a host's
+    #: catalogue that serve these weights.
+    deployments: tuple[str, ...] = ()
     #: `model-can.ignores`, `ignores-while-thinking` and `thinks-unless-told`
     #: (96 §B5): the `settings:` keys this model throws away, always or while it
     #: thinks, and whether it thinks when `thinking:` says nothing.
@@ -335,7 +350,9 @@ class ModelEntry:
             return False, f"cannot be checked against {unread}"
         for line in needs.get("accept-when", ()):
             if line.before:
-                ok, why = _selection.held_before(line, self)
+                ok, why = _selection.held_before(
+                    line, self, str(needs.get("measured-at") or _statistic.PROMISED_WHEN_UNSAID)
+                )
                 if not ok:
                     return False, why
         for cap in needs.get("capabilities", ()):
@@ -424,8 +441,11 @@ class ModelEntry:
         if needs.get("prefer") == "fastest":
             return (
                 unplaced + unsized,
-                self.first_words_ms is None,
-                self.first_words_ms or 0.0,
+                *_statistic.rank(
+                    self.first_words_ms,
+                    self.first_words_statistic,
+                    str(needs.get("measured-at") or _statistic.PROMISED_WHEN_UNSAID),
+                ),
                 self.cost is None,
                 self.cost or 0.0,
                 self.name,
@@ -477,6 +497,7 @@ class Catalogue:
         output_tokens: int,
         cache_read_tokens: int = 0,
         cache_write_tokens: int = 0,
+        counted: "Counted | None" = None,
     ) -> "float | None":
         """What one call on `model` cost in USD, or `None` if nobody published a price.
 
@@ -503,27 +524,30 @@ class Catalogue:
         plus cache reads and writes) is longer than the tier's length wholly at
         the tier's prices, and an `unknown` price there leaves that call
         unpriced the same way.
+
+        `counted` is the same call with everything else it carried, and what is
+        billed when it is given. A row that prices anything `per:` unit is `None`
+        without it: the token half alone would read as the whole bill.
+
+        Every row is billed by `serving.prices.bill`, which `can_price` and the
+        figures rows are ranked on read prices with, so a cap is never promised on
+        a price that is then not charged.
         """
         entry = self.get(model)
         if entry is None:
             return None
-        went_in = max(0, int(input_tokens))
-        came_out = max(0, int(output_tokens))
-        read = max(0, int(cache_read_tokens))
-        written = max(0, int(cache_write_tokens))
-        prices: "ModelEntry | PriceTier" = entry
-        if entry.long_prompt is not None and went_in + read + written > entry.long_prompt.above_tokens:
-            prices = entry.long_prompt
-        if prices.cost is None or prices.output_cost is None:
-            return None
-        if (read and prices.cache_read_cost is None) or (written and prices.cache_write_cost is None):
-            return None
-        bill = went_in * prices.cost + came_out * prices.output_cost
-        if read:
-            bill += read * prices.cache_read_cost
-        if written:
-            bill += written * prices.cache_write_cost
-        return bill / 1000.0
+        if counted is None:
+            if entry.cost_written.get("per"):
+                # Tokens alone cannot say what a row priced by the unit bills.
+                return None
+            read, written = max(0, int(cache_read_tokens)), max(0, int(cache_write_tokens))
+            counted = Counted(
+                prompt=max(0, int(input_tokens)) + read + written,
+                completion=max(0, int(output_tokens)),
+                cache_read=read,
+                cache_write=written,
+            )
+        return _prices.bill(entry.cost_written, counted).money
 
 
 def load_catalogue(
@@ -618,7 +642,12 @@ def _from_the_document(root: Path, stamp: "tuple[tuple[str, int], ...]") -> "Cat
 
 
 def _of_a_document(document: Any, shown: str) -> Catalogue:
-    """The rows a loaded workspace brings: its `models`, read as the file is."""
+    """The rows a loaded workspace brings: its `models`, read as the file is.
+
+    A workspace holds its catalogue at `models`, so its rows are at
+    `models.models`. `pact show` of a host's catalogue prints the rows at `models`
+    itself: hand that over as `{"models": shown}`.
+    """
     written = document.get("models") if isinstance(document, Mapping) else None
     if not isinstance(written, Mapping) or not written:
         return Catalogue()
@@ -690,6 +719,7 @@ def price_of(
     workspace: "str | Path | None" = None,
     cache_read_tokens: int = 0,
     cache_write_tokens: int = 0,
+    counted: "Counted | None" = None,
 ) -> "float | None":
     """What one call on `model` cost, or `None` if this distribution cannot say.
 
@@ -710,7 +740,7 @@ def price_of(
     catalogue, not hardcoded per transport.
     """
     return load_catalogue(path, workspace).price_of(
-        model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens
+        model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, counted
     )
 
 
@@ -854,6 +884,11 @@ def _parse(text: str, shown: str) -> Catalogue:
             first_words_ms=_milliseconds((row.get("speed") or {}).get("first-words-within"))
             if isinstance(row.get("speed"), dict)
             else None,
+            first_words_statistic=str(row["speed"].get("statistic") or "").strip()
+            if isinstance(row.get("speed"), dict)
+            else "",
+            cost_written=row["cost"] if isinstance(row.get("cost"), dict) else {},
+            deployments=_deployments(row.get("served-by")),
             voices=_words(caps.get("voices")),
             languages=_words(caps.get("languages")),
             sessions=frozenset(_words(caps.get("sessions"))),
@@ -956,7 +991,9 @@ def _cost(written: Any, key: str = "input-per-mtok") -> "float | None":
     `key` picks which half of the row's `cost:` block is being read. One reader
     for both, rather than one per direction: `unknown`, a missing block and a
     trailing currency word have to mean the same thing on the output figure as
-    on the input one, and two readers is how they come to differ.
+    on the input one, and two readers is how they come to differ. It is the
+    reader a bill is made with (`serving.prices.read`): `$400` was once billed by
+    one and unpriced to the other.
 
     `unknown` and a missing block both read as `None`, and a `None` ranks LAST.
 
@@ -969,18 +1006,8 @@ def _cost(written: Any, key: str = "input-per-mtok") -> "float | None":
     has to look at it, so put it at the top" — described a review queue, not a
     recommendation, and the recommendation is what an author reads.
     """
-    if not isinstance(written, dict):
-        return None
-    raw = written.get(key)
-    if isinstance(raw, (int, float)) and not isinstance(raw, bool):
-        return float(raw) / 1000.0
-    if isinstance(raw, str):
-        head = raw.split()[0] if raw.split() else ""
-        try:
-            return float(head) / 1000.0
-        except ValueError:
-            return None
-    return None
+    price = _prices.read(written.get(key)) if isinstance(written, dict) else None
+    return None if price is None else price[0] / 1000.0
 
 
 def _cache_cost(written: Any, key: str) -> "float | None":
@@ -1007,8 +1034,8 @@ def _price_tier(written: Any) -> "PriceTier | None":
     tier = written.get("long-prompt")
     if not isinstance(tier, dict):
         return None
-    above = tier.get("above-tokens")
-    if isinstance(above, bool) or not isinstance(above, int) or above < 1:
+    above = _prices.starts_after(tier)
+    if above is None:
         return None
     return PriceTier(
         above_tokens=above,
@@ -1349,6 +1376,9 @@ def needs_of(document: dict[str, Any], agent_key: str) -> dict[str, Any]:
         "context-at-least": block.get("context-at-least"),
         "reasoning": block.get("reasoning") or "",
         "prefer": str(block.get("prefer") or "cheapest").strip(),
+        # What a recorded speed is held to: the share of requests this agent's
+        # latency lines are read over (`limits.measured-at`).
+        "measured-at": _measured_at(agent),
         **_accepting(document, block),
         "must-stay-on-this-machine": bool(missing),
         # Which grant is absent, so a refusal can ask for that one rather than
@@ -1356,6 +1386,13 @@ def needs_of(document: dict[str, Any], agent_key: str) -> dict[str, Any]:
         # not a per-role gate however carefully it reads one.
         "egress-missing": missing,
     }
+
+
+def _measured_at(agent: Mapping[str, Any]) -> str:
+    """`limits.measured-at:`, or the statistic a promise is held at when it is not written."""
+    limits = agent.get("limits")
+    written = limits.get("measured-at") if isinstance(limits, dict) else None
+    return str(written or _statistic.PROMISED_WHEN_UNSAID).strip()
 
 
 def _accepting(document: dict[str, Any], block: dict[str, Any]) -> dict[str, Any]:
@@ -1373,6 +1410,33 @@ def _runtimes(written: Any) -> frozenset[str]:
         for entry in written
         if isinstance(entry, dict) and str(entry.get("runtime") or "").strip()
     )
+
+
+def _deployments(written: Any) -> tuple[str, ...]:
+    """The deployments a row's `served-by:` entries name, in the order written."""
+    if not isinstance(written, list):
+        return ()
+    return tuple(
+        str(entry.get("deployment") or "").strip()
+        for entry in written
+        if isinstance(entry, dict) and str(entry.get("deployment") or "").strip()
+    )
+
+
+def bind_measured(
+    document: Mapping[str, Any],
+    demand: Mapping[str, Any],
+    row: "str | None",
+    reuse: Mapping[str, Mapping[str, str]],
+) -> dict[str, Any]:
+    """Whether `demand` binds to `row` of a host's catalogue, on that row's measured figures.
+
+    `document` is the catalogue as `pact show` prints it, `demand` one agent's as
+    `pact demand --json` prints it, and `reuse` how far each deployment reuses a
+    prefix and why, which follows from how it is built and only the host can say. The
+    report, and the shape of `reuse`, are `serving.binding.bind`'s.
+    """
+    return _bind(demand, document, row, reuse)
 
 
 def _regions(written: Any) -> frozenset[tuple[str, str]]:

@@ -12,7 +12,8 @@ Two things make this load-bearing rather than a testing convenience:
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from collections.abc import Mapping
+from dataclasses import dataclass, field
 from typing import Any
 
 from .harness import ToolCall
@@ -22,6 +23,11 @@ from .harness import ToolCall
 class Turn:
     text: str
     tool_calls: tuple[ToolCall, ...] = ()
+    #: What else this call is said to carry, by the schema's quantity names:
+    #: `{"images": 2}` is a scripted model that made two pictures. Naming one at
+    #: all, on any turn, is what lets the script count it: `{"images": 0}` is
+    #: "none, and counted", where leaving it out everywhere is "nobody counts".
+    uses: Mapping[str, float] = field(default_factory=dict)
 
 
 class Script:
@@ -35,6 +41,13 @@ class Script:
     def __init__(self, turns: list[Turn]) -> None:
         self._turns = turns
         self.calls = 0
+        #: What the turn last replayed said it uses. Empty before the first.
+        self.used: Mapping[str, float] = {}
+
+    @property
+    def counts(self) -> frozenset[str]:
+        """The quantities this script says anything about, on any of its turns."""
+        return frozenset(name for turn in self._turns for name in turn.uses)
 
     def next_turn(self, history: list[dict[str, Any]]) -> Turn:
         """Select purely from `history`, never from `self.calls`.
@@ -46,4 +59,6 @@ class Script:
         """
         turned = sum(1 for m in history if m.get("role") == "assistant")
         self.calls += 1
-        return self._turns[min(turned, len(self._turns) - 1)]
+        turn = self._turns[min(turned, len(self._turns) - 1)]
+        self.used = turn.uses
+        return turn

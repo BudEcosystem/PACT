@@ -42,6 +42,15 @@ alone. So a score of 78 with a 95% interval of 71.6 to 83.1 does not clear
 `mmlu.score > 75`: the line holds only within noise, and the reason says so.
 Every runtime holds the line this way, so one tree and one catalogue bind one
 model wherever they are read.
+
+## A recorded speed
+
+A `first-words-within` line is a promise about a share of requests, the agent's
+`limits.measured-at:` (`p95` when it is not written). A row's `speed.statistic:`
+says which share its figure was measured for, and a figure inside the line holds
+only when that is at least the share promised: a `p99` or a `p95` for a `p95`,
+never a `p50`, and never a figure that does not say (`serving.statistic`). The
+figure is judged first, so one outside the line is refused for that.
 """
 
 from __future__ import annotations
@@ -52,6 +61,8 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from .serving import statistic as _statistic
 
 __all__ = [
     "AFTER",
@@ -277,6 +288,15 @@ def _number(text: str) -> float:
     return value
 
 
+def _counted(length: float) -> float:
+    """A length of time in seconds to the whole millisecond the schema counts it in, so
+    `700ms` and `0.7s` are one figure, and a speed of the one is inside
+    `first-words-within <= ` the other. One that is endless is left as it is."""
+    from .limits import whole_milliseconds
+
+    return whole_milliseconds(length) / 1000.0 if math.isfinite(length) else length
+
+
 def _value(text: str, unit: str) -> float:
     text = text.strip()
     if unit == "percent":
@@ -318,7 +338,7 @@ def _value(text: str, unit: str) -> float:
             found = None
         if found is None:
             raise Unreadable(f"`{text}` is not a length of time: write it like `500ms` or `2s`")
-        return float(found)
+        return _counted(float(found))
     raise Unreadable(f"no unit called {unit!r}")  # pragma: no cover - a bug here
 
 
@@ -374,8 +394,15 @@ def parse_all(document: Mapping[str, Any], written: Sequence[Any]) -> tuple[list
     return lines, unreadable
 
 
-def held_before(line: Line, entry: Any) -> "tuple[bool, str]":
-    """Whether a catalogue row reaches one line known before anything runs."""
+def held_before(
+    line: Line, entry: Any, measured_at: str = _statistic.PROMISED_WHEN_UNSAID
+) -> "tuple[bool, str]":
+    """Whether a catalogue row reaches one line known before anything runs.
+
+    `measured_at` is the statistic the agent's latency lines are held at. A speed
+    inside the line is asked, after that, whether it was measured for as many
+    requests (`serving.statistic.speed`).
+    """
     if line.kind == "benchmark":
         have = (entry.scores or {}).get(line.measure)
         noun = f"no recorded {line.measure} score"
@@ -392,13 +419,17 @@ def held_before(line: Line, entry: Any) -> "tuple[bool, str]":
         have = entry.context_window
         noun = "no recorded context window"
     elif line.measure == "first-words-within":
-        have = None if entry.first_words_ms is None else entry.first_words_ms / 1000.0
+        have = None if entry.first_words_ms is None else _counted(entry.first_words_ms / 1000.0)
         noun = "no recorded speed"
     else:
         return True, ""
     if have is None:
         return False, f"has {noun}, so `{line.written}` cannot be shown to hold"
     if line.holds(float(have)):
+        if line.measure == "first-words-within":
+            return _statistic.speed(
+                line.written, getattr(entry, "first_words_statistic", ""), measured_at
+            )
         return True, ""
     return False, f"has {line.measure} {have:g}, so `{line.written}` does not hold"
 

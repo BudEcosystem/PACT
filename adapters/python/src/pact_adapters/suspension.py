@@ -724,6 +724,12 @@ class Suspension:
     #: anything else — an approval — came back under the ceilings as written,
     #: already past them, and ran out at once.
     budget: dict[str, float] = field(default_factory=dict)
+    #: What each step before the park asked of the model, as
+    #: `serving.trace.to_pause` writes it. Beside `used` because it is the same
+    #: spending told step by step: without it a resumed run's trace starts at the
+    #: resume, and the calls it had already made are nobody's. Empty for a run
+    #: that parked before its first call, and for a record written before this.
+    asked_of_the_model: dict[str, Any] = field(default_factory=dict)
     #: For a run parked because a limit ran out: which ceiling, and both
     #: figures, as they were at that moment (`field`, `reads`, `limit`, `unit`,
     #: `halted`, `default`, `at`). A person who says no is told which one, and
@@ -812,6 +818,7 @@ class Suspension:
             reactions=dict(self.reactions),
             from_members={k: list(v) for k, v in self.from_members.items()},
             budget=dict(self.budget),
+            asked_of_the_model=dict(self.asked_of_the_model),
             reached=dict(self.reached),
         )
 
@@ -865,6 +872,7 @@ class Suspension:
                 "reactions": self.reactions,
                 "from-members": self.from_members,
                 "budget": self.budget,
+                "asked-of-the-model": self.asked_of_the_model,
                 "reached": self.reached,
             },
             sort_keys=True,
@@ -918,6 +926,7 @@ class Suspension:
             reactions=dict(d.get("reactions") or {}),
             from_members={str(k): list(v) for k, v in (d.get("from-members") or {}).items()},
             budget={str(k): float(v) for k, v in (d.get("budget") or {}).items()},
+            asked_of_the_model=dict(d.get("asked-of-the-model") or {}),
             reached=dict(d.get("reached") or {}),
         )
 

@@ -127,6 +127,34 @@ pub fn threshold(written: &str) -> Option<f64> {
     crate::duration(t).map(|d| d.as_secs_f64())
 }
 
+/// One `hold-condition` as a deployment writes it: `name` is the measured
+/// value or promise it is about, `written` its own lines by name, and `fields`
+/// the deployment's fields, whose promise of that name gives the line a
+/// `kept: yes` is held to.
+pub(crate) fn condition(name: &str, written: &BTreeMap<String, Value>, fields: &BTreeMap<String, Value>) -> HoldCondition {
+    let t = |k: &str| written.get(k).and_then(text);
+    let comparator = if let Some(x) = t("less-than").as_deref().and_then(threshold) {
+        Comparator::LessThan(x)
+    } else if let Some(x) = t("more-than").as_deref().and_then(threshold) {
+        Comparator::MoreThan(x)
+    } else {
+        // `kept: yes` over a promise of the deployment: the promise's own
+        // line, a ceiling unless the promise is a floor (`…-at-least`).
+        match fields.get(&format!("promises.{name}")).and_then(text).as_deref().and_then(threshold) {
+            Some(x) if name.ends_with("-at-least") => Comparator::MoreThan(x),
+            Some(x) => Comparator::LessThan(x),
+            None => Comparator::Kept,
+        }
+    };
+    HoldCondition {
+        name: name.to_string(),
+        over: t("over"),
+        statistic: t("statistic").unwrap_or_default(),
+        at: t("at"),
+        comparator,
+    }
+}
+
 /// The revision settings of a fields table (path → value), as a stored
 /// revision prints it or a resolved deployment holds it.
 pub fn settings_of(fields: &BTreeMap<String, Value>) -> Settings {
@@ -167,27 +195,7 @@ pub fn settings_of(fields: &BTreeMap<String, Value>) -> Settings {
         conditions.entry(name.to_string()).or_default().insert(field.to_string(), value.clone());
     }
     for (name, c) in conditions {
-        let t = |k: &str| c.get(k).and_then(text);
-        let comparator = if let Some(x) = t("less-than").as_deref().and_then(threshold) {
-            Comparator::LessThan(x)
-        } else if let Some(x) = t("more-than").as_deref().and_then(threshold) {
-            Comparator::MoreThan(x)
-        } else {
-            // `kept: yes` over a promise of the deployment: the promise's own
-            // line, a ceiling unless the promise is a floor (`…-at-least`).
-            match fields.get(&format!("promises.{name}")).and_then(text).as_deref().and_then(threshold) {
-                Some(x) if name.ends_with("-at-least") => Comparator::MoreThan(x),
-                Some(x) => Comparator::LessThan(x),
-                None => Comparator::Kept,
-            }
-        };
-        s.holds_if.push(HoldCondition {
-            name,
-            over: t("over"),
-            statistic: t("statistic").unwrap_or_default(),
-            at: t("at"),
-            comparator,
-        });
+        s.holds_if.push(condition(&name, &c, fields));
     }
     s
 }

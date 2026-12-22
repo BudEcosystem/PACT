@@ -49,7 +49,7 @@
 //! | `serving/a-level-that-contains-itself` | a cluster level that contains itself, directly or through the levels it contains |
 //! | `serving/a-setting-named-like-a-flag` | a record's `settings:` key spelt like a flag (a leading `-`), or equal to the `name:` some setting of any record gives as the engine's own spelling |
 //! | `serving/a-probed-fact-typed-by-hand` | a cluster's `probed:` written anywhere but `clusters/<c>/probed.yaml`; a device class's `facts:` naming a fact the probe writes — one its `probed.yaml` holds, or one whose name ends in `-version` or `-seen` |
-//! | `serving/a-name-for-nothing` | a `route.chooses-by[].scorer` with no record under `records/scorers/`, in a catalogue that has that folder; a cluster `profile:` naming no `records/profiles/` record; a render target's `substrate:` naming no `records/substrates/` record; a version range's `engine:` naming no engine record, or `plugin:` no `records/engine-plugins/` record; an artefact's `compiled-for.engine` naming no engine record |
+//! | `serving/a-name-for-nothing` | a `route.chooses-by[].scorer` with no record under `records/scorers/`, in a catalogue that has that folder; a cluster `profile:` naming no `records/profiles/` record; a render target's `substrate:` naming no `records/substrates/` record; a version range's `engine:` naming no engine record, or `plugin:` no `records/engine-plugins/` record; an artefact's `compiled-for.engine` naming no engine record, or its `found-at:` starting with no storage place (`<place>:<path>`) any cluster declares |
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -808,6 +808,13 @@ fn check_names(cat: &Catalogue, records: &[Record], out: &mut Out) {
             ));
         }
     }
+    let places: BTreeSet<&str> = cat
+        .clusters()
+        .into_iter()
+        .flatten()
+        .filter_map(|(_, c)| c.node.get("storage").and_then(Node::as_map))
+        .flat_map(|m| m.keys().map(String::as_str))
+        .collect();
     let mut ranges: Vec<(&Record, &Node)> = Vec::new();
     for record in records {
         for field in ["platforms", "versions"] {
@@ -833,6 +840,29 @@ fn check_names(cat: &Catalogue, records: &[Record], out: &mut Out) {
                 "engines/",
                 &engines,
             ));
+        }
+        if let Some(found) = record.node.get("found-at").and_then(text_of) {
+            let place = found.split_once(':').map(|(p, _)| p.trim()).unwrap_or_default();
+            if !places.contains(place) {
+                let known: Vec<&str> = places.iter().copied().collect();
+                out.push(Diagnostic::error(
+                    NOTHING,
+                    span_of(record.node, "found-at").unwrap_or_else(|| record.node.span.clone()),
+                    format!(
+                        "{} says it is found at '{found}', and {}, so nothing would find it.",
+                        capitalised(&record.path),
+                        if place.is_empty() {
+                            "that names no storage place before a `:`".to_string()
+                        } else {
+                            format!("no cluster of this catalogue declares a place named '{place}' under `storage:`")
+                        }
+                    ),
+                    format!(
+                        "Write it as one of the clusters' `storage:` places and a path{}, or declare the place in the cluster that holds it.",
+                        listed(&known)
+                    ),
+                ));
+            }
         }
     }
     for (record, range) in ranges {

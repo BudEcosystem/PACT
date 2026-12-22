@@ -14,7 +14,8 @@ built as pure functions and data (§17 records what building them changed:
 §17.11 phase 2's resolved deployment, revision lock and seven renderers;
 §17.12 phases 3, 3b and 4's control plane as planning functions; §17.13
 phases 5 and 6's optimiser IR, rewrites, proposals, `pact plan`, pushdown and
-step-loop packages). Nothing runs: no component is built as a process.**
+step-loop packages; §17.15 the Python and TypeScript ports). Nothing runs: no
+component is built as a process.**
 It extends doc 101 and does not repeat it: where doc 101 already says
 something, this document names its section. Where this document and
 `spec/schema.yaml` disagree, the schema is what PACT is. §16 separates what
@@ -2371,6 +2372,10 @@ first.
 > `the_four_run_time_rule_fixtures_check_and_serve` and
 > `afd_checks_as_research_and_binds_once_a_plugin_lists_its_token`.
 
+> **Amended, 2026-12-22: the ports.** No test of this table names a second
+> port. Test 2 (`no_checker_branches_on_an_engine_name`) now also reads both
+> ports' `serving` folders. §17.15 lists the ports' own tests.
+
 | # | Test | Mutation that must kill it |
 |---|---|---|
 | 1 | `fresh_names_need_no_binary_change` — a deployment of record, operator-pool and package names unknown when the binaries were built checks, compiles, renders and serves | let any component branch on an engine, package or scorer name |
@@ -2706,6 +2711,10 @@ built. Three decisions they record:
 
 ### 17.7 Deferred, and blocked
 
+*Amended 2026-12-22: the ports phase built the Python guards, the per-step
+trace and the "both ports" halves below; the importer's report is still not
+built (§17.15).*
+
 - **The Python guards** (`adapters/` is outside phases 0–1):
   `test_every_kernel_operation_is_written_in_a_tree_that_loads.py` asserts 76
   operations and reads only workspace trees; the reader and reachability
@@ -2924,7 +2933,8 @@ What the review of phases 0–1 changed, and what it decided.
   for the resolved deployment of phase 2, where each pool's fit is computed
   once. The Python guards of §17.7 still need the owner's approval for their
   adapter-side edits, and the headline test counts are the Rust source count
-  until the adapter suite is run with `uv`.
+  until the adapter suite is run with `uv`. *Amended 2026-12-22: the guards
+  are built and the adapter suite is counted (§17.15).*
 
 ### 17.11 Amendments recorded while building phase 2
 
@@ -3213,7 +3223,8 @@ a build, and two ranges for one build; the platform part of the capability
 key (§17.9); the checks a launch needs (a variable outside the kernel, a
 reference outside the closed roots, arithmetic in a record); printing a
 catalogue as one `.pact` file and building it back; doc 101's test 16.
-Still open: the Python guards of §17.7 (adapters); R14 and R15; doc 101
+Still open: the Python guards of §17.7 (adapters; *built 2026-12-22,
+§17.15*); R14 and R15; doc 101
 §4.11's round trip through a third-party rendered spec (none is in the
 repository, and a renderer never reads one back); `retire` ops, computed
 from an observed diff in phase 4; applying anything (C5), the walker, the
@@ -4135,3 +4146,106 @@ plan invariants, and rendering a non-checkpoint precision. A proposal's
 value is not held to be a legal alternative of the choice it changes
 (only that some legal alternative exists).
 
+
+### 17.15 The ports (2026-12-22)
+
+What the earlier phases deferred to `adapters/` is built here: every serving
+table is read by three languages, and an agent's run is priced, traced and
+bound on measured rows as the Rust half says. Nothing here applies anything,
+calls a cluster or touches the network, and no port checks, resolves, renders
+or plans a catalogue: those stay in Rust.
+
+**One name, one case, one answer.** A decider is a pure function from a JSON
+case to a JSON answer, in `adapters/python/src/pact_adapters/serving/` and, under
+the same module name, `adapters/typescript/src/serving/`. Every row of the
+tables is replayed through each port, and six files under `tests/conformance/`
+hold the cases the rows leave out:
+
+| File | Cases | Decided | Replayed in Rust by |
+|---|---|---|---|
+| `serving-fit.json` | 131 | quantities, rates, admission, pace, versions, cadences, layouts, shares, replicas, devices, weights, units, and whether a machine runs a model | `pact-loader/tests/serving_fit_cases.rs` |
+| `statistics.json` | 36 | which measured statistic keeps which promise | `pact-loader/tests/statistic_cases.rs` |
+| `prices.json` | 82 | what a call costs, and whether a row can price a transport | `pact-control/tests/price_cases.rs` |
+| `traces.json` | 15 | the run a trace holds | `pact-control/tests/trace_cases.rs` |
+| `bindings.json` | 46 | a demand bound to a measured row, the whole report | `pact-control/tests/binding_cases.rs` |
+| `serving-tables.json` | 93 | change classes, topology, drift, writers, gates, the fewest cases, IR rows, ceilings, back-off, the least worth proposing, who merges | `table_cases.rs` in `pact-control` and `pact-ir` |
+
+`test_every_serving_section_is_decided_or_host_only.py` lists every section of
+the five tables as decided by all three or read only by a host's own piece,
+with its reason; a section in neither fails. Two readings have no Rust
+function to replay: whether a machine runs a model is a runtime's question,
+and the checker gives one reason where the table has one per unreadable range.
+
+**What changed for an author.**
+
+- An `accept-when: first-words-within` line holds only on a figure measured at
+  the promised statistic or a higher percentile (`limits.measured-at`, p95 when
+  unsaid). A figure with no `statistic:` never holds, and at `mean` or `max`
+  none does. `prefer: fastest` ranks figures that keep the promise first, then
+  those that do not, then rows with none. This answers §17.13's question 6.
+- A row priced `per:` picture, question, second of sound or character meters
+  the spend cap. The cap is on `unmetered` when the transport cannot count
+  something the row prices, when a price is `unknown`, or when a call during
+  the run turns out to have no price.
+- `pact-eval --traces-to` writes the trace `pact demand --traces` reads, and
+  `pact demand --traces --against` says what a traced run costs.
+- After a checking stage the meter charges the model that was asked; it used
+  to charge the working model's last call again.
+- A voice plan never names a blank model: with no transcription or speech row
+  it says which half is missing.
+- A host binds on measured rows with `resolve.bind_measured`, or `decideBind`
+  in TypeScript. It hands over the catalogue `pact show` prints and, for each
+  measured deployment, how far it reuses a prefix and why.
+
+**What the ports found in Rust, fixed here.** A unit that exactly fills a
+fraction of its device is no longer refused by one byte (57 GB on 0.57 of
+100 GB: the product is taken exactly). `<0` is refused as a range no version is
+in. An infinite or not-a-number rate, pace or quantity is refused for what it
+is. The checker refuses an artefact's `found-at:` that no cluster has.
+`admission.sheds-when` gained a reader, `laws::admit_to`, which is a library
+law for whoever holds the gate: no `pact` command decides it, and what makes
+the line act is the gateway its `carriers:` row gives it to.
+
+**One reading, spelling by spelling.** All three read white space as Unicode's
+White_Space (a no-break space is one; a byte order mark and a control
+character are not) and digits as the ten of ASCII. An amount, a count of
+parameters and a length of time are exact until the one rounding, half up, to
+a byte or a millisecond. A price has one reader for the promise and the bill,
+so `$400` counts towards a cap and `400 USD per million` does not. A curve with
+one length written twice is no curve, and the checker refuses it. A part of a
+version past 2^64 does not read. A call that carried part of a picture has no
+trace. In TypeScript, a map whose order is part of the answer (`classes`,
+`pools`, `parallel`) may be handed over as a list of `[name, value]`, and must
+be where a name is all digits, since the language lists those first.
+
+**A work and its engine count in one unit.** A work's `counted-in` is held to
+the engine record's for that kind (`serving/work-counted-in-another-unit`,
+docs/101 §4.12a). Nothing read either before, and the guard on values passed
+them on the price code's list of quantities, which is no longer evidence for
+any other field.
+
+**Guards.** The kernel guard reads its count from `spec/kernel.yaml` and
+finds all 87 operations written in a tree that loads. The reader and
+reachability guards pass without a raised cap; 17 fields that only a gateway
+or an observer acts on are in a separate register, each with the renderer that
+carries it, whose size may only shrink. That proves the word is passed on,
+not that the gateway obeys it.
+
+**Not built.** The importer's report of a dropped `may-change-live` (§17.7),
+because there is no research importer; `served-as` in a workspace (D2); a YAML
+reader in TypeScript, which is handed JSON; reuse derived in a port; counts of
+pictures, questions, sound or characters on a live transport; a check that a
+cap's currency is the row's. The TypeScript port's closing request, after a
+ceiling, still sends the bare instructions where Python sends its closing
+words, the skills and the answer's shape.
+
+**Questions left to the owner.** (1) Two ratios that turn round just above
+one (`a` at least 1.000000000001 of `b`, `b` at least one of `a`) raise a
+least count by one a pass, so `pact check` and both ports effectively hang; a
+cap on passes would end it and could refuse a contrived case that holds.
+(2) `data-stays-in` is not held against a model's region: the check in
+`origins.rs` reads `served-by.region` from a map, and `served-by:` is a list,
+so a properly written row outside the region passes. This is older than the
+serving work. (3) `sample-size: 0` counts as a measurement in all three
+languages; only the checker refuses it. (4) The host-only register of 17
+fields.

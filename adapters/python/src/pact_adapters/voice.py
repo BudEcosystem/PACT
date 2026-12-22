@@ -22,8 +22,11 @@ choice PACT records:
   machine where the catalogue has one, so a caller's voice stays here when it
   can.
 
-A plan that cannot be made — `both-at-once` with no duplex model anywhere —
-says so in `why` with `pipeline` empty, rather than quietly taking turns.
+A plan that cannot be made — `both-at-once` with no duplex model anywhere, or
+nothing in the catalogue to listen or to speak and nobody named — says so in
+`why` with `pipeline` empty, rather than quietly taking turns or handing a host
+a model with no name. A model the author named is kept, whether or not the
+catalogue has a row for it.
 """
 
 from __future__ import annotations
@@ -82,6 +85,24 @@ def _duplex(row: "ModelEntry | None", raw: Mapping[str, Any]) -> bool:
     said = ((raw.get("capabilities") or {}).get("sessions") or []) if raw else []
     sessions = set(row.sessions if row is not None else ()) | {str(s) for s in said}
     return _hears_and_speaks(row) and "duplex" in sessions
+
+
+def _no_such_half(hears: str, speaks: str) -> str:
+    """Why nothing can be talked to here, and the line that would change it."""
+    missing = [
+        half
+        for model, half in (
+            (hears, ("turns speech into words", "transcription", "hears-with")),
+            (speaks, ("speaks", "speech", "speaks-with")),
+        )
+        if not model
+    ]
+    does, kinds, lines = zip(*missing)
+    return (
+        f"no model in the catalogue {' and none '.join(does)}, so this agent cannot be talked "
+        f"to yet; add {' and '.join(f'a `kind: {k}` row' for k in kinds)}, or name one in "
+        f"{' and '.join(f'`voice.{line}:`' for line in lines)}"
+    )
 
 
 def plan_for(
@@ -168,6 +189,15 @@ def plan_for(
         )
     hears = str(voice.get("hears-with") or "") or first("transcription")
     speaks = str(voice.get("speaks-with") or "") or first("speech")
+    if not (hears and speaks):
+        return VoicePlan(
+            pipeline="",
+            hears_with=hears,
+            thinks_with=own,
+            speaks_with=speaks,
+            why=_no_such_half(hears, speaks),
+            **common,
+        )
     return VoicePlan(
         pipeline="transcribe-think-speak",
         hears_with=hears,

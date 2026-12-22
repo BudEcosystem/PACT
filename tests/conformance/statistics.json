@@ -1,0 +1,486 @@
+{
+ "about": "Whether a figure measured for one share of requests keeps a promise made over another. A figure keeps a promise only at the same or a higher percentile: a `p50` never keeps a `p95`, one that states no statistic keeps none, and none keeps a promise over the mean or the worst case. `speed-line` is an `accept-when: first-words-within` line against a catalogue row's recorded speed: the value is judged first, then its statistic, and `measured-at` is the agent's `limits.measured-at`. A case is `{name, decider, case, expect}`; `decider` is the function's name in every port (`adapters/python/tests/serving_kit.py`, `adapters/typescript/src/serving/index.ts`), `case` is what it is handed and `expect` is its whole answer, compared key for key. The rule is `Coverage` in `crates/pact-loader/src/serving/exposure.rs`. Replayed by `crates/pact-loader`, by the Python port and by the TypeScript one.",
+ "cases": [
+  {
+   "name": "a p95 figure keeps a p95 promise",
+   "decider": "statistic",
+   "case": {
+    "measured": "p95",
+    "promised": "p95"
+   },
+   "expect": {
+    "holds": true,
+    "coverage": "covers",
+    "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+   }
+  },
+  {
+   "name": "a p50 figure never keeps a p95 promise",
+   "decider": "statistic",
+   "case": {
+    "measured": "p50",
+    "promised": "p95"
+   },
+   "expect": {
+    "holds": false,
+    "coverage": "below",
+    "says": "measured at p50, promised at p95: a figure that holds for fewer requests than promised says nothing of the slowest ones the promise covers"
+   }
+  },
+  {
+   "name": "a speed inside the line, measured for the share promised, holds",
+   "decider": "speed-line",
+   "case": {
+    "written": "first-words-within < 500ms",
+    "value": "400ms",
+    "statistic": "p95",
+    "measured-at": "p95"
+   },
+   "expect": {
+    "holds": true,
+    "says": ""
+   }
+  },
+  {
+   "name": "a p99 figure keeps a p95 promise",
+   "decider": "statistic",
+   "case": {
+    "measured": "p99",
+    "promised": "p95"
+   },
+   "expect": {
+    "holds": true,
+    "coverage": "covers",
+    "says": "measured at p99, promised at p95: the figure holds for at least the share promised"
+   }
+  },
+  {
+   "name": "a p95 figure never keeps a p99 promise",
+   "decider": "statistic",
+   "case": {
+    "measured": "p95",
+    "promised": "p99"
+   },
+   "expect": {
+    "holds": false,
+    "coverage": "below",
+    "says": "measured at p95, promised at p99: a figure that holds for fewer requests than promised says nothing of the slowest ones the promise covers"
+   }
+  },
+  {
+   "name": "a p95 figure keeps a p90 promise",
+   "decider": "statistic",
+   "case": {
+    "measured": "p95",
+    "promised": "p90"
+   },
+   "expect": {
+    "holds": true,
+    "coverage": "covers",
+    "says": "measured at p95, promised at p90: the figure holds for at least the share promised"
+   }
+  },
+  {
+   "name": "a p50 figure keeps a p50 promise",
+   "decider": "statistic",
+   "case": {
+    "measured": "p50",
+    "promised": "p50"
+   },
+   "expect": {
+    "holds": true,
+    "coverage": "covers",
+    "says": "measured at p50, promised at p50: the figure holds for at least the share promised"
+   }
+  },
+  {
+   "name": "a percentile is a number and not a word: p9 is below p50",
+   "decider": "statistic",
+   "case": {
+    "measured": "p9",
+    "promised": "p50"
+   },
+   "expect": {
+    "holds": false,
+    "coverage": "below",
+    "says": "measured at p9, promised at p50: a figure that holds for fewer requests than promised says nothing of the slowest ones the promise covers"
+   }
+  },
+  {
+   "name": "a percentile is a number and not a word: p50 is above p9",
+   "decider": "statistic",
+   "case": {
+    "measured": "p50",
+    "promised": "p9"
+   },
+   "expect": {
+    "holds": true,
+    "coverage": "covers",
+    "says": "measured at p50, promised at p9: the figure holds for at least the share promised"
+   }
+  },
+  {
+   "name": "a figure that states no statistic keeps nothing",
+   "decider": "statistic",
+   "case": {
+    "measured": null,
+    "promised": "p95"
+   },
+   "expect": {
+    "holds": false,
+    "coverage": "unstated",
+    "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+   }
+  },
+  {
+   "name": "a blank statistic is one that is not stated",
+   "decider": "statistic",
+   "case": {
+    "measured": " ",
+    "promised": "p50"
+   },
+   "expect": {
+    "holds": false,
+    "coverage": "unstated",
+    "says": "promised at p50, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+   }
+  },
+  {
+   "name": "no percentile keeps a promise over the mean",
+   "decider": "statistic",
+   "case": {
+    "measured": "p95",
+    "promised": "mean"
+   },
+   "expect": {
+    "holds": false,
+    "coverage": "not-a-percentile",
+    "says": "measured at p95, promised at mean: no percentile figure keeps a promise over the mean, which is the typical value and never the worst case"
+   }
+  },
+  {
+   "name": "no percentile keeps a promise over the worst case",
+   "decider": "statistic",
+   "case": {
+    "measured": "p99",
+    "promised": "max"
+   },
+   "expect": {
+    "holds": false,
+    "coverage": "not-a-percentile",
+    "says": "measured at p99, promised at max: no percentile figure keeps a promise over the worst case"
+   }
+  },
+  {
+   "name": "an unstated figure keeps no promise over the mean",
+   "decider": "statistic",
+   "case": {
+    "measured": null,
+    "promised": "mean"
+   },
+   "expect": {
+    "holds": false,
+    "coverage": "not-a-percentile",
+    "says": "measured at no stated statistic, promised at mean: no percentile figure keeps a promise over the mean, which is the typical value and never the worst case"
+   }
+  },
+  {
+   "name": "an unstated figure keeps no promise over the worst case",
+   "decider": "statistic",
+   "case": {
+    "measured": null,
+    "promised": "max"
+   },
+   "expect": {
+    "holds": false,
+    "coverage": "not-a-percentile",
+    "says": "measured at no stated statistic, promised at max: no percentile figure keeps a promise over the worst case"
+   }
+  },
+  {
+   "name": "a figure measured at the mean keeps no percentile",
+   "decider": "statistic",
+   "case": {
+    "measured": "mean",
+    "promised": "p50"
+   },
+   "expect": {
+    "holds": false,
+    "coverage": "below",
+    "says": "measured at mean, promised at p50: a figure that holds for fewer requests than promised says nothing of the slowest ones the promise covers"
+   }
+  },
+  {
+   "name": "a figure measured at the worst case is no percentile either",
+   "decider": "statistic",
+   "case": {
+    "measured": "max",
+    "promised": "p95"
+   },
+   "expect": {
+    "holds": false,
+    "coverage": "below",
+    "says": "measured at max, promised at p95: a figure that holds for fewer requests than promised says nothing of the slowest ones the promise covers"
+   }
+  },
+  {
+   "name": "a mean keeps no promise over the mean",
+   "decider": "statistic",
+   "case": {
+    "measured": "mean",
+    "promised": "mean"
+   },
+   "expect": {
+    "holds": false,
+    "coverage": "not-a-percentile",
+    "says": "measured at mean, promised at mean: no percentile figure keeps a promise over the mean, which is the typical value and never the worst case"
+   }
+  },
+  {
+   "name": "spaces around a statistic are not part of it",
+   "decider": "statistic",
+   "case": {
+    "measured": " p95",
+    "promised": "p95 "
+   },
+   "expect": {
+    "holds": true,
+    "coverage": "covers",
+    "says": "measured at  p95, promised at p95 : the figure holds for at least the share promised"
+   }
+  },
+  {
+   "name": "p100 is no percentile, since nothing is measured past the last request",
+   "decider": "statistic",
+   "case": {
+    "measured": "p100",
+    "promised": "p95"
+   },
+   "expect": {
+    "holds": false,
+    "coverage": "below",
+    "says": "measured at p100, promised at p95: a figure that holds for fewer requests than promised says nothing of the slowest ones the promise covers"
+   }
+  },
+  {
+   "name": "p0 is no percentile to promise at",
+   "decider": "statistic",
+   "case": {
+    "measured": "p50",
+    "promised": "p0"
+   },
+   "expect": {
+    "holds": false,
+    "coverage": "not-a-percentile",
+    "says": "measured at p50, promised at p0: no percentile figure keeps a promise over the worst case"
+   }
+  },
+  {
+   "name": "a capital letter names no percentile",
+   "decider": "statistic",
+   "case": {
+    "measured": "P95",
+    "promised": "p95"
+   },
+   "expect": {
+    "holds": false,
+    "coverage": "below",
+    "says": "measured at P95, promised at p95: a figure that holds for fewer requests than promised says nothing of the slowest ones the promise covers"
+   }
+  },
+  {
+   "name": "digits of another script name no percentile",
+   "decider": "statistic",
+   "case": {
+    "measured": "p٩٥",
+    "promised": "p95"
+   },
+   "expect": {
+    "holds": false,
+    "coverage": "below",
+    "says": "measured at p٩٥, promised at p95: a figure that holds for fewer requests than promised says nothing of the slowest ones the promise covers"
+   }
+  },
+  {
+   "name": "a speed measured for fewer requests than promised does not hold",
+   "decider": "speed-line",
+   "case": {
+    "written": "first-words-within < 500ms",
+    "value": "400ms",
+    "statistic": "p50",
+    "measured-at": "p95"
+   },
+   "expect": {
+    "holds": false,
+    "says": "cannot be shown to keep `first-words-within < 500ms` — measured at p50, promised at p95: a figure that holds for fewer requests than promised says nothing of the slowest ones the promise covers"
+   }
+  },
+  {
+   "name": "a speed whose row states no statistic does not hold",
+   "decider": "speed-line",
+   "case": {
+    "written": "first-words-within < 500ms",
+    "value": "400ms",
+    "statistic": null,
+    "measured-at": "p95"
+   },
+   "expect": {
+    "holds": false,
+    "says": "cannot be shown to keep `first-words-within < 500ms` — promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+   }
+  },
+  {
+   "name": "a speed outside the line is refused for that and not for its statistic",
+   "decider": "speed-line",
+   "case": {
+    "written": "first-words-within < 500ms",
+    "value": "1.2s",
+    "statistic": "p50",
+    "measured-at": "p95"
+   },
+   "expect": {
+    "holds": false,
+    "says": "has first-words-within 1.2, so `first-words-within < 500ms` does not hold"
+   }
+  },
+  {
+   "name": "a row with no recorded speed is refused for that, whatever its statistic",
+   "decider": "speed-line",
+   "case": {
+    "written": "first-words-within < 500ms",
+    "value": null,
+    "statistic": "p99",
+    "measured-at": "p95"
+   },
+   "expect": {
+    "holds": false,
+    "says": "has no recorded speed, so `first-words-within < 500ms` cannot be shown to hold"
+   }
+  },
+  {
+   "name": "a line is echoed as it was written",
+   "decider": "speed-line",
+   "case": {
+    "written": "First-Words-Within  <=  1m30s",
+    "value": "90s",
+    "statistic": "p50",
+    "measured-at": "p99"
+   },
+   "expect": {
+    "holds": false,
+    "says": "cannot be shown to keep `First-Words-Within  <=  1m30s` — measured at p50, promised at p99: a figure that holds for fewer requests than promised says nothing of the slowest ones the promise covers"
+   }
+  },
+  {
+   "name": "a speed is printed in six digits",
+   "decider": "speed-line",
+   "case": {
+    "written": "first-words-within < 1s",
+    "value": "1234567ms",
+    "statistic": "p95",
+    "measured-at": "p95"
+   },
+   "expect": {
+    "holds": false,
+    "says": "has first-words-within 1234.57, so `first-words-within < 1s` does not hold"
+   }
+  },
+  {
+   "name": "a very long wait is printed with its power",
+   "decider": "speed-line",
+   "case": {
+    "written": "first-words-within < 1s",
+    "value": "1234567s",
+    "statistic": "p95",
+    "measured-at": "p95"
+   },
+   "expect": {
+    "holds": false,
+    "says": "has first-words-within 1.23457e+06, so `first-words-within < 1s` does not hold"
+   }
+  },
+  {
+   "name": "`==` is read as `=`",
+   "decider": "speed-line",
+   "case": {
+    "written": "first-words-within == 1s",
+    "value": "1000ms",
+    "statistic": "p99",
+    "measured-at": "p95"
+   },
+   "expect": {
+    "holds": true,
+    "says": ""
+   }
+  },
+  {
+   "name": "a speed is compared in whole milliseconds, half of one going up",
+   "decider": "speed-line",
+   "case": {
+    "written": "first-words-within < 700ms",
+    "value": "699.9999ms",
+    "statistic": "p95",
+    "measured-at": "p95"
+   },
+   "expect": {
+    "holds": false,
+    "says": "has first-words-within 0.7, so `first-words-within < 700ms` does not hold"
+   }
+  },
+  {
+   "name": "a speed that rounds to the line is the line",
+   "decider": "speed-line",
+   "case": {
+    "written": "first-words-within = 700ms",
+    "value": "699.9999ms",
+    "statistic": "p95",
+    "measured-at": "p95"
+   },
+   "expect": {
+    "holds": true,
+    "says": ""
+   }
+  },
+  {
+   "name": "a speed is said to the nearest millisecond",
+   "decider": "speed-line",
+   "case": {
+    "written": "first-words-within < 1s",
+    "value": "1.234567s",
+    "statistic": "p95",
+    "measured-at": "p95"
+   },
+   "expect": {
+    "holds": false,
+    "says": "has first-words-within 1.235, so `first-words-within < 1s` does not hold"
+   }
+  },
+  {
+   "name": "a speed is said in six digits, a tie going to the even one",
+   "decider": "speed-line",
+   "case": {
+    "written": "first-words-within < 1s",
+    "value": "123456.5s",
+    "statistic": "p95",
+    "measured-at": "p95"
+   },
+   "expect": {
+    "holds": false,
+    "says": "has first-words-within 123456, so `first-words-within < 1s` does not hold"
+   }
+  },
+  {
+   "name": "a byte order mark is no space, so a statistic behind one is not known",
+   "decider": "statistic",
+   "case": {
+    "measured": "p95﻿",
+    "promised": "p95"
+   },
+   "expect": {
+    "holds": false,
+    "coverage": "below",
+    "says": "measured at p95﻿, promised at p95: a figure that holds for fewer requests than promised says nothing of the slowest ones the promise covers"
+   }
+  }
+ ]
+}

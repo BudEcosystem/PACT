@@ -98,6 +98,11 @@ claim than one implementation agreeing with itself.**
     It also has no durable resume and publishes `durable_resume: unsupported`
     rather than leaving that to be discovered.
 
+It reads the same serving tables as the Python one (`src/serving/`), handed to it as
+JSON, and opens no catalogue. A host that wants its spend cap held there hands
+`VercelAITransport` the bound row's `cost:` block. `runOf` in `serving/trace.ts`
+writes one run of the eval trace.
+
 ## Two reports, and the difference matters
 
 | Field | Means |
@@ -121,3 +126,18 @@ async def model_call(self, system, history, tools) -> tuple[str, list[ToolCall]]
 and never required* — `usage()`, `context_window()`, `write_summary()` and
 others. A transport that cannot answer says nothing, and the run reports what it
 could not therefore enforce **rather than guessing a number**.
+
+A catalogue row may price a picture, a question, a second of sound or a character
+under `cost.per:`. A transport says what it can count in `counts`, and what the last
+call carried in `counted()`; a script says it with `Turn(uses={"images": 2})`. A
+spend cap is held only when everything the row prices is counted. Otherwise it is on
+`unmetered`, as it is when one call during the run turns out to have no price. No
+live transport here counts anything but text yet.
+
+## Binding on measured figures
+
+A host binds an agent's demand on measured rows with
+`resolve.bind_measured(document, demand, row, reuse)`, or `decideBind` in
+TypeScript, and gets the report `pact demand` prints. It hands over the catalogue as
+`pact show` prints it and, for each measured deployment, how far it reuses a prefix
+and why.

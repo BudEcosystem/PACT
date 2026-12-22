@@ -20,15 +20,16 @@ pub struct Curve {
 
 impl Curve {
     /// A curve through `points`; `None` with no point, or a point that is
-    /// not a finite figure at or above nothing at a finite length.
+    /// not a finite figure at or above nothing at a finite length, or a length
+    /// given twice: nothing says which of its two figures was measured.
     pub fn new(points: impl IntoIterator<Item = (f64, f64)>) -> Option<Curve> {
         let mut points: Vec<(f64, f64)> = points.into_iter().collect();
         if points.is_empty() || points.iter().any(|(x, y)| !x.is_finite() || !y.is_finite() || *x < 0.0 || *y < 0.0) {
             return None;
         }
         points.sort_by(|a, b| a.0.total_cmp(&b.0));
-        points.dedup_by(|a, b| a.0 == b.0);
-        Some(Curve { points })
+        let distinct = points.windows(2).all(|p| p[0].0 != p[1].0);
+        distinct.then_some(Curve { points })
     }
 
     /// A measurement's map of figures keyed by input length

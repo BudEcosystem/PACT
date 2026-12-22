@@ -9,6 +9,7 @@
 //! | `serving/admission-with-no-memory-line` | 9 | an engine running the deployment lists a kept-state token with `grows: yes` — for a kind the deployment keeps, or one the engine keeps on its own — and `route.admits` draws no `memory-under` line; or `memory-under` is not a share of memory above nothing and no more than all of it |
 //! | `serving/a-load-that-does-not-say-what-sizes-it` | docs/101 §4.12b | `expects:` is written, and a quantity some reached work's engine token is `sized-by` appears in no request shape's `in:` or `out:` |
 //! | `serving/more-per-call-than-the-engine-takes` | docs/101 §4.12b | a request shape carries more of a quantity (its largest figure) than the reached work's engine token takes in one call (`per-call-at-most`), and `route.splits` does not split it into calls that fit |
+//! | `serving/work-counted-in-another-unit` | docs/101 §4.2 | a reached work says a `counted-in` other than the one the engine token for its kind says, so a figure per unit of the one would be read as one of the other. Where either is not written, nothing is decided |
 //! | `serving/a-promise-this-work-cannot-be-measured-by` | docs/101 §4.12d | `per-word-under` where no work the caller hears streams `tokens`; `keeps-pace` where none streams `audio` or is sized by `audio-seconds`. `first-reply-within` where every work the caller hears streams nothing is a note: it measures the whole answer |
 //! | `serving/a-quantity-that-does-not-read` | — | a value of a request's size (`typical`, `p95`, `at-least`, `at-most`) or a promised rate (`rate-at-least`) that does not read; `expects.turns.per-session` that is not a count of requests above nothing (or a spread `2-6` of two); a request shape's `share` that is not a fraction above nothing and at most 1, or shares that, all written, do not add up to 1 |
 //! | `serving/a-pace-slower-than-real-time` | docs/101 §4.12d | `promises.keeps-pace` that does not read as a ratio, or is below 1.0 |
@@ -58,6 +59,7 @@ pub fn check(cat: &Catalogue, resolved: &[Merged], diags: &mut Diagnostics) {
         let Some(done) = reached_work(cat, node, &graph) else {
             continue;
         };
+        counted_otherwise(node, &done, diags);
         unsized_load(cat, node, &done, diags);
         too_much_per_call(cat, node, &done, diags);
         unmeasurable(node, &graph, &done, diags);
@@ -114,7 +116,8 @@ pub fn amount(quantity: &str, written: &str) -> Result<Amount, String> {
         return Err("only a picture's size is a width by a height".into());
     }
     match written.parse::<f64>() {
-        Ok(n) if !n.is_finite() => Err("a number too big to count with".into()),
+        Ok(n) if n.is_nan() => Err("not a number".into()),
+        Ok(n) if n.is_infinite() => Err("a number too big to count with".into()),
         Ok(n) if n < 0.0 => Err("a request never carries less than nothing".into()),
         Ok(n) => Ok(Amount::Number(n)),
         Err(_) if written.starts_with(|c: char| c.is_ascii_digit()) => Err(format!(
@@ -164,7 +167,7 @@ pub fn rate(written: &str) -> Result<Rate, String> {
     if first.contains('/') {
         return Err("written with the word `per`: `20 per minute`".into());
     }
-    let Ok(count) = first.parse::<f64>() else {
+    let Some(count) = first.parse::<f64>().ok().filter(|n| !n.is_nan()) else {
         return Err(shape.into());
     };
     if parts.len() == 1 {
@@ -192,8 +195,11 @@ pub fn rate(written: &str) -> Result<Rate, String> {
             );
         }
     };
-    if !count.is_finite() || count <= 0.0 {
+    if count <= 0.0 {
         return Err("a rate of nothing promises nothing".into());
+    }
+    if count.is_infinite() {
+        return Err("a number too big to count with".into());
     }
     Ok(Rate {
         count,
@@ -370,14 +376,17 @@ fn unreadable(cat: &Catalogue, node: &Node, diags: &mut Diagnostics) {
 /// A promised pace, as `spec/serving-fit.yaml` `pace:` reads it: a ratio
 /// to real time, at least 1.0.
 pub fn pace(written: &str) -> Result<f64, String> {
-    let Ok(n) = written.trim().parse::<f64>() else {
+    let Some(n) = written.trim().parse::<f64>().ok().filter(|n| !n.is_nan()) else {
         return Err("a pace is a ratio to real time, written as a number — `1.2`".into());
     };
-    if !n.is_finite() || n < 1.0 {
+    if n < 1.0 {
         return Err(
             "a pace below 1.0 handles sound slower than it arrives, so a live stream falls behind"
                 .into(),
         );
+    }
+    if n.is_infinite() {
+        return Err("a number too big to count with".into());
     }
     Ok(n)
 }
@@ -573,6 +582,37 @@ fn basis_of(done: &[&Done]) -> Basis {
         Basis::Baseline
     } else {
         Basis::Exact
+    }
+}
+
+// ─────────────────────────────────────────────────────────── the unit the work is counted in
+
+/// `serving/work-counted-in-another-unit` (docs/101 §4.2).
+fn counted_otherwise(node: &Node, done: &[Done], diags: &mut Diagnostics) {
+    let mut told: BTreeSet<&str> = BTreeSet::new();
+    for d in done {
+        let written = at(node, &format!("work.{}", d.work)).and_then(|w| w.get("counted-in"));
+        let (Some(line), Some(says), Some(counts)) =
+            (written, written.and_then(text_of), d.token.node.get("counted-in").and_then(text_of))
+        else {
+            continue;
+        };
+        if says == counts || !told.insert(&d.work) {
+            continue;
+        }
+        diags.push(decide_on(
+            basis_of(&[d]),
+            Diagnostic::error(
+                "serving/work-counted-in-another-unit",
+                line.span.clone(),
+                format!(
+                    "'{}' is counted in {says} here, and '{}' counts that kind of work in {counts}, \
+                     so a figure per one of the two would be read as a figure per one of the other.",
+                    d.work, d.engine
+                ),
+                format!("Write `counted-in: {counts}`, or leave it out: the engine's record says it."),
+            ),
+        ));
     }
 }
 

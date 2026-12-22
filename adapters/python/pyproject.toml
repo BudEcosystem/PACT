@@ -121,8 +121,14 @@ build-backend = "hatchling.build"
 # not something a wheel should carry.
 packages = ["src/pact_adapters"]
 
-# The specification and the model catalogue travel with the package, so a host with no checkout
-# can still read what a kind's fields are and resolve a shipped model (`pact_adapters.loader.shipped`).
+# The specification, the serving tables and the model catalogue travel with the package, so a host
+# with no checkout can still read what a kind's fields are, decide a deployment's lines
+# (`pact_adapters.serving.tables`) and resolve a shipped model (`pact_adapters.loader.shipped`).
 [tool.hatch.build.targets.wheel.force-include]
 "../../spec/schema.yaml" = "pact_adapters/spec/schema.yaml"
+"../../spec/serving-fit.yaml" = "pact_adapters/spec/serving-fit.yaml"
+"../../spec/hardware-fit.yaml" = "pact_adapters/spec/hardware-fit.yaml"
+"../../spec/serving-change.yaml" = "pact_adapters/spec/serving-change.yaml"
+"../../spec/serving-gate.yaml" = "pact_adapters/spec/serving-gate.yaml"
+"../../spec/serving-ir.yaml" = "pact_adapters/spec/serving-ir.yaml"
 "../../models/catalog.yaml" = "pact_adapters/models/catalog.yaml"

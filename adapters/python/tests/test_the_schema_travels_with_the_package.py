@@ -34,7 +34,15 @@ def test_the_wheel_carries_each_file_where_the_package_looks_for_it(tmp_path: Pa
     carried = tomllib.loads((ADAPTER / "pyproject.toml").read_text(encoding="utf-8"))["tool"]["hatch"][
         "build"
     ]["targets"]["wheel"]["force-include"]
-    assert set(carried.values()) == {"pact_adapters/spec/schema.yaml", "pact_adapters/models/catalog.yaml"}
+    assert set(carried.values()) == {
+        "pact_adapters/spec/schema.yaml",
+        "pact_adapters/spec/serving-fit.yaml",
+        "pact_adapters/spec/hardware-fit.yaml",
+        "pact_adapters/spec/serving-change.yaml",
+        "pact_adapters/spec/serving-gate.yaml",
+        "pact_adapters/spec/serving-ir.yaml",
+        "pact_adapters/models/catalog.yaml",
+    }
     # An installed package: the module sits in site-packages and each file sits beside it.
     package = tmp_path / "site-packages" / "pact_adapters"
     monkeypatch.setattr(loader, "__file__", str(package / "loader.py"))
@@ -42,7 +50,7 @@ def test_the_wheel_carries_each_file_where_the_package_looks_for_it(tmp_path: Pa
         parts = Path(target).parts[1:]
         assert (ADAPTER / source).resolve() == loader.REPO.joinpath(*parts)
         shipped = tmp_path / "site-packages" / target
-        shipped.parent.mkdir(parents=True)
+        shipped.parent.mkdir(parents=True, exist_ok=True)
         shipped.write_text("groups: {}\n", encoding="utf-8")
         assert loader.shipped(*parts) == shipped
     assert loader.schema_path() == package / "spec" / "schema.yaml"
@@ -83,9 +91,11 @@ def test_the_built_wheel_installed_alone_resolves_a_shipped_model_and_finds_the_
         do(*install)
     asked = (
         "import json; from pact_adapters import loader, resolve\n"
+        "from pact_adapters.serving import change, fit, gate, hardware, ir\n"
         "c = resolve.load_catalogue()\n"
         "print(json.dumps({'default': resolve.default_model(), 'rows': len(c.entries),\n"
         "  'problems': [p.rule for p in c.problems], 'schema': loader.schema_path().is_file(),\n"
+        "  'tables': [len(t()) for t in (fit, hardware, change, gate, ir)],\n"
         "  'from': str(resolve.BUILTIN_CATALOGUE), 'pact': str(loader.pact_binary())}))\n"
     )
     elsewhere = tmp_path / "elsewhere"
@@ -95,4 +105,5 @@ def test_the_built_wheel_installed_alone_resolves_a_shipped_model_and_finds_the_
     assert said["rows"] > 0 and said["problems"] == [], said
     assert said["default"], "the shipped catalogue names a default model and none was resolved"
     assert said["schema"] is True
+    assert all(said["tables"]) and len(said["tables"]) == 5, said
     assert said["pact"] == str(venv / "bin" / "pact"), f"the loader found is not the wheel's: {said['pact']}"

@@ -26,6 +26,12 @@ from pathlib import Path
 import pytest
 import yaml
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from host_only_register import HOW_MANY, PASSED_ON, carriers, not_carried, what_is_wrong  # noqa: E402
+from schema_groups import held, host_only_groups  # noqa: E402
+from shipping_code import holds, literals_of  # noqa: E402
+
 REPO = Path(__file__).resolve().parents[3]
 SRC = REPO / "adapters/python/src/pact_adapters"
 TS = REPO / "adapters/typescript/src"
@@ -186,6 +192,15 @@ DELEGATED: dict[str, str] = {
     # 96 §A7. Kept by what stores the documents: PACT builds no index, and the
     # host's document store sizes one from the embedder's own count.
     "model-can.dimensions": "the host's document store sizes its index from it",
+    # Two facts a host records about its own machines and engines.
+    "probed.probed-at": (
+        "when the machines were last looked at, for a reviewer deciding whether to look "
+        "again — the same thing `provenance.as-of` is for a figure"
+    ),
+    "work-kind-token.at-once-per-process": (
+        "for the person who sizes a pool: how many calls the engine takes at once. PACT "
+        "sizes from what was measured (`driven-at-concurrency`), not from this figure"
+    ),
 }
 
 #: Fields that SHOULD be read and are not. Each is a defect, not a delegation.
@@ -240,6 +255,67 @@ def reader_exists(field: str, body: str, code: str | None = None) -> bool:
     return re.search(rf"\b{re.escape(snake)}\b", code if code is not None else body) is not None
 
 
+#: A string that is nothing but a dotted path of field names, `"retries.after-first-word"`.
+#: No spaces, no `{}`, so neither a sentence nor the address in a message is one.
+_A_PATH = re.compile(r"[a-z0-9*][a-z0-9*-]*(?:\.[a-z0-9*][a-z0-9*-]*)+")
+_A_FILE = re.compile(r"\.(?:ya?ml|json|md|py|rs|ts|mts|js|pact|toml|txt)$")
+
+
+def paths_in(text: str, suffix: str) -> set[str]:
+    """The dotted paths a file's code writes as strings. Comments and test modules are not code."""
+    return {s for s in literals_of(text, suffix) if _A_PATH.fullmatch(s) and not _A_FILE.search(s)}
+
+
+def read_in_a_path(kind: str, field: str, paths: set[str]) -> bool:
+    """Is `kind.field` a step of one of these paths — THIS field, not one of the same name?
+
+    `at(node, "retries.after-first-word")` reads `caller-retries.after-first-word`
+    without the name ever standing alone in quotes. The step counts only when a
+    neighbour says whose it is, by the schema: the step before is a field that
+    holds `kind`, or the step after is a field of what this one holds.
+    """
+    holders = {f for body in SCHEMA.values() for f, s in (body.get("fields") or {}).items()
+               if kind in held(s.get("type"))}
+    below = {f for g in held(SCHEMA[kind]["fields"][field].get("type")) for f in SCHEMA[g].get("fields") or {}}
+    for path in paths:
+        steps = [s for s in path.split(".") if s != "*"]
+        for i, step in enumerate(steps):
+            if step == field and ((i and steps[i - 1] in holders) or (i + 1 < len(steps) and steps[i + 1] in below)):
+                return True
+    return False
+
+
+#: The groups whose fields ARE the closed list `&quantities`, and the line that
+#: takes each from the document. Their fields are walked by that list
+#: (`serving::quantities`), so no source spells one out, and a source that does
+#: (`"characters"` in the price code) says nothing about the other groups.
+WALKED_BY_THE_LIST: dict[str, tuple[str, str]] = {
+    "quantities": ("crates/pact-loader/src/serving/load.rs", "let vocabulary = quantities(cat.schema);"),
+    "quantity-counts": ("crates/pact-loader/src/serving/load.rs", 'd.token.node.get("per-call-at-most")'),
+    "quantity-rates": ("crates/pact-loader/src/serving/load.rs", 'node.get("promises").and_then(|p| p.get("rate-at-least"))'),
+    "quantity-prices": ("crates/pact-control/src/figures/bill.rs", 'let per = cost.get("per");'),
+}
+THE_LIST = ("crates/pact-loader/src/serving/mod.rs", 'choices_of(schema, "work-kind-token", "sized-by")')
+
+
+def walked_by_the_list(kind: str) -> bool:
+    """Whether the group's fields are exactly the list, in its order, and the code walks it."""
+    listed = [str(c) for c in SCHEMA["work-kind-token"]["fields"]["sized-by"]["choices"]]
+    return list(SCHEMA[kind].get("fields") or {}) == listed and holds(*THE_LIST) and holds(*WALKED_BY_THE_LIST[kind])
+
+
+@lru_cache(maxsize=1)
+def paths() -> set[str]:
+    return {p for f in _shipping_files() for p in paths_in(f.read_text(errors="ignore"), f.suffix)}
+
+
+def is_read(kind: str, field: str) -> bool:
+    """Is this field read, by the strongest evidence there is for the group it is in?"""
+    if kind in WALKED_BY_THE_LIST:
+        return walked_by_the_list(kind)
+    return reader_exists(field, *corpus()) or read_in_a_path(kind, field, paths())
+
+
 @lru_cache(maxsize=1)
 def corpus() -> tuple[str, str]:
     """Both halves, built once. Eight tests ask for them."""
@@ -263,13 +339,13 @@ def test_every_authored_field_is_read_by_something_or_declared_delegated() -> No
     A field an author can write, that nothing reads and nobody declared
     delegated, is a promise the format cannot keep.
     """
-    body, code = corpus()
     orphans = [
         f"{kind}.{field}"
         for kind, field in ALL
         if f"{kind}.{field}" not in DELEGATED
         and f"{kind}.{field}" not in KNOWN_GAPS
-        and not reader_exists(field, body, code)
+        and f"{kind}.{field}" not in PASSED_ON
+        and not is_read(kind, field)
     ]
     assert not orphans, (
         f"{len(orphans)} field(s) an author can write are read by no runtime and "
@@ -285,12 +361,11 @@ def test_every_authored_field_is_read_by_something_or_declared_delegated() -> No
 def test_the_kinds_that_carry_behaviour_are_fully_read(kind: str) -> None:
     """The kinds where an unread field is most costly, checked one by one so a
     failure names which kind rather than handing back a list of forty."""
-    body, code = corpus()
     orphans = [
         f for f in fields_of(kind)
         if f"{kind}.{f}" not in DELEGATED
         and f"{kind}.{f}" not in KNOWN_GAPS
-        and not reader_exists(f, body, code)
+        and not is_read(kind, f)
     ]
     assert not orphans, f"`{kind}` has unread fields: {orphans}"
 
@@ -360,6 +435,90 @@ def test_a_field_named_only_in_a_sentence_the_checker_prints_is_not_a_field_anyt
         )
 
 
+def test_a_step_of_a_dotted_path_is_a_reader_and_a_sentence_about_it_is_not() -> None:
+    """The second kind of evidence, on text this test controls.
+
+    **Measured:** counting any quoted string that merely CONTAINS the path, or
+    leaving comments in, turns the first loop red.
+    """
+    path = "retries.after-first-word"
+    says_nothing = {
+        "a comment": (f'// reads "{path}" from the class\n', ".rs"),
+        "a doc comment": (f'/// `"{path}"`\nfn f() {{}}\n', ".rs"),
+        "a python comment": (f'# "{path}"\n', ".py"),
+        "a sentence": (f'let m = "Write `{path}` as yes or no.";', ".rs"),
+        "a docstring": (f'"""The class says {path}."""', ".py"),
+        "the address in a message": (f'format!("callers.{{name}}.{path}")', ".rs"),
+        "a test module": (f'fn f() {{}}\n#[cfg(test)]\nmod tests {{ const P: &str = "{path}"; }}', ".rs"),
+        "a file": ('open("retries.after-first-word.yaml")', ".py"),
+        # A path of somebody else's field of the same name.
+        "another group's": ('at(node, "elsewhere.after-first-word")', ".rs"),
+    }
+    for what, (text, suffix) in says_nothing.items():
+        assert not read_in_a_path("caller-retries", "after-first-word", paths_in(text, suffix)), what
+
+    for text, suffix in ((f'at(node, "{path}")', ".rs"), (f"at(node, '{path}')", ".py"), (f'at(node, "{path}")', ".ts"),
+                         (f'let u = "https://x"; at(node, "callers.*.{path}")', ".rs")):
+        assert read_in_a_path("caller-retries", "after-first-word", paths_in(text, suffix)), text
+    # The step after can say whose it is as well as the step before.
+    assert read_in_a_path("replica-bounds", "settles-for", {"settles-for.up"})
+    assert not read_in_a_path("replica-bounds", "settles-for", {"settles-for.sideways"})
+
+
+def test_the_quantity_groups_are_the_list_and_something_walks_it(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A seventeenth quantity in one group, and not in the list, is a field nothing reads."""
+    for kind in WALKED_BY_THE_LIST:
+        assert walked_by_the_list(kind), f"`{kind}` is not walked by `&quantities` any more"
+        extra = {**SCHEMA[kind], "fields": {**SCHEMA[kind]["fields"], "invented": {"type": "text"}}}
+        monkeypatch.setitem(SCHEMA, kind, extra)
+        assert not walked_by_the_list(kind)
+
+
+def test_the_host_only_register_is_true_and_only_shrinks() -> None:
+    """Each line says who acts on the word and how it gets to them, and both are checked here."""
+    assert len(PASSED_ON) == HOW_MANY, (
+        f"{len(PASSED_ON)} lines and HOW_MANY says {HOW_MANY}. If one was wired, lower the number; "
+        "if one was added, wire it instead"
+    )
+    assert not what_is_wrong(), "\n".join(what_is_wrong())
+    both = sorted(set(PASSED_ON) & (set(DELEGATED) | set(KNOWN_GAPS)))
+    assert not both, f"excused twice: {both}"
+    # A line kept for its FIELD (no words) goes when the field gains a reader.
+    read = [name for name, how in PASSED_ON.items() if not how.words and is_read(*name.split("."))]
+    assert not read, f"something here reads these now, so take them out and lower HOW_MANY: {read}"
+
+
+def test_the_host_only_register_needs_the_row_it_points_at() -> None:
+    """Take the row away and the claim is false, so the register cannot outlive what it names."""
+    rows = carriers()
+    assert not not_carried("caller-rate.burst", "gateway", rows)
+    without = [{**r, "carries": [p for p in r["carries"] if p != "callers.**"]} for r in rows]  # type: ignore[attr-defined]
+    assert not_carried("caller-rate.burst", "gateway", without) == ["callers.*.rate.burst"]
+    assert not_carried("caller-rate.burst", "observer", rows), "a row of another piece is not this piece's"
+    # A row that carries only what is bound at some times does not carry the field.
+    assert not_carried("caller-rate.burst", "gateway", [{**r, "bound-at": ["live"]} for r in rows])
+    # The rows are what the compiler goes by, and a target's contract says who carries what.
+    assert holds("crates/pact-render/src/harness.rs", 't.get("carriers").and_then(Node::as_list)')
+    assert holds("crates/pact-render/src/contract.rs", '"by": c.by.word()')
+
+
+def test_when_to_shed_is_carried_to_the_gateway_that_does_it() -> None:
+    """`admission.sheds-when` is read here by a library law alone (`laws::admit_to`, for
+    whoever holds the gate), and no `pact` command decides it. So it is not in the register,
+    which holds words nothing here reads, and what makes it act is this row."""
+    rows = carriers()
+    assert is_read("admission", "sheds-when")
+    assert not not_carried("admission.sheds-when", "gateway", rows)
+    elsewhere = [r for r in rows if r["piece"] != "gateway"]
+    assert not_carried("admission.sheds-when", "gateway", elsewhere) == ["route.admits.sheds-when"]
+
+
+def test_an_agents_own_group_is_not_host_only() -> None:
+    hosts = host_only_groups(SCHEMA)
+    assert {"deployment", "pool", "engine", "caller-rate", "record"} <= hosts
+    assert not hosts & {"workspace", "agent", "limits", "catalog", "model", "figure", "provenance", "model-cost"}
+
+
 def test_a_fixture_that_writes_a_field_is_not_a_runtime_that_reads_it() -> None:
     """`tests/` is excluded from the corpus, and the exclusion is load-bearing.
 
@@ -384,8 +543,7 @@ def test_known_gaps_only_shrink() -> None:
     suite stays green whether or not anybody fixed anything. Here, fixing one
     turns the suite red until the register agrees.
     """
-    body, code = corpus()
-    fixed = [f for f in KNOWN_GAPS if reader_exists(f.split(".", 1)[1], body, code)]
+    fixed = [f for f in KNOWN_GAPS if is_read(*f.split(".", 1))]
     assert not fixed, (
         f"these are no longer gaps — something now reads them: {fixed}. "
         f"Remove them from KNOWN_GAPS and from docs/70-PRODUCTION-GAP-REGISTER.md."

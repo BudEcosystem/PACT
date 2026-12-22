@@ -74,7 +74,7 @@ echo "── Adapters (7 targets: Pydantic AI, LangGraph, LangChain, AutoGen, Op
 # the thing invariant P-1 is about. The `cargo run` above builds it; this is the
 # assertion that it did.
 if [ ! -x target/debug/pact ]; then
-  echo "error: target/debug/pact is missing, and 74 test files read the worked" >&2
+  echo "error: target/debug/pact is missing, and 76 test files read the worked" >&2
   echo "  example through it. Running the suite now would skip them silently." >&2
   echo "  fix: cargo build -p pact-cli" >&2
   exit 1
@@ -82,18 +82,19 @@ fi
 # And `node`, for exactly the reason above. The cross-port claim is the strongest
 # thing this repository asserts, and every test that makes it drives
 # `adapters/typescript/src/run-trace.ts` in a subprocess and SKIPS itself when
-# that subprocess cannot start. Measured, with a `node` on PATH that exits 127:
-# `1857 passed, 75 skipped` against `1945 passed, 7 skipped` — 68 tests stopped
-# running and said so only in the skip list. Among them is the only assertion
-# holding the second port's guard against a spend cap nothing can reach.
+# that subprocess cannot start, or FAILS on it. Measured with no `node` on PATH
+# (2026-12-22): 230 skipped and 116 failed with a bare `FileNotFoundError`, where
+# a run with it skips 30 and fails none. Among them is the only assertion holding
+# the second port's guard against a spend cap nothing can reach.
 #
 # The typecheck above gates on `node_modules` and this does not, deliberately:
 # `--experimental-strip-types` needs no install, so a missing `node` is a missing
 # runtime and not a missing dependency.
 if ! command -v node >/dev/null 2>&1; then
-  echo "error: node is not on PATH, and 68 adapter tests drive the second port" >&2
-  echo "  through it. Running the suite now would skip them silently — including" >&2
-  echo "  every cross-port comparison the portability claim rests on." >&2
+  echo "error: node is not on PATH, and hundreds of adapter tests drive the second" >&2
+  echo "  port through it. Running the suite now would skip some silently and fail" >&2
+  echo "  the rest without saying why — including every cross-port comparison the" >&2
+  echo "  portability claim rests on." >&2
   echo "  fix: install Node (>= 22, for --experimental-strip-types)" >&2
   exit 1
 fi

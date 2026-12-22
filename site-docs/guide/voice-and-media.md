@@ -34,6 +34,10 @@ A transcriber and a speaker on your own machine keep the caller's voice there: a
 hosted language model behind them is sent words, so `allow-egress: [llm]` is the
 whole grant.
 
+Leave `hears-with:` or `speaks-with:` out and PACT picks a `kind: transcription`
+and a `kind: speech` row from your catalogue. The shipped catalogue has neither,
+so there the plan says which half is missing and what to write.
+
 ## When the caller cannot answer
 
 Sometimes the agent has to wait for something the caller cannot say out loud: an

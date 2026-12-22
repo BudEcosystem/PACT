@@ -38,7 +38,7 @@ pub(super) fn target_of(level: Level, into: Into) -> MergedBy {
 
 /// Whether a proposal at `level` into `into` may ever land without a person:
 /// an exact row saying `auto-accept: tuned-and-free`.
-pub(super) fn may_auto_accept(level: Level, into: Into) -> bool {
+pub fn may_auto_accept(level: Level, into: Into) -> bool {
     row(level, into).is_some_and(|(r, exact)| exact && r.auto_accept.trim() == "tuned-and-free")
 }
 

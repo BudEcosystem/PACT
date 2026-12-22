@@ -1619,6 +1619,34 @@ impl Proportion {
         }
     }
 
+    /// A figure's digits as they are written, before the point and after it,
+    /// zeroes at the end left off. One of more digits than can be held is the
+    /// decimal of the double nearest it.
+    pub(crate) fn read(whole: &str, fraction: &str) -> Proportion {
+        let fraction = fraction.trim_end_matches('0');
+        let held = |digits: &str| digits.parse::<u128>().ok();
+        let exact = (fraction.len() <= PLACES as usize)
+            .then(|| held(&format!("{whole}{fraction}")))
+            .flatten();
+        match exact {
+            Some(num) => Proportion { num, den: 10u128.pow(fraction.len() as u32) },
+            None => Proportion::of(format!("{whole}.{fraction}0").parse().unwrap_or(0.0)),
+        }
+    }
+
+    /// self × n, exactly.
+    pub(crate) fn times(self, n: u64) -> Proportion {
+        Proportion { num: self.num.saturating_mul(u128::from(n)), den: self.den }
+    }
+
+    /// self × `n` ÷ `over` to the nearest whole number, a half going up;
+    /// `over` is above zero.
+    pub fn nearest_times(self, n: u64, over: u64) -> u64 {
+        let den = self.den.saturating_mul(u128::from(over));
+        let top = self.num.saturating_mul(u128::from(n)).saturating_mul(2);
+        Self::saturate(top.saturating_add(den) / den.saturating_mul(2))
+    }
+
     /// A whole number, as a proportion.
     pub fn whole(n: u64) -> Proportion {
         Proportion { num: u128::from(n), den: 1 }
@@ -1630,6 +1658,13 @@ impl Proportion {
 
     fn saturate(x: u128) -> u64 {
         u64::try_from(x).unwrap_or(u64::MAX)
+    }
+
+    /// ⌊self × by × n⌋, taken exactly and rounded once; `None` when the two
+    /// are written to so many places that the product cannot be held.
+    pub fn floor_times_both(self, by: Proportion, n: u64) -> Option<u64> {
+        let top = self.num.checked_mul(by.num)?.checked_mul(u128::from(n))?;
+        Some(Self::saturate(top / self.den.checked_mul(by.den)?))
     }
 
     /// ⌈self × n⌉.

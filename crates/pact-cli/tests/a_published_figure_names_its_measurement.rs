@@ -138,3 +138,18 @@ fn a_blank_harness_names_no_harness() {
     assert_ne!(checked.code, 0, "{}", checked.stdout);
     assert_eq!(publish(&root).code, 1);
 }
+
+/// One input length written twice: nothing says which of the two figures was
+/// measured, so neither is published (docs/102 §17.15).
+///
+/// Mutation, measured: `rows::figures_read` never asking whether a length was
+/// written before leaves the check clean and fails this.
+#[test]
+fn a_length_written_twice_is_refused() {
+    let root = figures_tree(&[("measurements/chat-b-pd.yaml", "  \"1000\": 0.15\n", "  \"1000\": 0.15\n  \"01000\": 0.3\n")]);
+    let checked = run_in(None, &["check", &root]);
+    assert_ne!(checked.code, 0, "{}", checked.stdout);
+    assert_eq!(checked.stdout.matches("serving/a-published-figure-that-does-not-read").count(), 1, "{}", checked.stdout);
+    assert!(checked.stdout.contains("'1000'") && checked.stdout.contains("01000"), "{}", checked.stdout);
+    assert_eq!(publish(&root).code, 1);
+}

@@ -21,7 +21,8 @@ import httpx
 from ..harness import ToolCall
 from ..resolve import window_of
 from ..script import Script
-from ._metering import can_price, priced
+from ..serving.counted import Counted
+from ._metering import TEXT, can_price, priced
 from ._tool_choice import can_choose
 
 
@@ -79,9 +80,17 @@ class OllamaTransport:
         #: is the one transport in this package that talks to a server, so it is
         #: the one that never has to estimate.
         self._counted: tuple[int, int] = (0, 0)
+        #: Whether the last response said both counts. They read 0 above when it
+        #: did not, and a call nobody counted is not a call of nothing.
+        self._said = False
+        #: How many of the prompt's tokens the server says it had cached, or
+        #: `None` when it does not say, which most do not.
+        self._cached: "int | None" = None
         #: What the last summarising call cost, priced on the SUMMARISER's row.
         #: `None` means nobody could price it.
         self._summary: "tuple[int, float] | None" = (0, 0.0)
+        #: What this transport can count on every call (`harness.Transport`).
+        self.counts = TEXT
         #: Whether the catalogue publishes a price for the bound model.
         #:
         #: A model this machine serves and this distribution has no price for
@@ -90,7 +99,7 @@ class OllamaTransport:
         #: counts straight off the wire and can enforce it perfectly well. The
         #: fix an author needs for the money half is a `cost:` block on the row in
         #: their workspace's own `models/catalog.yaml`, not a branch here.
-        self.prices_money = can_price(self.model, self.workspace)
+        self.prices_money = can_price(self.model, self.workspace, self.counts)
 
     def _refitted(
         self, payload: dict[str, Any], resp: "httpx.Response", ours: bool | None = None
@@ -148,7 +157,20 @@ class OllamaTransport:
         `input-per-mtok: 0 USD`, which is a SOURCED zero and not a missing one,
         so a spend cap over a local model is enforced and correctly never fires.
         """
-        return priced(self.model, *self._counted, workspace=self.workspace)
+        return priced(
+            self.model, *self._counted, workspace=self.workspace, counted=self.counted()
+        )
+
+    def counted(self) -> "Counted | None":
+        """The last call, counted: what `usage()` totals, told apart (`harness.Transport`).
+
+        `None` when the server did not say both counts. `cached_tokens` is there
+        only where the server reports its prefix cache.
+        """
+        if not self._said:
+            return None
+        went_in, came_out = self._counted
+        return Counted(went_in, came_out, cache_read=self._cached, counts=self.counts)
 
     def summary_usage(self) -> "tuple[int, float] | None":
         """What the last summarising call cost, on the model that made it.
@@ -363,6 +385,10 @@ class OllamaTransport:
         self._counted = (
             int(used.get("prompt_tokens") or 0), int(used.get("completion_tokens") or 0)
         )
+        # Both figures or neither: a server that sends a block without one of them
+        # did not count the call, and the 0 above would be a figure nobody said.
+        self._said = None not in (used.get("prompt_tokens"), used.get("completion_tokens"))
+        self._cached = (used.get("prompt_tokens_details") or {}).get("cached_tokens")
 
         choice = (data.get("choices") or [{}])[0]
         message = choice.get("message") or {}

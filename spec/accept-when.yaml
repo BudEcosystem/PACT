@@ -10,6 +10,12 @@
 # of one grammar drift the first time somebody touches one of them, so each has
 # a test that reads every row below and must reach the same answer.
 #
+# `speeds:` is replayed by three: the Python port through
+# `selection.held_before`, the TypeScript one through `decideSpeedLine`
+# (`adapters/typescript/src/serving/statistic.ts`), both from
+# `adapters/python/tests/test_an_accept_line_means_one_thing.py`, and Rust
+# through `exposure::Coverage` (`crates/pact-loader/tests/statistic_cases.rs`).
+#
 # The rows are read against this table's own small world: two benchmarks — one
 # published out of a hundred, one out of one — and one metric of a suite.
 benchmarks:
@@ -93,3 +99,72 @@ not-measurements:
   - {benchmark: win-rate, value: "0.65", interval: {low: 0.55, high: 1.2, level: 0.95}, rule: loader/an-interval-off-the-benchmark-scale, because: a fraction benchmark is out of one}
   - {field: context-window, value: "128k", interval: {low: 120000, high: 130000, level: 0.95}, rule: loader/a-measurement-on-a-figure-nothing-samples, because: a context window is not sampled}
   - {field: first-words-within, value: "800ms", sample-size: 50, rule: loader/a-measurement-on-a-figure-nothing-samples, because: a speed is a length of time, and a bare low and high would be ambiguous}
+
+# A recorded speed says which share of requests it was measured for
+# (`speed.statistic`), and an agent's latency lines are promises about a share of
+# them (`limits.measured-at`, `p95` when unsaid). `value:` is the row's
+# `speed.first-words-within`, left out when nobody recorded one; `statistic:` is
+# left out when the row states none. The figure is judged first, and one outside
+# the line is refused for that. One inside it holds only at the promised
+# percentile or a higher one, whichever way the comparison points. `says:` is the
+# reason every port gives, word for word.
+speeds:
+  - written: "first-words-within < 500ms"
+    value: "400ms"
+    statistic: p50
+    measured-at: p95
+    holds: no
+    says: "cannot be shown to keep `first-words-within < 500ms` — measured at p50, promised at p95: a figure that holds for fewer requests than promised says nothing of the slowest ones the promise covers"
+    because: the typical request says nothing of the slowest ones
+  - {written: "first-words-within < 500ms", value: "400ms", statistic: p95, measured-at: p95, holds: yes, says: "", because: it was measured for the share promised}
+  - {written: "first-words-within < 500ms", value: "400ms", statistic: p99, measured-at: p95, holds: yes, says: "", because: a figure for more requests than promised covers the promise}
+  - written: "first-words-within < 500ms"
+    value: "400ms"
+    statistic: p95
+    measured-at: p99
+    holds: no
+    says: "cannot be shown to keep `first-words-within < 500ms` — measured at p95, promised at p99: a figure that holds for fewer requests than promised says nothing of the slowest ones the promise covers"
+    because: the agent promised it for more requests than were measured
+  - {written: "first-words-within < 500ms", value: "400ms", statistic: p95, measured-at: p90, holds: yes, says: "", because: "`measured-at: p90` is a promise a p95 figure covers, though no row can say p90"}
+  - written: "first-words-within < 500ms"
+    value: "400ms"
+    measured-at: p95
+    holds: no
+    says: "cannot be shown to keep `first-words-within < 500ms` — promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+    because: a figure that does not say is never taken for a p95
+  - written: "first-words-within < 500ms"
+    value: "400ms"
+    statistic: p95
+    measured-at: mean
+    holds: no
+    says: "cannot be shown to keep `first-words-within < 500ms` — measured at p95, promised at mean: no percentile figure keeps a promise over the mean, which is the typical value and never the worst case"
+    because: a mean is no percentile
+  - written: "first-words-within < 500ms"
+    value: "400ms"
+    statistic: p95
+    measured-at: max
+    holds: no
+    says: "cannot be shown to keep `first-words-within < 500ms` — measured at p95, promised at max: no percentile figure keeps a promise over the worst case"
+    because: one request in twenty was slower than the figure
+  - {written: "first-words-within < 500ms", value: "600ms", statistic: p99, measured-at: p95, holds: no, says: "has first-words-within 0.6, so `first-words-within < 500ms` does not hold", because: a good statistic does not bring a figure inside the line}
+  - {written: "first-words-within < 500ms", value: "600ms", statistic: p50, measured-at: p95, holds: no, says: "has first-words-within 0.6, so `first-words-within < 500ms` does not hold", because: the figure is judged before its statistic}
+  - {written: "first-words-within < 500ms", statistic: p95, measured-at: p95, holds: no, says: "has no recorded speed, so `first-words-within < 500ms` cannot be shown to hold", because: nobody recorded one}
+  - {written: "first-words-within <= 700ms", value: "0.7s", statistic: p95, measured-at: p95, holds: yes, says: "", because: "a figure at the bar is inside `<=`, however either is spelled"}
+  - {written: "first-words-within <= 0.7s", value: "700ms", statistic: p95, measured-at: p95, holds: yes, says: "", because: "a figure at the bar is inside `<=`, however either is spelled"}
+  - {written: "first-words-within < 500ms", value: "500ms", statistic: p95, measured-at: p95, holds: no, says: "has first-words-within 0.5, so `first-words-within < 500ms` does not hold", because: a figure at the bar is not inside `<`}
+  - {written: "first-words-within > 300ms", value: "400ms", statistic: p95, measured-at: p95, holds: yes, says: "", because: "`>` reads the statistic the same way"}
+  - written: "first-words-within > 300ms"
+    value: "400ms"
+    statistic: p50
+    measured-at: p95
+    holds: no
+    says: "cannot be shown to keep `first-words-within > 300ms` — measured at p50, promised at p95: a figure that holds for fewer requests than promised says nothing of the slowest ones the promise covers"
+    because: "`>` reads the statistic the same way"
+  - {written: "first-words-within >= 400ms", value: "400ms", statistic: p99, measured-at: p95, holds: yes, says: "", because: a figure at the bar is inside `>=`}
+  - {written: "first-words-within = 400ms", value: "0.4s", statistic: p95, measured-at: p95, holds: yes, says: "", because: "`=` is one length of time, however it is spelled"}
+  - written: "first-words-within = 400ms"
+    value: "400ms"
+    measured-at: p95
+    holds: no
+    says: "cannot be shown to keep `first-words-within = 400ms` — promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+    because: "`=` reads the statistic the same way"

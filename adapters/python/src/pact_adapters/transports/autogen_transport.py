@@ -31,7 +31,8 @@ from autogen_core.tools import ToolSchema
 from ..harness import ToolCall
 from ..resolve import default_model, window_of
 from ..script import Script
-from ._metering import can_price, priced, tokens_in, what_the_summariser_cost
+from ..serving.counted import Counted
+from ._metering import can_price, carried, what_is_counted, priced, tokens_in, what_the_summariser_cost
 from ._summarise import summarise_with
 from ._tool_choice import can_choose
 
@@ -163,10 +164,12 @@ class AutoGenTransport:
         #: What the last summarising call cost, priced on the SUMMARISER's row.
         #: `None` means nobody could price it.
         self._summary: "tuple[int, float] | None" = (0, 0.0)
+        #: What this transport can count on every call (`harness.Transport`).
+        self.counts = what_is_counted(script)
         #: Whether the catalogue publishes a price for the bound model. See
         #: `AnthropicTransport.__init__` for why this is not the same question as
         #: whether `usage()` exists.
-        self.prices_money = can_price(self.model, self.workspace)
+        self.prices_money = can_price(self.model, self.workspace, self.counts)
 
     def usage(self) -> tuple[int, "float | None"]:
         """What the last call carried, and what the catalogue says it cost.
@@ -178,8 +181,24 @@ class AutoGenTransport:
         """
         used = self._client.actual_usage()
         return priced(
-            self.model, used.prompt_tokens, used.completion_tokens, self.workspace
+            self.model,
+            used.prompt_tokens,
+            used.completion_tokens,
+            self.workspace,
+            counted=self.counted(),
         )
+
+    def counted(self) -> "Counted | None":
+        """The last call, counted: what `usage()` totals, told apart (`harness.Transport`).
+
+        AutoGen's `RequestUsage` has a prompt and a completion and no word on a
+        cache. Its clients write 0 and 0 when the provider sent no usage, and no
+        call carries nothing both ways, so that pair is a call nobody counted.
+        """
+        used = self._client.actual_usage()
+        if not (used.prompt_tokens or used.completion_tokens or self.script.used):
+            return None
+        return carried(self.script, self.counts, used.prompt_tokens, used.completion_tokens)
 
     def summary_usage(self) -> "tuple[int, float] | None":
         """What the last summarising call cost, on the model that made it.

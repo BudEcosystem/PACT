@@ -22,19 +22,41 @@ identifier half of `reader_exists` would only add false positives. `max` and
 `mean` are ordinary English words and `single`, `delete` and `get` are common
 method names; matching them as bare identifiers would have reported every one of
 them as read, including the two that were genuinely broken.
+
+**A word can be honoured without being spelled.** Serving brought three ways,
+and each is a claim this file checks, not one it takes on trust:
+
+* `COMPARED_AS_DATA` — the code takes whatever word was written and compares it
+  with another word that was written (`m.statistic == c.statistic`). Every word
+  of the field works, one added tomorrow included.
+* `BY_ELIMINATION` — the code asks about the other words, and this one is what
+  is left (`_ => Outcome::Unroutable`). True only of the words named: a new
+  word would fall in the same arm unnoticed, so it is not covered.
+* `host_only_register.PASSED_ON` — a host's word that PACT carries to the piece
+  that acts on it, held to the row or the code that carries it.
 """
 
 from __future__ import annotations
 
+import json
+import re
+import shutil
+import subprocess
 import sys
+from dataclasses import dataclass
 from pathlib import Path
 
+import pytest
 import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from test_every_field_has_a_reader import corpus  # noqa: E402
+from host_only_register import PASSED_ON  # noqa: E402
+from shipping_code import holds  # noqa: E402
+from test_every_field_has_a_reader import corpus, sources  # noqa: E402
+
+from pact_adapters.loader import pact_binary  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[3]
 SCHEMA = yaml.safe_load((REPO / "spec/schema.yaml").read_text())["groups"]
@@ -120,6 +142,107 @@ SOMEBODY_ELSE_ACTS_ON_THE_WORD: dict[str, str] = {
 }
 
 
+@dataclass(frozen=True)
+class InCode:
+    """Lines of shipping code that honour a word without spelling it."""
+
+    #: Where the word is taken from the document: the line names the field.
+    takes: tuple[str, str]
+    #: Where it is compared, looked up, or left over.
+    acts: tuple[str, str]
+    #: For what is left over: the words this is true of, and no others.
+    words: tuple[str, ...] = ()
+
+
+_BUILD = "crates/pact-loader/src/serving/resolved/build.rs"
+_EXPOSURE = "crates/pact-loader/src/serving/exposure.rs"
+_GATEWAY = "crates/pact-render/src/targets/inference_gateway.rs"
+
+COMPARED_AS_DATA: dict[str, InCode] = {
+    # A model row's `serves:` is held to the `api:` of the deployment it names.
+    "served-by.serves": InCode(
+        (_EXPOSURE, 'let said = words(line.get("serves"));'),
+        (_EXPOSURE, "said.iter().filter(|s| **s != api)")),
+    # Looked up in the target record's `spellings.apis`; one the record does not
+    # spell is said to be unrendered.
+    "route.api": InCode(
+        (_BUILD, 'api: text(r, "api"),'),
+        (_GATEWAY, 'self.spelling("apis", api, "path-type")')),
+    # Looked up in `spellings.protocols`; one the record does not spell is refused.
+    "engine-port.protocol": InCode(
+        (_BUILD, 'protocol: text(p, "protocol")'),
+        (_GATEWAY, 'self.spelling("protocols", &protocol, "app-protocol")')),
+    # What a kind of work is sized by is held to the quantities the load says.
+    "work-kind-token.sized-by": InCode(
+        ("crates/pact-loader/src/serving/load.rs", 'words(d.token.node.get("sized-by"))'),
+        ("crates/pact-loader/src/serving/load.rs", ".filter(|q| vocabulary.contains(q) && !said.contains(q))")),
+    # A work's unit is held to the one its engine's record counts that kind of work in.
+    "work.counted-in": InCode(
+        ("crates/pact-loader/src/serving/load.rs", '.and_then(|w| w.get("counted-in"));'),
+        ("crates/pact-loader/src/serving/load.rs", "if says == counts || !told.insert(&d.work)")),
+    "work-kind-token.counted-in": InCode(
+        ("crates/pact-loader/src/serving/load.rs", 'd.token.node.get("counted-in").and_then(text_of)'),
+        ("crates/pact-loader/src/serving/load.rs", "if says == counts || !told.insert(&d.work)")),
+    # A sample is this condition's only when its statistic is the one written.
+    "hold-condition.statistic": InCode(
+        ("crates/pact-control/src/change/plan.rs", 'statistic: t("statistic").unwrap_or_default(),'),
+        ("crates/pact-control/src/change/holds.rs", "m.statistic == c.statistic")),
+    "rewrite-condition.statistic": InCode(
+        ("crates/pact-ir/src/rewrite/records.rs", 'statistic: t("statistic"),'),
+        ("crates/pact-ir/src/rewrite/enumerate.rs", "m.statistic == *statistic")),
+}
+
+BY_ELIMINATION: dict[str, InCode] = {
+    # Not `abort-safe` and not `completes`: the unit takes no more calls.
+    "verb-token.if-pre-empted": InCode(
+        ("crates/pact-control/src/agent/call.rs", 'if_pre_empted: word("if-pre-empted"),'),
+        ("crates/pact-control/src/agent/call.rs",
+         'match call.if_pre_empted.as_str() { "abort-safe" => Outcome::Aborted, '
+         '"completes" => Outcome::Completes, _ => Outcome::Unroutable, }'),
+        ("poison-unit",)),
+    # A mean is only ever measured at the typical load; any other word is refused.
+    "serving-promise.measured-at": InCode(
+        (_EXPOSURE, 'let measured_at = promises.get("measured-at").and_then(text_of);'),
+        (_EXPOSURE, 'if measured_at.as_deref() != Some("typical")'),
+        ("worst-case",)),
+    # Whatever is not nothing is heard while the work goes on.
+    "work-kind-token.streams": InCode(
+        (_EXPOSURE, 'token.node.get("streams").and_then(text_of)'),
+        (_EXPOSURE, '.filter(|(_, s)| s != "nothing")'),
+        ("partial-images",)),
+    # A cache answers from what it holds unless its mode is one of the three that never do.
+    "kept.mode": InCode(
+        ("crates/pact-loader/src/serving/answers.rs", 'let mode = k.get("mode").and_then(text_of);'),
+        ("crates/pact-loader/src/serving/answers.rs", 'const NEVER_ANSWERS: [&str; 3] = ["off", "shadow", "writes"];'),
+        ("reads-and-writes",)),
+    # A bucket is not a file system, so no pod mounts it; it is reached by its address.
+    "storage.kind": InCode(
+        (_BUILD, 'kind: text(n, "kind"),'),
+        ("crates/pact-render/src/kube.rs",
+         'match place.kind.as_deref() { Some("volume-claim") => ("volume-claim", Value::String(at.clone())), '
+         'Some("shared-filesystem" | "local-disk") => ("volume-host-path", Value::String(at.clone())), '
+         "_ => continue, }"),
+        ("object-store",)),
+    # Fit and rendering ask one thing of a class: whether its memory is the machine's.
+    "device-class.kind": InCode(
+        ("crates/pact-loader/src/hardware.rs", 'cpu: class.get("kind").and_then(text_of)'),
+        ("crates/pact-loader/src/hardware.rs", 'class.get("kind").and_then(text_of).as_deref() == Some("cpu")'),
+        ("asic",)),
+    # Only an object whose workers restart together widens what an op disturbs.
+    "record.rollout-coupling": InCode(
+        ("crates/pact-render/src/record.rs", 'rollout_coupling: t(node, "rollout-coupling"),'),
+        ("crates/pact-render/src/harness.rs", 'if record.rollout_coupling.as_deref() == Some("all-workers")'),
+        ("per-component", "per-role")),
+}
+
+
+def honoured_unspelled(field: str, value: str) -> bool:
+    """Whether one of the registers above, or the host-only one, covers this word of this field."""
+    return (field in COMPARED_AS_DATA
+            or (field in BY_ELIMINATION and value in BY_ELIMINATION[field].words)
+            or (field in PASSED_ON and value in PASSED_ON[field].words))
+
+
 def closed_choices() -> dict[str, list[str]]:
     """Every closed-choice value, by the field that offers it."""
     out: dict[str, list[str]] = {}
@@ -128,6 +251,24 @@ def closed_choices() -> dict[str, list[str]]:
             if isinstance(spec, dict) and spec.get("choices"):
                 out[f"{kind}.{field}"] = [str(c) for c in spec["choices"]]
     return out
+
+
+#: Lists of names a port writes out for something else. The price code of the
+#: TypeScript port spells every quantity a call is charged by, and `"characters"` there is a price's
+#: quantity: it says nothing of a work counted in characters, nor of any other field.
+SPELLED_FOR_SOMETHING_ELSE = (
+    ("adapters/typescript/src/serving/counted.ts", r"QUANTITIES = \[[^\]]*\]"),
+)
+
+
+def evidence() -> str:
+    """Every shipping file, without the lists above."""
+    body = sources()
+    for file, written in SPELLED_FOR_SOMETHING_ELSE:
+        found = re.search(written, (REPO / file).read_text())
+        assert found, f"{file} no longer writes `{written}`, so take it out of here"
+        body = body.replace(found.group(0), "")
+    return body
 
 
 def read_as_a_literal(value: str, body: str) -> bool:
@@ -148,13 +289,13 @@ def test_every_value_an_author_may_type_is_read_by_something_that_is_not_a_test(
     turns red — which is what it did not do for as long as `measured-at: max`
     silently reported the 95th percentile under the author's own word.
     """
-    body, _ = corpus()
+    body = evidence()
     orphans: list[str] = []
     for field, values in closed_choices().items():
         if field in SOMEBODY_ELSE_ACTS_ON_THE_WORD:
             continue
         for value in values:
-            if not read_as_a_literal(value, body):
+            if not read_as_a_literal(value, body) and not honoured_unspelled(field, value):
                 orphans.append(f"{field}: {value!r}")
     assert not orphans, (
         f"{len(orphans)} value(s) an author can type are honoured by nothing, and the "
@@ -176,6 +317,76 @@ def test_the_delegation_register_is_not_a_dumping_ground() -> None:
         f"{len(SOMEBODY_ELSE_ACTS_ON_THE_WORD)} delegations — this list is becoming the "
         f"exception that swallows the rule"
     )
+
+
+def _in_quotes(line: str, words: list[str]) -> set[str]:
+    return {w for w in words if f'"{w}"' in line}
+
+
+def test_a_word_compared_as_data_is_taken_and_compared_in_code() -> None:
+    """The two lines are in the code (not a comment, not a test), the first names
+    the field, and the second compares without spelling any of its words."""
+    for name, how in COMPARED_AS_DATA.items():
+        words, field = closed_choices()[name], name.split(".")[1]
+        assert holds(*how.takes), f"{name}: {how.takes[0]} no longer takes it"
+        assert holds(*how.acts), f"{name}: {how.acts[0]} no longer compares it"
+        assert f'"{field}"' in how.takes[1], name
+        assert re.search(r"[!=]= |\.spelling\(|\.contains\(", how.acts[1]), f"{name}: `{how.acts[1]}` compares nothing"
+        assert not _in_quotes(how.acts[1], words), f"{name}: spells a word, so it is not every word"
+
+
+def test_a_word_left_over_is_left_over_in_code() -> None:
+    """The line spells some OTHER word of the field and none of the ones excused,
+    and the words are pinned, so a word added to the schema is not covered."""
+    for name, how in BY_ELIMINATION.items():
+        words = closed_choices()[name]
+        assert holds(*how.takes) and holds(*how.acts), f"{name}: the code that decides it has changed"
+        assert f'"{name.split(".")[1]}"' in how.takes[1], name
+        assert how.words and set(how.words) <= set(words), f"{name}: excuses a word it does not offer"
+        assert _in_quotes(how.acts[1], words), f"{name}: asks about no other word"
+        assert not _in_quotes(how.acts[1], list(how.words)), f"{name}: spelled after all"
+        assert not honoured_unspelled(name, "a-word-added-tomorrow")
+
+
+def test_a_word_somebody_took_up_leaves_the_registers() -> None:
+    """An entry stays only while its words are honoured no other way."""
+    body = evidence()
+    named = [*((n, h.words) for n, h in BY_ELIMINATION.items()), *((n, h.words) for n, h in PASSED_ON.items() if h.words)]
+    stale = [f"{n}: {w}" for n, words in named for w in words if read_as_a_literal(w, body)]
+    assert not stale, f"the code spells these now, so take them out: {stale}"
+    twice = sorted((set(COMPARED_AS_DATA) & set(BY_ELIMINATION)) | (set(SOMEBODY_ELSE_ACTS_ON_THE_WORD)
+                   & (set(COMPARED_AS_DATA) | set(BY_ELIMINATION) | set(PASSED_ON))))
+    assert not twice, f"excused twice: {twice}"
+
+
+#: Where in a deployment each word `pact compile` prints is written.
+_WRITTEN_AT: dict[str, tuple[str | int, ...]] = {
+    "arrivals.pattern": ("expects", "arrivals", "pattern"),
+    "distribution.spread": ("expects", "requests", 0, "in", "text-tokens", "spread"),
+}
+
+
+@pytest.mark.parametrize("name", [n for n, how in PASSED_ON.items() if how.printed])
+def test_a_word_said_to_be_printed_is_printed(name: str, tmp_path: Path) -> None:
+    """Each word is written in a copy of a shipped deployment and read back from
+    the resolved deployment a load generator is given."""
+    binary = pact_binary()
+    if binary is None:
+        pytest.skip("build the CLI first: cargo build -p pact-cli")
+    how, where = PASSED_ON[name], _WRITTEN_AT[name]
+    shutil.copytree(REPO / "examples/serving", tmp_path / "host")
+    file = tmp_path / "host/deployments/chat-a/deployment.yaml"
+    for word in how.words:
+        written = yaml.safe_load(file.read_text())
+        at = written
+        for step in where[:-1]:
+            at = at[step]
+        at[where[-1]] = word
+        file.write_text(yaml.safe_dump(written))
+        ran = subprocess.run([str(binary), "compile", str(file.parent)], capture_output=True, text=True)
+        assert ran.returncode == 0, ran.stderr
+        printed = {f["path"]: f["value"] for f in json.loads(ran.stdout)["fields"]}[how.printed]
+        assert f'"{word}"' in json.dumps(printed), f"{name}: `{word}` is not in what `pact compile` prints"
 
 
 def test_a_percentile_word_means_the_number_it_names() -> None:

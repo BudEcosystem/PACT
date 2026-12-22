@@ -43,3 +43,4 @@ models:
       first-words-within:
         value: "350ms"
         provenance: {source: measured on this machine, harness: pact slo probe}
+      statistic: p95

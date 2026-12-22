@@ -74,6 +74,7 @@ from .questions import AN_AGENT, ANYTHING, Gate, Question, Rejected, Wait, quote
 #: `where`, `answer_to` and `ruling` are the old `_key`, `_answer_to` and
 #: `_cleared`, moved beside the vocabulary they now return.
 from .rulings import Ruling, answer_to, refused_in_words, ruling, where
+from .serving import trace as _trace
 from .yes_no import said_yes
 #: What each park has to put in front of a person. One import and five call
 #: sites, because for a round only ONE of those five rendered its question at
@@ -198,6 +199,15 @@ class RunResult:
     #: alternative is an answer that cites a document it never opened, which is
     #: the worst outcome available and the one that looks most like success.
     unretrieved: tuple[str, ...] = ()
+    #: One entry per model call of this agent's own loop, in order: what it
+    #: carried, and when. The closing request after a ceiling is one of them. A
+    #: judge's, a summariser's and a teammate's calls are not, and an entry whose
+    #: `counted` is `None` is a call the transport could not count, never a call
+    #: of nothing.
+    asked_of_the_model: "list[_trace.StepCounts]" = field(default_factory=list)
+    #: The run's own clock when the first of them began, which is what their
+    #: times are measured from; `None` until there is one.
+    first_asked_at: "float | None" = None
     #: Ceilings this transport cannot promise to measure, so this run does not
     #: guarantee them. Reported rather than dropped: an author who wrote a spend
     #: cap and got no enforcement and no message has been told something untrue.
@@ -373,6 +383,11 @@ class RunResult:
         """
         return self.used.money if self.used is not None else 0.0
 
+    def as_traced(self, case: str, agent: str) -> "dict[str, Any] | None":
+        """This run of `case` as one run of an eval trace, or `None` when a step of it
+        could not be counted (`serving.trace.run_of`)."""
+        return _trace.run_of(case, agent, self)
+
     def as_record(self) -> dict[str, Any]:
         """This run, in the shape a case can be written from (AC-4.4).
 
@@ -414,7 +429,7 @@ class Transport(Protocol):
     Anything larger would let a framework's own control flow leak into the loop,
     which is exactly the divergence PACT exists to remove.
 
-    Six things are *asked for* and never required, and all six follow the same
+    Seven things are *asked for* and never required, and all seven follow the same
     rule: a transport that cannot answer says nothing and the run reports what it
     could not therefore enforce, rather than guessing a number.
 
@@ -423,6 +438,12 @@ class Transport(Protocol):
       if the catalogue publishes one, and running the two together took
       `tokens-at-most` away from an author serving their own model on their own
       machine — the one place that ceiling is the only one left.
+    * `counted()` and `counts` — the last call told apart, as a
+      `serving.counted.Counted`: what went in, what came out, how much of it a
+      cache served, and anything else it carried, such as pictures. `counts` is
+      the set of quantities this transport can count at all, so "none" and
+      "nobody counts them here" stay different answers. `counted()` may be
+      `None`, and a transport without it records steps nobody counted.
     * `prices_money` — whether the catalogue prices the bound model. A plain
       attribute rather than a method, because it is decided once at construction
       and never changes; absent means "the same as whether `usage()` exists",
@@ -1425,6 +1446,16 @@ async def run(
     meter = Meter(started=clock())
     result.used = meter
 
+    def _charge(asked: Transport) -> None:
+        """Meter the call just made. One the row turned out not to price, or that
+        nobody counted, leaves the cap over it holding part of a bill, so the cap
+        is named on `unmetered` then, though the transport could promise it
+        before the run began."""
+        counted, billed = _meter_usage(asked, meter)
+        result.unmetered = tuple(
+            dict.fromkeys(result.unmetered + spec.limits.unmeterable(counted, billed))
+        )
+
     async def _wake(member: str, message: str, reaction: str) -> str:
         """Run another agent because a reaction said to, and charge what it
         spent to THIS run: one written ceiling bounds the agent and everybody
@@ -1447,7 +1478,7 @@ async def run(
         said, _ = await judging.model_call(
             JUDGE_SYSTEM, [{"role": "user", "content": judge_request(question, words)}], []
         )
-        _meter_usage(judging, meter)
+        _charge(judging)
         return judged_yes(said)
 
     reactor = Reactor(
@@ -1531,7 +1562,11 @@ async def run(
         return "failed"
     result.reaction_notes = reactor.notes
     result.reactions = reactor.log
-    reports_usage = callable(getattr(transport, "usage", None))
+    # Every transport whose calls this run's meter adds up: the working one and,
+    # when the host serves one, the one that checks and judges. A cap over both is
+    # promised only when both can say what a call cost.
+    metered = [t for t in (transport, checking_transport) if t is not None]
+    reports_usage = all(callable(getattr(t, "usage", None)) for t in metered)
     # Two questions, not one. A transport can count tokens on every call it makes
     # and still be bound to a model the catalogue publishes no price for — that
     # is what a locally-served row with a window and no `cost:` block IS, and it
@@ -1585,7 +1620,7 @@ async def run(
     # this default was a capability decision the AC-7.2 audit structurally could
     # not see: it walks module-level upper-case NUMBERS, and this is an inline
     # boolean fallback on a `getattr`.
-    prices_money = bool(getattr(transport, "prices_money", False))
+    prices_money = all(bool(getattr(t, "prices_money", False)) for t in metered)
     result.unmetered = spec.limits.unmeterable(reports_usage, prices_money)
     # A ceiling that is not a figure any reading can be at or above — `NaN USD`,
     # `inf USD`, and `runs-for-at-most` carrying `inf` through the constructor.
@@ -1644,7 +1679,7 @@ async def run(
     # capped their spend"), and it arrives from the other direction: five of the
     # nine shipped rows are locally served and publish a SOURCED zero. The
     # worked example pins no `model:`, so it binds one of them.
-    result.never_reached = _never_reached(spec, transport, prices_money)
+    result.never_reached = _never_reached(spec, metered, prices_money)
     # A context policy is measured against what the model can hold, and a
     # transport that will not say cannot be tidied for. Reported through the same
     # door and for the same reason a spend cap with no price list is: an author
@@ -1918,6 +1953,7 @@ async def run(
         # lunch. Eve has nothing to carry here, because it has nothing to spend.
         meter = Meter.restored(resume.used, clock(), start)
         result.used = meter
+        _trace.from_pause(result, resume.asked_of_the_model)
         # And the ceilings it had been raised to come back with it.
         if resume.budget:
             result.budget = dict(resume.budget)
@@ -2319,6 +2355,7 @@ async def run(
                     )
                     result.unenforced = result.unenforced + (result.output,)
                     return result
+                asked_at = meter.seconds(clock())
                 wrote, _ = await asking_now.model_call(
                     _system_for(
                         spec.instructions, phase, step_skills,
@@ -2327,7 +2364,8 @@ async def run(
                     history,
                     [],
                 )
-                _meter_usage(asking_now, meter)
+                _trace.record(result, asking_now, asked_at, meter.seconds(clock()))
+                _charge(asking_now)
                 # THE SNIPPET IS WORDS THE MODEL PRODUCED, and it goes into
                 # `history` like any others — so it meets the rules at the same
                 # address a stage's prose does. A card number typed into a
@@ -2428,6 +2466,7 @@ async def run(
                 phase_name = nxt
                 continue
 
+            asked_at = meter.seconds(clock())
             text, calls = await _ask(
                 asking_now,
                 _system_for(
@@ -2450,10 +2489,13 @@ async def run(
                 bus=bus,
                 at=(i,),
             )
+            _trace.record(result, asking_now, asked_at, meter.seconds(clock()))
             bus.emit("step.model.completed", at=(i,), text=text, tools=[c.name for c in calls])
             # What that call cost. Checked immediately: a spend cap enforced one
-            # step late has already spent the step that broke it.
-            _meter_usage(transport, meter)
+            # step late has already spent the step that broke it. Off the transport
+            # that was ASKED: the working one's `usage()` after a checking stage is
+            # still its own last call, which would be charged a second time.
+            _charge(asking_now)
             if (out := limits.reached(meter, clock())) is not None:
                 return await _ran_out(
                     out, spec=spec, transport=transport, result=result, history=history,
@@ -3528,6 +3570,7 @@ def _park_state(
         "unmetered": list(result.members_unmetered),
     }
     parked.budget = dict(result.budget)
+    parked.asked_of_the_model = _trace.to_pause(result)
     if text:
         parked.text = text
     if awaiting:
@@ -3697,7 +3740,13 @@ async def _ran_out(
         # without the procedures the agent follows, without the shape its
         # answer must have, and without anything a reaction had reminded it
         # of.
-        text, _ = await transport.model_call(closing_words(reached, not_made), history, [])
+        async def ask_to_close(system: str) -> str:
+            asked_at = meter.seconds(clock())
+            said, _ = await transport.model_call(system, history, [])
+            _trace.record(result, transport, asked_at, meter.seconds(clock()))
+            return said
+
+        text = await ask_to_close(closing_words(reached, not_made))
         # THE CLOSING ANSWER IS HELD LIKE ANY OTHER, from the same count: the
         # closing request is one more time the run asks for its answer. Asked
         # again, it is told why, after everything the closing request is told.
@@ -3713,9 +3762,7 @@ async def _ran_out(
                 bus.emit("turn.run.failed", at=(at,), reason=CHECKS_FAILED)
                 return result
             history.append({"role": "assistant", "content": kept["content"]})
-            text, _ = await transport.model_call(
-                closing_words(reached, not_made) + "\n\n" + why, history, []
-            )
+            text = await ask_to_close(closing_words(reached, not_made) + "\n\n" + why)
         result.answer = fields_of(text, held.shape) if held.shape else {}
         # THE SAME RULES AS EVERY OTHER REPLY. `_finish`'s docstring states the
         # guarantee this used to break, word for word: "a redaction rule cannot
@@ -4044,8 +4091,9 @@ def _asks_about(reason: str, name: str, question: "Question | None") -> list[Exp
     ]
 
 
-def _meter_usage(transport: Transport, meter: Meter) -> None:
-    """Add what the last model call cost, if the transport can say.
+def _meter_usage(transport: Transport, meter: Meter) -> tuple[bool, bool]:
+    """Add what the last model call cost, if the transport can say, and answer
+    whether its tokens and its money were known.
 
     Optional rather than part of `model_call`, because most transports honestly
     cannot answer — a scripted model has no price and no tokeniser — and a
@@ -4055,7 +4103,7 @@ def _meter_usage(transport: Transport, meter: Meter) -> None:
     """
     report = getattr(transport, "usage", None)
     if not callable(report):
-        return
+        return False, False
     counted = report()
     if counted is None:
         # HAS the method and could not measure THIS call. Distinct from not
@@ -4068,7 +4116,7 @@ def _meter_usage(transport: Transport, meter: Meter) -> None:
         # and not of one whose `usage()` returned nothing, which is the same
         # fact arriving by a different route. `A2ATransport` is that case:
         # another agent's token count is not ours to know.
-        return
+        return False, False
     tokens, money = counted
     meter.tokens += int(tokens)
     # `None` is a transport that counted the call and could not price it — a
@@ -4076,8 +4124,10 @@ def _meter_usage(transport: Transport, meter: Meter) -> None:
     # `tokens-at-most`; the money ceiling is on `RunResult.unmetered` and there
     # is nothing to add. Adding 0.0 here would be the same "spend cap that can
     # never be reached" `_metering` opens by forbidding.
-    if money is not None:
-        meter.money += float(money)
+    if money is None:
+        return True, False
+    meter.money += float(money)
+    return True, True
 
 
 def _window(transport: Transport, pinned: str = "", workspace: str = "") -> int | None:
@@ -4126,7 +4176,7 @@ def _window(transport: Transport, pinned: str = "", workspace: str = "") -> int 
 
 
 def _never_reached(
-    spec: AgentSpec, transport: Transport, prices_money: bool
+    spec: AgentSpec, metered: "list[Transport]", prices_money: bool
 ) -> tuple[str, ...]:
     """Money ceilings whose meter is correct and always zero.
 
@@ -4137,8 +4187,8 @@ def _never_reached(
     writes none) and the transport's own default is then what actually runs.
 
     Scoped to what this run can be sure of, and the sentence says so. The
-    working model and the `summarised-by:` model are both looked up, because
-    both spend on this run's own meter. A TEAMMATE's spend arrives through
+    working model, the checking one and the `summarised-by:` model are all looked
+    up, because all of them spend on this run's own meter. A TEAMMATE's spend arrives through
     `handoff.spent` and is charged here too, but the child binds its own
     transport and this process cannot see that binding — so the wording is about
     the calls this run makes for itself, which is what was actually checked.
@@ -4162,7 +4212,8 @@ def _never_reached(
     from . import resolve as _resolve
 
     ws = spec.workspace or None
-    models = [str(getattr(transport, "model", "") or "") or spec.model]
+    models = [str(getattr(metered[0], "model", "") or "") or spec.model]
+    models += [str(getattr(t, "model", "") or "") for t in metered[1:]]
     if spec.context_policy is not None and spec.context_policy.summarised_by:
         models.append(spec.context_policy.summarised_by)
     #: A million tokens in and a million out, on every model this run can bill

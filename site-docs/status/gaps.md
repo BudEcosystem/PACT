@@ -72,6 +72,10 @@ until each was named. And a field the port does not know **refuses the run**, fr
 the library and not only from the test driver: for a round that check lived in the
 conformance driver alone, so a library consumer got a silent cast.
 
+Its closing request, sent when a run reaches a ceiling and answers with what it has,
+carries the agent's instructions alone. Python also sends the written procedures, the
+shape of the answer, and which calls were not made.
+
 ### Survivable state is Python-only
 
 `survives-shortening:` — the mechanism that stops a conversation summary from

@@ -62,6 +62,12 @@ A figure nobody recorded never holds: a model with no MMLU score is not accepted
 by `mmlu.score > 50`, and the refusal says so. `cost > 0.05` is refused too —
 write the currency, `cost < 0.05 USD`.
 
+A recorded speed holds only when its row says it was measured for at least the
+share of requests the agent promises. `speed.statistic: p95` or `p99` keeps
+`limits.measured-at: p95`, which is what a missing `measured-at:` means. `p50`
+does not, and neither does a row that writes no `statistic:`. No percentile
+keeps a promise at `mean` or `max`.
+
 ## Where benchmark figures come from
 
 The model catalogue declares the benchmarks by name, with their aliases (`MMLU`

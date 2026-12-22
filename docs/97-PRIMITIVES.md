@@ -1047,6 +1047,16 @@ group that is not in the schema. A keyword added to the schema without a
 decision about what it is made of therefore stops the script rather than going
 uncounted.
 
+> **Note, 2026-12-22: the serving keywords are mapped too.** The counts of this
+> document are those of the November revision and stand as written. With a host's
+> catalogue in the schema the script now maps 1,416 keywords in 208 groups, 857 of
+> them with a `kernel-op:`, and 840 closed-choice words on 204 keywords. By main
+> ingredient the keywords are Store 375, Actor 262, Check 258, Flow 202, Allowance
+> 182, Shape 52, Origin 39, and 46 with no behaviour. Every primitive still carries
+> its share, and none was added. Of the 87 operations, 76 are used by a pattern, and
+> the other 11 are written only in a host's catalogue, which the script computes. The
+> two scripts now run in the adapter suite (`test_the_coverage_scripts_run.py`).
+
 | Primitive | Keywords where it is the **main** ingredient | Keywords it takes **any** part in |
 |---|---|---|
 | Actor | 120 | 186 |

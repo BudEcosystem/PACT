@@ -170,6 +170,11 @@ class. It says so if you try.
 `pact check` tells you whether a suite is **well-formed**. This tells you whether
 it **passes**.
 
+`--traces-to FILE` also writes what each step of each example asked of its model.
+`pact demand PATH --traces FILE` reads it. An example with a step nobody could
+count is left out and named on stderr; with none left, no file is written and the
+exit code is 3. It cannot be used with `--propose` or `--from-trace`.
+
 ## Options
 
 | Option | Effect |

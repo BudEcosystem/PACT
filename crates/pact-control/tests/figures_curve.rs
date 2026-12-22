@@ -38,6 +38,7 @@ fn a_table_is_a_curve_only_when_every_point_reads() {
     assert!(Curve::new([]).is_none());
     assert!(Curve::new([(1000.0, -1.0)]).is_none());
     assert!(Curve::new([(1000.0, f64::NAN)]).is_none());
+    assert!(Curve::new([(1000.0, 0.1), (1000.0, 0.2)]).is_none(), "one length measured twice");
     let c = Curve::new([(4000.0, 0.4), (1000.0, 0.1)]).unwrap();
     assert_eq!(c.at(1000.0), Some(0.1));
 }

@@ -39,7 +39,7 @@ use pact_diag::{Diagnostic, Diagnostics};
 use pact_doc::{Node, Value};
 
 use crate::serving::capability::{self, Lookup};
-use crate::serving::fit::{self, Ask};
+use crate::serving::fit::{self, Ask, Proportion};
 use crate::serving::{Basis, Catalogue, Merged, at, decide_on, span_of, text_of, words};
 
 /// The rule a unit whose memory terms overflow it is refused under.
@@ -47,49 +47,49 @@ pub const UNIT_FIT: &str = "loader/a-unit-that-cannot-hold-its-model";
 const MEMORY_FIGURE: &str = "loader/a-memory-figure-that-does-not-read";
 
 /// `size.value` as a number of parameters: a number and an optional `K`, `M`,
-/// `B` or `T` (either case), above zero. `None` when it does not read.
-pub fn parameters(text: &str) -> Option<f64> {
+/// `B` or `T` (either case), above zero, exactly as written: `56.5832K` is
+/// 56583.2, which no double holds. `None` when it does not read.
+pub fn parameters(text: &str) -> Option<Proportion> {
     let text = text.trim();
     let (number, scale) = match text.chars().last()? {
-        'k' | 'K' => (&text[..text.len() - 1], 1e3),
-        'm' | 'M' => (&text[..text.len() - 1], 1e6),
-        'b' | 'B' => (&text[..text.len() - 1], 1e9),
-        't' | 'T' => (&text[..text.len() - 1], 1e12),
-        _ => (text, 1.0),
+        'k' | 'K' => (&text[..text.len() - 1], 1_000),
+        'm' | 'M' => (&text[..text.len() - 1], 1_000_000),
+        'b' | 'B' => (&text[..text.len() - 1], 1_000_000_000),
+        't' | 'T' => (&text[..text.len() - 1], 1_000_000_000_000),
+        _ => (text, 1),
     };
-    let count = decimal(number.trim_end())? * scale;
-    (count > 0.0).then_some(count)
+    let count = decimal(number.trim_end())?.times(scale);
+    (!count.is_zero()).then_some(count)
 }
 
 /// `requires.memory.value` in bytes: a number, an optional space, and `KB`,
-/// `MB`, `GB`, `TB` or `KiB`, `MiB`, `GiB`, `TiB`, above zero. A bare number
-/// is refused — bytes and gigabytes differ by a factor nobody should guess.
+/// `MB`, `GB`, `TB` or `KiB`, `MiB`, `GiB`, `TiB`, above zero, to the nearest
+/// whole byte, a half going up. A bare number is refused — bytes and
+/// gigabytes differ by a factor nobody should guess.
 pub fn bytes(text: &str) -> Option<u64> {
     let text = text.trim();
     let (number, unit) = text.split_at(text.find(|c: char| c.is_ascii_alphabetic())?);
-    let scale: f64 = match unit {
-        "KB" => 1e3,
-        "MB" => 1e6,
-        "GB" => 1e9,
-        "TB" => 1e12,
-        "KiB" => 1024f64,
-        "MiB" => 1024f64.powi(2),
-        "GiB" => 1024f64.powi(3),
-        "TiB" => 1024f64.powi(4),
+    let scale: u64 = match unit {
+        "KB" => 1_000,
+        "MB" => 1_000_000,
+        "GB" => 1_000_000_000,
+        "TB" => 1_000_000_000_000,
+        "KiB" => 1 << 10,
+        "MiB" => 1 << 20,
+        "GiB" => 1 << 30,
+        "TiB" => 1 << 40,
         _ => return None,
     };
-    let amount = (decimal(number.trim_end())? * scale).round();
-    (amount > 0.0).then_some(amount as u64)
+    let amount = decimal(number.trim_end())?.nearest_times(scale, 1);
+    (amount > 0).then_some(amount)
 }
 
-/// Digits with an optional fraction (`7`, `7.6`); no sign, exponent or spaces
-/// inside — the same `\d+(\.\d+)?` the Python reader matches.
-fn decimal(text: &str) -> Option<f64> {
+/// Digits with an optional fraction (`7`, `7.6`), exactly; no sign, exponent
+/// or spaces inside — the same reading the Python and TypeScript ports take.
+fn decimal(text: &str) -> Option<Proportion> {
     let (whole, fraction) = text.split_once('.').unwrap_or((text, "0"));
     let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
-    (digits(whole) && digits(fraction))
-        .then(|| text.parse().ok())
-        .flatten()
+    (digits(whole) && digits(fraction)).then(|| Proportion::read(whole, fraction))
 }
 
 /// Refuse a workspace row's `size:` or `requires.memory:` figure that does not
@@ -234,13 +234,18 @@ pub struct Unit {
 impl Unit {
     /// What the device terms are held to: `devices × memory × fraction ×
     /// share`, rounded down to a whole byte. `None` for a class that does not
-    /// say its memory, or has none of its own.
+    /// say its memory, or has none of its own. The product is taken exactly:
+    /// 0.57 of 100 GB is 57 GB, and in doubles it is a byte less. Only
+    /// proportions written to more places than can be multiplied out are
+    /// taken in doubles.
     pub fn on_device(&self) -> Option<u64> {
         if self.cpu {
             return None;
         }
         let memory = self.memory?;
-        Some((self.devices as f64 * memory as f64 * self.fraction * self.share).floor() as u64)
+        let all = self.devices.saturating_mul(memory);
+        let exact = Proportion::of(self.fraction).floor_times_both(Proportion::of(self.share), all);
+        Some(exact.unwrap_or_else(|| (all as f64 * self.fraction * self.share).floor() as u64))
     }
 
     /// What the machine terms are held to: `pods × host-memory`. On a CPU
@@ -321,9 +326,11 @@ pub fn shown(bytes: u64) -> String {
 }
 
 /// The weights of `parameters` held at `bits` each, in whole bytes, rounded
-/// to the nearest (`budget.rounding`).
-pub fn weight_bytes(parameters: f64, bits: u64) -> u64 {
-    (parameters * bits as f64 / 8.0).round() as u64
+/// to the nearest, a half going up (`budget.rounding`). Taken exactly: 56.5832K
+/// parameters at 5 bits are 35364.5 bytes, and one half byte decides a unit
+/// filled to its last.
+pub fn weight_bytes(parameters: Proportion, bits: u64) -> u64 {
+    parameters.nearest_times(bits, 8)
 }
 
 /// The sentence a unit that cannot hold its terms is refused with, every term
@@ -386,7 +393,7 @@ pub fn over_message(
 /// The parameters a size figure reads to: `Some(Some(n))` for a count,
 /// `Some(None)` for `unknown`, `None` when nothing (or nothing readable) is
 /// written.
-fn size_of(holder: &Node) -> Option<Option<f64>> {
+fn size_of(holder: &Node) -> Option<Option<Proportion>> {
     let text = text_of(holder.get("size")?.get("value")?)?;
     if text == "unknown" {
         return Some(None);
@@ -514,7 +521,7 @@ fn terms_of(
         // `precision.parts.<part>`, then `precision.weights`, then the part's
         // `checkpoint-precision`, then the row's — the order the answer class
         // and the recompute fit read (`serving::answers`, `serving::route`).
-        let pieces: Vec<(String, Option<Option<f64>>, String, u64)> = mine
+        let pieces: Vec<(String, Option<Option<Proportion>>, String, u64)> = mine
             .iter()
             .filter_map(|part| {
                 let node = row.get("parts").and_then(|p| p.get(part.as_str()));
@@ -979,11 +986,11 @@ mod tests {
     fn every_size_and_memory_in_the_shared_table_reads_as_it_says() {
         for row in section("sizes") {
             let (written, reads) = (text(&row, "written"), text(&row, "reads"));
-            let want = (reads != "unknown").then(|| reads.parse::<f64>().unwrap());
+            let want = (reads != "unknown").then(|| Proportion::whole(reads.parse().unwrap()));
             let got = if written == "unknown" {
                 None
             } else {
-                parameters(&written)
+                parameters(&written).map(|n| Proportion::whole(n.nearest_times(1, 1)))
             };
             assert_eq!(got, want, "size {written}");
         }

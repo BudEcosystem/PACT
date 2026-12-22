@@ -7,8 +7,10 @@
 //! compiles it (a stale lock refused as `pact compile` refuses it) and
 //! compares each kept cache with the gap between turns, counts its rounds
 //! and holds its requirements; `--against` a catalogue binds each demand
-//! against its rows (`--model` names one). `--into` writes a deployment's
-//! `expects.yaml`, keeping the host's `arrivals:`.
+//! against its rows (`--model` names one) and, with a trace, says what a run of
+//! it costs on that row (`figures::bill`), reported and never held to
+//! anything. `--into` writes a deployment's `expects.yaml`, keeping the
+//! host's `arrivals:`.
 //!
 //! Owner: slice S1 (phases 3-4). Input and output only: what it decides is
 //! `pact_control::demand`'s and `pact_control::figures`'s.
@@ -17,8 +19,10 @@ use anyhow::Result;
 use camino::Utf8Path;
 use pact_control::Refusal;
 use pact_control::demand::derive::{Derived, derive_all};
-use pact_control::demand::trace::{TRACE_DOES_NOT_READ, read_trace};
+use pact_control::demand::trace::{TRACE_DOES_NOT_READ, Trace, read_trace};
 use pact_control::demand::{CacheComparison, Spread, against, cache, expects, spread};
+use pact_control::figures::bill::{Costs, traced};
+use pact_control::figures::curve::money_text;
 use pact_diag::{Diagnostic, Diagnostics, Span};
 use serde_json::{Map, Value, json};
 
@@ -49,6 +53,25 @@ struct Report {
     not_counted: Vec<String>,
     offered: std::collections::BTreeMap<String, String>,
     bind: Option<pact_control::figures::BindReport>,
+    /// What a traced run costs on the row it was bound against; `None` with no
+    /// trace, or against no catalogue.
+    costs: Option<Costs>,
+}
+
+/// What `derived`'s traced runs cost on `row` of `cat`.
+fn costs(derived: &Derived, trace: &Trace, cat: &pact_loader::serving::Catalogue, row: &str) -> Costs {
+    if derived.demand.requests.is_empty() {
+        let why = derived.unknown.get("requests").cloned().unwrap_or_default();
+        return Costs::Unknown { reason: why };
+    }
+    if row == pact_control::demand::derive::UNPINNED {
+        return Costs::Unknown { reason: "the agent names no model; name a row with `--model`".into() };
+    }
+    let Some(priced) = cat.model(row) else {
+        return Costs::Unknown { reason: format!("the catalogue has no row '{row}'") };
+    };
+    let runs = trace.runs.iter().filter(|r| Some(&r.agent) == derived.demand.agent.as_ref());
+    traced(priced.get("cost"), runs, &pact_loader::serving::quantities(cat.schema))
 }
 
 /// Run `pact demand`. Exit 0 done, 1 refused or problems found (diagnostics
@@ -158,7 +181,7 @@ pub fn run(inv: &Invocation) -> Result<i32> {
     };
     let mut reports: Vec<Report> = derived
         .into_iter()
-        .map(|derived| Report { derived, cache: Vec::new(), not_counted: Vec::new(), offered: Default::default(), bind: None })
+        .map(|derived| Report { derived, cache: Vec::new(), not_counted: Vec::new(), offered: Default::default(), bind: None, costs: None })
         .collect();
 
     // Against a deployment or a catalogue.
@@ -191,7 +214,10 @@ pub fn run(inv: &Invocation) -> Result<i32> {
                 }
                 let cat = checked.catalogue();
                 for r in &mut reports {
-                    r.bind = Some(pact_control::figures::bind(&r.derived.demand, &cat, model));
+                    let bound = pact_control::figures::bind(&r.derived.demand, &cat, model);
+                    let row = bound.row.as_deref().unwrap_or(&r.derived.demand.model);
+                    r.costs = trace.as_ref().map(|t| costs(&r.derived, t, &cat, row));
+                    r.bind = Some(bound);
                 }
                 against_name = Some(format!("the catalogue at '{}'", place.root));
             }
@@ -320,6 +346,13 @@ fn as_json(reports: &[Report], digest: &str, runs: Option<usize>, against: Optio
                             "would-bind": b.would_bind,
                         }),
                     );
+                }
+                if let Some(c) = &r.costs {
+                    let said = match c {
+                        Costs::Known { typical, most, currency } => json!({"typical": typical, "most": most, "currency": currency}),
+                        Costs::Unknown { reason } => json!({"unknown": reason}),
+                    };
+                    m.insert("costs".into(), said);
                 }
             }
             v
@@ -480,6 +513,15 @@ fn print_text(reports: &[Report], digest: &str, runs: Option<usize>, traces: Opt
             if let Some(w) = &b.would_bind {
                 out!("                  would bind: {w}");
             }
+        }
+        match &r.costs {
+            Some(Costs::Known { typical, most, currency }) => out!(
+                "  costs         a run: typical {}, at most {}, every prompt token at the input price (a trace does not say what a provider's cache billed)",
+                money_text(*typical, currency),
+                money_text(*most, currency),
+            ),
+            Some(Costs::Unknown { reason }) => out!("  costs         unknown: {reason}"),
+            None => {}
         }
     }
     if let Some(path) = wrote {

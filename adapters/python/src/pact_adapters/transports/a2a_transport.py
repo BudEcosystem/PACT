@@ -101,6 +101,11 @@ class A2ATransport:
     #: `tests/test_a_remote_agents_bill_is_not_a_ceiling_we_hold.py`.
     prices_money = False
 
+    #: Nothing here is counted. An agent may volunteer one total of its tokens,
+    #: which `usage()` passes on, and never what went in, what came out or what
+    #: else was carried, so there is no last call to describe.
+    counts: frozenset[str] = frozenset()
+
     def __init__(
         self,
         url: str,
@@ -171,6 +176,10 @@ class A2ATransport:
         anything.
         """
         return self._counted
+
+    def counted(self) -> None:
+        """Not known: another agent's call is not ours to break down (`counts`)."""
+        return None
 
     async def model_call(
         self,

@@ -183,4 +183,4 @@ pub mod count_lane;
 pub mod kernel;
 pub mod tuner_lane;
 pub mod writer_table;
-pub use admission::{Admission, Admitted, admit};
+pub use admission::{Admission, Admitted, Shedding, admit, admit_to, sheds};

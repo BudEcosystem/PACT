@@ -220,8 +220,9 @@ still has to list `tools`, so what it may contribute stays reviewed.
 
 `prefer:` ranks only models that already passed. The gate is `needs:` plus the
 evals, and this is the order within it, so no preference can bind a model that
-fails. `fastest` ranks by `speed.first-words-within`, with unmeasured rows last
-(Y12). `best-on-the-evals` measures every qualifying row and offers the highest
+fails. `fastest` ranks by `speed.first-words-within`: figures measured at the
+statistic the agent promises or higher come first, then the other figures, then
+unmeasured rows (Y12; since 2026-12-22 for the statistic). `best-on-the-evals` measures every qualifying row and offers the highest
 score, a cheaper row winning a tie.
 
 ### B4 — Choosing a model by evals: benchmarks, your own checks, cost, as comparisons
@@ -255,7 +256,7 @@ parenthesis, which is the decision `needs.scores:` already records. What a line 
 | `cost` (mean per case, at the catalogue's price for that model) | money, in USD | after |
 | `input-price`, `output-price` (per million tokens) | money | before |
 | `context-window` | size | before |
-| `first-words-within` | duration | before |
+| `first-words-within` | duration, held to `speed.statistic` | before |
 
 **Units are part of the check.** `cost > 0.050` is refused: an amount with no
 currency could be any currency. Write `cost < 0.05 USD` (and probably `<`: an upper

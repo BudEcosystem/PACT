@@ -21,7 +21,17 @@ from anthropic.types import Message, TextBlock, ToolUseBlock, Usage
 from ..harness import ToolCall
 from ..resolve import default_for, window_of
 from ..script import Script
-from ._metering import can_price, priced, tokens_in, tokens_sent, what_the_summariser_cost
+from ..serving.counted import Counted
+from ._metering import (
+    TEXT,
+    can_price,
+    carried,
+    what_is_counted,
+    priced,
+    tokens_in,
+    tokens_sent,
+    what_the_summariser_cost,
+)
 from ._tool_choice import can_choose
 
 
@@ -60,6 +70,8 @@ class AnthropicTransport:
         #: `None` means nobody could price it, which is a different fact from
         #: nothing having been spent.
         self._summary: "tuple[int, float] | None" = (0, 0.0)
+        #: What this transport can count on every call (`harness.Transport`).
+        self.counts = what_is_counted(script, TEXT | {"cached-text-tokens"})
         #: Whether the catalogue publishes a price for the bound model.
         #:
         #: Published as an attribute rather than folded into whether `usage()`
@@ -68,7 +80,7 @@ class AnthropicTransport:
         #: question meant a locally-served model with a window and no `cost:`
         #: block silently lost `tokens-at-most` as well — the one ceiling whose
         #: help text promises it "still bites when there is no price list".
-        self.prices_money = can_price(self.model, self.workspace)
+        self.prices_money = can_price(self.model, self.workspace, self.counts)
 
     def usage(self) -> tuple[int, "float | None"]:
         """What the last call carried, and what the catalogue says it cost.
@@ -100,6 +112,26 @@ class AnthropicTransport:
             self.workspace,
             cache_read_tokens=self._counted.cache_read_input_tokens or 0,
             cache_write_tokens=self._counted.cache_creation_input_tokens or 0,
+            counted=self.counted(),
+        )
+
+    def counted(self) -> Counted:
+        """The last call, counted: what `usage()` totals, told apart (`harness.Transport`).
+
+        Anthropic counts cache reads and writes beside `input_tokens`, so the prompt
+        is the three together, and leaves each `None` on a call it says nothing of
+        a cache about.
+        """
+        used = self._counted
+        return carried(
+            self.script,
+            self.counts,
+            used.input_tokens
+            + (used.cache_read_input_tokens or 0)
+            + (used.cache_creation_input_tokens or 0),
+            used.output_tokens,
+            cache_read=used.cache_read_input_tokens,
+            cache_write=used.cache_creation_input_tokens,
         )
 
     def summary_usage(self) -> "tuple[int, float] | None":

@@ -32,6 +32,7 @@ mod fields;
 mod ledger;
 mod propose;
 mod targets;
+pub use targets::may_auto_accept;
 #[cfg(test)]
 mod tests;
 

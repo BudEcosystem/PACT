@@ -66,6 +66,12 @@ ENTRIES = {
     "importing.main",
     "exporting.main",
     "optimising.main",
+    # The one door here no run goes through. A run binds before anything is
+    # measured, so binding a demand on measured rows is asked by a host, which
+    # holds the catalogue; `HOST_API` in `test_nothing_public_is_named_by_nothing.py`
+    # gives the reason. What it reads is held to be reachable FROM it: measured,
+    # `bind_measured` no longer calling `_bind` leaves `binding.of` an orphan here.
+    "resolve.bind_measured",
 }
 
 
@@ -215,6 +221,13 @@ def graph() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
     for path in sorted(SRC.rglob("*.py")):
         mod = path.stem
         tree = ast.parse(path.read_text(errors="ignore"))
+        # `from .serving.binding import bind as _bind`: a call to `_bind` is one to
+        # `bind`. The sixth thing this walk could not see.
+        renamed = {
+            name.asname: name.name
+            for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
+            for name in node.names if name.asname
+        }
 
         def walk(
             node: ast.AST, holder: str, local: dict[str, str], cls: str = ""
@@ -263,7 +276,7 @@ def graph() -> tuple[dict[str, set[str]], dict[str, set[str]]]:
                         local[target.id] = named
                 if isinstance(child, ast.Call):
                     recv, attr = callee(child.func, local)
-                    edge(holder, recv, attr)
+                    edge(holder, recv, renamed.get(attr, attr) if recv == BARE else attr)
                 walk(child, holder, local, cls)
 
         walk(tree, f"{mod}.<module>", {}, "")

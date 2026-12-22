@@ -931,15 +931,14 @@ fn looser(a: Bound, b: Bound, out: Ordering) -> Bound {
 }
 
 /// Whether no version is in a range: its lower bound above its upper, or on
-/// it with either left out.
+/// it with either left out. An open lower end is 0, which no version is below.
 fn admits_none(parts: &[(Op, Version)]) -> bool {
-    match interval(parts) {
-        (Some((l, ls)), Some((h, hs))) => {
-            let order = l.compare(&h);
-            order.is_gt() || (order.is_eq() && (ls || hs))
-        }
-        _ => false,
-    }
+    let (low, high) = interval(parts);
+    let (l, ls) = low.unwrap_or((Version(vec![0]), false));
+    high.is_some_and(|(h, hs)| {
+        let order = l.compare(&h);
+        order.is_gt() || (order.is_eq() && (ls || hs))
+    })
 }
 
 /// `range:` as `spec/serving-fit.yaml` `versions:` reads it; `None` when it

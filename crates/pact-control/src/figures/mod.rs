@@ -124,6 +124,7 @@ pub fn bind(demand: &Demand, cat: &Catalogue, row: Option<&str>) -> BindReport {
 }
 
 // ---- S4 submodules ----
+pub mod bill;
 pub mod bind;
 pub mod curve;
 mod measured;

@@ -6,9 +6,15 @@ import {
   run, undeclaredIn, AGENT_SPEC_FIELDS, type AgentSpec, type ToolCall, type Transport,
 } from "./harness.ts";
 import { ceilings, ceilingsNothingCanReach, limitsFrom, sentence } from "./limits.ts";
+import { type Counted, countedJson } from "./serving/counted.ts";
+import { runOf } from "./serving/trace.ts";
 import { VercelAITransport } from "./vercel-transport.ts";
 
-const payload = JSON.parse(process.argv[2]);
+// Two keys of the payload are this driver's and not the agent's: `cost`, the bound
+// catalogue row's `cost:` block, which nothing here could read out of a catalogue
+// for itself, and `case`, the name the eval trace files this run under. They come
+// off before the check below, so `run` still refuses either in an `AgentSpec`.
+const { cost, case: caseName, ...payload } = JSON.parse(process.argv[2]);
 // A key no `AgentSpec` field declares used to vanish in the cast, so an authored
 // setting this port has not ported was neither honoured nor reported — the T7
 // breach `notDoneHere` exists to prevent, arriving one layer earlier.
@@ -70,13 +76,18 @@ class Watching implements Transport {
   // cannot be the evidence for the portability claim.
   offeredShapes: Array<Record<string, unknown>>[] = [];
 
+  // The money half of every `usage()` the harness asked for, in order: what this
+  // run was metered at, which a run that ends under its cap says nowhere else.
+  // `null` for a call nobody could price.
+  billed: (number | null)[] = [];
+
   private inner: Transport;
   // Forwarded when the inner transport has one. It was not, so the seventh
   // target enforced no token or cost ceiling through the only path the Python
   // suite has to it: the same spec that halted `token-limit` in one step on a
   // bare `VercelAITransport` ran twenty steps to `step-limit` through this
   // wrapper and reported `tokens-at-most` as unmetered.
-  usage?: () => [number, number];
+  usage?: () => [number, number | null];
   // And the third optional field, forwarded for the same reason and after the
   // same failure. `VercelAITransport` declares `pricesMoney = false`, and a
   // wrapper that dropped it put the harness back on its default — so a spend cap
@@ -88,15 +99,29 @@ class Watching implements Transport {
   // other door, so anything this constructor forgets is invisible to every test
   // in the repository that compares the two ports.
   pricesMoney?: boolean;
+  // And what the last call carried, with what can be counted at all, for the
+  // same reason: dropped here, every step would read as one nobody counted.
+  counted?: () => Counted | null;
+  counts?: string[];
 
   constructor(inner: Transport) {
     this.inner = inner;
     this.name = inner.name;
     if (typeof inner.usage === "function") {
-      this.usage = () => inner.usage!();
+      this.usage = () => {
+        const said = inner.usage!();
+        this.billed.push(said[1]);
+        return said;
+      };
     }
     if (typeof inner.pricesMoney === "boolean") {
       this.pricesMoney = inner.pricesMoney;
+    }
+    if (typeof inner.counted === "function") {
+      this.counted = () => inner.counted!();
+    }
+    if (inner.counts !== undefined) {
+      this.counts = inner.counts;
     }
   }
 
@@ -116,7 +141,7 @@ class Watching implements Transport {
   }
 }
 
-const transport = new Watching(new VercelAITransport(script));
+const transport = new Watching(new VercelAITransport(script, cost));
 // argv[6] — `prices-money` makes this run declare that its calls CAN be priced.
 //
 // Not a convenience. `VercelAITransport` declares `pricesMoney = false` honestly
@@ -136,10 +161,17 @@ const transport = new Watching(new VercelAITransport(script));
 // transport reason is switched off: the same mutation then empties the SHIPPED
 // `unmetered` array, and that is what
 // `test_a_spend_cap_nothing_can_reach_holds_nothing_and_says_so.py` asserts on.
-// It is a declaration about the transport and nothing else — `usage()` is
-// untouched, so the money meter still never moves and no ceiling can be reached
-// by it.
-if (process.argv[6] === "prices-money") transport.pricesMoney = true;
+// It is a declaration that every call is priced, at nothing: a call `usage()` has no
+// price for reads as zero, so the money meter still never moves and no ceiling can
+// be reached by it.
+if (process.argv[6] === "prices-money") {
+  transport.pricesMoney = true;
+  const usage = transport.usage!;
+  transport.usage = () => {
+    const [tokens, money] = usage();
+    return [tokens, money ?? 0];
+  };
+}
 const result = await run(spec, transport, userInput, tools);
 
 process.stdout.write(
@@ -225,6 +257,22 @@ process.stdout.write(
     // but reported, because a loop document that changed nothing about the run
     // would otherwise be indistinguishable from one that changed everything.
     phases: result.phases,
+    // What each model call carried and when, in the words the reference port
+    // keeps across a pause (`serving.trace.to_pause`). Outside `trace`, because
+    // the times are this process's own.
+    askedOfTheModel: result.askedOfTheModel.map((s) => ({
+      step: s.step,
+      counted: s.counted && countedJson(s.counted),
+      "started-ms": s.startedMs,
+      "ended-ms": s.endedMs,
+    })),
+    // The same steps as one run of the eval trace `pact demand --traces` reads,
+    // or which of them nobody counted, in which case there is no run.
+    evalTrace: runOf(caseName ?? "", spec.name, result.askedOfTheModel),
+    billed: transport.billed,
+    // What the harness was told can be counted: read off the wrapper, so a member
+    // `Watching` forgets is missing here too.
+    counts: transport.counts ?? null,
     told: transport.told,
     offered: transport.offered,
     "offered-shapes": transport.offeredShapes,

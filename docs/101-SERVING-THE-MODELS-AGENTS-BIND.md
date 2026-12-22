@@ -13,7 +13,8 @@ engine-family neutral (§4.12). Phases 0 and 1 are built (2026-12-21; doc 102
 §17 records what building them changed), and so are phases 2 to 4
 (2026-12-21; doc 102 §17.12) and phase 5 (2026-12-22; doc 102 §17.13), as
 pure functions and data: each command prints a plan, a report, a patch or a
-recommendation, and nothing applies anything (§11's statuses).
+recommendation, and nothing applies anything (§11's statuses). The Python and
+TypeScript ports read the same tables (2026-12-22; doc 102 §17.15).
 Where this document and `spec/schema.yaml` disagree, the schema is what PACT
 is. §13 separates what ships, what was designed elsewhere and never built, and
 what is new.
@@ -737,6 +738,10 @@ checker knows none of them.
 | `per-call-at-most` | map of quantity to whole number | `answer-questions`: `{questions: 64, choices: 26}` (over the limit, a call is refused); `denoise`: `{images: 1}` |
 | `at-once-per-process` | whole number | `sd-server`: `1` — one image at a time per process |
 
+`serving/work-counted-in-another-unit` refuses a work whose `counted-in` is not
+the one its engine's record gives that kind of work; where either is left out
+there is nothing to compare *(added 2026-12-22, doc 102 §17.15)*.
+
 `serving/a-load-that-does-not-say-what-sizes-it` refuses a deployment whose
 `expects:` leaves out a quantity that some work it runs is `sized-by`. A
 planner cannot size a denoiser without the image size and the step count. It
@@ -888,6 +893,16 @@ meaning by reading the engine record instead of assuming a decoder:
 A new verb. It reads the tree and, where they exist, the traces of its last
 eval run, and prints what serving would have to provide. It writes nothing into
 the tree; with `--into <deployment>` it writes that deployment's `expects:`.
+
+*Built, 2026-12-22.* `pact-eval PATH --traces-to FILE` writes the trace of the
+agent it scored, and `pact demand PATH --traces FILE` reads it. A run with a
+step nobody could count is left out and named, never written as zeros. A
+teammate's calls are not in the trace until that agent is scored itself with
+`--agent`. With `--against <catalogue>` as well, each demand says what a traced
+run costs on the row: `costs: {typical, most, currency}`, or `{unknown: <why>}`.
+`typical` is the median run, and every prompt token is billed at the input
+price, because a trace says what repeats and not what a provider's cache
+billed. It is a report; nothing is refused for it.
 
 | From the agent | Becomes | How |
 |---|---|---|
@@ -1103,7 +1118,7 @@ load or a calibration is a report.
 
 | Research rule | PACT rule | Lives in |
 |---|---|---|
-| 1 closure | `serving/a-name-for-nothing`; `serving/work-nothing-reaches` | `names:` attributes (data); reachability in `reachability.rs`, extended |
+| 1 closure | `serving/a-name-for-nothing`; `serving/work-nothing-reaches` | `names:` attributes (data), and an artefact's `found-at:` against the clusters' storage; reachability in `reachability.rs`, extended |
 | 2 capability | `serving/an-engine-that-cannot` | `serving.rs` (a cross-record lookup `names:` cannot express) |
 | 3 hand-off | `serving/a-hand-off-nobody-carries` | `serving.rs` |
 | 4 stores | `serving/a-cache-carrying-the-wrong-thing` | `serving.rs` |
@@ -1209,7 +1224,7 @@ cluster: site-a
 
 work:
   read-prompt:  { kind: prefill }
-  write-answer: { kind: decode, counted-in: steps, hands-on-every: step, answers: exact }
+  write-answer: { kind: decode, counted-in: tokens, hands-on-every: step, answers: exact }
 
 pools:
   readers:
@@ -1426,7 +1441,12 @@ checkpoint is not (rule 15). `per-word-under` here would be refused:
 11. **`model-cost` grows `per:`** (§4.12g). This is a change to a shipped
    group, not only a catalogue addition. *Price:* both ports' meters learn the
    quantity vocabulary, and a transport that cannot count images or questions
-   reports the cap unmetered until it can.
+   reports the cap unmetered until it can. *Paid, 2026-12-22:*
+   `serving/prices.py`, `serving/prices.ts` and `figures/bill.rs` bill one row
+   alike, held to `tests/conformance/prices.json`. No live transport counts
+   pictures, questions, sound or characters yet, so a real run on such a row
+   reports its cap unmetered. The ports hold `accept-when:
+   first-words-within` to `speed.statistic` too.
 12. **No family is named in the schema** (§4.12). *Price:* the checker cannot
    say "a diffusion model needs a step count". It can only say "this work is
    sized by `steps`, and the load does not give them", and the engine record
@@ -1451,6 +1471,9 @@ Each phase lands only when its tests exist and fail first.
 > adapters), and §4.11's round trip through a rendered runtime spec, which
 > needs the renderers of phase 2. The intermediate form phase 2 builds is the
 > resolved deployment of doc 102 §17.9.
+>
+> *Amended 2026-12-22: the per-step token trace is built — `pact-eval
+> --traces-to` writes it and `pact demand --traces` reads it (doc 102 §17.15).*
 
 > **Amendment, 2026-12-21: fields this section puts in phase 1 that are not
 > declared yet.** Strict decoding refuses a field the schema does not
@@ -1643,6 +1666,15 @@ Each phase lands only when its tests exist and fail first.
 > tenants apart as finely and in the same region. `blocks` and `meters`
 > wait for a definition (doc 102 §17.13, owner questions).
 
+> **Status, 2026-12-22: the ports.** The Python and TypeScript ports decide
+> every row of `spec/serving-fit.yaml`, `spec/hardware-fit.yaml`,
+> `spec/serving-change.yaml`, `spec/serving-gate.yaml` and
+> `spec/serving-ir.yaml` that decides something, bill prices per unit, write
+> the per-step trace, and bind a demand on measured rows as `pact demand`
+> does. Shared cases under `tests/conformance/` hold the three to one answer.
+> Doc 102 §17.15 records what was built, what it changed and what was not
+> built.
+
 | Phase | What lands | Fixture |
 |---|---|---|
 | **0 — the seam on what exists** | `served-by.deployment`; `host-only:`; `schema/a-machine-in-the-tree`; doc 26's `measurements/` host records and the per-step token trace (its prerequisites, and nothing here works without them) | a workspace catalogue with `deployment:` is refused; the shipped catalogue still loads |
@@ -1723,7 +1755,7 @@ Each phase lands only when its tests exist and fail first.
 | 40 | `a_voice_cascade_is_three_deployments_and_one_agent` | add a cascade group to the deployment |
 
 > **Amended, 2026-12-22: which of these are built.** Every test above is
-> built, under the name in the table, except five. Four are built under
+> built, under the name in the table, except four, which are built under
 > other names (doc 102 §17.8): test 17 is
 > `a_research_deployment_is_checked_and_never_bound`, test 18
 > `a_catalogue_row_names_one_deployment_and_one_region`, test 32
@@ -1731,10 +1763,14 @@ Each phase lands only when its tests exist and fail first.
 > `an_engine_with_a_growing_cache_draws_a_memory_line` (admission) and
 > `an_image_part_is_checked_against_device_and_host_memory::an_engine_with_no_growing_cache_lists_no_kv_term`
 > (the budget). Test 38, `a_price_per_image_meters_an_agents_spend_cap`, is
-> **not built**: the meter an agent's `cost-per-request-under` reads is the
-> agent runtime's, in the language ports, which phases 0–6 do not touch;
-> `one_quantity_one_price` (test 39) holds the one price per quantity it
-> would read. Phase 5's fixture (§11) is
+> built in the ports phase, in the Python suite
+> (`test_a_price_per_image_meters_an_agents_spend_cap.py`), and
+> `test_the_second_port_bills_as_the_first.py` runs one agent on one price
+> list in both ports. The "both ports" halves of tests 5 and 22 are
+> `test_the_serving_tables_mean_one_thing.py` (Python) and
+> `test_the_second_port_reads_the_serving_tables.py` (TypeScript), which
+> replay every row of `layouts:`, `budget:` and `units:`, beside
+> `crates/pact-loader/tests/serving_fit_cases.rs`. Phase 5's fixture (§11) is
 > `answer_more_than_once_serves_as_a_fork_with_the_same_suite_and_ceilings`,
 > and `pact plan` is held by `pact_plan_recommends_and_never_binds`,
 > `pact_plan_names_what_lost_and_why`,
@@ -1752,7 +1788,8 @@ as pure functions and data (§11's status; doc 102 §17.12): `pact demand`,
 applied. **Phase 5** followed (2026-12-22; §11's status; doc 102 §17.13):
 `pact plan`, which recommends and never binds, the optimiser's proposals
 landed only by compare-and-swap, and §7.4's pushdown planned as a served
-fork. The rest of this section describes the draft.
+fork. **The ports** followed (2026-12-22; doc 102 §17.15). The rest of this
+section describes the draft.
 
 **Ships today, and is used here unchanged:** the `catalog`, `model`,
 `served-by`, `provenance`, `figure` and `benchmark` groups; `requires.memory`

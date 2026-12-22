@@ -11,6 +11,8 @@
 // limit, no wall-clock limit and no spend cap, and `stopWhen: isStepCount(1)`
 // is the only stop condition in the package.
 
+import { hasSpace, trimmed } from "./serving/amounts.ts";
+
 export type Action =
   | "stop-and-say-so"
   | "ask-a-person"
@@ -492,7 +494,7 @@ const UNITS: Record<string, number> = {
 export function seconds(raw: unknown): number | null {
   if (raw === null || raw === undefined || typeof raw === "boolean") return null;
   if (typeof raw === "number") return raw;
-  const text = String(raw).trim().toLowerCase();
+  const text = trimmed(raw).toLowerCase();
   if (!text) return null;
   let total = 0, num = "", unit = "", any = false;
   const chars = text + " ";
@@ -513,7 +515,7 @@ export function seconds(raw: unknown): number | null {
       if (chars[i + 1] === "+" || chars[i + 1] === "-") { i += 1; num += chars[i]; }
     } else if (/[a-z]/.test(ch)) {
       unit += ch;
-    } else if (/\s/.test(ch)) {
+    } else if (hasSpace(ch)) {
       continue;
     } else {
       return null;
@@ -541,10 +543,16 @@ function exponentAt(chars: string, i: number, num: string, unit: string): boolea
 }
 
 function piece(num: string, unit: string): number | null {
-  const mult = UNITS[unit];
-  if (mult === undefined) return null;
-  const v = Number.parseFloat(num);
-  return Number.isNaN(v) ? null : v * mult;
+  const mult = Object.hasOwn(UNITS, unit) ? UNITS[unit] : undefined;
+  // The whole figure or nothing: `parseFloat` reads `1..5` as one.
+  return mult === undefined || !FIGURE.test(num) ? null : Number(num) * mult;
+}
+
+// A length of time in seconds as the whole milliseconds the schema counts it in, a half
+// going up. Held to the nanosecond first, so arithmetic's last bit never moves
+// `2003.5ms` down one.
+export function milliseconds(length: number): number {
+  return Math.floor(Number((length * 1000).toFixed(6)) + 0.5);
 }
 
 // `0.05 USD`, `USD 0.05`, `$0.05`. The currency is never converted.

@@ -39,6 +39,13 @@
 //! measured: dropping the crate from `files()` fails the must-read
 //! assertion of `no_engine_or_vendor_is_named`.
 //!
+//! The ports widened it to the two halves outside Rust that decide the same
+//! tables: `adapters/python/src/pact_adapters/serving/` and
+//! `adapters/typescript/src/serving/`. No target module there either.
+//! Mutation, measured: `if engine == "vllm": pass` appended to `budget.py`
+//! and `// as dynamo does` to `budget.ts` each fail one of the two tests, and
+//! dropping either folder from `files()` fails the must-read assertion.
+//!
 //! Measured before this file: nothing read these files for names.
 //!
 //! Mutation, measured: the branch docs/102 names, `if engine == "vllm"`,
@@ -96,23 +103,25 @@ fn repo() -> PathBuf {
 }
 
 fn files() -> Vec<PathBuf> {
-    fn under(dir: &Path, out: &mut Vec<PathBuf>) {
+    fn under(dir: &Path, kind: &str, out: &mut Vec<PathBuf>) {
         for e in std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())).flatten() {
             let p = e.path();
             if p.is_dir() {
-                under(&p, out);
-            } else if p.extension().is_some_and(|x| x == "rs") {
+                under(&p, kind, out);
+            } else if p.extension().is_some_and(|x| x == kind) {
                 out.push(p);
             }
         }
     }
     let root = repo();
     let mut out = Vec::new();
-    under(&root.join("crates/pact-loader/src/serving"), &mut out);
-    under(&root.join("crates/pact-render/src"), &mut out);
-    under(&root.join("crates/pact-cli/src/serving"), &mut out);
-    under(&root.join("crates/pact-control/src"), &mut out);
-    under(&root.join("crates/pact-ir/src"), &mut out);
+    under(&root.join("crates/pact-loader/src/serving"), "rs", &mut out);
+    under(&root.join("crates/pact-render/src"), "rs", &mut out);
+    under(&root.join("crates/pact-cli/src/serving"), "rs", &mut out);
+    under(&root.join("crates/pact-control/src"), "rs", &mut out);
+    under(&root.join("crates/pact-ir/src"), "rs", &mut out);
+    under(&root.join("adapters/python/src/pact_adapters/serving"), "py", &mut out);
+    under(&root.join("adapters/typescript/src/serving"), "ts", &mut out);
     for f in [
         "crates/pact-loader/src/hardware.rs",
         "crates/pact-loader/src/kindfiles.rs",
@@ -251,6 +260,11 @@ fn no_engine_or_vendor_is_named() {
         "crates/pact-ir/src/lib.rs",
         "crates/pact-ir/src/ir/mod.rs",
         "spec/serving-ir.yaml",
+        // The ports of the serving tables.
+        "adapters/python/src/pact_adapters/serving/budget.py",
+        "adapters/python/src/pact_adapters/serving/planner.py",
+        "adapters/typescript/src/serving/budget.ts",
+        "adapters/typescript/src/serving/planner.ts",
     ] {
         assert!(files.contains(&repo().join(must)), "{must} is read");
     }

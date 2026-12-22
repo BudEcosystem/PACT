@@ -1,0 +1,6737 @@
+{
+ "about": "Whether a demand binds to a catalogue row on that row's measured figures. The catalogue is written out in `catalogue`, or is the folder `over` (none when it is empty) with `tests/trees/<tree>` copied over it and each of `edits` applied: `{file, find, replace}` replaces `find`, which `file` holds exactly once, and an empty `find` writes a new file. It checks clean, or `refused-by` names every rule the checker refuses it under: `pact show` prints no such catalogue, and a host that holds one anyway is given no figure of it. `demand` is what `pact demand --json` prints for one agent, `row` the row asked for (null is the demand's own model), and `reuse` says for each measured deployment how far requests that share a start reuse it, and why: it follows from how the deployment is built, so only a host that can resolve one knows it, and Rust checks its own answer equals the case's. `expect` is the whole report `figures::report_json` prints, its keys in that order. A case is `{name, decider, case, expect}`; `decider` is the function's name in every port (`adapters/python/tests/serving_kit.py`, `adapters/typescript/src/serving/index.ts`), `case` is what it is handed and `expect` is its whole answer, compared key for key. Every figure is illustrative. Replayed by `crates/pact-control`, and by the Python and TypeScript ports, which are handed the catalogue as `pact show` prints it.",
+ "cases": [
+  {
+   "name": "guaranteed reuse lets the optimistic run decide",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "finishes-within": "17.2s",
+      "per-word-under": "50ms"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": {
+      "per-session": {
+       "at-least": 1.0,
+       "typical": 4.0,
+       "p95": 4.0,
+       "at-most": 4.0,
+       "samples": 40
+      },
+      "gap-seconds": {
+       "at-least": 5.0,
+       "typical": 20.0,
+       "p95": 41.0,
+       "at-most": 60.0,
+       "samples": 40
+      }
+     },
+     "reuse": {
+      "at-least": 0.0,
+      "typical": 900.0,
+      "p95": 1500.0,
+      "at-most": 3000.0,
+      "samples": 40
+     },
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": null,
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-b",
+    "binds": true,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": false,
+     "steps": 4,
+     "first-reply": "371ms",
+     "run": "17.385s",
+     "per-word": "22ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "50ms",
+       "predicted": "22ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "finishes-within": {
+       "promised": "17.2s",
+       "predicted": "17.385s",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-b-pd.yaml"
+    },
+    "optimistic": {
+     "decides": true,
+     "steps": 4,
+     "first-reply": "281ms",
+     "run": "17.115s",
+     "per-word": "22ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "50ms",
+       "predicted": "22ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "finishes-within": {
+       "promised": "17.2s",
+       "predicted": "17.115s",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is guaranteed: 'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+    }
+   }
+  },
+  {
+   "name": "reuse that may not happen is not counted on",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [
+     {
+      "file": "deployments/chat-b-pd/deployment.yaml",
+      "find": "forgets: {after: 60s}",
+      "replace": "forgets: {after: 30s}"
+     },
+     {
+      "file": "measurements/chat-b-pd.yaml",
+      "find": "prefix-reuse: guaranteed",
+      "replace": "prefix-reuse: opportunistic"
+     }
+    ],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "finishes-within": "17.2s",
+      "per-word-under": "50ms"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": {
+      "per-session": {
+       "at-least": 1.0,
+       "typical": 4.0,
+       "p95": 4.0,
+       "at-most": 4.0,
+       "samples": 40
+      },
+      "gap-seconds": {
+       "at-least": 5.0,
+       "typical": 20.0,
+       "p95": 41.0,
+       "at-most": 60.0,
+       "samples": 40
+      }
+     },
+     "reuse": {
+      "at-least": 0.0,
+      "typical": 900.0,
+      "p95": 1500.0,
+      "at-most": 3000.0,
+      "samples": 40
+     },
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": null,
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "opportunistic",
+      "because": "'conversations' keeps the engine's 'kv', and it forgets an entry after 30s, sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-b",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "finishes-within"
+    ],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 4,
+     "first-reply": "371ms",
+     "run": "17.385s",
+     "per-word": "22ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "50ms",
+       "predicted": "22ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "finishes-within": {
+       "promised": "17.2s",
+       "predicted": "17.385s",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-b-pd.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 4,
+     "first-reply": "281ms",
+     "run": "17.115s",
+     "per-word": "22ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "50ms",
+       "predicted": "22ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "finishes-within": {
+       "promised": "17.2s",
+       "predicted": "17.115s",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is opportunistic: 'conversations' keeps the engine's 'kv', and it forgets an entry after 30s, sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+    }
+   }
+  },
+  {
+   "name": "every promise is kept",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "finishes-within": "30s",
+      "first-reply-within": "1s",
+      "per-word-under": "50ms"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": {
+      "per-session": {
+       "at-least": 1.0,
+       "typical": 4.0,
+       "p95": 4.0,
+       "at-most": 4.0,
+       "samples": 40
+      },
+      "gap-seconds": {
+       "at-least": 5.0,
+       "typical": 20.0,
+       "p95": 41.0,
+       "at-most": 60.0,
+       "samples": 40
+      }
+     },
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": true,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 4,
+     "first-reply": "337ms",
+     "run": "19.1s",
+     "per-word": "25ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "50ms",
+       "predicted": "25ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "337ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "finishes-within": {
+       "promised": "30s",
+       "predicted": "19.1s",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-a.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 4,
+     "first-reply": "337ms",
+     "run": "19.1s",
+     "per-word": "25ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "50ms",
+       "predicted": "25ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "337ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "finishes-within": {
+       "promised": "30s",
+       "predicted": "19.1s",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+    }
+   }
+  },
+  {
+   "name": "a refused row names another that would bind",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "per-word-under": "23ms"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "per-word-under"
+    ],
+    "would-bind": "chat-model-b",
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "23ms",
+       "predicted": "24ms",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-a.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "23ms",
+       "predicted": "24ms",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+    }
+   }
+  },
+  {
+   "name": "a first reply that comes too late is refused",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "300ms",
+      "per-word-under": "50ms"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "first-reply-within"
+    ],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "50ms",
+       "predicted": "24ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "first-reply-within": {
+       "promised": "300ms",
+       "predicted": "337ms",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-a.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "50ms",
+       "predicted": "24ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "first-reply-within": {
+       "promised": "300ms",
+       "predicted": "337ms",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+    }
+   }
+  },
+  {
+   "name": "a run that ends too late is refused",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "finishes-within": "18s",
+      "first-reply-within": "1s"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": {
+      "per-session": {
+       "at-least": 1.0,
+       "typical": 4.0,
+       "p95": 4.0,
+       "at-most": 4.0,
+       "samples": 40
+      },
+      "gap-seconds": {
+       "at-least": 5.0,
+       "typical": 20.0,
+       "p95": 41.0,
+       "at-most": 60.0,
+       "samples": 40
+      }
+     },
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "finishes-within"
+    ],
+    "would-bind": "chat-model-b",
+    "pessimistic": {
+     "decides": true,
+     "steps": 4,
+     "first-reply": "337ms",
+     "run": "19.1s",
+     "per-word": "25ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "337ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "finishes-within": {
+       "promised": "18s",
+       "predicted": "19.1s",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-a.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 4,
+     "first-reply": "337ms",
+     "run": "19.1s",
+     "per-word": "25ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "337ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "finishes-within": {
+       "promised": "18s",
+       "predicted": "19.1s",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+    }
+   }
+  },
+  {
+   "name": "a run refused on every word names each one, sorted",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "finishes-within": "1s",
+      "first-reply-within": "100ms",
+      "per-word-under": "10ms"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": {
+      "per-session": {
+       "at-least": 1.0,
+       "typical": 4.0,
+       "p95": 4.0,
+       "at-most": 4.0,
+       "samples": 40
+      },
+      "gap-seconds": {
+       "at-least": 5.0,
+       "typical": 20.0,
+       "p95": 41.0,
+       "at-most": 60.0,
+       "samples": 40
+      }
+     },
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "finishes-within",
+     "first-reply-within",
+     "per-word-under"
+    ],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 4,
+     "first-reply": "337ms",
+     "run": "19.1s",
+     "per-word": "25ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "10ms",
+       "predicted": "25ms",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "first-reply-within": {
+       "promised": "100ms",
+       "predicted": "337ms",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "finishes-within": {
+       "promised": "1s",
+       "predicted": "19.1s",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-a.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 4,
+     "first-reply": "337ms",
+     "run": "19.1s",
+     "per-word": "25ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "10ms",
+       "predicted": "25ms",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "first-reply-within": {
+       "promised": "100ms",
+       "predicted": "337ms",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "finishes-within": {
+       "promised": "1s",
+       "predicted": "19.1s",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+    }
+   }
+  },
+  {
+   "name": "a promise only a feel implies makes the verdict provisional and never refuses",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "300ms",
+      "per-word-under": "50ms"
+     },
+     "implied": [
+      "first-reply-within"
+     ],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": true,
+    "provisional": true,
+    "provisional-on": [],
+    "refused-on": [
+     "first-reply-within"
+    ],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "50ms",
+       "predicted": "24ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "first-reply-within": {
+       "promised": "300ms",
+       "predicted": "337ms",
+       "holds": false,
+       "implied": true,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-a.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "50ms",
+       "predicted": "24ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "first-reply-within": {
+       "promised": "300ms",
+       "predicted": "337ms",
+       "holds": false,
+       "implied": true,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+    }
+   }
+  },
+  {
+   "name": "an implied promise that is kept is still provisional",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s"
+     },
+     "implied": [
+      "first-reply-within"
+     ],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": true,
+    "provisional": true,
+    "provisional-on": [],
+    "refused-on": [],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "337ms",
+       "holds": true,
+       "implied": true,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-a.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "337ms",
+       "holds": true,
+       "implied": true,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+    }
+   }
+  },
+  {
+   "name": "a figure at p50 does not keep a promise at p95",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [
+     {
+      "file": "measurements/chat-a.yaml",
+      "find": "statistic: p95",
+      "replace": "statistic: p50"
+     }
+    ],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s",
+      "per-word-under": "50ms"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": true,
+    "provisional": true,
+    "provisional-on": [
+     "first-reply-within",
+     "per-word-under"
+    ],
+    "refused-on": [],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "50ms",
+       "predicted": "24ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p50",
+        "promised": "p95",
+        "keeps": false,
+        "says": "measured at p50, promised at p95: a figure that holds for fewer requests than promised says nothing of the slowest ones the promise covers"
+       }
+      },
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "337ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p50",
+        "promised": "p95",
+        "keeps": false,
+        "says": "measured at p50, promised at p95: a figure that holds for fewer requests than promised says nothing of the slowest ones the promise covers"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-a.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "50ms",
+       "predicted": "24ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p50",
+        "promised": "p95",
+        "keeps": false,
+        "says": "measured at p50, promised at p95: a figure that holds for fewer requests than promised says nothing of the slowest ones the promise covers"
+       }
+      },
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "337ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p50",
+        "promised": "p95",
+        "keeps": false,
+        "says": "measured at p50, promised at p95: a figure that holds for fewer requests than promised says nothing of the slowest ones the promise covers"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+    }
+   }
+  },
+  {
+   "name": "a word refused on its sum is not also provisional on its statistic",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [
+     {
+      "file": "measurements/chat-a.yaml",
+      "find": "statistic: p95",
+      "replace": "statistic: p50"
+     }
+    ],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "300ms",
+      "per-word-under": "50ms"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": true,
+    "provisional-on": [
+     "per-word-under"
+    ],
+    "refused-on": [
+     "first-reply-within"
+    ],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "50ms",
+       "predicted": "24ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p50",
+        "promised": "p95",
+        "keeps": false,
+        "says": "measured at p50, promised at p95: a figure that holds for fewer requests than promised says nothing of the slowest ones the promise covers"
+       }
+      },
+      "first-reply-within": {
+       "promised": "300ms",
+       "predicted": "337ms",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p50",
+        "promised": "p95",
+        "keeps": false,
+        "says": "measured at p50, promised at p95: a figure that holds for fewer requests than promised says nothing of the slowest ones the promise covers"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-a.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "50ms",
+       "predicted": "24ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p50",
+        "promised": "p95",
+        "keeps": false,
+        "says": "measured at p50, promised at p95: a figure that holds for fewer requests than promised says nothing of the slowest ones the promise covers"
+       }
+      },
+      "first-reply-within": {
+       "promised": "300ms",
+       "predicted": "337ms",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p50",
+        "promised": "p95",
+        "keeps": false,
+        "says": "measured at p50, promised at p95: a figure that holds for fewer requests than promised says nothing of the slowest ones the promise covers"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+    }
+   }
+  },
+  {
+   "name": "a figure at p99 keeps a promise at p95",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [
+     {
+      "file": "measurements/chat-a.yaml",
+      "find": "statistic: p95",
+      "replace": "statistic: p99"
+     }
+    ],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": true,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "337ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p99",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p99, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-a.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "337ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p99",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p99, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+    }
+   }
+  },
+  {
+   "name": "figures that state no statistic keep no promise",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [
+     {
+      "file": "measurements/chat-a.yaml",
+      "find": "statistic: p95\n",
+      "replace": ""
+     }
+    ],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": true,
+    "provisional": true,
+    "provisional-on": [
+     "first-reply-within"
+    ],
+    "refused-on": [],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "337ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-a.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "337ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+    }
+   }
+  },
+  {
+   "name": "a promise held at p99 is not kept by a figure at p95",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s",
+      "statistic": "p99"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": true,
+    "provisional": true,
+    "provisional-on": [
+     "first-reply-within"
+    ],
+    "refused-on": [],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "337ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p99",
+        "keeps": false,
+        "says": "measured at p95, promised at p99: a figure that holds for fewer requests than promised says nothing of the slowest ones the promise covers"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-a.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "337ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p99",
+        "keeps": false,
+        "says": "measured at p95, promised at p99: a figure that holds for fewer requests than promised says nothing of the slowest ones the promise covers"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+    }
+   }
+  },
+  {
+   "name": "a promise over the mean is kept by no percentile",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s",
+      "statistic": "mean"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": true,
+    "provisional": true,
+    "provisional-on": [
+     "first-reply-within"
+    ],
+    "refused-on": [],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "337ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "mean",
+        "keeps": false,
+        "says": "measured at p95, promised at mean: no percentile figure keeps a promise over the mean, which is the typical value and never the worst case"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-a.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "337ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "mean",
+        "keeps": false,
+        "says": "measured at p95, promised at mean: no percentile figure keeps a promise over the mean, which is the typical value and never the worst case"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+    }
+   }
+  },
+  {
+   "name": "a measurement that names no harness is no figure at all",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [
+     {
+      "file": "measurements/chat-a.yaml",
+      "find": "  harness: a replay of recorded prompts at a fixed concurrency (illustrative)\n",
+      "replace": ""
+     }
+    ],
+    "refused-by": [
+     "serving/a-published-figure-with-no-measurement"
+    ],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s",
+      "per-word-under": "50ms"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "first-reply-within",
+     "per-word-under"
+    ],
+    "would-bind": "chat-model-b",
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "50ms",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      },
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' has no measurement naming its harness and sample size: every figure is unknown"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "50ms",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      },
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' has no measurement naming its harness and sample size: every figure is unknown"
+    }
+   }
+  },
+  {
+   "name": "a measurement whose harness is blank is no figure at all",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [
+     {
+      "file": "measurements/chat-a.yaml",
+      "find": "  harness: a replay of recorded prompts at a fixed concurrency (illustrative)\n",
+      "replace": "  harness: \" \"\n"
+     }
+    ],
+    "refused-by": [
+     "serving/a-published-figure-with-no-measurement"
+    ],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "first-reply-within"
+    ],
+    "would-bind": "chat-model-b",
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' has no measurement naming its harness and sample size: every figure is unknown"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' has no measurement naming its harness and sample size: every figure is unknown"
+    }
+   }
+  },
+  {
+   "name": "a measurement with no sample size is no figure at all",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [
+     {
+      "file": "measurements/chat-a.yaml",
+      "find": "  sample-size: 400\n",
+      "replace": ""
+     }
+    ],
+    "refused-by": [
+     "serving/a-published-figure-with-no-measurement"
+    ],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "first-reply-within"
+    ],
+    "would-bind": "chat-model-b",
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' has no measurement naming its harness and sample size: every figure is unknown"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' has no measurement naming its harness and sample size: every figure is unknown"
+    }
+   }
+  },
+  {
+   "name": "a prompt longer than the longest one measured has no figure",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "finishes-within": "60s",
+      "first-reply-within": "1s",
+      "per-word-under": "50ms"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 5000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": {
+      "per-session": {
+       "at-least": 1.0,
+       "typical": 4.0,
+       "p95": 4.0,
+       "at-most": 4.0,
+       "samples": 40
+      },
+      "gap-seconds": {
+       "at-least": 5.0,
+       "typical": 20.0,
+       "p95": 41.0,
+       "at-most": 60.0,
+       "samples": 40
+      }
+     },
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "finishes-within",
+     "per-word-under"
+    ],
+    "would-bind": "chat-model-b",
+    "pessimistic": {
+     "decides": true,
+     "steps": 4,
+     "first-reply": "337ms",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "50ms",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "337ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "finishes-within": {
+       "promised": "60s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-a.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 4,
+     "first-reply": "337ms",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "50ms",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "337ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "finishes-within": {
+       "promised": "60s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+    }
+   }
+  },
+  {
+   "name": "a prompt shorter than the shortest one measured reads as the shortest",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "145ms",
+      "per-word-under": "21ms"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 200.0,
+        "typical": 500.0,
+        "p95": 800.0,
+        "at-most": 900.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": true,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "141ms",
+     "run": "4.287s",
+     "per-word": "21ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "21ms",
+       "predicted": "21ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "first-reply-within": {
+       "promised": "145ms",
+       "predicted": "141ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-a.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "141ms",
+     "run": "4.287s",
+     "per-word": "21ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "21ms",
+       "predicted": "21ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "first-reply-within": {
+       "promised": "145ms",
+       "predicted": "141ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+    }
+   }
+  },
+  {
+   "name": "one point is a figure for every shorter prompt",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [
+     {
+      "file": "measurements/chat-a.yaml",
+      "find": "  \"1000\": 0.12\n",
+      "replace": ""
+     },
+     {
+      "file": "measurements/chat-a.yaml",
+      "find": "  \"1000\": 48\n",
+      "replace": ""
+     }
+    ],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "450ms",
+      "per-word-under": "25ms"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": true,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "435ms",
+     "run": "5.289s",
+     "per-word": "25ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "25ms",
+       "predicted": "25ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "first-reply-within": {
+       "promised": "450ms",
+       "predicted": "435ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-a.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "435ms",
+     "run": "5.289s",
+     "per-word": "25ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "25ms",
+       "predicted": "25ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      },
+      "first-reply-within": {
+       "promised": "450ms",
+       "predicted": "435ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+    }
+   }
+  },
+  {
+   "name": "a deployment that keeps nothing reads every prompt whole",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "finishes-within": "18.5s"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": {
+      "per-session": {
+       "at-least": 1.0,
+       "typical": 4.0,
+       "p95": 4.0,
+       "at-most": 4.0,
+       "samples": 40
+      },
+      "gap-seconds": {
+       "at-least": 5.0,
+       "typical": 20.0,
+       "p95": 41.0,
+       "at-most": 60.0,
+       "samples": 40
+      }
+     },
+     "reuse": {
+      "at-least": 0.0,
+      "typical": 900.0,
+      "p95": 1500.0,
+      "at-most": 3000.0,
+      "samples": 40
+     },
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "finishes-within"
+    ],
+    "would-bind": "chat-model-b",
+    "pessimistic": {
+     "decides": true,
+     "steps": 4,
+     "first-reply": "337ms",
+     "run": "19.1s",
+     "per-word": "25ms",
+     "verdicts": {
+      "finishes-within": {
+       "promised": "18.5s",
+       "predicted": "19.1s",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-a.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 4,
+     "first-reply": "250ms",
+     "run": "18.839s",
+     "per-word": "25ms",
+     "verdicts": {
+      "finishes-within": {
+       "promised": "18.5s",
+       "predicted": "18.839s",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+    }
+   }
+  },
+  {
+   "name": "a row only a research engine serves is never bound",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [
+     {
+      "file": "engines/token-engine-a.yaml",
+      "find": "kind: released",
+      "replace": "kind: research"
+     }
+    ],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "10s",
+      "per-word-under": "50ms"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "first-reply-within",
+     "per-word-under"
+    ],
+    "would-bind": "chat-model-b",
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "50ms",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      },
+      "first-reply-within": {
+       "promised": "10s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' is served only by 'chat-a', which nothing may bind until the research that keeps it from being bound is lifted"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "50ms",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      },
+      "first-reply-within": {
+       "promised": "10s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' is served only by 'chat-a', which nothing may bind until the research that keeps it from being bound is lifted"
+    }
+   }
+  },
+  {
+   "name": "a research row is not bound on implied promises either",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [
+     {
+      "file": "engines/token-engine-a.yaml",
+      "find": "kind: released",
+      "replace": "kind: research"
+     }
+    ],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "10s"
+     },
+     "implied": [
+      "first-reply-within"
+     ],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": true,
+    "provisional-on": [],
+    "refused-on": [
+     "first-reply-within"
+    ],
+    "would-bind": "chat-model-b",
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "10s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": true,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' is served only by 'chat-a', which nothing may bind until the research that keeps it from being bound is lifted"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "10s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": true,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' is served only by 'chat-a', which nothing may bind until the research that keeps it from being bound is lifted"
+    }
+   }
+  },
+  {
+   "name": "a research package whose gate is shut is never bound",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-research-package",
+    "over": "",
+    "edits": [
+     {
+      "file": "measurements/far.yaml",
+      "find": "",
+      "replace": "provenance:\n  source: a load run (illustrative)\n  harness: a replay of recorded prompts (illustrative)\n  sample-size: 100\nstatistic: p95\ninput-seconds: {\"1000\": 0.1, \"4000\": 0.3}\noutput-per-second: {\"1000\": 60, \"4000\": 50}\n"
+     }
+    ],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "far": {
+      "reuse": "none",
+      "because": "'far' keeps none of its engines' state between requests, so every request reads its whole input"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "first-reply-within"
+    ],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' is served only by 'far', which nothing may bind until the research that keeps it from being bound is lifted"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' is served only by 'far', which nothing may bind until the research that keeps it from being bound is lifted"
+    }
+   }
+  },
+  {
+   "name": "a plugin that lists what the package waits for lifts its gate",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-research-package",
+    "over": "",
+    "edits": [
+     {
+      "file": "measurements/far.yaml",
+      "find": "",
+      "replace": "provenance:\n  source: a load run (illustrative)\n  harness: a replay of recorded prompts (illustrative)\n  sample-size: 100\nstatistic: p95\ninput-seconds: {\"1000\": 0.1, \"4000\": 0.3}\noutput-per-second: {\"1000\": 60, \"4000\": 50}\n"
+     },
+     {
+      "file": "records/engine-plugins/relay.yaml",
+      "find": "",
+      "replace": "description: A plugin that adds the member the arrangement waits for (illustrative).\nbuild: {version: \"0.3\"}\nversions:\n  - {engine: token-engine, range: \">=1.0\"}\ntokens:\n  unit-members:\n    layer-relay:\n      source: the plugin's readme (illustrative)\n"
+     }
+    ],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "far": {
+      "reuse": "none",
+      "because": "'far' keeps none of its engines' state between requests, so every request reads its whole input"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": true,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "253ms",
+     "run": "3.984s",
+     "per-word": "19ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "253ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/far.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "253ms",
+     "run": "3.984s",
+     "per-word": "19ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "253ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'far' keeps none of its engines' state between requests, so every request reads its whole input"
+    }
+   }
+  },
+  {
+   "name": "a capability listed as an internal hook lifts no gate",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-research-package",
+    "over": "",
+    "edits": [
+     {
+      "file": "measurements/far.yaml",
+      "find": "",
+      "replace": "provenance:\n  source: a load run (illustrative)\n  harness: a replay of recorded prompts (illustrative)\n  sample-size: 100\nstatistic: p95\ninput-seconds: {\"1000\": 0.1, \"4000\": 0.3}\noutput-per-second: {\"1000\": 60, \"4000\": 50}\n"
+     },
+     {
+      "file": "records/engine-plugins/relay.yaml",
+      "find": "",
+      "replace": "description: A plugin that adds the member the arrangement waits for (illustrative).\nbuild: {version: \"0.3\"}\nversions:\n  - {engine: token-engine, range: \">=1.0\"}\ntokens:\n  unit-members:\n    layer-relay:\n      source: the plugin's readme (illustrative)\n      exposure: internal-hook\n"
+     }
+    ],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "far": {
+      "reuse": "none",
+      "because": "'far' keeps none of its engines' state between requests, so every request reads its whole input"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "first-reply-within"
+    ],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' is served only by 'far', which nothing may bind until the research that keeps it from being bound is lifted"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' is served only by 'far', which nothing may bind until the research that keeps it from being bound is lifted"
+    }
+   }
+  },
+  {
+   "name": "a plugin for another build of the engine lifts no gate",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-research-package",
+    "over": "",
+    "edits": [
+     {
+      "file": "measurements/far.yaml",
+      "find": "",
+      "replace": "provenance:\n  source: a load run (illustrative)\n  harness: a replay of recorded prompts (illustrative)\n  sample-size: 100\nstatistic: p95\ninput-seconds: {\"1000\": 0.1, \"4000\": 0.3}\noutput-per-second: {\"1000\": 60, \"4000\": 50}\n"
+     },
+     {
+      "file": "records/engine-plugins/relay.yaml",
+      "find": "",
+      "replace": "description: A plugin that adds the member the arrangement waits for (illustrative).\nbuild: {version: \"0.3\"}\nversions:\n  - {engine: token-engine, range: \">=2.0\"}\ntokens:\n  unit-members:\n    layer-relay:\n      source: the plugin's readme (illustrative)\n"
+     }
+    ],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "far": {
+      "reuse": "none",
+      "because": "'far' keeps none of its engines' state between requests, so every request reads its whole input"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "first-reply-within"
+    ],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' is served only by 'far', which nothing may bind until the research that keeps it from being bound is lifted"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' is served only by 'far', which nothing may bind until the research that keeps it from being bound is lifted"
+    }
+   }
+  },
+  {
+   "name": "of two deployments the first that is measured is bound on",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-research-rows",
+    "over": "",
+    "edits": [
+     {
+      "file": "measurements/chat-pd.yaml",
+      "find": "",
+      "replace": "provenance:\n  source: a load run (illustrative)\n  harness: a replay of recorded prompts (illustrative)\n  sample-size: 100\nstatistic: p95\ninput-seconds: {\"1000\": 0.1, \"4000\": 0.3}\noutput-per-second: {\"1000\": 60, \"4000\": 50}\n"
+     }
+    ],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'session-affinity' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": true,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "253ms",
+     "run": "3.984s",
+     "per-word": "19ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "253ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-pd.yaml"
+    },
+    "optimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "253ms",
+     "run": "3.984s",
+     "per-word": "19ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "253ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is guaranteed: 'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'session-affinity' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+    }
+   }
+  },
+  {
+   "name": "of two measured deployments the first written is bound on",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-research-rows",
+    "over": "",
+    "edits": [
+     {
+      "file": "measurements/chat-one.yaml",
+      "find": "",
+      "replace": "provenance:\n  source: a load run (illustrative)\n  harness: a replay of recorded prompts (illustrative)\n  sample-size: 100\nstatistic: p95\ninput-seconds: {\"4000\": 0.5}\noutput-per-second: {\"1000\": 60, \"4000\": 50}\n"
+     },
+     {
+      "file": "measurements/chat-pd.yaml",
+      "find": "",
+      "replace": "provenance:\n  source: a load run (illustrative)\n  harness: a replay of recorded prompts (illustrative)\n  sample-size: 100\nstatistic: p95\ninput-seconds: {\"1000\": 0.1, \"4000\": 0.3}\noutput-per-second: {\"1000\": 60, \"4000\": 50}\n"
+     }
+    ],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-one": {
+      "reuse": "none",
+      "because": "'chat-one' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'session-affinity' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": true,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "519ms",
+     "run": "4.25s",
+     "per-word": "19ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "519ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-one.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "519ms",
+     "run": "4.25s",
+     "per-word": "19ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "519ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'chat-one' keeps none of its engines' state between requests, so every request reads its whole input"
+    }
+   }
+  },
+  {
+   "name": "a row the catalogue does not have has no figure",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "no-such-model",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "no-such-model",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "first-reply-within"
+    ],
+    "would-bind": "chat-model-a",
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'no-such-model' has no measurement naming its harness and sample size: every figure is unknown"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'no-such-model' has no measurement naming its harness and sample size: every figure is unknown"
+    }
+   }
+  },
+  {
+   "name": "the first other row by name is the one named",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [
+     {
+      "file": "measurements/chat-pp2.yaml",
+      "find": "",
+      "replace": "provenance:\n  source: a load run (illustrative)\n  harness: a replay of recorded prompts (illustrative)\n  sample-size: 100\nstatistic: p95\ninput-seconds: {\"1000\": 0.1, \"4000\": 0.3}\noutput-per-second: {\"1000\": 60, \"4000\": 50}\n"
+     }
+    ],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "per-word-under": "23ms"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     },
+     "chat-pp2": {
+      "reuse": "none",
+      "because": "'chat-pp2' keeps none of its engines' state between requests, so every request reads its whole input"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "per-word-under"
+    ],
+    "would-bind": "chat-model-b",
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "23ms",
+       "predicted": "24ms",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-a.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "23ms",
+       "predicted": "24ms",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+    }
+   }
+  },
+  {
+   "name": "a row whose figures keep no promise is not named",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [
+     {
+      "file": "measurements/chat-pp2.yaml",
+      "find": "",
+      "replace": "provenance:\n  source: a load run (illustrative)\n  harness: a replay of recorded prompts (illustrative)\n  sample-size: 100\nstatistic: p95\ninput-seconds: {\"1000\": 0.1, \"4000\": 0.3}\noutput-per-second: {\"1000\": 60, \"4000\": 50}\n"
+     },
+     {
+      "file": "measurements/chat-b-pd.yaml",
+      "find": "statistic: p95",
+      "replace": "statistic: p50"
+     }
+    ],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "per-word-under": "23ms"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     },
+     "chat-pp2": {
+      "reuse": "none",
+      "because": "'chat-pp2' keeps none of its engines' state between requests, so every request reads its whole input"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "per-word-under"
+    ],
+    "would-bind": "chat-model-c",
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "23ms",
+       "predicted": "24ms",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-a.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "23ms",
+       "predicted": "24ms",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+    }
+   }
+  },
+  {
+   "name": "no row is named when none would bind",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "per-word-under": "10ms"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "per-word-under"
+    ],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "10ms",
+       "predicted": "24ms",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-a.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "337ms",
+     "run": "4.929s",
+     "per-word": "24ms",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "10ms",
+       "predicted": "24ms",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+    }
+   }
+  },
+  {
+   "name": "a catalogue that measures nothing binds nothing",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-research-rows",
+    "over": "",
+    "edits": [],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "finishes-within": "30s",
+      "first-reply-within": "1s",
+      "per-word-under": "50ms"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": {
+      "per-session": {
+       "at-least": 1.0,
+       "typical": 4.0,
+       "p95": 4.0,
+       "at-most": 4.0,
+       "samples": 40
+      },
+      "gap-seconds": {
+       "at-least": 5.0,
+       "typical": 20.0,
+       "p95": 41.0,
+       "at-most": 60.0,
+       "samples": 40
+      }
+     },
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {}
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "finishes-within",
+     "first-reply-within",
+     "per-word-under"
+    ],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 4,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "50ms",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      },
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      },
+      "finishes-within": {
+       "promised": "30s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' has no measurement naming its harness and sample size: every figure is unknown"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 4,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "per-word-under": {
+       "promised": "50ms",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      },
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      },
+      "finishes-within": {
+       "promised": "30s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' has no measurement naming its harness and sample size: every figure is unknown"
+    }
+   }
+  },
+  {
+   "name": "a demand with no request on record has no sums",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s"
+     },
+     "implied": [],
+     "requests": [],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "first-reply-within"
+    ],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": null,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-a.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": null,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+    }
+   }
+  },
+  {
+   "name": "a workspace with no agent answers in its own name",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [],
+    "demand": {
+     "workspace": "desk",
+     "agent": null,
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 0.5,
+       "in": {
+        "at-least": 800.0,
+        "typical": 900.0,
+        "p95": 1000.0,
+        "at-most": 1100.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 10.0,
+        "typical": 20.0,
+        "p95": 400.0,
+        "at-most": 500.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      },
+      {
+       "share": 0.5,
+       "in": {
+        "at-least": 500.0,
+        "typical": 2500.0,
+        "p95": 3500.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": {
+      "per-session": {
+       "at-least": 1.0,
+       "typical": 3.0,
+       "p95": 3.0,
+       "at-most": 4.0,
+       "samples": 40
+      },
+      "gap-seconds": {
+       "at-least": 5.0,
+       "typical": 20.0,
+       "p95": 41.0,
+       "at-most": 60.0,
+       "samples": 40
+      }
+     },
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": true,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 3,
+     "first-reply": "386ms",
+     "run": "27.733s",
+     "per-word": "25ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "386ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-a.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 3,
+     "first-reply": "386ms",
+     "run": "27.733s",
+     "per-word": "25ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "386ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'chat-a' keeps none of its engines' state between requests, so every request reads its whole input"
+    }
+   }
+  },
+  {
+   "name": "a parser is listed a level below its section, at its own exposure",
+   "decider": "bind",
+   "case": {
+    "catalogue": {
+     "models": {
+      "chat-model-a": {
+       "served-by": [
+        {
+         "runtime": "token-engine",
+         "deployment": "far"
+        }
+       ]
+      }
+     },
+     "deployments": {
+      "far": {
+       "uses": [
+        {
+         "package": "far-split",
+         "version": 1,
+         "roles": {
+          "servers": [
+           "servers"
+          ]
+         }
+        }
+       ],
+       "pools": {
+        "servers": {
+         "engine": "token-engine",
+         "runs": [
+          "answer"
+         ]
+        }
+       }
+      }
+     },
+     "packages": {
+      "far-split": {
+       "1": {
+        "status": "research",
+        "requires": {
+         "servers": [
+          "parsers.tool-calls.json-calls"
+         ]
+        }
+       }
+      }
+     },
+     "engines": {
+      "token-engine": {
+       "kind": "released",
+       "build": {
+        "version": "1.4"
+       },
+       "parsers": {
+        "tool-calls": {
+         "json-calls": {
+          "exposure": "internal-hook"
+         }
+        }
+       }
+      }
+     },
+     "measurements": {
+      "far": {
+       "provenance": {
+        "harness": "a replay of recorded prompts (illustrative)",
+        "sample-size": 100
+       },
+       "statistic": "p95",
+       "input-seconds": {
+        "4000": 0.3
+       },
+       "output-per-second": {
+        "4000": 50
+       }
+      }
+     }
+    },
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "far": {
+      "reuse": "none",
+      "because": "'far' does not resolve, so no reuse is counted on"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "first-reply-within"
+    ],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' is served only by 'far', which nothing may bind until the research that keeps it from being bound is lifted"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' is served only by 'far', which nothing may bind until the research that keeps it from being bound is lifted"
+    }
+   }
+  },
+  {
+   "name": "a parser anybody may use lifts the gate",
+   "decider": "bind",
+   "case": {
+    "catalogue": {
+     "models": {
+      "chat-model-a": {
+       "served-by": [
+        {
+         "runtime": "token-engine",
+         "deployment": "far"
+        }
+       ]
+      }
+     },
+     "deployments": {
+      "far": {
+       "uses": [
+        {
+         "package": "far-split",
+         "version": 1,
+         "roles": {
+          "servers": [
+           "servers"
+          ]
+         }
+        }
+       ],
+       "pools": {
+        "servers": {
+         "engine": "token-engine",
+         "runs": [
+          "answer"
+         ]
+        }
+       }
+      }
+     },
+     "packages": {
+      "far-split": {
+       "1": {
+        "status": "research",
+        "requires": {
+         "servers": [
+          "parsers.tool-calls.json-calls"
+         ]
+        }
+       }
+      }
+     },
+     "engines": {
+      "token-engine": {
+       "kind": "released",
+       "build": {
+        "version": "1.4"
+       },
+       "parsers": {
+        "tool-calls": {
+         "json-calls": {
+          "source": "the manual"
+         }
+        }
+       }
+      }
+     },
+     "measurements": {
+      "far": {
+       "provenance": {
+        "harness": "a replay of recorded prompts (illustrative)",
+        "sample-size": 100
+       },
+       "statistic": "p95",
+       "input-seconds": {
+        "4000": 0.3
+       },
+       "output-per-second": {
+        "4000": 50
+       }
+      }
+     }
+    },
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "far": {
+      "reuse": "none",
+      "because": "'far' does not resolve, so no reuse is counted on"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": true,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "320ms",
+     "run": "4.3s",
+     "per-word": "20ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "320ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/far.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "320ms",
+     "run": "4.3s",
+     "per-word": "20ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "320ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'far' does not resolve, so no reuse is counted on"
+    }
+   }
+  },
+  {
+   "name": "a section that is one capability is looked up by its name alone",
+   "decider": "bind",
+   "case": {
+    "catalogue": {
+     "models": {
+      "chat-model-a": {
+       "served-by": [
+        {
+         "runtime": "token-engine",
+         "deployment": "far"
+        }
+       ]
+      }
+     },
+     "deployments": {
+      "far": {
+       "uses": [
+        {
+         "package": "far-split",
+         "version": 1,
+         "roles": {
+          "servers": [
+           "servers"
+          ]
+         }
+        }
+       ],
+       "pools": {
+        "servers": {
+         "engine": "token-engine",
+         "runs": [
+          "answer"
+         ]
+        }
+       }
+      }
+     },
+     "packages": {
+      "far-split": {
+       "1": {
+        "status": "research",
+        "requires": {
+         "servers": [
+          "stage-contract"
+         ]
+        }
+       }
+      }
+     },
+     "engines": {
+      "token-engine": {
+       "kind": "released",
+       "build": {
+        "version": "1.4"
+       },
+       "stage-contract": {
+        "exposure": "stable"
+       }
+      }
+     },
+     "measurements": {
+      "far": {
+       "provenance": {
+        "harness": "a replay of recorded prompts (illustrative)",
+        "sample-size": 100
+       },
+       "statistic": "p95",
+       "input-seconds": {
+        "4000": 0.3
+       },
+       "output-per-second": {
+        "4000": 50
+       }
+      }
+     }
+    },
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "far": {
+      "reuse": "none",
+      "because": "'far' does not resolve, so no reuse is counted on"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": true,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "320ms",
+     "run": "4.3s",
+     "per-word": "20ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "320ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/far.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "320ms",
+     "run": "4.3s",
+     "per-word": "20ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "320ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'far' does not resolve, so no reuse is counted on"
+    }
+   }
+  },
+  {
+   "name": "a hand-off is found by what it carries, whatever carries it",
+   "decider": "bind",
+   "case": {
+    "catalogue": {
+     "models": {
+      "chat-model-a": {
+       "served-by": [
+        {
+         "runtime": "token-engine",
+         "deployment": "far"
+        }
+       ]
+      }
+     },
+     "deployments": {
+      "far": {
+       "uses": [
+        {
+         "package": "far-split",
+         "version": 1,
+         "roles": {
+          "servers": [
+           "servers"
+          ]
+         }
+        }
+       ],
+       "pools": {
+        "servers": {
+         "engine": "token-engine",
+         "runs": [
+          "answer"
+         ]
+        }
+       }
+      }
+     },
+     "packages": {
+      "far-split": {
+       "1": {
+        "status": "research",
+        "requires": {
+         "servers": [
+          "hand-off-protocol.kv"
+         ]
+        }
+       }
+      }
+     },
+     "engines": {
+      "token-engine": {
+       "kind": "released",
+       "build": {
+        "version": "1.4"
+       },
+       "hand-off-protocol": {
+        "kv/connector-a": {
+         "source": "the manual"
+        }
+       }
+      }
+     },
+     "measurements": {
+      "far": {
+       "provenance": {
+        "harness": "a replay of recorded prompts (illustrative)",
+        "sample-size": 100
+       },
+       "statistic": "p95",
+       "input-seconds": {
+        "4000": 0.3
+       },
+       "output-per-second": {
+        "4000": 50
+       }
+      }
+     }
+    },
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "far": {
+      "reuse": "none",
+      "because": "'far' does not resolve, so no reuse is counted on"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": true,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "320ms",
+     "run": "4.3s",
+     "per-word": "20ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "320ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/far.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "320ms",
+     "run": "4.3s",
+     "per-word": "20ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "320ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'far' does not resolve, so no reuse is counted on"
+    }
+   }
+  },
+  {
+   "name": "a requirement may name what a capability itself says",
+   "decider": "bind",
+   "case": {
+    "catalogue": {
+     "models": {
+      "chat-model-a": {
+       "served-by": [
+        {
+         "runtime": "token-engine",
+         "deployment": "far"
+        }
+       ]
+      }
+     },
+     "deployments": {
+      "far": {
+       "uses": [
+        {
+         "package": "far-split",
+         "version": 1,
+         "roles": {
+          "servers": [
+           "servers"
+          ]
+         }
+        }
+       ],
+       "pools": {
+        "servers": {
+         "engine": "token-engine",
+         "runs": [
+          "answer"
+         ]
+        }
+       }
+      }
+     },
+     "packages": {
+      "far-split": {
+       "1": {
+        "status": "research",
+        "requires": {
+         "servers": [
+          "keeps.kv.found-by.prefix"
+         ]
+        }
+       }
+      }
+     },
+     "engines": {
+      "token-engine": {
+       "kind": "released",
+       "build": {
+        "version": "1.4"
+       },
+       "keeps": {
+        "kv": {
+         "found-by": [
+          "session",
+          "prefix"
+         ]
+        }
+       }
+      }
+     },
+     "measurements": {
+      "far": {
+       "provenance": {
+        "harness": "a replay of recorded prompts (illustrative)",
+        "sample-size": 100
+       },
+       "statistic": "p95",
+       "input-seconds": {
+        "4000": 0.3
+       },
+       "output-per-second": {
+        "4000": 50
+       }
+      }
+     }
+    },
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "far": {
+      "reuse": "none",
+      "because": "'far' does not resolve, so no reuse is counted on"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": true,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "320ms",
+     "run": "4.3s",
+     "per-word": "20ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "320ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/far.yaml"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "320ms",
+     "run": "4.3s",
+     "per-word": "20ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "320ms",
+       "holds": true,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is none: 'far' does not resolve, so no reuse is counted on"
+    }
+   }
+  },
+  {
+   "name": "and is not met when the capability says something else",
+   "decider": "bind",
+   "case": {
+    "catalogue": {
+     "models": {
+      "chat-model-a": {
+       "served-by": [
+        {
+         "runtime": "token-engine",
+         "deployment": "far"
+        }
+       ]
+      }
+     },
+     "deployments": {
+      "far": {
+       "uses": [
+        {
+         "package": "far-split",
+         "version": 1,
+         "roles": {
+          "servers": [
+           "servers"
+          ]
+         }
+        }
+       ],
+       "pools": {
+        "servers": {
+         "engine": "token-engine",
+         "runs": [
+          "answer"
+         ]
+        }
+       }
+      }
+     },
+     "packages": {
+      "far-split": {
+       "1": {
+        "status": "research",
+        "requires": {
+         "servers": [
+          "keeps.kv.found-by.prefix"
+         ]
+        }
+       }
+      }
+     },
+     "engines": {
+      "token-engine": {
+       "kind": "released",
+       "build": {
+        "version": "1.4"
+       },
+       "keeps": {
+        "kv": {
+         "found-by": [
+          "session"
+         ]
+        }
+       }
+      }
+     },
+     "measurements": {
+      "far": {
+       "provenance": {
+        "harness": "a replay of recorded prompts (illustrative)",
+        "sample-size": 100
+       },
+       "statistic": "p95",
+       "input-seconds": {
+        "4000": 0.3
+       },
+       "output-per-second": {
+        "4000": 50
+       }
+      }
+     }
+    },
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "far": {
+      "reuse": "none",
+      "because": "'far' does not resolve, so no reuse is counted on"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "first-reply-within"
+    ],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' is served only by 'far', which nothing may bind until the research that keeps it from being bound is lifted"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' is served only by 'far', which nothing may bind until the research that keeps it from being bound is lifted"
+    }
+   }
+  },
+  {
+   "name": "every pool that runs a role's work must list what it needs",
+   "decider": "bind",
+   "case": {
+    "catalogue": {
+     "models": {
+      "chat-model-a": {
+       "served-by": [
+        {
+         "runtime": "token-engine",
+         "deployment": "far"
+        }
+       ]
+      }
+     },
+     "deployments": {
+      "far": {
+       "uses": [
+        {
+         "package": "far-split",
+         "version": 1,
+         "roles": {
+          "servers": [
+           "answer"
+          ]
+         }
+        }
+       ],
+       "pools": {
+        "servers": {
+         "engine": "token-engine",
+         "runs": [
+          "answer"
+         ]
+        },
+        "others": {
+         "engine": "other-engine",
+         "runs": [
+          "answer"
+         ]
+        }
+       }
+      }
+     },
+     "packages": {
+      "far-split": {
+       "1": {
+        "status": "research",
+        "requires": {
+         "servers": [
+          "payloads.kv"
+         ]
+        }
+       }
+      }
+     },
+     "engines": {
+      "token-engine": {
+       "kind": "released",
+       "build": {
+        "version": "1.4"
+       },
+       "payloads": {
+        "kv": {
+         "source": "the manual"
+        }
+       }
+      },
+      "other-engine": {
+       "kind": "released",
+       "build": {
+        "version": "2.0"
+       }
+      }
+     },
+     "measurements": {
+      "far": {
+       "provenance": {
+        "harness": "a replay of recorded prompts (illustrative)",
+        "sample-size": 100
+       },
+       "statistic": "p95",
+       "input-seconds": {
+        "4000": 0.3
+       },
+       "output-per-second": {
+        "4000": 50
+       }
+      }
+     }
+    },
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "far": {
+      "reuse": "none",
+      "because": "'far' does not resolve, so no reuse is counted on"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "first-reply-within"
+    ],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' is served only by 'far', which nothing may bind until the research that keeps it from being bound is lifted"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' is served only by 'far', which nothing may bind until the research that keeps it from being bound is lifted"
+    }
+   }
+  },
+  {
+   "name": "a package that requires nothing never lifts",
+   "decider": "bind",
+   "case": {
+    "catalogue": {
+     "models": {
+      "chat-model-a": {
+       "served-by": [
+        {
+         "runtime": "token-engine",
+         "deployment": "far"
+        }
+       ]
+      }
+     },
+     "deployments": {
+      "far": {
+       "uses": [
+        {
+         "package": "far-split",
+         "version": 1,
+         "roles": {
+          "servers": [
+           "servers"
+          ]
+         }
+        }
+       ],
+       "pools": {
+        "servers": {
+         "engine": "token-engine",
+         "runs": [
+          "answer"
+         ]
+        }
+       }
+      }
+     },
+     "packages": {
+      "far-split": {
+       "1": {
+        "status": "research",
+        "requires": {}
+       }
+      }
+     },
+     "engines": {
+      "token-engine": {
+       "kind": "released",
+       "build": {
+        "version": "1.4"
+       }
+      }
+     },
+     "measurements": {
+      "far": {
+       "provenance": {
+        "harness": "a replay of recorded prompts (illustrative)",
+        "sample-size": 100
+       },
+       "statistic": "p95",
+       "input-seconds": {
+        "4000": 0.3
+       },
+       "output-per-second": {
+        "4000": 50
+       }
+      }
+     }
+    },
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "far": {
+      "reuse": "none",
+      "because": "'far' does not resolve, so no reuse is counted on"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "first-reply-within"
+    ],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' is served only by 'far', which nothing may bind until the research that keeps it from being bound is lifted"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' is served only by 'far', which nothing may bind until the research that keeps it from being bound is lifted"
+    }
+   }
+  },
+  {
+   "name": "a capability for a later build of a plugin is not there yet",
+   "decider": "bind",
+   "case": {
+    "catalogue": {
+     "models": {
+      "chat-model-a": {
+       "served-by": [
+        {
+         "runtime": "token-engine",
+         "deployment": "far"
+        }
+       ]
+      }
+     },
+     "deployments": {
+      "far": {
+       "uses": [
+        {
+         "package": "far-split",
+         "version": 1,
+         "roles": {
+          "servers": [
+           "servers"
+          ]
+         }
+        }
+       ],
+       "pools": {
+        "servers": {
+         "engine": "token-engine",
+         "runs": [
+          "answer"
+         ]
+        }
+       }
+      }
+     },
+     "packages": {
+      "far-split": {
+       "1": {
+        "status": "research",
+        "requires": {
+         "servers": [
+          "payloads.kv"
+         ]
+        }
+       }
+      }
+     },
+     "engines": {
+      "token-engine": {
+       "kind": "released",
+       "build": {
+        "version": "1.4"
+       },
+       "payloads": {
+        "kv": {
+         "versions": [
+          {
+           "plugin": "relay",
+           "range": ">=0.4"
+          }
+         ]
+        }
+       }
+      }
+     },
+     "measurements": {
+      "far": {
+       "provenance": {
+        "harness": "a replay of recorded prompts (illustrative)",
+        "sample-size": 100
+       },
+       "statistic": "p95",
+       "input-seconds": {
+        "4000": 0.3
+       },
+       "output-per-second": {
+        "4000": 50
+       }
+      }
+     },
+     "records": {
+      "engine-plugins": {
+       "relay": {
+        "build": {
+         "version": "0.3"
+        },
+        "versions": [
+         {
+          "engine": "token-engine",
+          "range": ">=1.0"
+         }
+        ]
+       }
+      }
+     }
+    },
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "1s"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": null,
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": "chat-model-a",
+    "reuse": {
+     "far": {
+      "reuse": "none",
+      "because": "'far' does not resolve, so no reuse is counted on"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-a",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "first-reply-within"
+    ],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' is served only by 'far', which nothing may bind until the research that keeps it from being bound is lifted"
+    },
+    "optimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "unknown",
+     "run": "unknown",
+     "per-word": "unknown",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "1s",
+       "predicted": "unknown",
+       "holds": null,
+       "implied": false,
+       "statistic": {
+        "measured": null,
+        "promised": "p95",
+        "keeps": false,
+        "says": "promised at p95, and the measurement says nowhere which share of requests its figures hold for (`statistic:`)"
+       }
+      }
+     },
+     "says": "'chat-model-a' is served only by 'far', which nothing may bind until the research that keeps it from being bound is lifted"
+    }
+   }
+  }
+ ]
+}

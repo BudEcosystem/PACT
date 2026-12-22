@@ -8,9 +8,24 @@
 //! compared with one figure. A value the observed state does not know sheds
 //! nothing: turning every request away because a reading is missing would be
 //! an outage the author never asked for, so the gate stays open and says why.
+//!
+//! [`sheds`] reads the two lines off a resolved deployment and [`admit_to`]
+//! decides on them. The condition's type has no word for what it measures
+//! (docs/102 §17.12, an owner's question), so whoever holds the gate names it;
+//! every other word is the deployment's.
 
+use std::collections::BTreeMap;
+
+use pact_loader::serving::resolved::ResolvedDeployment;
+use serde_json::Value;
+
+use crate::change::plan::condition;
 use crate::change::{Comparator, HoldCondition};
 use crate::observed::MetricSample;
+
+/// Where a deployment writes when it sheds, and whom first.
+const SHEDS_WHEN: &str = "route.admits.sheds-when";
+const SHEDS_FIRST: &str = "route.admits.sheds-first";
 
 /// What the gateway does with a new request.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -27,6 +42,57 @@ pub enum Admission {
 pub struct Admitted {
     pub admission: Admission,
     pub why: String,
+}
+
+/// A deployment's own shedding lines.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Shedding {
+    pub when: HoldCondition,
+    /// The caller classes turned away first, in the order written.
+    pub first: Vec<String>,
+}
+
+/// The shedding lines of `rd`, about the value `measured` names; `None` when
+/// it writes no `sheds-when:`.
+///
+/// `sheds-when` says when to turn callers away and `revision.holds-if` what
+/// must stay true, so the one word they read differently is `kept: yes`: here
+/// the promise `measured` names is broken on the far side of its line.
+pub fn sheds(rd: &ResolvedDeployment, measured: &str) -> Option<Shedding> {
+    let fields: BTreeMap<String, Value> = rd.fields.iter().map(|f| (f.path.clone(), f.value.clone())).collect();
+    let written: BTreeMap<String, Value> = fields
+        .iter()
+        .filter_map(|(path, value)| Some((path.strip_prefix(SHEDS_WHEN)?.strip_prefix('.')?.to_string(), value.clone())))
+        .collect();
+    if written.is_empty() {
+        return None;
+    }
+    let mut when = condition(measured, &written, &fields);
+    if !written.contains_key("less-than") && !written.contains_key("more-than") {
+        when.comparator = match when.comparator {
+            Comparator::LessThan(line) => Comparator::MoreThan(line),
+            Comparator::MoreThan(line) => Comparator::LessThan(line),
+            Comparator::Kept => Comparator::Kept,
+        };
+    }
+    let first = fields
+        .get(SHEDS_FIRST)
+        .and_then(Value::as_array)
+        .map(|classes| classes.iter().filter_map(Value::as_str).map(str::to_string).collect())
+        .unwrap_or_default();
+    Some(Shedding { when, first })
+}
+
+/// Admit to `rd`, or shed, by its own lines over the observed metrics; a
+/// deployment that writes no `sheds-when:` admits.
+pub fn admit_to(rd: &ResolvedDeployment, measured: &str, metrics: &[MetricSample]) -> Admitted {
+    match sheds(rd, measured) {
+        Some(s) => admit(&s.when, &s.first, metrics),
+        None => Admitted {
+            admission: Admission::Admit,
+            why: format!("'{}' writes no `sheds-when:`, so nothing is shed", rd.deployment),
+        },
+    }
 }
 
 /// The sample `when` names, by name, statistic, quantile and window (the

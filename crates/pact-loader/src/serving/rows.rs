@@ -13,7 +13,7 @@
 //! | `loader/two-prices-for-one-thing` | a row prices text in `cost.per` and also per million tokens |
 //! | `loader/a-price-that-does-not-read` | a `cost.per` price that is neither an amount of money (`0.003 USD`, as a cost ceiling reads it) at or above nothing, nor `unknown` |
 //! | `serving/a-part-the-model-does-not-have` | a work's `uses-part:` names no part of its model's row |
-//! | `serving/a-published-figure-that-does-not-read` | a `measurements/` figure below nothing; an `input-seconds` or `output-per-second` key that is not an input length (a whole number); a `per-class` key that is no device class of the measured deployment's cluster |
+//! | `serving/a-published-figure-that-does-not-read` | a `measurements/` figure below nothing; an `input-seconds` or `output-per-second` key that is not an input length (a whole number), or is one written before in another spelling (`"4000"` and `"04000"`); a `per-class` key that is no device class of the measured deployment's cluster |
 //! | `serving/a-published-figure-with-no-measurement` | a `measurements/` record publishes a figure and does not say how it was measured |
 //! | `serving/a-served-by-line-its-deployment-does-not-bear-out` | a `served-by:` line names a deployment none of whose pools it runs itself lists the row's model under `models:`, or a `runtime:` that is not the `engine:` of such a pool |
 //! | `serving/a-research-deployment-is-never-bound` (note) | a row is served by a deployment that uses a research package or a research engine |
@@ -49,6 +49,8 @@
 //!
 //! Every check here skips what the schema already refused — a deployment, a
 //! model or a record that does not exist — so one mistake gets one message.
+
+use std::collections::BTreeMap;
 
 use pact_diag::{Diagnostic, Diagnostics};
 use pact_doc::Node;
@@ -433,11 +435,16 @@ fn figures_read(cat: &Catalogue, deployment: &str, record: &Node, diags: &mut Di
         .and_then(Node::as_map)
         .map(|m| m.keys().cloned().collect());
     for field in ["input-seconds", "output-per-second", "per-class"] {
+        let mut lengths: BTreeMap<u64, &str> = BTreeMap::new();
         for (key, entry) in record.get(field).and_then(Node::as_map).into_iter().flatten() {
+            let length = key.trim().parse::<u64>().ok();
+            let twice = (field != "per-class")
+                .then(|| length.and_then(|n| lengths.insert(n, key)))
+                .flatten();
             let value = text_of(&entry.node).and_then(|t| t.parse::<f64>().ok());
             let bad_key = match field {
                 "per-class" => classes.as_ref().is_some_and(|c| !c.contains(key)),
-                _ => key.trim().parse::<u64>().is_err(),
+                _ => length.is_none(),
             };
             let why = if bad_key && field == "per-class" {
                 format!(
@@ -449,6 +456,8 @@ fn figures_read(cat: &Catalogue, deployment: &str, record: &Node, diags: &mut Di
                 )
             } else if bad_key {
                 format!("'{key}' is not an input length, a whole number of the input's units")
+            } else if let Some(first) = twice {
+                format!("it is the input length '{first}' already says, and nothing says which of the two was measured")
             } else if value.is_some_and(|v| v < 0.0) {
                 "a figure is never below nothing".to_string()
             } else {

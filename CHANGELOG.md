@@ -3,6 +3,52 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-12 — the ports read the serving tables, bill per unit and write the trace (22 December)
+
+The Python and TypeScript half of the serving work (`docs/102` §17.15). Every row of the five
+serving tables that decides something is now decided by all three languages, held together by six
+files of shared cases under `tests/conformance/`.
+
+### What an author can do now
+
+- **Price by the picture, the question, the second of sound or the character** (`cost.per:`) and have
+  `cost-per-request-under` stop the run on it. When the transport cannot count something the row
+  prices, the cap is on `unmetered`.
+- **`pact-eval PATH --traces-to FILE`** writes what each step asked of its model, and
+  `pact demand PATH --traces FILE` reads it. With `--against <catalogue>` it also says what a traced run
+  costs.
+- **A host binds a demand on measured rows** with `resolve.bind_measured`, or `decideBind` in
+  TypeScript, and gets the report `pact demand` prints.
+
+### What changed, and may refuse what passed
+
+- **`accept-when: first-words-within` refuses a row measured at a lower percentile** than
+  `limits.measured-at:` (p95 when unsaid), and one that states no `statistic:`. At `mean` or `max` no
+  row holds. Write `statistic:` on a `speed:` you measured at that percentile.
+- **`prefer: fastest`** ranks figures that keep the promised statistic first, then the others, then
+  unmeasured rows.
+- A row whose cache or long-prompt price is `unknown` puts the spend cap on `unmetered`, and so does a
+  call that turns out during the run to have no price. Both were passed over without a word.
+- A catalogue's artefact whose `found-at:` names no storage place of any cluster is refused.
+- A deployment's work `counted-in:` another unit than its engine's record counts that kind of work in
+  is refused (`serving/work-counted-in-another-unit`), and so is a measurement that writes one input
+  length twice (`"4000"` and `"04000"`).
+
+### What was wrong and is fixed
+
+- A unit that exactly fills a fraction of its device was refused by one byte: 57 GB on 0.57 of 100 GB.
+- `<0` read as a range of versions, though no version is in it.
+- A price written `$400` or `USD 400` was promised to the spend cap and never counted towards it in
+  Python, a long prompt's `above-tokens` written in quotes was dropped, and a row priced in two
+  currencies, or in words nobody reads, was charged as if it were not.
+- `24 GB` with a no-break space did not read in Python, and read everywhere else.
+- `first-words-within <= 0.7s` refused a row of `700ms`.
+- After a checking stage the meter charged the working model's last call a second time instead of the
+  checking model's.
+- Scripted token counts in the TypeScript port follow the Python rule, so one script on one price is
+  one bill.
+- A voice plan never names a model with no name; it says which half is missing.
+
 ## 2026-12 — the optimiser's graph, proposals, plans and pushdown, never applied (22 December)
 
 Phases 5 and 6 of `docs/102-ONE-SPEC-FROM-SILICON-TO-AGENT-GRAPH.md` and phase 5 of
