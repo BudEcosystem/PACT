@@ -601,6 +601,13 @@ feels:
   - {feel: background, first-reply-within: 10s, finishes-within: 600s}
   - {feel: batch, first-reply-within: 60s, finishes-within: 3600s}
 
+# The feels whose callers go ahead of the others when calls wait (docs/102
+# §6.8; phase 6). A deployment's caller class named after an agent's `feel:`
+# is `served-first` when it does not say, if the feel is listed here; written
+# `no` against such a feel, it promises less than a bound agent needs. Never
+# deployment-wide: one class at a time.
+served-first-feels: [voice, interactive]
+
 # The stage contract (docs/102 §6.6): the one neutral hand-off between stages
 # an engine that lists `stage-contract:` takes and passes on. One member of the
 # request body and one of the response body, both under `/pact/stage`. The

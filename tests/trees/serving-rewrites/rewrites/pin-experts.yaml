@@ -1,0 +1,22 @@
+# A research rewrite: checked like any other and never enumerated
+# (a_research_rewrite_is_never_enumerated). Where a pool spreads its experts
+# by `ep` over fewer devices than the model has experts, pin each expert to
+# the device it starts on. It reads no measured value, so on moe-pd it would
+# be proposed at once if it were released. Illustrative.
+description: Pin the experts of a pool that spreads them to the devices they start on.
+status: research
+matches:
+  node: flow.ask
+  level: L3
+  kind: decode
+  pool-has: {unit.parallel.ep: present}
+binds:
+  pool: matched.pool
+applies-when:
+  - {fact: model.routed-experts, more-than: "fact:unit.parallel.ep"}
+produces:
+  into: deployment
+  patch:
+    pools:
+      "bind:pool":
+        settings: {expert.placement: static}

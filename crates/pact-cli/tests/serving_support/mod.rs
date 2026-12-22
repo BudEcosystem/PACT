@@ -305,3 +305,27 @@ pub fn run_json(args: &[&str]) -> serde_json::Value {
     }
     run_in(None, &all).json()
 }
+
+/// `pact <command> <path> <args…>` from the repository — the runners of
+/// phases 5-6 share it.
+fn command(command: &str, path: impl AsRef<Path>, args: &[&str]) -> Run {
+    let p = path.as_ref().to_string_lossy().into_owned();
+    let mut all = vec![command, p.as_str()];
+    all.extend_from_slice(args);
+    run_in(None, &all)
+}
+
+/// `pact ir <deployment> <args…>` (phases 5-6, S1).
+pub fn ir(path: impl AsRef<Path>, args: &[&str]) -> Run {
+    command("ir", path, args)
+}
+
+/// `pact propose <deployment> <args…>` (phases 5-6, S4).
+pub fn propose(path: impl AsRef<Path>, args: &[&str]) -> Run {
+    command("propose", path, args)
+}
+
+/// `pact plan <catalogue> <args…>` (phases 5-6, S5).
+pub fn plan(path: impl AsRef<Path>, args: &[&str]) -> Run {
+    command("plan", path, args)
+}

@@ -1,0 +1,17 @@
+# Site A: machines with eight large devices each, dear by the hour.
+# Every figure is illustrative.
+description: Site A, machines with eight large devices each.
+devices:
+  big-80g:
+    kind: gpu
+    per-node: 8
+    scale-up: 8
+    memory: 80 GB
+    host-memory: 512 GB
+    memory-bandwidth: {value: "3.35 TB/s", provenance: {source: "the device's data sheet (illustrative)"}}
+    price:
+      on-demand: {value: "4.00 USD", provenance: {source: "the site's rate card, per device-hour (illustrative)"}}
+sharing: [exclusive]
+levels:
+  node: {contains: []}
+over: [tcp]

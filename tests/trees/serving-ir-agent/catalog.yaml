@@ -1,0 +1,34 @@
+# The optimiser IR's upper levels (docs/102 §7.1 rows L0 and L1, §7.3): a
+# host's catalogue with the workspace `desk/` bound to it. One text model is
+# served by `tries-a`, which answers three times at once and keeps the start
+# of each prompt for the next request; another is served by `plain-b`, so one
+# of the desk's calls is a call `tries-a` does not serve. Every name is
+# neutral and every figure illustrative.
+version: 1
+models:
+  text-model-a:
+    description: A text model asked three times at once on site A.
+    served-by:
+      - runtime: token-engine
+        deployment: tries-a
+    size:
+      value: 7B
+      provenance: {source: the model card's parameter count (illustrative)}
+    requires:
+      memory:
+        value: 16 GB
+        provenance: {source: the model card's weights at sixteen bits (illustrative)}
+    checkpoint-precision: bf16
+  text-model-b:
+    description: A text model that looks things up, served on its own pool.
+    served-by:
+      - runtime: token-engine
+        deployment: plain-b
+    size:
+      value: 7B
+      provenance: {source: the model card's parameter count (illustrative)}
+    requires:
+      memory:
+        value: 16 GB
+        provenance: {source: the model card's weights at sixteen bits (illustrative)}
+    checkpoint-precision: bf16

@@ -1,0 +1,42 @@
+# elastic-ep@1 used by a deployment (docs/102 §5.4 (3), §14 row 6):
+# moe-model-a's experts over the eight devices of one unit, the count of its
+# expert members changed while it serves. step-engine lists no change
+# `resize-unit`, so this checks with notes and is never bound; laying in
+# `.laid-in/records/engine-plugins/elastic-experts.yaml` lifts its gate.
+# Illustrative.
+description: moe-model-a's experts over eight devices, resized while serving.
+cluster: site-a
+uses:
+  - {package: elastic-ep, version: 1, digest: "sha256:89d417852e78aeac765e18858a7a67cee99bdbf85d1c38f96d9db317c98a72a7", roles: {experts: writers, generating: write-answer}}
+work:
+  read-prompt: {kind: prefill, counted-in: tokens, hands-on-every: request}
+  write-answer: {counted-in: tokens}
+pools:
+  readers:
+    engine: step-engine
+    can-run: [read-prompt]
+    runs: [read-prompt]
+    models: [moe-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+  writers:
+    engine: step-engine
+    models: [moe-model-a]
+    unit:
+      devices-per-pod: 8
+      parallel: {dp: 8, ep: 8}
+    runs-on:
+      devices: [{class: gpu-80g}]
+hand-offs:
+  kv: {from: readers, to: writers, carries: kv, every: request, over: [rdma]}
+route:
+  starts-at: read-prompt
+  then:
+    - {from: read-prompt, to: write-answer, carries: kv}
+  answers-from: write-answer
+  admits: {memory-under: 0.9}
+  when-the-picker-is-down: refuse
+replicas:
+  pools:
+    readers: {at-least: 1, at-most: 4, follows: queue-depth}
+    writers: {at-least: 1, at-most: 2, follows: running-requests}

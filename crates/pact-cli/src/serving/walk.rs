@@ -15,7 +15,9 @@
 //!
 //! Without `--json`: a head line, one line per hop (its member, and the
 //! fields it sets in each request), one per scorer, the billing, and each
-//! refusal as a diagnostic on stderr. With `--json`: the plan
+//! refusal as a diagnostic on stderr. A hop that forks or joins (phase 5)
+//! has lines of its own under it, and each mirror (phase 6) a line; a plan
+//! with neither prints as before. With `--json`: the plan
 //! ([`pact_control::walker::WalkPlan::to_json`]) and nothing else on stdout.
 //! Exit 0 when the plan has no refusal, 1 when it has, 2 when the command
 //! was misused.
@@ -40,6 +42,41 @@ fn sets(label: &str, sets: &[FieldSet]) -> String {
         return String::new();
     }
     format!("; {label}: {}", sets.iter().map(source_text).collect::<Vec<_>>().join(", "))
+}
+
+/// The lines under a hop that starts several requests at once (phase 5):
+/// its width and warm-up, each `let`, the stop rule, and what each attempt
+/// reports. Printed only for such a hop, so a route without one prints as
+/// before.
+fn fork_text(f: &walker::ForkPlan) -> String {
+    let mut out = format!(
+        "  fork: {} started {} at once, warm-up {}{}\n",
+        f.work,
+        f.width.text(),
+        f.warmup.text(),
+        f.shares.as_deref().map(|s| format!(", sharing {s}")).unwrap_or_default()
+    );
+    for l in &f.lets {
+        out.push_str(&format!(
+            "  let {} = the answer of {} on {} ({}), by the stage contract; value from {}\n",
+            l.name,
+            l.work,
+            if l.pools.is_empty() { "no pool".to_string() } else { l.pools.join(", ") },
+            l.when,
+            l.value_from
+        ));
+    }
+    if let Some(c) = &f.cancel {
+        out.push_str(&format!(
+            "  stop: {}{} set to {} on {}\n",
+            c.setting,
+            c.pointer.as_deref().map(|p| format!(" ({p})")).unwrap_or_default(),
+            c.value.text(),
+            c.on
+        ));
+    }
+    out.push_str(&format!("  per attempt: {}\n", f.per_attempt.join(", ")));
+    out
 }
 
 /// One line per hop, then the scorers and what is billed.
@@ -102,6 +139,16 @@ pub fn text(plan: &WalkPlan) -> String {
             h.pairs_within,
             h.bills.as_deref().map(|b| format!("; bills {b}")).unwrap_or_default(),
         ));
+        if let Some(f) = &h.fork {
+            out.push_str(&fork_text(f));
+        }
+        if let Some(j) = &h.join {
+            out.push_str(&format!(
+                "  join: until {}{}\n",
+                j.until,
+                j.decided_from.as_deref().map(|p| format!(", decided by {p}")).unwrap_or_default()
+            ));
+        }
     }
     for c in &plan.choosers {
         out.push_str(&format!(
@@ -112,6 +159,9 @@ pub fn text(plan: &WalkPlan) -> String {
             c.by_pool.as_deref().map(|p| format!(", by pool {p}")).unwrap_or_default(),
             c.within.as_deref().map(|w| format!(", within {w}")).unwrap_or_default(),
         ));
+    }
+    for m in &plan.mirrors {
+        out.push_str(&format!("mirror {}: a share {} of its calls copied to {}, answers never returned\n", m.class, m.share, m.to));
     }
     if let Some(f) = &plan.picker_fallback {
         out.push_str(&format!("when the picker is down: {f}\n"));
@@ -149,6 +199,7 @@ pub fn run(inv: &Invocation) -> Result<i32> {
     let rd = &compiled.resolved;
     let cat = checked.catalogue();
     let mut plan = walker::plan::plan_with(rd, &walker::plan::scorers(&cat, rd));
+    walker::fork::name_settings(&mut plan, &cat, rd);
     let kinds = walker::plan::kinds(rd);
     let mut builds: Vec<(&String, &pact_doc::Node)> = cat
         .subject("gateways")

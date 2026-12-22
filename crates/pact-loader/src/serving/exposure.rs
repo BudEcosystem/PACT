@@ -4,7 +4,9 @@
 //! adds, the planner's predictions, the prefix reuse a measurement claims,
 //! and a load outside the envelope a revision was planned for.
 //!
-//! Owner: slice S4 (phases 3-4).
+//! Owner: slice S4 (phases 3-4); the statistics a figure and a promise are
+//! held at ([`quantile`], [`Coverage`], the lower-percentile rule): slice S9
+//! (phases 5-6, D12).
 //!
 //! | Rule | Fires when |
 //! |---|---|
@@ -21,6 +23,7 @@
 //! | `serving/a-prediction-that-does-not-read` | a `revision.predicted` key outside `first-reply-within`, `per-word-under`, `tokens-per-second`, `starts-within`; a `low` or `high` that does not read as the key's kind of figure; `low` above `high` |
 //! | `serving/a-prefix-reuse-the-deployment-does-not-bear-out` | a `measurements/` record claims `prefix-reuse: guaranteed` and the measured deployment is not built for it ([`prefix_reuse`]; doc 101 test 14). `opportunistic` is what was seen, not a promise about how the deployment is built — an engine may reuse a start on its own — so it is not held to the build |
 //! | `serving/a-published-figure-with-no-measurement` | a `measurements/` record publishes only figures phase 3 adds (`throughput`, `queued-for`, `error-rate`, `cache-hit-rate`, `acceptance-rate`, `served-window`) and does not name its `harness` and `sample-size`; one that publishes the older figures is `rows`' to refuse |
+//! | `serving/a-figure-at-a-lower-quantile-than-promised` (warning) | a row's figures hold at a stated statistic (its `speed.statistic`, else the `statistic` of the measurement of a deployment that serves it) below a quantile promised over it: the serving deployment's `promises.statistic`, or [`PROMISED_WHEN_UNSAID`] for an agent a binding binds to the row (a binding records no `measured-at:`) — phase 6, D12 |
 //! | `serving/a-load-outside-the-envelope` (note) | `revision.planned-for` is written and the measurement was driven at more requests at once, or `expects:` arrives faster, holds more at once, or sends larger requests than it says — reported, never refused |
 //!
 //! # Why each one is Rust
@@ -61,6 +64,8 @@ pub const PREDICTION: &str = "serving/a-prediction-that-does-not-read";
 pub const REUSE: &str = "serving/a-prefix-reuse-the-deployment-does-not-bear-out";
 pub const ENVELOPE: &str = "serving/a-load-outside-the-envelope";
 pub const UNMEASURED: &str = "serving/a-published-figure-with-no-measurement";
+/// Phase 6 (D12): figures held at a lower share of requests than promised.
+pub const LOWER_QUANTILE: &str = "serving/a-figure-at-a-lower-quantile-than-promised";
 
 /// The figures of a measurement phase 3 adds; the older ones are
 /// `rows`' (`input-seconds`, `output-per-second`, `per-class`,
@@ -111,6 +116,7 @@ pub fn check(cat: &Catalogue, merged: &[Merged], diags: &mut Diagnostics) {
     devices(cat, diags);
     measured_reuse(cat, merged, diags);
     unmeasured(cat, diags);
+    lower_quantiles(cat, merged, diags);
 }
 
 /// `serving/a-published-figure-with-no-measurement`, for a record whose
@@ -278,6 +284,163 @@ fn listed(names: &[String]) -> String {
     match quoted.split_last() {
         Some((last, rest)) if !rest.is_empty() => format!("{} and {last}", rest.join(", ")),
         _ => quoted.concat(),
+    }
+}
+
+// ─────────────────────────────────────────────────────────── statistics
+
+/// The statistic an agent's latency promise is held at when its `limits:`
+/// write no `measured-at:` — the reading the run report has always made
+/// (the Python port's `Slo.measured_at` defaults to it) and the one a
+/// binding is read at, since a binding records no `measured-at:` (D12).
+pub const PROMISED_WHEN_UNSAID: &str = "p95";
+
+/// The share of requests a statistic word names, as a percentile: `p95` →
+/// 95. `None` for a word that is no percentile (`mean`, `max`).
+pub fn quantile(word: &str) -> Option<u32> {
+    let n: u32 = word.trim().strip_prefix('p')?.parse().ok()?;
+    (1..=99).contains(&n).then_some(n)
+}
+
+/// Whether a figure held at one statistic keeps a promise held at another
+/// (D12; docs/101 §10 price 11).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Coverage {
+    /// The figure holds for at least the share of requests promised: `p99`
+    /// for a `p95` promise, or `p95` for one.
+    Covers,
+    /// The figure holds for fewer requests than promised: `p50` for `p95`.
+    Below,
+    /// The figure says for which share of requests it holds nowhere.
+    Unstated,
+    /// The promise is held at no percentile (`mean`, `max`): no percentile
+    /// figure can keep it.
+    NotAPercentile,
+}
+
+impl Coverage {
+    /// Whether a figure held at `measured` keeps a promise held at
+    /// `promised`. Only a percentile at or above the promise's does.
+    pub fn of(measured: Option<&str>, promised: &str) -> Coverage {
+        let Some(wanted) = quantile(promised) else {
+            return Coverage::NotAPercentile;
+        };
+        match measured.map(str::trim).filter(|m| !m.is_empty()) {
+            None => Coverage::Unstated,
+            Some(m) => match quantile(m) {
+                Some(have) if have >= wanted => Coverage::Covers,
+                _ => Coverage::Below,
+            },
+        }
+    }
+
+    pub fn covers(self) -> bool {
+        self == Coverage::Covers
+    }
+
+    /// One sentence: which statistic was measured, which promised, and
+    /// whether the one keeps the other.
+    pub fn says(self, measured: Option<&str>, promised: &str) -> String {
+        match (self, measured) {
+            (Coverage::Covers, Some(m)) => format!("measured at {m}, promised at {promised}: the figure holds for at least the share promised"),
+            (Coverage::Below, Some(m)) => format!(
+                "measured at {m}, promised at {promised}: a figure that holds for fewer requests than \
+                 promised says nothing of the slowest ones the promise covers"
+            ),
+            (Coverage::NotAPercentile, m) => format!(
+                "measured at {}, promised at {promised}: no percentile figure keeps a promise over \
+                 the {}",
+                m.unwrap_or("no stated statistic"),
+                if promised.trim() == "mean" { "mean, which is the typical value and never the worst case" } else { "worst case" }
+            ),
+            _ => format!(
+                "promised at {promised}, and the measurement says nowhere which share of requests its \
+                 figures hold for (`statistic:`)"
+            ),
+        }
+    }
+}
+
+/// `serving/a-figure-at-a-lower-quantile-than-promised`: a row whose
+/// figures are said to hold at a lower percentile than a promise made over
+/// it. The statistic stated is the row's `speed.statistic`, else the
+/// `statistic:` of the measurement of the deployment the line names; the
+/// promises are that deployment's own `promises.statistic` (when it promises
+/// a length of time) and, for every agent a binding binds to the row,
+/// [`PROMISED_WHEN_UNSAID`]: a binding records no `measured-at:`, so a bound
+/// agent's promise is read at the statistic an agent's limits are read at
+/// when they say none. A warning: the agent's own `measured-at:` is the
+/// workspace's to say, and a catalogue check cannot see it. A figure at no
+/// stated statistic and a promise over the mean are not warned of here
+/// (nothing is stated to compare; `a-mean-promised-as-worst-case` holds the
+/// mean) — `figures::bind` makes either provisional.
+fn lower_quantiles(cat: &Catalogue, merged: &[Merged], diags: &mut Diagnostics) {
+    let records = super::bindings::bindings(cat);
+    for (model, entry) in cat.models().into_iter().flatten() {
+        let row = &entry.node;
+        let row_stated = at(row, "speed.statistic").and_then(text_of);
+        let mut agents: Vec<String> = records
+            .iter()
+            .flat_map(|r| r.binds.iter().filter(|b| b.model == *model).map(move |b| format!("{}/{}", r.workspace, b.agent)))
+            .collect();
+        agents.sort();
+        agents.dedup();
+        for deployment in super::bindings::deployments_of(row) {
+            let measurement = cat.measurement(&deployment);
+            let (stated, said_by, span) = match &row_stated {
+                Some(w) => (
+                    w.clone(),
+                    format!("the row '{model}' says (`speed.statistic`)"),
+                    span_of(row, "speed.statistic").unwrap_or_else(|| entry.key_span.clone()),
+                ),
+                None => match measurement.and_then(|m| m.get("statistic")).and_then(text_of) {
+                    Some(w) => (
+                        w,
+                        format!("`measurements/{deployment}.yaml` says"),
+                        measurement.and_then(|m| span_of(m, "statistic")).unwrap_or_else(|| entry.key_span.clone()),
+                    ),
+                    None => continue,
+                },
+            };
+            let mut short: Vec<String> = Vec::new();
+            let promises = merged
+                .iter()
+                .find(|m| !m.is_fixture && m.name == deployment)
+                .and_then(|m| m.node.get("promises"));
+            let promises_time = promises.is_some_and(|p| ["first-reply-within", "per-word-under", "finishes-within"].iter().any(|w| p.get(w).is_some()));
+            if let Some(p) = promises.and_then(|p| p.get("statistic")).and_then(text_of)
+                && promises_time
+                && quantile(&p).is_some()
+                && Coverage::of(Some(&stated), &p) == Coverage::Below
+            {
+                short.push(format!("'{deployment}' promises its lengths of time at {p}"));
+            }
+            if !agents.is_empty() && Coverage::of(Some(&stated), PROMISED_WHEN_UNSAID) == Coverage::Below {
+                short.push(format!(
+                    "{} {} bound to it, and a bound agent's promise is read at {PROMISED_WHEN_UNSAID} \
+                     (a binding records no `measured-at:`)",
+                    listed(&agents),
+                    if agents.len() == 1 { "is" } else { "are" }
+                ));
+            }
+            if short.is_empty() {
+                continue;
+            }
+            diags.push(Diagnostic::warning(
+                LOWER_QUANTILE,
+                span,
+                format!(
+                    "{said_by} the figures '{model}' is served at by '{deployment}' hold at {stated}, and {}. \
+                     A figure at {stated} says nothing of the slower requests a promise at a higher \
+                     percentile covers, so it never keeps that promise.",
+                    short.join("; and ")
+                ),
+                format!(
+                    "Measure '{deployment}' at the percentile promised — `statistic:` in \
+                     `measurements/{deployment}.yaml` — or promise no more than {stated}."
+                ),
+            ));
+        }
     }
 }
 

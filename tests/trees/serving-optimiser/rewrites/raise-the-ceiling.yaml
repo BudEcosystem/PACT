@@ -1,0 +1,13 @@
+# A tuned-only patch: the pool's replica ceiling, inside its tuned range
+# [2, 8], when its queue stays deep. A count changes nothing a caller is told,
+# so it needs no gate.
+description: Raise the pool's replica ceiling when its queue stays deep.
+status: released
+matches: {node: flow.ask, level: L3, kind: decode}
+applies-when:
+  - {metric: queue-depth, statistic: mean, over: 1h, more-than: "8"}
+produces:
+  into: deployment
+  patch:
+    replicas: {pools: {together: {at-most: 6}}}
+obligation: exact

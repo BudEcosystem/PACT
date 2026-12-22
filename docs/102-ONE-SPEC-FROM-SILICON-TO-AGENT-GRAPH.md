@@ -9,10 +9,12 @@ accelerator and any substrate; and how every layer from a captured kernel
 graph to an agent's workflow becomes one graph an optimiser can later work
 on, without an agent's tree ever naming a machine.*
 
-**Date:** 2026-12-17. **Status: design, first draft. Phases 0, 1 and 2 are
-built (2026-12-21; §17 records what building them changed, §17.11 phase 2's:
-the resolved deployment, the revision lock and seven renderers); nothing from
-phase 3 on is.**
+**Date:** 2026-12-17. **Status: design, first draft. Phases 0 to 6 are
+built as pure functions and data (§17 records what building them changed:
+§17.11 phase 2's resolved deployment, revision lock and seven renderers;
+§17.12 phases 3, 3b and 4's control plane as planning functions; §17.13
+phases 5 and 6's optimiser IR, rewrites, proposals, `pact plan`, pushdown and
+step-loop packages). Nothing runs: no component is built as a process.**
 It extends doc 101 and does not repeat it: where doc 101 already says
 something, this document names its section. Where this document and
 `spec/schema.yaml` disagree, the schema is what PACT is. §16 separates what
@@ -2255,6 +2257,36 @@ first.
 > object and webhook are data the planner writes on every op, not a running
 > admission controller.
 
+> **Status, 2026-12-22: phases 5 and 6 are built as pure functions and
+> data** (§17.13), in a new crate `pact-ir` above `pact-control`. *Phase 5*:
+> the optimiser IR of §7, built on top of the resolved deployment (which
+> checking, diffing, rendering and live change keep reading), L0 to L6, R
+> and O in one node and hyperedge vocabulary, with one lowering relation,
+> choice nodes from `decided:`, render legality per target, costs with
+> provenance, invariants V14–V19 and the artefact keyed by spec and lock
+> (`pact ir`); rewrite records producing spec patches, checked by `pact
+> check` and matched by `pact_ir::rewrite`; the optimiser interface —
+> propose, evaluate, accept by compare-and-swap, the ledger, per-level
+> targets (`pact propose`); `pact plan` with two named predictors; L0
+> references into the workspace and a binding's `served-as` (the pushdown
+> opt-in is host data); `served-vote@1`, `confidence-vote@1` and four
+> run-time-rule fixtures — votes, answer extraction, a confidence threshold
+> and a width allocator — which check and serve. **§12 price 4 is not
+> held**: of the four fixtures it names, step-level speculation does not
+> check and serve (its accept rule is not built, §17.13 D7), so the scoped
+> exception is reopened as `docs/25` AD-R15, citing that fixture (§17.14).
+> *Phase 6*: `afd-split@1` and `elastic-ep@1` as research packages whose
+> gate lifts once a plugin record lists their tokens; L5 and L6 observed
+> from the model row, `describe` and a profile; the capture-size settings
+> proposal as a rewrite. Of the phase 3–4 deferrals of §17.12, the review
+> items S8 and S9 closed are built (§17.13); the rest — a record edit
+> proposing N+1, `on-schedule`, ramp counts, `must-hold` plan invariants,
+> rendering a non-checkpoint precision, `blocks` and `meters` — are not
+> (§17.14). Not built: anything that runs (no optimiser process, profiler or
+> walker), the optimiser's search beyond enumerate and rank, C10
+> calibration, step-level speculation's accept rule, and any engine offering
+> AFD (the gate lifts only on a fixture plugin record).
+
 | Phase | What lands | Fixture |
 |---|---|---|
 | **0 — the ground** | doc 97's admission test on the six facets (R1); serving rows in `spec/kernel.yaml`; the doc 101 amendment for three groups; the cadence type; `bound-at` as single source; the record shape with folders, exposure levels and the capability key; **the re-score of the 73 serving rows on four columns per target, and a hold-out set** (R14, R15) | the shipped catalogue still loads; `may-change-live` imports with a reported drop; the re-score is published |
@@ -2299,6 +2331,45 @@ first.
 > `one_writer_per_count_at_run_time`. Test 2 keeps its phase-2 name and reads
 > the control plane too. Tests 35–41 belong to phases 5 and 6. §17.12 lists
 > the scenario tests of §10.
+
+> **Amended, 2026-12-22: phases 5 and 6, and the status of every test.**
+> Tests 35–40 are built under the names in the table. Test 35,
+> `the_ir_lifts_back_to_the_spec`, holds the first half of V16 on the
+> optimiser IR (its rows are the fields table, so `lift(lower(spec)) = spec`
+> on L2–L4); the second half, `lower(lift(ir)) ≡ ir`, is not built (§17.14),
+> as phase 2 left it narrowed (§17.11). Phase 2's
+> `the_resolved_deployment_lifts_back_to_the_merged_spec` stays. Test 39's
+> "serve" is check, compile, render on two targets and walk: nothing runs.
+> Test 40 is extended with the plugin record that lifts the research gate
+> (`afd_checks_as_research_and_binds_once_a_plugin_lists_its_token`); its
+> token is two member kinds, `unit-members.attend` and `unit-members.ffn`
+> (§17.13). Test 41 holds the new fields. With that, every test of the table
+> is built:
+>
+> | # | Built as | Phase |
+> |---|---|---|
+> | 1 | `fresh_names_need_no_binary_change` (ends in `pact walk` and `pact publish`) | 3 |
+> | 2 | `no_checker_branches_on_an_engine_name`, reading the checker, resolved deployment, lock, render crate, control plane, `pact-ir` and `spec/serving-ir.yaml`; and `no_target_is_named_outside_its_own_module` | 1, extended in 2–5 |
+> | 3–5, 7–10 | as named | 1 |
+> | 6 | as named, and `the_walker_parses_no_hand_off_field` | 3 |
+> | 11 | as named; run-time half `a_tuned_range_may_not_cross_an_answer_class_at_run_time` | 1, 4 |
+> | 12–21, 23–28, 30, 33, 34 | as named | 2–4 |
+> | 22 | `a_multi_hop_route_never_falls_back_to_any_member` | 1 |
+> | 29 | `co_writers_are_disabled_and_listed` (render); `one_writer_per_count_at_run_time` | 2, 4 |
+> | 31 | as named, and `slurm_launch_variables_are_references_never_arithmetic` | 2 |
+> | 32 | as named | 1 |
+> | 35 | as named (V16 on the optimiser IR) | 5 |
+> | 36 | as named (V14, V15) | 5 |
+> | 37, 38 | as named | 5 |
+> | 39 | as named | 5 |
+> | 40 | as named, extended | 1, 6 |
+> | 41 | as named | 1 |
+> | 42 | as named, holding the IR's ops too | 1, 5 |
+>
+> §14's phase 5 and 6 fixtures are `an_optimiser_patch_lands_only_by_compare_and_swap`,
+> `answer_more_than_once_serves_as_a_fork_with_the_same_suite_and_ceilings`,
+> `the_four_run_time_rule_fixtures_check_and_serve` and
+> `afd_checks_as_research_and_binds_once_a_plugin_lists_its_token`.
 
 | # | Test | Mutation that must kill it |
 |---|---|---|
@@ -2367,9 +2438,17 @@ verbs, published figures and binding, walltime rotation and `pact bundle`,
 the observed diff, drift, fencing and the fault lane, the planner, the
 control laws and the eval gate, through `pact walk`, `pact publish`,
 `pact bundle`, `pact observe` and `pact plan-change`. Each returns ops,
-plans and refusals; nothing is applied. Everything else in this document is
-still design: the optimiser IR and rewrites, every component as a running
-process, C7's sidecars, and calibration.
+plans and refusals; nothing is applied.
+
+**Built: phases 5 and 6** (2026-12-22), recorded in §17.13, as pure
+functions and data in `pact-ir`: the optimiser IR of §7 on top of the
+resolved deployment, rewrite records, the optimiser interface, `pact plan`
+and its two named predictors, pushdown and the four run-time-rule fixtures,
+the research gate that lifts on a plugin record, L5 and L6 observed, and
+the phase 3–4 deferrals but `blocks` and `meters`, through `pact ir`,
+`pact propose` and `pact plan`. Everything else in this document is still
+design: every component as a running process, the optimiser's search,
+C7's sidecars, and calibration.
 
 **Ships today, and is used here unchanged:** the `catalog`, `model`,
 `served-by`, `provenance` and `figure` groups; `spec/kernel.yaml` and its
@@ -2404,7 +2483,10 @@ renderings onto Dynamo and AIBrix; `pact bundle`.
 **A reader must not believe** that PACT can serve an architecture package
 today (since phases 0 and 1 it can describe and check one, since phase 2
 render one into a target's objects, and since phases 3–4 plan how it is
-walked, published and changed live — none of which anything yet applies); that any figure in a YAML block was measured;
+walked, published and changed live, and since phases 5–6 propose changes to
+it and recommend one — none of which anything yet applies); that a figure
+the optimiser IR, `pact propose` or `pact plan` shows as `predicted` was
+measured; that any figure in a YAML block was measured;
 that the survey's counts (114 rows, 73 serving rows, 55 config-only at the
 engine) were scored independently — they were not, and phase 0 re-scores
 them; that the no-code line holds for every future architecture — it holds
@@ -3669,3 +3751,387 @@ measures; a `map of group:hold-condition` keyed by the measured value, as
 `revision.holds-if` is, would let the gateway's admission read it without
 its caller naming it. (3) The four best-effort fields above become `never`
 once the renderers mark them carried.
+
+### 17.13 Amendments recorded while building phases 5 and 6
+
+Phases 5 and 6 were built on 2026-12-22 as pure functions and data, with
+the owner's scope as before: what PACT owns, never a process. Nothing
+applies anything, calls a cluster, reads a clock or touches the network;
+time is an input and every command prints, or writes a file only where it
+is told to (`--into`, `--to`).
+
+**Where it lives.** A new crate, `pact-ir`, above `pact-control`, holds the
+optimiser IR and everything that reads it: the builder, the invariants,
+rewrites, the optimiser interface, the predictors, `pact plan`, pushdown's
+conservation checks and the profile reader. Nothing below it depends on it,
+and it is not built for wasm. The IR is split in two, as the owner decided:
+phase 2's resolved deployment is unchanged and stays what checking,
+diffing, rendering, walking and live change read (its version did not
+move, and no render golden or lock digest moved for the IR); the optimiser
+IR is built on top of it. The IR is a compiled artefact, never a kind: no
+schema group, no catalogue folder, no field of the lock.
+`spec/serving-ir.yaml` holds its tables (levels, spec to IR, the L0
+vocabulary, ceilings, proposal targets, back-off, the predictors) as data,
+compiled into `pact` and not a lock input.
+
+**Decisions made in these phases** (defaults in force; the owner may
+reverse any):
+
+| # | Decision | Why |
+|---|---|---|
+| D1 | The crate `pact-ir`, as above | keeps `pact-control` closed; one crate per layer of the IR split |
+| D2 | The pushdown opt-in is host data: a binding's agent line gains `served-as: {loop, workspace-digest, deployment, rewrite}`, merged by the agent's owner. No workspace field is added | a workspace field would need both language ports; the loop's text stays the source of meaning (§5.4 (9)) |
+| D3 | AD-38's `cache-boundaries:` is not in the schema (§16 lists it as shipping; it does not), so L0 cache boundaries are derived references (the agent's instructions and tool manifests, with `pact demand`'s reuse as evidence), and no proposal adds one | no field to propose into |
+| D4 | Figure provenance has five kinds: `measured`, `calibrated`, `recorded` (a record's or row's sourced figure), `predicted`, `unknown` | a record's figure is neither measured nor calibrated |
+| D5 | IR ops are rows of `spec/kernel.yaml` (or `plugin:<record>/<name>`); interfaces are an `ir-interfaces:` column of those rows | one op table (§7.2) |
+| D6 | `let`, `warmup` and `cancel` are route-kernel members (`since: phase-5`); a `let:` value is a name, never arithmetic. `kernel-growth.added` goes **5 → 8** | §5.4 (10), §6.8's slots, §12 price 4 |
+| D7 | The four run-time-rule fixtures are votes, answer extraction, a confidence threshold and a width allocator; step-level speculation keeps `draft-verify@1`'s shape and its per-token accept rule is not built | no record read lists the engine-plugin token it needs |
+| D8 | A research package checks like any other; what it waits for is a note (`serving/a-research-package-waits-for-a-token`); its gate lifts for one deployment when every `requires:` token is listed at `stable` or `plugin` exposure under each of its pools' keys, its status unchanged; a package requiring nothing never lifts; binding a deployment whose gate is shut is `serving/a-binding-to-a-research-deployment` | §5.4 (2), test 40 |
+| D9 | Only named predictors predict: `measured-elsewhere@1` (another deployment's measurement of the same model, engine, class and packages, `low = high`, never grounded) and `memory-bandwidth-bound@1` (a per-word floor: weights ÷ bandwidth × tp) | doc 101 phase 5: every figure a prediction naming its model |
+| D10 | The profile (`profile-version: 1`) and the ledger (`ledger-version: 1`) are run-time state decoded strictly, not schema groups | as the trace, the observed state and `describe` |
+| D11 | A caller class named after an agent's feel derives `served-first` from it (`spec/serving-fit.yaml` `served-first-feels`), never deployment-wide; `blocks` and `meters` have no meaning in the design and are not built | §17.12's deferral |
+| D12 | `model-speed` gains `statistic`: a figure at a lower quantile than promised, at none stated, or against a promise over the mean never satisfies it; the binding is provisional on that word and says why | a change to a shipped group; the ports follow |
+
+**The IR, as built.** L2–L4, R and O are the resolved deployment
+re-expressed: the resolved ids, ops and levels from `spec-to-ir` (a row
+whose pattern is exactly the element's), and, for an element no row names,
+the op the schema's `kernel-op:` names — the route (`flow.then`) and the
+cluster (`actor.location`). Every written row of the fields table has one
+holder — the node, edge or attribute its longest covering row says, the
+holder of `<path>` for a `decided.<path>` row, the route for a path no row
+covers — and is kept under the holder's `spec` attribute, so the IR lifts
+back to the fields table row for row and the first half of V16 holds by
+composition with phase 2's lift (the second half is not built: §17.14). L0 nodes are references `{workspace, path, digest}` and hold
+no text; a shipped loop's stage is referenced into the file `pact` compiles
+in (`pact:loop/<name>.steps.<s>`). One L1 call per derived demand, lowered
+onto the route only when the model's row names the deployment in
+`served-by`; the prompt-cache edge is `shares-prefix`, `stable` only when
+every traced step said its prefix. L5 and L6 are observed only: the model
+row's parts, `describe` and the profile's layers, blocks, experts, graphs
+and kernels; a profile of another deployment, engine or build is refused
+for that pool (`ir/a-profile-of-another-engine`). Every node and edge
+carries a demand vector filled from records and measurements, never
+predicted; what nothing gives is `unknown` and says why. Choices: one per
+`decided.<path>` with `instead-of`, an alternative legal when it names
+something that exists and checks; a choice with none legal is
+`ir/a-choice-with-no-legal-alternative`. Render legality per node per
+target is read from that target's render outcome; a plugin op is
+`decomposes(<rewrite>)` or `opaque`. V17 reads "finer than `request`" as the
+checker reads §4.3 (a `chunk` stream may cross pools); V19 compares
+payloads and the attributes known on both ends, not fingerprints (two
+layouts of one model are two states whose ports still meet).
+`promises.statistic` qualifies every budget edge rather than being one.
+Origin labels: the route and every work on a pool that loads a model carry
+`model`, an L1 call's label, so V14 binds on a served call's lowering; a
+served loop's stage carries it too, and the deployment's answering work the
+labels the named rewrite's `origin:` maps it to (with no rewrite named,
+nothing says the served answer is the model's, and V14 refuses). The IR is
+keyed by the deployment's digest and the lock `pact compile` labels the
+revision with — its own when locked, otherwise the one `pact check --lock`
+would write, which is also what its rendered objects and observed metrics
+name — so `pact ir` and `pact propose` give one key for one revision;
+`pact ir --into` writes `ir-<spec 12>-<lock 12>.json` once and afterwards
+admits and compares the cached file byte for byte.
+
+**Rewrites.** A rewrite (`rewrites/<name>.yaml`) is a match, bound names,
+one-atom conditions and a spec patch, checked by `pact check`:
+`serving/a-rewrite-that-matches-everything` (the match must narrow beyond
+its operation), `serving/a-rewrite-condition-that-is-not-one-atom`,
+`serving/an-ir-only-rewrite` (nothing could roll it back or explain it),
+`serving/a-bind-that-is-not-a-name` (no arithmetic, ever),
+`serving/a-rewrite-patch-outside-its-target` and `serving/a-name-for-nothing`.
+The matcher reads records through the same rules and never enumerates a
+`research` one. A fact is read where it is recorded, for the pool the match
+runs on, plus `deployment.<path>` and the matched node's own
+`observed.<attr>` (L5, L6 or O); a fact its record does not hold is
+missing, one that cannot be read is unknown, and an unknown atom never
+holds. A measured value is read only on the IR's lock's revision. The patch
+is RFC 7386 over its target, so it states every key it changes (a key may
+be a bound name), and a `uses:` line can be added only where none exists
+(the merge replaces a list whole; a keyed merge is an owner question).
+Fixtures are before and after deployments: the patched catalogue checks
+and its IR equals the after's, the deployment's name aside. The worked
+catalogue holds `decode-to-wide-ep` and `capture-graphs`; the capture-size
+proposal of phase 6 is a rewrite matched on the L6 graphs node, a name
+against a name (`observed.batch-sizes.p99` more than
+`observed.graphs.largest`), producing a settings patch.
+
+**The optimiser interface.** `pact propose` ranks proposals by a typed
+objective (`--minimise cost|energy|devices|latency:<promise>`; unknown
+ranks last; ties by id). A proposal is a patch with its base, predictions
+from the listed predictors only, what it assumes, and who merges it, read
+from `proposal-targets:`. It is auto-accepted only when written into a
+deployment at a `tuned-and-free` row and every path it writes is decided
+`tuned` (inside its range) or `free` (its promise predicted to stay within
+its margin — never on nothing predicted). The ledger backs a turned-down
+patch off per base and load envelope (`sha256:` of `revision.planned-for`,
+or `unstated`); `revision.worth-it-over` (default 0.05) filters a saving too
+small to put to its owner. `evaluate` lays the patch over the catalogue,
+re-checks it (only the errors the patch brings refuse it,
+`ir/a-patch-that-does-not-check`), compiles it and returns change classes, a
+gate, a demand delta and a measure plan on synthetic traffic. `accept` lands
+only by compare-and-swap: no base is `ir/an-accept-without-a-base`; a moved
+head is merged onto only with the base's fields at hand (`accept_onto`),
+every path tuned or free and disjoint from what the head changed, otherwise
+proposed again naming the paths. Binding and workspace patches always go to
+the agent's owner, record patches to the platform team. Recorded: the
+command line reaches `MergedOnto` only through the library (it re-derives
+proposals from the catalogue it is given, which is the base); no command
+writes a `rolled-back` ledger entry (a control-plane outcome).
+
+**`pact plan`.** One candidate per package version × engine whose record
+(with its plugins) lists every token the package requires × cluster ×
+device class, at the smallest tensor-parallel size the class's machines
+hold that the memory fit accepts; each composed as a `deployment.yaml`,
+checked in memory with the whole catalogue, gated by the research gate,
+predicted by D9's predictors, and lost if a predicted low already breaks a
+promise. The rest rank by `--prefer` (`balanced` by default): recorded price
+at the floor, the largest predicted per-word low, or both. The winner's
+draft carries `decided.uses` with every loser under `instead-of` and why,
+and `revision.predicted` (`grounded: no`) for each word a predictor gave
+both ends of; a floor, having no high, is a comment (the prediction group
+requires `high`: an owner question). The draft holds the demand's promises
+at the statistic the agent's `limits.measured-at` names — a `p90` at the
+`p95`, the next one up, and `max` at the `p99`, said to be less than asked,
+since a deployment promises only at `p50 p95 p99 mean` — else at the
+`p95`. Nothing is bound and `--to` writes only the draft. Not built:
+composing add-on packages, layouts beyond tensor-parallel on one machine,
+predictions of `finishes-within`, energy and devices. `fastest` compares
+lows across predictors, so a floor can outrank a copied measurement (an
+owner question).
+
+**Pushdown and the run-time rules.** The four fixtures check and serve as
+`tests/trees/serving-pushdown`, on a token engine, an operator engine whose
+work kinds are `extract`, `combine`, `signal` and `allocate`, and an engine
+plugin that takes `stop.confidence-below` per request: each checks with
+`--deny-warnings`, compiles, renders on two targets and is walked. No route
+slot is an expression; `let:s*2` is `serving/an-expression-in-a-route-value`.
+The walker plans a fork's width (a number, a setting or `let:<name>`), its
+warm-up, each `let` as one stage-contract call to an operator pool, the
+stop rule as a request setting set from a `let`, `until: all-or-decided`,
+and what each attempt reports; it computes nothing. New rules:
+`serving/an-expression-in-a-route-value`, `serving/a-route-value-that-names-nothing`,
+`serving/a-width-that-waits-for-its-own-fork`, `serving/a-let-that-is-not-an-operator`,
+`serving/a-stop-rule-no-engine-takes`, `serving/a-decided-join-without-the-stage-contract`,
+`serving/a-served-loop-on-a-deployment-that-does-not-fork`,
+`serving/a-served-loop-that-calls-tools`. The sketches of §5.4 (9) and (10)
+were adapted: the prompt is read in its own work and the fork is the step
+out of it; `requires` names `keeps.kv`; roles are named for their pools. V14
+and V15 hold over every lowering; a served loop's meters are what the fork
+reports for every attempt, laid on the fork hyperedge by the builder. The
+two vote packages live in the worked catalogue without fixtures there: they
+need an operator engine it does not record, so the deployments that use
+them alone are the pushdown tree's.
+
+**Phase 6.** afd-split's sketch named one token for the pairing
+(`unit-members.attend-ffn`); the schema names a unit's members one entry
+per kind, so the package requires `unit-members.attend`,
+`unit-members.ffn` and `payloads.activations`, its members use `runs:`, and
+its hand-off is `within:` + `carries:` + `every: layer` (no `between:`,
+`overlap:` or `pays-when:` fields). Elastic experts are a new package,
+`elastic-ep@1` (wide-ep@1 stays released and unchanged), requiring the verb
+kernel's `resize-unit`. The phase-1 research fixture
+(`tests/trees/serving-research-package`) now requires a token no record
+lists, `unit-members.layer-relay`: under D8 its only token was already
+listed, so it had become bindable. Recorded: `pact-render` still refuses a
+deployment using a research package even once its gate has lifted (the
+renderer reads the resolved deployment and has no capability lookup); an
+owner question whether a lifted research deployment renders.
+
+**Phase 3–4 deferrals of §17.12, built.** An interleaved plan's `reserve`
+holds the devices of every unit its rebuilds take over (`holds-devices`),
+never free to another build until its `release`. On an `egress: none`
+site `pact plan-change --bundle <folder>` reads what the site holds, and a
+build or rebuild whose artefacts it does not hold is
+`serving/an-artefact-the-site-does-not-hold`. `keeps-previous-for`
+defaults to the gate's detection horizon (the longest `holds-if.over` plus
+the longest observed window a hold reads); the retire waits it, the mirror
+keeps artefacts as long, and a shorter written value is
+`serving/a-previous-revision-kept-shorter-than-its-detection`. A unit of the
+revision being rolled out restarted past its pool's `restarts.at-most`
+stalls the step that judges it. `capacity-at-least` reads observed
+`sessions` over a member's sessions per class (else the floors, flagged
+`capacity-from-floors`). A measurement's `statistic` is published
+(`speed.statistic`) and bound (D12), and an agent's `limits.measured-at`
+reaches the binding as the promises' `statistic`; `pact demand` says, word
+by word, which statistic makes a verdict provisional (`provisional-on`).
+`served-first` is derived per class (D11); `mirrors-to` is checked for a
+tenancy match, another deployment of the catalogue and a share in (0, 1],
+and the walker plans one hop per class. A pool that scales to zero is
+priced while serving, with `when-idle` beside it. Deviation: `holds-devices`
+is carried in an op's `checks` and printed as its own key (no struct
+field); the JSON is the field's.
+
+**Shared changes made at integration.** `spec/serving-ir.yaml` gains the
+L0 rows `workspace` (`actor.composite`) and `call` (`flow.ask`); the route
+kernel's three words move to members; the census of the worked catalogue's
+packages names the four later packages; the examples' README names the new
+folders and trees. Not applied: rows for the route and the cluster in
+`spec-to-ir` (they would move the `cluster` row from the route node to the
+cluster node, which a test holds on the route; the ops are data either way),
+and `holds-devices` as a struct field.
+
+**Not built in phases 5 and 6.** Anything that runs: no optimiser process,
+walker, profiler or measuring harness. The optimiser's search beyond
+enumerate and rank; C10 calibration (no `calibrated` figure exists);
+`measure` and `gate` as running steps (`evaluate` returns their plans);
+`explain` beyond the IR's provenance; L0 cache-boundary proposals (D3);
+`blocks` and `meters` (D11); step-level speculation's accept rule (D7); any
+engine offering AFD or elastic experts (the gate lifts only on a fixture
+plugin record); hyperedge render legality; observed out-of-band field
+values on IR nodes; route slots other than a scorer with `by-pool` as L2
+nodes realised by an operator pool; a `pact ir --check`; the Python and
+TypeScript ports of every new field (D2, D12); rendering an operator pool
+differently from any pool.
+
+**Questions left to the owner.** (1) D2's opt-in as host data rather than a
+loop-stage field once the ports carry one. (2) D3: `cache-boundaries:` is
+absent from the schema. (3) D6's growth of the route kernel by three words.
+(4) D8: a research gate that lifts on `stable` or `plugin` exposure with its
+status unchanged, and whether a lifted research deployment renders.
+(5) `blocks` and `meters` need a definition. (6) D12 changes a shipped
+group; whether the Python resolver's `accept-when` holds
+`first-words-within` to `speed.statistic`. (7) A keyed merge of `uses:` in
+a rewrite patch. (8) `high: unknown` under `revision.predicted` for a
+floor. (9) Whether `fastest` ranks a measurement ahead of a floor.
+(10) Whether `mirror.deployment` takes `names: deployments`. (11) Whether a
+workspace may copy a host's published row verbatim (its provenance carries
+`sample-size`, which a workspace row refuses).
+
+### 17.14 After the review of phases 5–6 (2026-12-22)
+
+The review of phases 5 and 6 found two blockers and nineteen majors. Each
+was verified against the build and fixed with a test that fails without the
+fix, or recorded here; the notes are the fixer's (`p56/fix-done.md`).
+What §17.13 says is superseded where this section says otherwise.
+
+**The optimiser lands only what it can hold.**
+
+- A `free` value's margin counts a prediction only from a predictor that
+  reads a path the patch writes: each row of `spec/serving-ir.yaml`
+  `predictors:` gains `reads-fields:` (the deployment's paths it reads, `*`
+  one name). `measured-elsewhere@1` copies another deployment's
+  measurement onto both sides of a patch and reads no admission line, so
+  its move of 0 holds no margin of `route.admits.memory-under`; a free value
+  no reading predictor predicts never lands alone. `accept` predicts the
+  margin again on the head (it no longer trusts the proposal's flag).
+- A `tuned` path whose decision writes no `within: [low, high]` (or one that
+  is not two numbers) never lands alone.
+- An IR its own invariants refuse proposes nothing that lands alone, and
+  `pact propose` prints those refusals with the proposals; `evaluate` and
+  `accept` refuse a patch whose patched IR brings a refusal the base's does
+  not hold.
+- Compare-and-swap comes first for every patch: a record, binding or
+  workspace patch against a moved head is proposed again, never put to its
+  owner as current. A binding or workspace patch's base names the
+  workspace's digest too (`base.inputs`), and so does the head.
+- A proposal's id carries its base (`<candidate>#<patch 12>@<base 12>`):
+  an id reviewed at one revision names no proposal at another, and
+  `--accept` says which base it was proposed against and where the
+  catalogue is now.
+- A patch that writes no field is `serving/an-ir-only-rewrite` (a map of
+  empty maps included); a deployment patch whose patched deployment is the
+  base's is not proposed.
+- A deployment patch that makes the deployment research is refused in its
+  evaluation (`ir/a-patch-that-makes-a-deployment-research`).
+- `pact propose` never shows a proposal its evaluation refuses as
+  `auto-accept`.
+- `pact plan` no longer says the winner keeps every promise: it names the
+  promises a predictor's high keeps and those nothing predicts (an unknown
+  is never taken as kept).
+
+**The served loop, end to end.** A rewrite binds `matched.agent`,
+`matched.model`, `matched.path` (the stage's path in its workspace, what
+`served-as.loop` holds — never the IR's id) and
+`matched.workspace-digest`; a binding patch's `binds:` merges agent by
+agent, so the other agents' lines stay. `served-vote` now proposes a
+binding patch that checks once applied, gated by the full suite, dark (a
+binding patch that serves a loop is gated at its rewrite's obligation, not
+as the workspace's own run). The IR serves a stage only when it forks
+(`forks: yes`; `serving/a-served-loop-whose-stage-does-not-fork`) and calls
+no tool (`serving/a-served-loop-that-calls-tools`, now said by the
+builder); otherwise the agent runs the loop (choice 0). A binding's
+`served-as` is part of the bound set's digest (an entry with none keeps its
+old digest), so a verdict of the agent's own loop never vouches for the
+served one; and the IR chooses the served alternative only once a passing
+verdict is filed under that key at the rewrite's obligation's gate
+(doc 101 §7.4: lowered only when the evals pass on the lowered form).
+
+**The IR.**
+
+- **L3 to L4.** Each work is lowered (exact, skipping nothing) to the unit
+  and members of every pool it runs on; units of a pool that loads a model,
+  and L5 and L6 nodes, carry `model`. The IR reads from an agent down to the
+  model as computed, and to L6 with a profile.
+- **Total and referential.** A lowering's `from` and `to` must be in the IR
+  (`ir/a-lowering-of-nothing`); its `skipped` is exactly the levels
+  between (`ir/a-skip-that-is-not-the-levels-between`); every node at
+  L0–L5 is realised or says why under `leaf`
+  (`ir/a-node-nothing-realises`); every hyperedge pins a node
+  (`ir/a-hyperedge-that-pins-nothing`). A hand-off `within:` a pool is
+  pinned to its unit and members.
+- **One key, one IR.** The key gains `inputs`: the digest of every other
+  input (renders, observed state, `describe`, the profile by content, the
+  workspace's declared name and digest with its demand, the deployment's
+  measurement), so `--into` caches each IR under its own name. A proposal's
+  base is the revision (`Key::revision`).
+- **Nothing local in the IR.** A profile is named by its content
+  (`observed:profile:sha256:…`); its refusals carry no file (the command
+  line points them at it). L0 and L1 ids are the workspace's declared
+  `name:`, never its folder's.
+- **Signatures.** A node's signature leaves out `observed.*` attributes and
+  the fields-table rows (`spec`, `decided`) it holds for the lift: a
+  description, or a unit's restarts, moves no signature.
+- **O.** The observed slice is O nodes, one per (unit, role, revision), each
+  `observes` its declared unit; nothing is folded into the unit.
+- **V14** is held on the nodes that answer (`answered_by`: the route's
+  `answers-from` work, a served loop's answering work, a work's units),
+  every one of them — never a sibling's label for the answer's. With no
+  rewrite named, a served form answering from a model's pool keeps `model`;
+  one answering from an operator pool (a vote) carries none, and V14
+  refuses (§17.13's sentence held only for the latter).
+- **V15** is held on every lowering: what a lowering must meter is what
+  every lowering into its `from` meters (L0: the agent's ceilings), so a
+  meter dropped at L1 → L2 or below is refused; the builder carries the
+  meters down its own chain and says so. The per-attempt rule binds only
+  where a fork serves an L0 stage. The exemption is structured
+  (`agent_counts`), never read from `assumes:` prose.
+- **V19** finds each end's port by direction (the edge's payload, else the
+  end's one port that way), refuses a pinned end with none, compares
+  payloads, and holds an enforcer to be a node with a way in and out.
+- **Plugins.** A consumer reads every plugin namespace its catalogue's
+  engine-plugin records register (`Reads::with_plugins`), at the record's
+  new `ops-version:` (absent means 1) — never its build's version.
+- **L6** `keyed-to` names the L4 unit holding the setting and the setting's
+  neutral name, a node of the IR.
+- **Measured figures** attach only to the revision the measurement names:
+  a measurement record gains `revision:` (the deployment's digest, or its
+  first twelve hex digits); one of another revision, or naming none, is
+  `unknown` ("nobody measured it"). The worked catalogue's and the agent
+  tree's measurements name theirs.
+
+**Price 4 is reopened** (§12 price 4's own rule): of the four fixtures it
+names, step-level speculation does not check and serve — §17.13's four
+split self-consistency with answer extraction in two and left speculation
+out (D7). The scoped exception (a closed serving grammar) is reopened as
+`docs/25-ARCHITECTURE-DECISIONS.md` **AD-R15**, citing the missing fixture;
+doc 101 §10 price 4's status and the CHANGELOG are corrected. It closes
+when a step-speculation fixture — an engine-plugin token with a request
+parameter — checks, compiles, renders and is walked.
+
+**Not built, recorded.** V16's second half, `lower(lift(ir)) ≡ ir` (no code
+lifts the IR to a spec and lowers it again; the in-IR check compares the
+rows with the digest the builder noted, and typed attributes are not
+compared with the rows they came from). Budget hyperedges pin the route
+and its works only (L2–L3): the L1 calls a route realises are not pinned,
+and no promise is split into `decided:` slices along L1 → L3. One demand
+term keeps a unit per level (`bytes per member` on a pool, `bytes` on its
+unit), and a hand-off's bandwidth is carried on it and on each edge it
+completes. Of §17.12's deferrals: a record or package edit proposing a
+revision N+1 per dependent deployment (proposals now exist; none is made
+from a record edit), `on-schedule`, counts sized by the count lane during
+a ramp (`counts-sized-by-share` still), a package's `must-hold` atoms as
+plan invariants, and rendering a non-checkpoint precision. A proposal's
+value is not held to be a legal alternative of the choice it changes
+(only that some legal alternative exists).
+

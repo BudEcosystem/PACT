@@ -1,0 +1,19 @@
+# A plugin for fork-engine that tests each token's confidence inside the
+# engine and stops a request whose recent confidence falls below a value the
+# request carries (docs/102 §5.4 (10): a per-token test is an engine-plugin
+# token with a request parameter, never a rule the route computes). The
+# setting is bound per request, so the route walker sets it on each request
+# it starts. Illustrative.
+description: A plugin that stops a request whose token confidence falls below a value the request carries.
+build: {version: "0.1"}
+versions:
+  - {engine: fork-engine, range: ">=1.0"}
+tokens:
+  settings:
+    stop.confidence-below:
+      source: the plugin's readme, stopping on low confidence (illustrative)
+      name: /stop/confidence_below
+      bound-at: request
+  payloads:
+    token-confidence:
+      source: the plugin's readme, the confidence of each token it writes (illustrative)

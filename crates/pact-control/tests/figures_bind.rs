@@ -190,5 +190,5 @@ fn a_bind_report_is_one_document() {
         .keys()
         .cloned()
         .collect();
-    assert_eq!(keys, ["agent", "row", "binds", "provisional", "refused-on", "would-bind", "pessimistic", "optimistic"]);
+    assert_eq!(keys, ["agent", "row", "binds", "provisional", "provisional-on", "refused-on", "would-bind", "pessimistic", "optimistic"]);
 }

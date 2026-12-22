@@ -1,0 +1,24 @@
+# one-pool@1 — the prompt read and the answer written on one pool, the
+# engine's own cache kept inside it. Illustrative.
+description: Reading the prompt and writing the answer on one pool.
+roles: [together]
+shape:
+  work:
+    read-prompt: {kind: prefill, counted-in: tokens, hands-on-every: request}
+    write-answer: {kind: decode, counted-in: tokens, hands-on-every: step}
+  pools:
+    together:
+      can-run: [read-prompt, write-answer]
+      runs: [read-prompt, write-answer]
+  route:
+    starts-at: read-prompt
+    then:
+      - {from: read-prompt, to: write-answer}
+    answers-from: write-answer
+fill-in:
+  - {path: pools.together.models, type: model-name}
+  - {path: pools.together.runs-on.devices, type: device-request}
+  - {path: replicas.pools.together, type: count-range}
+requires:
+  together: [work-kinds.prefill, work-kinds.decode]
+status: released

@@ -523,9 +523,49 @@ pub struct PlanOp {
     pub replicas: std::collections::BTreeMap<String, u64>,
 }
 
+/// The check a `reserve` op names one instance by whose devices it holds
+/// (`holds-devices(<instance id>)`): see [`PlanOp::holds_devices`].
+pub const HOLDS_DEVICES: &str = "holds-devices";
+
 impl PlanOp {
+    /// The instances whose devices a `reserve` op holds, sorted: each is
+    /// drained by the plan (or was drained before it) and taken over by one
+    /// of its rebuilds, and from the moment that rebuild frees them the
+    /// devices are the plan's — held under the reserve's fence, never free
+    /// for another build — until the plan's `release` (docs/102 §8.4:
+    /// "held from the first step; never a read").
+    ///
+    /// Carried in `checks` as `holds-devices(<instance id>)` (the planner's
+    /// convention for what an op must have observed of it, as
+    /// `finish-within(…)` and `verdict(…)` are) and printed by
+    /// [`PlanOp::to_json`] as its own key, `holds-devices`, only when the op
+    /// holds any; deviation S8-D1 in the slice's notes.
+    pub fn holds_devices(&self) -> Vec<String> {
+        let mut out: Vec<String> = self
+            .checks
+            .iter()
+            .filter_map(|c| c.strip_prefix(HOLDS_DEVICES)?.strip_prefix('(')?.strip_suffix(')'))
+            .map(str::to_string)
+            .collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    /// Hold the devices of `instances` too (see [`PlanOp::holds_devices`]).
+    pub fn hold_devices<I: IntoIterator<Item = String>>(&mut self, instances: I) {
+        let mut ids = self.holds_devices();
+        ids.extend(instances);
+        ids.sort();
+        ids.dedup();
+        self.checks.retain(|c| !c.starts_with(&format!("{HOLDS_DEVICES}(")));
+        self.checks.extend(ids.into_iter().map(|id| format!("{HOLDS_DEVICES}({id})")));
+    }
+
     pub fn to_json(&self) -> Value {
-        json!({
+        let held = self.holds_devices();
+        let checks: Vec<&String> = self.checks.iter().filter(|c| !c.starts_with(&format!("{HOLDS_DEVICES}("))).collect();
+        let mut v = json!({
             "id": self.id,
             "op": self.op.word(),
             "class": self.class.map(Class::word),
@@ -534,7 +574,7 @@ impl PlanOp {
             "revision": self.revision,
             "after": sorted(&self.after),
             "objects": sorted(&self.objects),
-            "checks": self.checks,
+            "checks": checks,
             "gate": self.gate.map(GateNeed::word),
             "dark": self.dark,
             "steps": self.steps,
@@ -554,7 +594,13 @@ impl PlanOp {
                 "on-lease-expiry": v.on_lease_expiry,
                 "reversible": v.reversible,
             })),
-        })
+        });
+        if !held.is_empty()
+            && let Some(o) = v.as_object_mut()
+        {
+            o.insert(HOLDS_DEVICES.to_string(), json!(held));
+        }
+        v
     }
 }
 
@@ -705,6 +751,11 @@ pub mod diff;
 pub mod drift;
 pub mod fault;
 pub mod fence;
+
+// ---- S8 (phases 5-6) submodules ----
+pub mod airgap;
+pub mod capacity;
+pub mod keep;
 
 // ---- S7 submodules ----
 pub mod dag;

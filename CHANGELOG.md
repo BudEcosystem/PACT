@@ -3,6 +3,68 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-12 — the optimiser's graph, proposals, plans and pushdown, never applied (22 December)
+
+Phases 5 and 6 of `docs/102-ONE-SPEC-FROM-SILICON-TO-AGENT-GRAPH.md` and phase 5 of
+`docs/101-SERVING-THE-MODELS-AGENTS-BIND.md` (doc 102 §17.13 records what was built and where it
+departs from the design). A deployment could be checked, rendered, walked and changed live; nothing
+could say what to change, recommend a deployment for an agent's demand, or serve an agent's loop as
+one forked request. PACT now does each as pure functions in a new crate, `pact-ir`, built on top of
+the resolved deployment, which checking, rendering and live change keep reading. Nothing runs or is
+applied.
+
+### What an author can do now
+
+- **`pact ir <deployment>`** prints the optimiser IR: one vocabulary of nodes and hyperedges from the
+  workspace's references (L0) and the calls its demand makes (L1) down to what a profile observed
+  (L5, L6), with one lowering relation, a choice for every `decided:` line, the render legality of
+  every node on each `--target`, and a figure with its provenance on every node and edge. `--into`
+  writes it once, keyed by the deployment's digest and lock, and checks a cached copy byte for byte.
+- **`rewrites/<name>.yaml`** in a catalogue: a change of shape a planner may propose — a match, bound
+  names, one-atom conditions and a spec patch — checked by `pact check` (no IR-only rewrite, no
+  match on everything, no arithmetic in a bound name). The worked catalogue holds two.
+- **`pact propose <deployment>`** ranks the proposals the rewrites make by a typed objective, each a
+  patch with its base, predictions naming their predictor, and who must merge it; `--accept` lands
+  one only by compare and swap, and auto-accepts only what touches `tuned` and `free` fields.
+- **`pact plan <catalogue> --demand <file>`** recommends a deployment for a demand from the
+  packages and records — every candidate checked in memory, predicted by two named predictors,
+  ranked by `--prefer` — names what lost and why, and never binds; `--to` writes only the draft.
+- **Pushdown:** a binding's `served-as:` serves an agent's `answer-more-than-once` loop as one forked
+  request of a deployment using `served-vote@1` or `confidence-vote@1`; the route's run-time rules are
+  names in closed slots (`warmup`, `let`, `stops-when`), answered by operator pools and engine
+  plugins, never expressions.
+- **Research packages** `afd-split@1` and `elastic-ep@1` check, say what they wait for as notes, and
+  bind once a plugin record lists their tokens; a binding to a research deployment is refused.
+
+### What holds now
+
+- **The IR lifts back to the spec** (V16's first half; `lower(lift(ir)) ≡ ir` is not built), lowers
+  only downward, never cycles, refers only to what it holds and is total down to L6 (a node nothing
+  realises says why), and V14–V19 hold on every fixture: an origin label is held on the node that
+  answers, and every ceiling an agent writes is metered down the whole chain to a served fork.
+- **One key names one IR**: what else an IR was built from (targets, observed state, a profile by its
+  content, the workspace by its declared name) is in its key; a measurement is attached only to the
+  revision it names (`revision:` on a measurement record).
+- **The optimiser lands only what it can hold**: a `free` value only on a prediction from a predictor
+  that reads what the patch writes, a `tuned` one only inside a written range, nothing alone on an IR
+  its invariants refuse, every patch by compare-and-swap first, and a proposal id names its base.
+- **A served loop is served only when vouched for**: only a stage that forks and calls no tool, chosen
+  only once a passing verdict of the served form is filed (its `served-as` is in the bound set); the
+  rewrite `served-vote` proposes a binding patch that checks once merged.
+- **A prediction names its model and is never a figure**: no predicted value reaches a published row.
+- **A rewrite that matches nothing proposes nothing**, and an unknown value never satisfies a
+  condition.
+- **Four run-time-rule fixtures check and serve** (votes, answer extraction, a confidence threshold
+  and a width allocator: check, compile, render on two targets, walk); the route kernel grows by
+  three members, 5 → 8. Step speculation, the fourth fixture doc 102 §12 price 4 names, does not, so
+  by that price's own rule the scoped exception is reopened as AD-R15 (doc 102 §17.14).
+- **Phase 3–4 deferrals:** an interleaved reserve holds the devices it drains; a missing artefact on
+  an air-gapped site stops the ops that need it; `keeps-previous-for` defaults to the gate's
+  detection horizon; a restart budget spent during a rollout is a hold; `capacity-at-least` reads
+  observed load; a p50 figure is never published or bound as a p95, and `pact demand` says which
+  statistic made a verdict provisional; `served-first` is derived from an agent's feel per class; a
+  mirror needs a tenancy match; a pool that scales to zero is priced while serving.
+
 ## 2026-12 — demand, figures and live change, planned and never applied (21 December)
 
 Phases 3, 3b and 4 of `docs/102-ONE-SPEC-FROM-SILICON-TO-AGENT-GRAPH.md` and phases 2–4 of

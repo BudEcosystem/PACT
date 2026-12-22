@@ -9,6 +9,8 @@
 //! | pairs-within | `route.pairs-within` in the fields table; `revision` when it is not written |
 //! | choosers | per scorer: `gateway` when its record says how a gateway knows it (`rendered-as`), `remote` when a pool answers it (`remote`), else `walker` |
 //! | billing | how many steps bill the prompt (`bills: prompt` or `all`) and how many the completion (`completion` or `all`) |
+//! | fork, join | a step written `together:` or `waits-for:` ([`super::fork`], phase 5): width, warm-up, `let`s, the stop rule, per-attempt meters; `until` |
+//! | mirrors | [`super::mirror::mirrors`] (phase 6) |
 //!
 //! **Refusals.**
 //!
@@ -106,9 +108,16 @@ pub fn plan_with(rd: &ResolvedDeployment, scorers: &Scorers) -> WalkPlan {
         .unwrap_or(PAIRS_WITHIN_ABSENT)
         .to_string();
     let mut refusals = Vec::new();
+    let (forks, joins, unread) = super::fork::forks(rd, &revision);
+    refusals.extend(unread);
     let mut hops = Vec::new();
     for step in rd.route.steps.iter().filter(|s| s.walked) {
-        hops.extend(hops_of(rd, step, &revision, &pairs_within, &mut refusals));
+        let mut these = hops_of(rd, step, &revision, &pairs_within, &mut refusals);
+        for h in &mut these {
+            h.fork = forks.get(&step.id).cloned();
+            h.join = joins.get(&step.id).cloned();
+        }
+        hops.extend(these);
     }
     hops.sort_by(|a, b| a.id.cmp(&b.id));
 
@@ -173,6 +182,7 @@ pub fn plan_with(rd: &ResolvedDeployment, scorers: &Scorers) -> WalkPlan {
         picker_fallback: rd.route.picker_fallback.clone(),
         billing,
         refusals,
+        mirrors: super::mirror::mirrors(rd),
     }
 }
 
@@ -274,6 +284,8 @@ fn hops_of(rd: &ResolvedDeployment, step: &StepNode, revision: &str, pairs_withi
                 dispatch,
                 returns: step.returns.clone(),
                 bills: step.bills.clone(),
+                fork: None,
+                join: None,
             });
         }
     }
@@ -410,7 +422,9 @@ fn across_fingerprints(
 /// Route-kernel words `rd` asks of the walker: `sequence` for any walked
 /// step, `fork` and `width` for a step written `together:` (with a
 /// `width:`), `join` and `until` for one written `waits-for:` (with an
-/// `until:`), `loop` for a cycle among the walked steps.
+/// `until:`), `loop` for a cycle among the walked steps; and (phase 5)
+/// `let` and `warmup` for a `together:` writing them, `cancel` for a route
+/// writing `stops-when:`.
 pub fn kinds(rd: &ResolvedDeployment) -> BTreeSet<&'static str> {
     use super::RouteKind;
     let mut out = BTreeSet::new();
@@ -434,6 +448,15 @@ pub fn kinds(rd: &ResolvedDeployment) -> BTreeSet<&'static str> {
         if written("waits-for.until") {
             out.insert(RouteKind::Until.word());
         }
+        if written("together.let") {
+            out.insert(RouteKind::Let.word());
+        }
+        if written("together.warmup") {
+            out.insert(RouteKind::Warmup.word());
+        }
+    }
+    if rd.fields.iter().any(|f| f.path.starts_with("route.stops-when")) {
+        out.insert(RouteKind::Cancel.word());
     }
     if cycle(&walked) {
         out.insert(RouteKind::Loop.word());

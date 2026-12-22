@@ -11,9 +11,12 @@
 pub mod bundle;
 pub mod compile;
 pub mod demand;
+pub mod ir;
 pub mod lock;
 pub mod observe;
+pub mod plan;
 pub mod plan_change;
+pub mod propose;
 pub mod publish;
 pub mod render;
 pub mod walk;
@@ -116,6 +119,23 @@ pub fn place_of(path: &Utf8Path) -> Option<Place> {
 
 /// The catalogue at `root`, loaded and checked against the specification
 /// `spec_text`, whose own problems refuse the run.
+/// The name a workspace declares (`name:`): what a binding names it by and
+/// what the IR's L0 and L1 ids are made from — never the folder it was
+/// checked out into. `None` when it declares none.
+pub fn workspace_name(ws: &pact_doc::Node) -> Option<String> {
+    ws.get("name").and_then(pact_loader::serving::text_of).map(|n| n.trim().to_string()).filter(|n| !n.is_empty())
+}
+
+/// The refusal of a workspace that declares no `name:`.
+pub fn unnamed_workspace(path: &str) -> Diagnostic {
+    Diagnostic::error(
+        "cli/a-workspace-with-no-name",
+        pact_diag::Span::whole_file(path),
+        format!("The workspace at '{path}' declares no `name:`, and the IR names its agents by the workspace's name."),
+        "Write the workspace's `name:` — the name its binding names it by.".to_string(),
+    )
+}
+
 pub fn load(root: &Utf8Path, spec_text: &str, builtin_models: &str) -> Result<Checked> {
     let mut sd = Diagnostics::new();
     let schema = pact_schema::from_doc::schema_from_yaml(spec_text, &mut sd);

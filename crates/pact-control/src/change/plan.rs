@@ -81,6 +81,9 @@ pub struct Settings {
     /// `drain`, `migrate`, `end` or `re-pin-at-turn-boundary`.
     pub sessions_then: String,
     pub sessions_up_to: Option<String>,
+    /// `revision.keeps-previous-for`, as written; unwritten, the gate's
+    /// detection horizon ([`super::keep`]).
+    pub keeps_previous_for: Option<String>,
 }
 
 impl Default for Settings {
@@ -97,6 +100,7 @@ impl Default for Settings {
             restores: None,
             sessions_then: "drain".to_string(),
             sessions_up_to: None,
+            keeps_previous_for: None,
         }
     }
 }
@@ -151,6 +155,7 @@ pub fn settings_of(fields: &BTreeMap<String, Value>) -> Settings {
         s.sessions_then = t;
     }
     s.sessions_up_to = get("revision.sessions.up-to");
+    s.keeps_previous_for = get("revision.keeps-previous-for");
     let mut conditions: BTreeMap<String, BTreeMap<String, Value>> = BTreeMap::new();
     for (path, value) in fields {
         let Some(rest) = path.strip_prefix("revision.holds-if.") else {
@@ -219,6 +224,18 @@ pub struct Options<'a> {
     /// still matches (gate-exempt), `Some(false)` when not (applied and
     /// flagged `ungated-rollback`).
     pub gate_exempt: Option<bool>,
+    /// On a site whose profile says `egress: none`: what each pool's units
+    /// need and what the site holds ([`super::airgap::site`], from a bundle
+    /// verified by `bundle::verify`). A build or rebuild of a pool that
+    /// needs an artefact the site does not hold is refused
+    /// (`serving/an-artefact-the-site-does-not-hold`). `None`: not air-gapped,
+    /// or not known — nothing is refused for it.
+    pub site: Option<super::airgap::Site>,
+    /// Device class → how many sessions one member keeps at once, the
+    /// deployment's measurement's `per-class` ([`super::capacity::per_class`]).
+    /// With the observed `sessions` metric it sizes `capacity-at-least`
+    /// ([`super::capacity`]); `None`, the floors do.
+    pub per_class: Option<BTreeMap<String, f64>>,
 }
 
 /// The plan of one change, every verb unsupported (a unit replacement).
@@ -291,6 +308,9 @@ pub fn plan_with(input: &PlanInput, opts: &Options) -> Plan {
     let ctx = context(input, opts);
     let start = State::read(input.observed, &ctx);
     plan.keeps_true = ctx.invariants(&start.serving_revisions());
+    if super::capacity::at_least(&ctx, &start, input.observed, opts.per_class.as_ref(), &at_most(rd)).from_floors {
+        plan.flags.push(super::capacity::FROM_FLOORS.to_string());
+    }
 
     let gate_op = gate_wanted(input, opts, &mut plan.flags);
     let b = Builder {
@@ -366,6 +386,15 @@ pub fn plan_with(input: &PlanInput, opts: &Options) -> Plan {
                 )
                 .on("revision.plan")],
             );
+        }
+    }
+
+    // On a site with no way out, a build of a pool needing an artefact the
+    // site does not hold cannot start: refused, naming the op and the file.
+    if let Some(site) = &opts.site {
+        let missing = super::airgap::refusals(&plan.ops, site);
+        if !missing.is_empty() {
+            return refused(plan, missing);
         }
     }
 
@@ -540,8 +569,24 @@ pub fn context(input: &PlanInput, opts: &Options) -> Context {
     let (_, replaced) = verbs(input, opts, &short, &mut Vec::new());
     ctx.kept = kept_pools(input, &ctx, &replaced);
     let start = State::read(input.observed, &ctx);
-    ctx.capacity_at_least = capacity_floor(&ctx, &start);
+    let capacity = super::capacity::at_least(&ctx, &start, input.observed, opts.per_class.as_ref(), &at_most(input.target));
+    ctx.capacity_at_least = capacity.n;
+    // Under a known load the target is built to what the load needs of each
+    // pool, not to its floor alone.
+    if let Some(rev) = ctx.revisions.get_mut(&ctx.target) {
+        for (pool, n) in capacity.target {
+            rev.floors.insert(pool, n);
+        }
+    }
     ctx
+}
+
+/// The target's pool → its `replicas.pools.<p>.at-most`, where written.
+fn at_most(rd: &ResolvedDeployment) -> BTreeMap<String, i64> {
+    rd.pools
+        .iter()
+        .filter_map(|p| Some((p.name.clone(), p.replicas.as_ref()?.at_most?)))
+        .collect()
 }
 
 fn refused(mut plan: Plan, refusals: Vec<Refusal>) -> Plan {
@@ -661,20 +706,6 @@ fn kept_pools(input: &PlanInput, ctx: &Context, replaced: &BTreeSet<String>) -> 
         .filter(|p| ctx.revisions.iter().any(|(label, r)| !ctx.is_target(label) && r.pools.contains_key(*p)))
         .cloned()
         .collect()
-}
-
-/// `capacity-at-least(n)`: the smaller of the old and the new revision's
-/// `at-least` sums. The old revision is the one most traffic is sent to.
-fn capacity_floor(ctx: &Context, start: &State) -> Option<u64> {
-    let old = start
-        .shares
-        .iter()
-        .filter(|(label, v)| !ctx.is_target(label) && **v > 0.0)
-        .max_by(|a, b| a.1.partial_cmp(b.1).unwrap_or(std::cmp::Ordering::Equal).then_with(|| b.0.cmp(a.0)))
-        .map(|(label, _)| label.clone())?;
-    let sum = |label: &str| ctx.revisions.get(label).map(|r| r.floors.values().map(|v| (*v).max(0) as u64).sum::<u64>());
-    let new = sum(&ctx.target).unwrap_or(0);
-    Some(sum(&old).unwrap_or(0).min(new))
 }
 
 /// Instances at another revision in a pool that is not kept: what the change
@@ -895,7 +926,8 @@ impl Builder<'_> {
     /// `sessions` policy; drained instances of a revision that counts as the
     /// target (a rollback's) are retired by an op of their own, which waits
     /// for no session (they serve none).
-    fn retire(&self, old: &[Instance]) -> Vec<PlanOp> {
+    fn retire(&self, old: &[Instance], shifted_with_holds: bool) -> Vec<PlanOp> {
+        let keep = super::keep::after_last_shift(self.s, &self.input.observed.metrics, shifted_with_holds);
         let mut by: BTreeMap<(bool, String), Vec<String>> = BTreeMap::new();
         for i in old {
             let drained_target = i.drained && self.ctx.is_target(&i.revision);
@@ -913,6 +945,11 @@ impl Builder<'_> {
                     op.in_flight = Some(self.s.sessions_then.clone());
                     op.drain_within = self.s.sessions_up_to.clone().or_else(|| self.s.finish_within.clone());
                     op.checks.insert(0, "sessions-ended".to_string());
+                    // The previous revision is kept `keeps-previous-for`
+                    // after the last shift, so going back is quick.
+                    if let Some(rest) = keep {
+                        op.checks.insert(1, format!("{}({})", super::keep::KEEP_PREVIOUS, super::keep::written(rest)));
+                    }
                 }
                 op
             })
@@ -1100,13 +1137,19 @@ impl Builder<'_> {
             step(self, &mut ops, self.gate(need, false), &mut state)?;
             self.push_verbs(&mut ops, &mut state)?;
         }
-        for op in self.retire(&leftovers(ctx, &state)) {
+        for op in self.retire(&leftovers(ctx, &state), shifted_with_holds(&ops)) {
             step(self, &mut ops, op, &mut state)?;
         }
         step(self, &mut ops, self.release(), &mut state)?;
         floors_met(ctx, &state)?;
         Ok(chain(ops))
     }
+}
+
+/// Whether the plan's last shift watches its holds: its last step's time
+/// floor counts toward `keeps-previous-for` ([`super::keep`]).
+fn shifted_with_holds(ops: &[PlanOp]) -> bool {
+    ops.iter().rev().find(|o| o.op == OpKind::ShiftSplit).is_some_and(|o| !o.holds_if.is_empty())
 }
 
 /// Every floor of the target is met once the plan has run: else the
@@ -1329,7 +1372,12 @@ fn interleave(b: &Builder, start: &State, k: usize) -> Result<Vec<PlanOp>, Vec<S
         dark_units = one_each;
     }
 
-    step(b, &mut ops, b.reserve(&dark_from_free), &mut state)?;
+    // The reserve holds, from the first step, the devices of every unit a
+    // rebuild of this plan takes over (docs/102 §8.4): those drained for the
+    // dark unit now, and those of each later step as it is planned.
+    let mut reserve = b.reserve(&dark_from_free);
+    reserve.hold_devices(dark_taken.iter().chain(dark_drain.iter()).map(Instance::id));
+    step(b, &mut ops, reserve, &mut state)?;
     if gated {
         for v in &b.verbs {
             step(b, &mut ops, v.clone(), &mut state)?;
@@ -1362,7 +1410,15 @@ fn interleave(b: &Builder, start: &State, k: usize) -> Result<Vec<PlanOp>, Vec<S
         if !deficits(ctx, &state).is_empty() {
             let taken = reclaimable(ctx, &state);
             let old = next_old(ctx, &state, k.saturating_sub(taken.len()));
+            // Held from the first step: the reserve (the plan's first op)
+            // names them, and from now on they are the plan's.
+            let held: Vec<String> = taken.iter().chain(old.iter()).map(Instance::id).collect();
+            if let Some(reserve) = ops.first_mut().filter(|o| o.op == OpKind::Reserve) {
+                reserve.hold_devices(held.iter().cloned());
+                state.holding.extend(held);
+            }
             let mut avail = state.free.clone();
+            add_all(&mut avail, &state.held);
             add_all(&mut avail, &devices(ctx, &taken));
             if !old.is_empty() {
                 step(b, &mut ops, b.drain(&old), &mut state)?;
@@ -1395,7 +1451,7 @@ fn interleave(b: &Builder, start: &State, k: usize) -> Result<Vec<PlanOp>, Vec<S
             gated = true;
             b.push_verbs(&mut ops, &mut state)?;
         }
-        for op in b.retire(&leftovers(ctx, &state)) {
+        for op in b.retire(&leftovers(ctx, &state), shifted_with_holds(&ops)) {
             step(b, &mut ops, op, &mut state)?;
         }
         break;

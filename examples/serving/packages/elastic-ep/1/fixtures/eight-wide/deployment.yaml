@@ -1,0 +1,39 @@
+# elastic-ep@1 alone: moe-model-a's answers written by one unit of eight
+# devices whose expert members may be resized while it serves. The engine
+# lists no such change, so this is never bound. Illustrative.
+description: elastic-ep@1 alone, moe-model-a's experts over eight devices, resized while serving.
+cluster: site-a
+uses:
+  - {package: elastic-ep, version: 1, roles: {experts: writers, generating: write-answer}}
+work:
+  read-prompt: {kind: prefill, counted-in: tokens, hands-on-every: request}
+  write-answer: {counted-in: tokens}
+pools:
+  readers:
+    engine: token-engine-b
+    can-run: [read-prompt]
+    runs: [read-prompt]
+    models: [moe-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+  writers:
+    engine: token-engine-b
+    models: [moe-model-a]
+    unit:
+      devices-per-pod: 8
+      parallel: {dp: 8, ep: 8}
+    runs-on:
+      devices: [{class: gpu-80g}]
+hand-offs:
+  kv: {from: readers, to: writers, carries: kv, every: request, over: [rdma]}
+route:
+  starts-at: read-prompt
+  then:
+    - {from: read-prompt, to: write-answer, carries: kv}
+  answers-from: write-answer
+  admits: {memory-under: 0.9}
+  when-the-picker-is-down: refuse
+replicas:
+  pools:
+    readers: {at-least: 1, at-most: 4, follows: queue-depth}
+    writers: {at-least: 1, at-most: 2, follows: running-requests}

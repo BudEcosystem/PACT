@@ -1,0 +1,40 @@
+# An engine-plugin op (docs/102 §7.2, §7.3; phases 5-6, slice S1): the answer
+# is written by a kind of work only the plugin `ir-ahead` lists, so its node
+# is `plugin:ir-ahead/decode-ahead` in the namespace `plugin:ir-ahead`, and
+# it renders on no target but through its engine's settings (`opaque`).
+# Laid over a copy of examples/serving. Illustrative.
+description: chat-model-a on one pool, its answer written ahead by an engine plugin.
+cluster: site-a
+work:
+  read-prompt: {kind: prefill, counted-in: tokens, hands-on-every: request}
+  write-answer: {kind: decode-ahead, counted-in: tokens, hands-on-every: step}
+pools:
+  together:
+    engine: token-engine-a
+    models: [chat-model-a]
+    can-run: [read-prompt, write-answer]
+    runs: [read-prompt, write-answer]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+route:
+  starts-at: read-prompt
+  then:
+    - {from: read-prompt, to: write-answer}
+  answers-from: write-answer
+  chooses-by:
+    - {scorer: load}
+  admits: {memory-under: 0.9}
+  api: chat
+replicas:
+  pools:
+    together: {at-least: 1, at-most: 4, follows: queue-depth}
+promises:
+  first-reply-within: 1s
+  per-word-under: 50ms
+  statistic: p95
+expects:
+  arrivals: {per-second: 5, pattern: poisson}
+  requests:
+    - share: 1
+      in: {text-tokens: {typical: 600, at-most: 4000}}
+      out: {text-tokens: {typical: 200, at-most: 1000}}

@@ -34,6 +34,12 @@
 # valid while is `check.digest`; a promise is `check.aggregate`; and a change
 # while serving is `flow.starts-when`, `actor.write-set`, `actor.figures`,
 # `flow.join` and `flow.cancel` together. docs/102 §17 records each decision.
+#
+# Phase 5 (docs/102 §7.2, D5 of the phases 5-6 plan). An operation the
+# optimiser IR uses as a node's `op` says which IR interfaces its nodes have
+# with `ir-interfaces:` — a column of this one table, not a registry of its
+# own. The words are `pact_ir::ir::Interface::WORDS` (the `interfaces` kernel
+# below); an operation with no column has none.
 ops:
   shape.scalar:
     primitive: Shape
@@ -112,6 +118,7 @@ ops:
     primitive: Store
     meaning: "write through the merge rule"
     keyword: "remember-as, remembers, writes-to"
+    ir-interfaces: [holds-state, renderable]
   store.merge:
     primitive: Store
     meaning: "keep-all, keep-the-latest, merge, add-up, vote, top-n, or a pure program"
@@ -160,6 +167,7 @@ ops:
     primitive: Store
     meaning: "where kept state lives, fastest to slowest, and who can read each place; a nearer tier counts against the memory of the devices that hold it"
     keyword: "kept.tiers, tier.medium, tier.scope, tier.holds, tier.store"
+    ir-interfaces: [holds-state, placeable]
   store.hand-off:
     primitive: Store
     meaning: "state moved from one pool or kept store to another, at a cadence, over a transport, by a protocol both ends list"
@@ -168,6 +176,7 @@ ops:
     primitive: Actor
     meaning: "decides by sampling"
     keyword: "model, settings, needs"
+    ir-interfaces: [has-ports]
   actor.program:
     primitive: Actor
     meaning: "decides by computing, under fuel"
@@ -176,6 +185,7 @@ ops:
     primitive: Actor
     meaning: "an outside system decides"
     keyword: "tools, actions, resources, MCP"
+    ir-interfaces: [has-ports]
   actor.person:
     primitive: Actor
     meaning: "a human answers; slow and authoritative"
@@ -228,10 +238,12 @@ ops:
     primitive: Actor
     meaning: "a set of identical members, any one of which may be asked; counted, shared and chosen between as one"
     keyword: "deployment.pools"
+    ir-interfaces: [placeable, scalable, changeable, renderable, observable]
   actor.unit:
     primitive: Actor
     meaning: "one member that spans several devices, split along named ways that the engine relates, and that steps and fails together"
     keyword: "pool.unit, unit.pods / devices-per-pod / parallel / in-step / fails-as / nesting / modes"
+    ir-interfaces: [placeable, has-ports, renderable, observable]
   actor.precision:
     primitive: Actor
     meaning: "the number formats a member holds and computes in, read against the published weights to say whether its answers may change"
@@ -240,6 +252,7 @@ ops:
     primitive: Flow
     meaning: "ask one Actor with inputs bound from Stores; wait, or detach for a run reference"
     keyword: "does: call / think / use-tools, call, bind"
+    ir-interfaces: [has-ports, renderable, observable]
   flow.then:
     primitive: Flow
     meaning: "every ask ends in a labelled outcome; the label picks the next step"
@@ -248,6 +261,7 @@ ops:
     primitive: Flow
     meaning: "pick one label from a closed set by rungs: Checks, then Actors, then a person"
     keyword: "does: decide, chooses-between, rung, route-rule, if-unsure-below"
+    ir-interfaces: [routable, renderable]
   flow.split:
     primitive: Flow
     meaning: "fixed branches, one per item, one per stream part, or one per entry of a growing Store"
@@ -260,6 +274,7 @@ ops:
     primitive: Flow
     meaning: "pause until a Check over Stores holds, with a correlation key and a deadline"
     keyword: "heard, answer-within, counts-events-from, only-when"
+    ir-interfaces: [routable, renderable]
   flow.scope:
     primitive: Flow
     meaning: "a region with its own Store fork, Allowance and meters"
@@ -416,7 +431,7 @@ ops:
 # `kernel-growth.added` counts the members whose `since:` is not `design`.
 kernel-growth:
   baseline: docs/102 §4.6 (2026-12-21)
-  added: 5
+  added: 8
 kernels:
   route:
     executor: walker
@@ -428,8 +443,10 @@ kernels:
       loop: {since: design, fixture: examples/serving/packages/draft-verify/1}
       width: {since: design, fixture: tests/trees/serving-routes}
       until: {since: design, fixture: tests/trees/serving-routes}
-    proposed: []
-    considered: [condition, cancel, combine, accept, warmup, let]
+      let: {since: phase-5, fixture: tests/trees/serving-pushdown}
+      warmup: {since: phase-5, fixture: tests/trees/serving-pushdown}
+      cancel: {since: phase-5, fixture: tests/trees/serving-pushdown}
+    considered: [condition, combine, accept]
   dispatch:
     executor: walker
     one-list-with: schema protocol-entry.dispatch
@@ -570,3 +587,42 @@ kernels:
       gateway: {since: design, fixture: examples/serving/records/profiles/site.yaml}
       observer: {since: design, fixture: examples/serving/records/profiles/site.yaml}
     proposed: []
+  # Phase 5 (docs/102 §7): the optimiser IR's closed words. The IR is a
+  # compiled artefact: its words are printed by `pact ir`, never authored, so
+  # every one is `proposed` (checkable, in the one list, not counted), as the
+  # planner's ops were in phases 3-4.
+  ir-levels:
+    executor: optimiser
+    one-list-with: rust pact_ir::ir::Level::WORDS
+    members: {}
+    proposed: [L0, L1, L2, L3, L4, L5, L6, R, O]
+  interfaces:
+    executor: optimiser
+    one-list-with: rust pact_ir::ir::Interface::WORDS
+    members: {}
+    proposed: [placeable, has-ports, holds-state, scalable, changeable, routable, renderable, observable]
+  hyperedge-kinds:
+    executor: optimiser
+    one-list-with: rust pact_ir::ir::EdgeKind::WORDS
+    members: {}
+    proposed: [dataflow, control, collective, shares, within-domain, budget, shares-prefix]
+  controls:
+    executor: optimiser
+    one-list-with: rust pact_ir::ir::Control::WORDS
+    members: {}
+    proposed: [sequence, condition, fork, join, loop]
+  obligations:
+    executor: optimiser
+    one-list-with: schema rewrite.obligation
+    members: {}
+    proposed: [exact, refines-within, approximate]
+  provenances:
+    executor: optimiser
+    one-list-with: rust pact_ir::ir::ProvenanceKind::WORDS
+    members: {}
+    proposed: [measured, calibrated, recorded, predicted, unknown]
+  proposal-targets:
+    executor: optimiser
+    one-list-with: schema rewrite-produces.into
+    members: {}
+    proposed: [deployment, record, binding, workspace]

@@ -39,6 +39,10 @@ pub struct Measured<'a> {
     pub input_seconds: Option<Curve>,
     pub output_per_second: Option<Curve>,
     pub concurrency: Option<u64>,
+    /// Which share of requests its figures hold for (`statistic:`, a
+    /// percentile), as written; `None` when it says none, and then no
+    /// figure of it keeps a promise (D12).
+    pub statistic: Option<String>,
     /// Quantity (or `requests`) → how many a second.
     pub throughput: BTreeMap<String, f64>,
     pub served_window: Option<u64>,
@@ -67,6 +71,7 @@ impl<'a> Measured<'a> {
             input_seconds: Curve::read(node.get("input-seconds")),
             output_per_second: Curve::read(node.get("output-per-second")),
             concurrency: count("driven-at-concurrency"),
+            statistic: node.get("statistic").and_then(text_of).filter(|w| !w.is_empty()),
             throughput,
             served_window: count("served-window"),
         })
@@ -91,13 +96,16 @@ impl<'a> Measured<'a> {
         })
     }
 
-    /// Where every figure it publishes came from.
+    /// Where every figure it publishes came from, and which share of
+    /// requests it holds for (`statistic`, `null` when the record says
+    /// none).
     pub fn provenance(&self) -> Value {
         json!({
             "source": self.file(),
             "harness": self.harness,
             "sample-size": self.sample_size,
             "date": self.date,
+            "statistic": self.statistic,
         })
     }
 

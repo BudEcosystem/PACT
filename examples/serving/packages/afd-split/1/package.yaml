@@ -1,0 +1,37 @@
+# afd-split@1 — docs/102 §5.4 (2), status research. Attention and the
+# feed-forward blocks of one model on different devices of ONE unit, handing
+# activations to each other every layer: neither side takes a step without
+# the other, so failure, rollout and scaling are one domain (one unit, never
+# two pools). No engine read for this catalogue offers it (unverified: no
+# attention–FFN split was found in the engine clones read; docs/102 §5.4 (2)),
+# so a deployment that uses it checks today and is never bound until an
+# engine, or a plugin installed into one, lists every token `requires:`
+# names at `stable` or `plugin` exposure (docs/102 §14 row 6). Changes from
+# the sketch, and why, are in docs/102 §17.13.
+description: Attention and feed-forward members of one unit, activations handed between them every layer; run by no engine read for this catalogue.
+roles: [model-servers, generating]
+shape:
+  work:
+    generating: {kind: decode, hands-on-every: step}
+  pools:
+    model-servers:
+      can-run: [generating]
+      runs: [generating]
+      unit:
+        # Named as an engine lists them under `unit-members:`.
+        members:
+          attend: {runs: [generating]}
+          ffn: {runs: [generating]}
+        in-step: layer
+        fails-as: unit
+  hand-offs:
+    # Completes the derived unit edge between the two members.
+    activations: {within: model-servers, carries: activations, every: layer, over: [rdma]}
+fill-in:
+  - {path: pools.model-servers.unit.members.attend.devices-per-pod, type: count}
+  - {path: pools.model-servers.unit.members.ffn.devices-per-pod, type: count}
+requires:
+  model-servers: [unit-members.attend, unit-members.ffn, payloads.activations]
+must-hold:
+  - within: {roles: [model-servers], level: rack}
+status: research

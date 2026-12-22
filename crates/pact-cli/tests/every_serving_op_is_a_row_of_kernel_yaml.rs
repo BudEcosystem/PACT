@@ -20,6 +20,15 @@
 //! here on such a text, so it cannot pass by looking at nothing. A serving
 //! field whose `kernel-op:` is changed to `actor.pool-of-engines` fails
 //! `every_operation_a_serving_field_names_is_a_kernel_row`.
+//!
+//! Phases 5-6 (slice S1): the optimiser IR's nodes take their ops from the
+//! same table. `every_op_the_ir_names_is_a_kernel_row` holds every op
+//! `spec/serving-ir.yaml` names, and every op of every node `pact ir` builds
+//! for the worked catalogue, to the rows of `spec/kernel.yaml` (or to a
+//! plugin op, `plugin:<record>/<name>`, which no table lists). Mutation,
+//! measured: `pact_ir`'s `build/lower.rs` naming the route node's op after
+//! its field (`route`) in place of the `kernel-op:` the schema's route
+//! fields name fails the node assertion.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -215,4 +224,44 @@ fn there_is_one_kernel_table() {
     // The schema names operations as values of `kernel-op:`, which is the
     // other half of the table, not a second one.
     assert!(!is_a_kernel_table(&read("spec/schema.yaml"), &rows));
+}
+
+/// Every op the optimiser IR's table names, and every op of every node the
+/// IR of a worked deployment holds, is a kernel row or a plugin op.
+#[test]
+fn every_op_the_ir_names_is_a_kernel_row() {
+    let rows = kernel_rows();
+    let table = pact_doc::parse_yaml(&read("spec/serving-ir.yaml"), camino::Utf8Path::new("spec/serving-ir.yaml"))
+        .expect("spec/serving-ir.yaml parses")
+        .to_json();
+    let mut named = 0;
+    for section in ["spec-to-ir", "agent-ops"] {
+        for row in table[section].as_array().expect("a list of rows") {
+            if let Some(op) = row.get("op").and_then(|o| o.as_str()) {
+                assert!(rows.contains(op), "spec/serving-ir.yaml `{section}` names `{op}`, which is no row of spec/kernel.yaml");
+                named += 1;
+            }
+        }
+    }
+    assert!(named >= 10, "{named}");
+
+    let mut dirs: Vec<PathBuf> = std::fs::read_dir(repo().join("examples/serving/deployments")).unwrap().flatten().map(|e| e.path()).collect();
+    dirs.sort();
+    let mut seen: BTreeSet<String> = BTreeSet::new();
+    for d in dirs {
+        let out = std::process::Command::new(env!("CARGO_BIN_EXE_pact")).arg("ir").arg(&d).arg("--json").current_dir(repo()).output().unwrap();
+        assert!(out.status.success(), "{}: {}", d.display(), String::from_utf8_lossy(&out.stderr));
+        let ir: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
+        for n in ir["nodes"].as_array().unwrap() {
+            let op = n["op"].as_str().unwrap();
+            assert!(
+                pact_ir::ir::plugin_op(op).is_some() || rows.contains(op),
+                "{}: the node {} is `{op}`, which is no row of spec/kernel.yaml",
+                d.display(),
+                n["id"]
+            );
+            seen.insert(op.to_string());
+        }
+    }
+    assert!(seen.len() >= 8, "the IR's nodes use the table's ops: {seen:?}");
 }

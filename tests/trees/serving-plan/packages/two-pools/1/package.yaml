@@ -1,0 +1,36 @@
+# two-pools@1 — the prompt read on one pool and the answer written on
+# another; the cache is handed over once per request. Illustrative.
+description: Prompts and answers on separate pools; the cache is handed over once per request.
+roles: [readers, writers]
+shape:
+  work:
+    read-prompt: {kind: prefill, counted-in: tokens, hands-on-every: request}
+    write-answer: {kind: decode, counted-in: tokens, hands-on-every: step}
+  pools:
+    readers:
+      can-run: [read-prompt]
+      runs: [read-prompt]
+    writers:
+      can-run: [write-answer]
+      runs: [write-answer]
+  route:
+    starts-at: read-prompt
+    then:
+      - {from: read-prompt, to: write-answer, carries: kv, returns: none, bills: prompt}
+    answers-from: write-answer
+    when-the-picker-is-down: refuse
+  hand-offs:
+    kv: {from: readers, to: writers, carries: kv, every: request, over: [tcp], how: pull, on-failure: fail}
+fill-in:
+  - {path: pools.readers.models, type: model-name}
+  - {path: pools.writers.models, type: model-name}
+  - {path: pools.readers.runs-on.devices, type: device-request}
+  - {path: pools.writers.runs-on.devices, type: device-request}
+  - {path: replicas.pools.readers, type: count-range}
+  - {path: replicas.pools.writers, type: count-range}
+requires:
+  readers: [work-kinds.prefill, hand-off-protocol.kv]
+  writers: [work-kinds.decode, hand-off-protocol.kv]
+must-hold:
+  - same: {fact: model.fingerprint, across: [readers, writers]}
+status: released

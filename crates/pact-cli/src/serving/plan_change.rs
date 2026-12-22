@@ -1,4 +1,4 @@
-//! `pact plan-change <DEPLOYMENT> --observed <FILE> --target <T> [--target <T2>…] [--json]`
+//! `pact plan-change <DEPLOYMENT> --observed <FILE> --target <T> [--target <T2>…] [--bundle <FOLDER>…] [--json]`
 //!
 //! The plan of one live change (docs/102 §8): the deployment is compiled as
 //! the target revision (a stale lock refuses, as `pact compile` does); the
@@ -8,6 +8,19 @@
 //! then the diff against what is observed, the gate it needs, and the plan
 //! — its class, kind, `k`, the invariants it keeps and one DAG of ops across
 //! every target.
+//!
+//! On a site whose profile says `egress: none`, what the site holds is read
+//! from each `--bundle <folder>` (its `manifest.json`, every artefact
+//! verified by its digest); a build of a pool needing an artefact the
+//! target's lock pins and no bundle holds is refused
+//! (`serving/an-artefact-the-site-does-not-hold`, `change::airgap`). With no
+//! `--bundle` the site is taken to hold nothing: what is not known never
+//! passes. On a site with a way out `--bundle` is not read.
+//!
+//! `capacity-at-least` is sized by the observed `sessions` metric and the
+//! deployment's measurement's `per-class` (`measurements/<d>.yaml`) when
+//! both are known (`change::capacity`); else by the floors, and the plan
+//! says `capacity-from-floors`.
 //!
 //! Input and output only: what it decides is `pact_control`'s, reached through
 //! the foundation's signatures (`change::diff`, `gate::decide`, `gate::key`,
@@ -24,6 +37,8 @@
 use anyhow::Result;
 use camino::{Utf8Path, Utf8PathBuf};
 use pact_control::agent;
+use pact_control::bundle::Manifest;
+use pact_control::bundle::check::{MANIFEST_FILE, read_manifest};
 use pact_control::change::plan::{Options, generation_of, plan_with, settings};
 use pact_control::change::restore::{self, RestoreInput};
 use pact_control::change::{self, Diff, Plan, PlanInput, Status};
@@ -167,6 +182,15 @@ pub fn run(inv: &Invocation) -> Result<i32> {
         restores: restores.as_deref(),
     };
     let decision = gate::decide(&gate_input);
+    let site = match site_of(inv, &cat, &rd, &lock) {
+        Ok(site) => site,
+        Err(ds) => {
+            eprint!("{}", ds.render());
+            eprintln!("{} problem(s) with the site's bundle: nothing was planned.", ds.error_count());
+            return Ok(1);
+        }
+    };
+    let per_class = change::capacity::per_class(&cat, &name);
     // The verb kernel's own signature (foundation handover D10).
     #[allow(clippy::result_large_err)]
     let realise = |pool: &str, verb: &str| agent::realise(&rd, pool, verb, &cat);
@@ -182,17 +206,23 @@ pub fn run(inv: &Invocation) -> Result<i32> {
         Some(r) => {
             let key_now = gate::key(&gate_input);
             let stored = restore::parse(r).and_then(|(_, digest)| restore::stored_verdict(&cat, &digest));
-            restore::plan(&RestoreInput {
-                plan: input,
-                key_now: key_now.as_ref(),
-                stored_key: stored.as_ref(),
-                realise: Some(&realise),
-            })
+            restore::plan_with_site(
+                &RestoreInput {
+                    plan: input,
+                    key_now: key_now.as_ref(),
+                    stored_key: stored.as_ref(),
+                    realise: Some(&realise),
+                },
+                site.as_ref(),
+                per_class.as_ref(),
+            )
         }
         None => plan_with(
             &input,
             &Options {
                 realise: Some(&realise),
+                site,
+                per_class,
                 ..Options::default()
             },
         ),
@@ -227,6 +257,62 @@ pub fn run(inv: &Invocation) -> Result<i32> {
         report(&name, &observed, generation, &diff, &plan);
     }
     Ok(if plan.status == Status::Refused { 1 } else { 0 })
+}
+
+/// Reads a file of one bundle by the path its manifest names.
+type BundleReader = dyn Fn(&str) -> Option<Vec<u8>>;
+
+/// What the site holds, on a site with no way out: every `--bundle`
+/// folder's manifest, read strictly, its artefacts verified by digest
+/// (`change::airgap::site`). `Ok(None)` on a site with a way out.
+fn site_of(
+    inv: &Invocation,
+    cat: &pact_loader::serving::Catalogue,
+    rd: &pact_loader::serving::resolved::ResolvedDeployment,
+    lock: &pact_loader::serving::lock::Lock,
+) -> std::result::Result<Option<change::airgap::Site>, Diagnostics> {
+    if !change::airgap::air_gapped(cat, rd) {
+        return Ok(None);
+    }
+    let mut ds = Diagnostics::new();
+    let mut bundles: Vec<(Manifest, Utf8PathBuf)> = Vec::new();
+    for folder in inv.values_of("--bundle").into_iter().map(Utf8PathBuf::from) {
+        let file = folder.join(MANIFEST_FILE);
+        let Ok(text) = std::fs::read_to_string(&file) else {
+            ds.push(Diagnostic::error(
+                "cli/no-such-file",
+                Span::whole_file(file.clone()),
+                format!("'{file}' cannot be read: '{folder}' is no bundle."),
+                "Name a folder `pact bundle` wrote: its `manifest.json` and `artefacts/`.".to_string(),
+            ));
+            continue;
+        };
+        match read_manifest(&text) {
+            Ok(m) => bundles.push((m, folder)),
+            Err(r) => ds.push(r.to_diagnostic(&format!("{folder}/"))),
+        }
+    }
+    if ds.has_errors() {
+        return Err(ds);
+    }
+    let readers: Vec<Box<BundleReader>> = bundles
+        .iter()
+        .map(|(_, folder)| {
+            let folder = folder.clone();
+            Box::new(move |from: &str| std::fs::read(folder.join(from)).ok()) as Box<BundleReader>
+        })
+        .collect();
+    let given: Vec<(Manifest, change::airgap::ReadFile)> = bundles.iter().zip(readers.iter()).map(|((m, _), r)| (m.clone(), r.as_ref())).collect();
+    match change::airgap::site(cat, rd, lock, &given) {
+        Ok(site) => Ok(site),
+        Err(refusals) => {
+            let root = "";
+            for r in refusals {
+                ds.push(r.to_diagnostic(root));
+            }
+            Err(ds)
+        }
+    }
 }
 
 /// The observed state of `file`, each running revision's stored compile

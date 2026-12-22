@@ -13,13 +13,14 @@
 //! | `capabilities.tool-calling` | for a language row: `single` when every answering pool reads tool calls with a reader its engine lists (`speaks.tool-calls`, under `parsers.tool-calls`), else `none`. Several calls at once (`parallel`) is a fact no record carries, so it is never published |
 //! | `speed.first-words-within` | the measurement's `input-seconds`, read at the load's typical input ([`super::curve::Curve::at`]): the largest `typical` of the first quantity, in the schema's order, the request shapes carry in. Above the longest input measured it is unknown |
 //! | `cost` | the row's own `cost:`, as written: what callers are charged |
-//! | cost to serve | a report, never the price: Σ over the pools' floors of devices × the class's `price` for the request's `quota` (`on-demand` when it says none) ÷ the measured `throughput`, at `driven-at-concurrency` |
+//! | `speed.statistic` | the measurement's `statistic:` (phase 6, D12), beside `first-words-within` and on every figure's provenance; unknown, and said why, when the measurement states none |
+//! | cost to serve | a report, never the price: Σ over the pools' floors of devices × the class's `price` for the request's `quota` (`on-demand` when it says none) ÷ the measured `throughput`, at `driven-at-concurrency`. A pool that sleeps when idle (`at-least: 0`) is priced **while serving**: the devices of `wakes-with` members (else one member) on its first assignment group, labelled `when-serving`, with what it costs idle (`when-idle`, nothing) beside it — never 0 or absent when a price and a throughput are known. When the cost cannot be worked out, why is said (`unknown-because`) |
 //!
 //! A measurement that names no `harness` or `sample-size` publishes nothing
 //! and is refused. A revision's `predicted:` is never read here: a
 //! prediction is never published as a figure.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use pact_loader::serving::capability::{Key, Lookup, lookup_under};
 use pact_loader::serving::exposure::money_per_hour;
@@ -49,14 +50,21 @@ pub fn publish(cat: &Catalogue, rd: &ResolvedDeployment) -> Vec<PublishedRow> {
         .map(|m| vec![m.refusal()])
         .unwrap_or_default();
     let models: BTreeSet<&str> = own_pools(rd).flat_map(|p| p.models.iter().map(String::as_str)).collect();
-    let cost_to_serve = usable.and_then(|m| cost_to_serve(cat, rd, m));
+    let cost_to_serve = match usable {
+        Some(m) => cost_to_serve(cat, rd, m),
+        None => Err(match &measured {
+            Some(m) => format!("`{}` does not say how it was measured, so nothing of it is published", m.file()),
+            None => format!("no `measurements/{}.yaml`: nothing measured the throughput the cost is divided by", rd.deployment),
+        }),
+    };
     models
         .into_iter()
         .map(|model| {
             let mut unknown: Vec<String> = Vec::new();
+            let mut because: BTreeMap<String, String> = BTreeMap::new();
             let served_by = served_by(cat, rd, model, &mut unknown);
             let capabilities = capabilities(cat, rd, model, usable, &mut unknown);
-            let speed = speed(cat, rd, usable, &mut unknown);
+            let speed = speed(cat, rd, usable, &mut unknown, &mut because);
             let cost = match cat.model(model).and_then(|r| r.get("cost")) {
                 Some(c) => c.to_json(),
                 None => {
@@ -64,8 +72,9 @@ pub fn publish(cat: &Catalogue, rd: &ResolvedDeployment) -> Vec<PublishedRow> {
                     Value::Null
                 }
             };
-            if cost_to_serve.is_none() {
+            if let Err(why) = &cost_to_serve {
                 unknown.push("cost-to-serve".to_string());
+                because.insert("cost-to-serve".to_string(), why.clone());
             }
             unknown.sort();
             PublishedRow {
@@ -74,9 +83,10 @@ pub fn publish(cat: &Catalogue, rd: &ResolvedDeployment) -> Vec<PublishedRow> {
                 capabilities,
                 speed,
                 cost,
-                cost_to_serve: cost_to_serve.clone(),
+                cost_to_serve: cost_to_serve.clone().ok(),
                 unknown,
                 refusals: refusals.clone(),
+                unknown_because: because,
             }
         })
         .collect()
@@ -227,57 +237,117 @@ pub fn typical_input(cat: &Catalogue, rd: &ResolvedDeployment) -> Option<(String
     None
 }
 
-fn speed(cat: &Catalogue, rd: &ResolvedDeployment, m: Option<&Measured>, unknown: &mut Vec<String>) -> Value {
+/// `first-words-within`, and beside it the `statistic` it holds at (D12):
+/// a figure that does not say for which share of requests it holds keeps
+/// no promise, so a measurement that states none leaves `speed.statistic`
+/// unknown and says so. Nothing is said of a statistic with no figure.
+fn speed(
+    cat: &Catalogue,
+    rd: &ResolvedDeployment,
+    m: Option<&Measured>,
+    unknown: &mut Vec<String>,
+    because: &mut BTreeMap<String, String>,
+) -> Value {
     let mut out = Map::new();
     let first = m.and_then(|m| {
         let (_, typical) = typical_input(cat, rd)?;
         let s = m.input_seconds.as_ref()?.at(typical)?;
-        Some(m.figure(seconds_text(s)))
+        Some((m, m.figure(seconds_text(s))))
     });
     match first {
-        Some(f) => {
+        Some((m, f)) => {
             out.insert("first-words-within".into(), f);
+            match &m.statistic {
+                Some(statistic) => {
+                    out.insert("statistic".into(), json!(statistic));
+                }
+                None => {
+                    unknown.push("speed.statistic".to_string());
+                    because.insert(
+                        "speed.statistic".to_string(),
+                        format!(
+                            "`{}` does not say which share of requests its figures hold for (`statistic:`), so \
+                             `first-words-within` keeps no promise",
+                            m.file()
+                        ),
+                    );
+                }
+            }
         }
         None => unknown.push("speed.first-words-within".to_string()),
     }
     Value::Object(out)
 }
 
+/// The members a pool that sleeps when idle wakes with: its `wakes-with:`,
+/// else one.
+fn wakes_with(rd: &ResolvedDeployment, pool: &str) -> u64 {
+    rd.field(&format!("replicas.pools.{pool}.wakes-with"))
+        .and_then(|f| f.value.as_u64().or_else(|| f.value.as_str()?.trim().parse::<u64>().ok()))
+        .filter(|n| *n >= 1)
+        .unwrap_or(1)
+}
+
 /// What serving costs the host at the measured load: a report, never a
-/// price. `None` when a device's price, a currency, or the throughput is not
-/// known.
-fn cost_to_serve(cat: &Catalogue, rd: &ResolvedDeployment, m: &Measured) -> Option<Value> {
+/// price. A pool at a floor of members is priced at its floor; a pool that
+/// sleeps when idle (`at-least: 0`) is priced while it serves — the devices
+/// of the members it wakes with on its first assignment group — and costs
+/// nothing idle, which is said beside it. `Err` says why it is unknown: no
+/// measured throughput, no cluster record, a pool given no devices, a class
+/// with no price for the capacity asked for, or two currencies.
+fn cost_to_serve(cat: &Catalogue, rd: &ResolvedDeployment, m: &Measured) -> Result<Value, String> {
+    let sleeping: Vec<&str> = own_pools(rd)
+        .filter(|p| p.replicas.as_ref().and_then(|r| r.at_least) == Some(0))
+        .map(|p| p.name.as_str())
+        .collect();
     if m.throughput.is_empty() {
-        return None;
+        let sleeps = if sleeping.is_empty() {
+            String::new()
+        } else {
+            format!(
+                "; {} sleeps when idle and is priced only while serving, which is divided by a throughput nobody measured",
+                sleeping.iter().map(|p| format!("pool '{p}'")).collect::<Vec<_>>().join(" and ")
+            )
+        };
+        return Err(format!("`{}` states no `throughput:`, so nothing is divided by{sleeps}", m.file()));
     }
-    let cluster = cat.cluster(&rd.cluster.name)?;
+    let cluster = cat.cluster(&rd.cluster.name).ok_or_else(|| format!("no record of the cluster '{}' to price its devices", rd.cluster.name))?;
     let mut devices = Vec::new();
     let mut per_hour = 0.0;
+    let mut idle_per_hour = 0.0;
     let mut currency: Option<String> = None;
     for p in own_pools(rd) {
-        let floor = p.replicas.as_ref().and_then(|r| r.at_least).unwrap_or(1).max(0) as u64;
+        let at_least = p.replicas.as_ref().and_then(|r| r.at_least);
+        let sleeps = at_least == Some(0);
+        let floor = at_least.unwrap_or(1).max(0) as u64;
         if p.assignment.is_empty() {
-            return None;
+            return Err(format!("pool '{}' is assigned no devices of '{}'", p.name, rd.cluster.name));
         }
         let requests = rd
             .field(&format!("pools.{}.runs-on.devices", p.name))
             .and_then(|f| f.value.as_array().cloned())
             .unwrap_or_default();
-        for g in &p.assignment {
-            let members = g.members_at_least.map_or(floor, |n| n.max(0) as u64);
+        let groups = if sleeps { &p.assignment[..1] } else { &p.assignment[..] };
+        for g in groups {
+            let members = if sleeps { wakes_with(rd, &p.name) } else { g.members_at_least.map_or(floor, |n| n.max(0) as u64) };
             let count = members * g.devices_per_member;
+            let idle = if sleeps { 0 } else { count };
             let quota = requests
                 .iter()
                 .find(|r| r.get("class").and_then(Value::as_str) == Some(g.class.as_str()))
                 .and_then(|r| r.get("quota")?.as_str().map(str::to_string))
                 .unwrap_or_else(|| DEFAULT_QUOTA.to_string());
-            let written = at(cluster, &format!("devices.{}.price.{quota}.value", g.class)).and_then(text_of)?;
-            let (amount, cur) = money_per_hour(&written)?;
-            if currency.as_ref().is_some_and(|c| *c != cur) {
-                return None;
+            let written = at(cluster, &format!("devices.{}.price.{quota}.value", g.class))
+                .and_then(text_of)
+                .ok_or_else(|| format!("'{}' writes no `{quota}` price for the class '{}'", rd.cluster.name, g.class))?;
+            let (amount, cur) = money_per_hour(&written)
+                .ok_or_else(|| format!("the `{quota}` price of '{}' on '{}' does not read as money an hour", g.class, rd.cluster.name))?;
+            if let Some(c) = currency.as_ref().filter(|c| **c != cur) {
+                return Err(format!("the devices are priced in {c} and in {cur}, and one is not turned into the other"));
             }
             currency = Some(cur.clone());
             per_hour += amount * count as f64;
+            idle_per_hour += amount * idle as f64;
             devices.push(json!({
                 "pool": p.name,
                 "class": g.class,
@@ -285,10 +355,12 @@ fn cost_to_serve(cat: &Catalogue, rd: &ResolvedDeployment, m: &Measured) -> Opti
                 "quota": quota,
                 "each-per-hour": money_text(amount, &cur),
                 "per-hour": money_text(amount * count as f64, &cur),
+                "priced": if sleeps { "when-serving" } else { "at-floor" },
+                "when-idle": idle,
             }));
         }
     }
-    let currency = currency?;
+    let currency = currency.ok_or_else(|| format!("'{}' runs no pool of its own to price", rd.deployment))?;
     let mut per_unit = Map::new();
     let mut per_million = Map::new();
     for (q, rate) in &m.throughput {
@@ -296,14 +368,16 @@ fn cost_to_serve(cat: &Catalogue, rd: &ResolvedDeployment, m: &Measured) -> Opti
         per_unit.insert(q.clone(), json!(money_text(each, &currency)));
         per_million.insert(q.clone(), json!(money_text(each * 1e6, &currency)));
     }
-    Some(json!({
+    Ok(json!({
         "source": m.file(),
         "at-concurrency": m.concurrency,
         "devices": devices,
         "per-hour": money_text(per_hour, &currency),
+        "when-idle-per-hour": money_text(idle_per_hour, &currency),
         "throughput": m.throughput,
         "per-unit": per_unit,
         "per-million": per_million,
-        "says": "what serving costs the host at the measured load — a report, never the price callers are charged",
+        "says": "what serving costs the host at the measured load — a report, never the price callers are charged; \
+                 a pool that sleeps when idle is priced while it serves",
     }))
 }

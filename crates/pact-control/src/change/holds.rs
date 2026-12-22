@@ -21,7 +21,20 @@
 //! - A **retire** waits for sessions pinned to the revision it retires, up to
 //!   `sessions.up-to` and never past `finish-within`; then the policy applies
 //!   (the op's `in-flight`) and it advances.
+//!   A retire that says `keep-previous(<length>)` first keeps the previous
+//!   revision that long after the last shift (`keeps-previous-for`, or the
+//!   gate's detection horizon: [`super::keep`]); that wait is by design, so
+//!   it holds and never stalls.
 //! - Any op still held past the plan's `finish-within` **stalls**.
+//! - **A restart budget spent during a rollout is a hold hit.** A verify, a
+//!   gate or a shift — the ops that judge the revision they act at — stalls
+//!   when a unit of that revision has been restarted more times than its
+//!   pool's `restarts.at-most` (read off the revision's stored compile
+//!   output, `pools.<p>.restarts.at-most`), naming the unit; the plan's
+//!   `on-stall` then applies. The observer reports `restarts` counted over
+//!   the budget's `within`. A unit whose restarts are not known, in a pool
+//!   with a budget, holds the op: never a stall on what is not known, never
+//!   a pass either. A pool with no budget written is not held to one.
 //!
 //! Elapsed time is an input: `elapsed` is how long the op (or the current
 //! step) has run; the plan's own time is the observed state's `taken-at` less
@@ -76,8 +89,56 @@ fn compare_words(c: &Comparator) -> String {
     }
 }
 
+/// A unit of `op`'s revision past its pool's restart budget (a stall), or
+/// one whose restarts are not known (a hold); `None` when every unit of a
+/// pool with a budget is within it.
+fn restart_budget(op: &PlanOp, observed: &Observed) -> Option<Advance> {
+    if !matches!(op.op, OpKind::Verify | OpKind::Gate | OpKind::ShiftSplit) {
+        return None;
+    }
+    let fields = observed.running.iter().find(|r| r.short == op.revision)?.fields();
+    let budget = |pool: &str| -> Option<(i64, Option<String>)> {
+        let n = fields.get(&format!("pools.{pool}.restarts.at-most"))?;
+        let n = n.as_i64().or_else(|| n.as_str().and_then(|t| t.trim().parse().ok()))?;
+        let within = fields.get(&format!("pools.{pool}.restarts.within")).and_then(|w| w.as_str().map(str::to_string));
+        Some((n, within))
+    };
+    let mut units: Vec<&pact_loader::serving::resolved::ObservedUnit> =
+        observed.slice.units.iter().filter(|u| u.revision.as_deref() == Some(op.revision.as_str())).collect();
+    units.sort_by(|a, b| (&a.unit, &a.role).cmp(&(&b.unit, &b.role)));
+    let mut unknown = Vec::new();
+    for u in units {
+        let Some(pool) = u.pool.as_deref() else {
+            continue;
+        };
+        let Some((at_most, within)) = budget(pool) else {
+            continue;
+        };
+        match u.restarts {
+            Some(r) if r > at_most => {
+                return Some(Advance::Stall {
+                    why: format!(
+                        "unit {} of pool {pool} at {} has restarted {r} time(s), past its budget of {at_most}{}: the plan's on-stall applies",
+                        u.unit,
+                        op.revision,
+                        within.map_or_else(String::new, |w| format!(" within {w}"))
+                    ),
+                });
+            }
+            Some(_) => {}
+            None => unknown.push(format!("unit {} of pool {pool}", u.unit)),
+        }
+    }
+    (!unknown.is_empty()).then(|| Advance::Hold {
+        why: format!("the restarts of {} are unknown (an unknown value never passes)", unknown.join(", ")),
+    })
+}
+
 /// Whether `op` may advance.
 pub fn holds(op: &PlanOp, observed: &Observed, elapsed: Duration) -> Advance {
+    if let Some(Advance::Stall { why }) = restart_budget(op, observed) {
+        return Advance::Stall { why };
+    }
     let plan_elapsed = observed
         .in_flight
         .as_ref()
@@ -145,6 +206,17 @@ pub fn holds(op: &PlanOp, observed: &Observed, elapsed: Duration) -> Advance {
         }
         OpKind::Retire if !op.checks.iter().any(|c| c == "sessions-ended") => Vec::new(),
         OpKind::Retire => {
+            if let Some((written, keep)) = length_in(op, super::keep::KEEP_PREVIOUS)
+                && elapsed < keep
+            {
+                return Advance::Hold {
+                    why: format!(
+                        "{} is kept {written} after the last shift (keeps-previous-for), so going back is quick; {} so far",
+                        op.revision,
+                        seconds(elapsed)
+                    ),
+                };
+            }
             let pinned: u64 = observed.sessions.iter().filter(|s| s.revision == op.revision).map(|s| s.pinned).sum();
             let up_to = op.drain_within.as_deref().and_then(crate::duration);
             let limit = match (up_to, finish.as_ref().map(|(_, d)| *d)) {
@@ -166,6 +238,10 @@ pub fn holds(op: &PlanOp, observed: &Observed, elapsed: Duration) -> Advance {
         }
         OpKind::BuildPool | OpKind::Rebuild | OpKind::Verb | OpKind::Rotate | OpKind::Release => Vec::new(),
     };
+    let mut why = why;
+    if let Some(Advance::Hold { why: budget }) = restart_budget(op, observed) {
+        why.push(budget);
+    }
     if why.is_empty() { Advance::Advance } else { past(why.join("; ")) }
 }
 

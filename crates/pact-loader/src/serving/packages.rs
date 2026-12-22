@@ -65,11 +65,14 @@
 //! | `serving/a-package-used-without-a-pin` | a deployment's `uses:` line has no `digest:` (a package fixture is checked with its package and owes none) |
 //! | `serving/a-package-that-writes-what-is-derived` | a package writes `answers` or `bound-at` |
 //! | `serving/a-cost-without-provenance` | a package writes `costs` |
-//! | `serving/an-engine-that-cannot` | a role's engine does not list a capability the package requires |
+//! | `serving/an-engine-that-cannot` | a role's engine does not list a capability the package requires (a released package's) |
+//! | `serving/a-research-package-waits-for-a-token` (note) | a role's engine does not list a capability a research package requires: what its gate waits for ([`super::research`]) |
 //! | `serving/a-name-for-nothing` | a `uses:` line names a version the catalogue lacks, binds a role the package lacks, or leaves one unbound; a package names a role it lacks |
 //!
-//! A package whose `status:` is `research` checks like any other; that a
-//! catalogue row served by it is never bound is said by [`super::rows`].
+//! A package whose `status:` is `research` checks like any other, but what it
+//! requires and no engine lists yet is a note, not a refusal: that is what its
+//! gate waits for (docs/102 §5.4 (2), plan D8). That a catalogue row served by
+//! it is never bound until the gate lifts is said by [`super::rows`].
 
 use pact_diag::{Diagnostic, Diagnostics, Severity, Span};
 use pact_doc::{Map, Node, Value};
@@ -87,6 +90,7 @@ const DERIVED: &str = "serving/a-package-that-writes-what-is-derived";
 const COST: &str = "serving/a-cost-without-provenance";
 const CANNOT: &str = "serving/an-engine-that-cannot";
 const NOTHING: &str = "serving/a-name-for-nothing";
+const WAITS: &str = super::research::WAITS;
 
 /// The seven relation atoms, the closed set `must-hold:` is written in.
 const ATOMS: [&str; 7] = [
@@ -481,6 +485,11 @@ impl Bound<'_, '_> {
         self.pool(pool)?.get("engine").and_then(text_of)
     }
 
+    /// Whether the package used is `status: research` (docs/102 §5.4 (2)).
+    fn is_research(&self) -> bool {
+        self.u.package.get("status").and_then(text_of).as_deref().is_some_and(super::research::never_bound)
+    }
+
     /// Where a refusal about this `uses:` line points.
     fn line_span(&self) -> Span {
         self.u.line.span.clone()
@@ -859,6 +868,36 @@ impl Bound<'_, '_> {
                         let basis = self.cat.engine(&engine).map_or(Basis::Exact, Basis::of_record);
                         let at = span_of(self.u.line, &format!("roles.{role}"))
                             .unwrap_or_else(|| self.line_span());
+                        // A research package requires what no engine offers
+                        // yet: that is what it waits for, not a mistake
+                        // (docs/102 §5.4 (2), D8).
+                        // A package's fixture illustrates its shape: what the
+                        // package waits for is said where a deployment uses it.
+                        if self.is_research() && self.r.is_fixture {
+                            continue;
+                        }
+                        if self.is_research() {
+                            diags.push(
+                                Diagnostic::note(
+                                    WAITS,
+                                    at,
+                                    format!(
+                                        "'{pool}' plays '{role}' of the research package '{}', which waits for its \
+                                         engine, or a plugin installed into it, to list '{token}', and the record of \
+                                         '{engine}' does not. Until one does, a deployment that uses it is checked and \
+                                         never bound.",
+                                        self.label
+                                    ),
+                                    format!(
+                                        "Nothing needs changing to keep it checked. To bind it, the record of '{engine}', \
+                                         or a plugin installed into it (`records/engine-plugins/`), lists `{name}` under \
+                                         `{section}:` at `stable` or `plugin` exposure, with its `source:`."
+                                    ),
+                                )
+                                .with_related(entry.key_span.clone(), "the package requires it here"),
+                            );
+                            continue;
+                        }
                         diags.push(decide_on(
                             basis,
                             Diagnostic::error(

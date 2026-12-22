@@ -5,6 +5,7 @@
 //! | From | To |
 //! |---|---|
 //! | `limits.first-reply-within`, `per-word-under`, `finishes-within` | `promises`, as written |
+//! | `limits.measured-at` | `promises.statistic`, as written: the quantile a binding holds the promises at (D12) |
 //! | `limits.feel`, through `spec/serving-fit.yaml` `feels:` | the promise words the agent did not write, marked **implied** (a verdict resting on one is provisional) |
 //! | the trace's `prompt-tokens`, `completion-tokens`, `images`, `audio-seconds` | one request shape, share 1: `text-tokens` in and out, `images` and `audio-seconds` in |
 //! | steps per run, under `limits.steps-at-most` | `turns.per-session` |
@@ -45,6 +46,11 @@ pub const NO_TRACE: &str = "no trace";
 /// The promise words an agent's `limits:` and a deployment's `promises:`
 /// share (docs/101 §4.9: one duration means one thing at both ends).
 pub const PROMISE_WORDS: [&str; 3] = ["first-reply-within", "per-word-under", "finishes-within"];
+
+/// The word under `Demand.promises` that says which statistic the promises
+/// are held at (an agent's `limits.measured-at`; a deployment's
+/// `promises.statistic`).
+pub const STATISTIC: &str = "statistic";
 
 /// The `needs:` words that ask something of serving rather than of the
 /// model's quality (docs/101 §5.1).
@@ -193,6 +199,12 @@ fn promises(agent: &Node, fit: Option<&Node>) -> (BTreeMap<String, String>, Vec<
         if let Some(v) = limits.and_then(|l| l.get(word)).and_then(text_of) {
             written.insert(word.to_string(), v);
         }
+    }
+    // The statistic the agent's limits are measured at, in the deployment's
+    // word for it (`promises.statistic`): a binding reads a promise at that
+    // quantile, never at a lower one (D12). Written, never implied.
+    if let Some(at) = limits.and_then(|l| l.get("measured-at")).and_then(text_of) {
+        written.insert(STATISTIC.to_string(), at);
     }
     let mut implied = Vec::new();
     let mut why = None;

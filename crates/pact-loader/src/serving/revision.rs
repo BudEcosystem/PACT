@@ -8,6 +8,14 @@
 //! | `serving/a-restore-that-does-not-read` | `restores` does not read as `<revision>@sha256:<64 lowercase hex digits>` |
 //! | `serving/a-hold-on-an-unknown-value` | a `holds-if` key is neither a metric an engine of the deployment's pools lists (`metrics:`), nor a promise word (`serving-promise`), nor a measured value (`measurement`); a `kept: yes` condition over a word the deployment does not promise |
 //! | `serving/a-hold-condition-that-does-not-read` | `less-than`/`more-than` reads as no number, share (`1%`) or length of time; `percentile` without `at`, or `at` with another statistic |
+//! | `serving/a-previous-revision-kept-shorter-than-its-detection` (warning) | `keeps-previous-for` is written shorter than the longest `holds-if.over`: the previous revision (and the mirror's copy of its artefacts) would be gone before the gate could see a regression |
+//!
+//! `keeps-previous-for` left out defaults to the gate's detection horizon —
+//! the longest `holds-if.over` plus the longest window of an observed
+//! sample a hold reads (`pact-control`'s `change::keep`). Before anything
+//! runs no sample is known, so the least a written value may be is the
+//! first term. With no `holds-if` there is nothing to detect: no default,
+//! and no warning.
 //!
 //! The words a key may be are read from the records and the schema, never
 //! typed here. The run-time half — a shift before its dark gate, before the
@@ -28,6 +36,10 @@ const SAMPLES: &str = "serving/samples-with-nothing-to-read";
 const RESTORE: &str = "serving/a-restore-that-does-not-read";
 const UNKNOWN: &str = "serving/a-hold-on-an-unknown-value";
 const UNREAD: &str = "serving/a-hold-condition-that-does-not-read";
+/// The rule a `keeps-previous-for` written shorter than the gate's
+/// detection horizon (as far as it is known before anything runs) warns
+/// under.
+pub const KEPT_SHORTER: &str = "serving/a-previous-revision-kept-shorter-than-its-detection";
 
 /// Whether `restores` reads as `<revision>@sha256:<64 lowercase hex>`.
 pub fn restores_reads(restores: &str) -> bool {
@@ -38,6 +50,50 @@ pub fn restores_reads(restores: &str) -> bool {
         return false;
     };
     !rev.trim().is_empty() && hex.len() == 64 && hex.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+}
+
+/// A length of time as the specification reads one, in milliseconds.
+fn millis(written: &str) -> Option<u64> {
+    let node = Node::str(written.trim(), Span::whole_file("a length of time"));
+    match pact_schema::coerce::check(&node, &pact_schema::Ty::Duration) {
+        Some(pact_schema::coerce::Coerced::Duration(ms)) => Some(ms),
+        _ => None,
+    }
+}
+
+/// The detection horizon as far as it is known before anything runs: the
+/// longest `over` of `holds-if`, as written; `None` with no `holds-if` or no
+/// `over` that reads.
+pub fn static_horizon(rev: &Node) -> Option<(u64, String)> {
+    let conditions = rev.get("holds-if").and_then(Node::as_map)?;
+    conditions
+        .iter()
+        .filter_map(|(_, c)| {
+            let w = c.node.get("over").and_then(text_of)?;
+            Some((millis(&w)?, w))
+        })
+        .max_by(|a, b| a.0.cmp(&b.0).then_with(|| b.1.cmp(&a.1)))
+}
+
+fn kept_shorter(m: &Merged, rev: &Node, span: &dyn Fn(&str) -> Span, diags: &mut Diagnostics) {
+    let Some(written) = rev.get("keeps-previous-for").and_then(text_of) else {
+        return;
+    };
+    let (Some(kept), Some((horizon, over))) = (millis(&written), static_horizon(rev)) else {
+        return;
+    };
+    if kept >= horizon {
+        return;
+    }
+    diags.push(Diagnostic::warning(
+        KEPT_SHORTER,
+        span("revision.keeps-previous-for"),
+        format!(
+            "'{}' keeps its previous revision {written} after the last shift, and its holds watch for {over}: the previous revision, and the mirror's copy of its artefacts, would be gone before a regression could be seen.",
+            m.name
+        ),
+        format!("Write `keeps-previous-for` of at least {over} (the longest `holds-if.over`; the planner adds the slowest signal it reads), or leave it out to keep the previous revision for the gate's detection horizon."),
+    ));
 }
 
 /// Whether a threshold reads: a number, a share (`1%`) or a length of time.
@@ -101,6 +157,7 @@ pub fn check(cat: &Catalogue, merged: &[Merged], diags: &mut Diagnostics) {
             ));
         }
         holds(cat, m, rev, &promise_words, &measured, &span, diags);
+        kept_shorter(m, rev, &span, diags);
     }
 }
 

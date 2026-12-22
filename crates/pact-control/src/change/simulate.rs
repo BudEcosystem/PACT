@@ -33,6 +33,18 @@
 //! - `capacity-at-least(n)` — the instances serving traffic are at least the
 //!   smaller of the old and the new revision's `at-least` sums;
 //! - `devices-within(<class>)` — no device class is asked for more than is free.
+//!
+//! # Devices held for a rebuild
+//!
+//! A `reserve` op that names instances under `holds-devices`
+//! ([`PlanOp::holds_devices`]) holds their devices for the plan: when the
+//! rebuild that takes one over removes it, its devices go to
+//! [`State::held`] (per class), never to `free`. Only a rebuild takes held
+//! devices (before free ones); a `reserve` of units to build beside, and so
+//! another pool's build, takes free devices only. The plan's `release`
+//! gives what is still held back to `free`. Written back as an observed
+//! state, held devices count as free: a plan that stops lets the next one
+//! reserve them again.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -353,6 +365,11 @@ pub struct State {
     /// instances serve what is routed to it, whatever their revision, as a
     /// kept pool's do.
     pub in_place: BTreeSet<String>,
+    /// Device class → devices the plan's reserve holds for its rebuilds:
+    /// freed by removing an instance it holds, taken by a rebuild only.
+    pub held: BTreeMap<String, i64>,
+    /// The instances whose devices the plan's reserve holds, not yet freed.
+    pub holding: BTreeSet<String>,
 }
 
 impl State {
@@ -407,6 +424,8 @@ impl State {
             total: observed.capacity.iter().map(|(k, c)| (k.clone(), c.total)).collect(),
             fence: observed.fence.as_ref().map(|f| f.generation).max(observed.generation_seen),
             in_place: BTreeSet::new(),
+            held: BTreeMap::new(),
+            holding: BTreeSet::new(),
         };
         s.sort();
         if s.shares.is_empty() {
@@ -489,12 +508,15 @@ impl State {
         }
         o.slice.units = folded.into_values().collect();
         o.slice.split_shares = self.shares.iter().filter(|(_, v)| **v > 0.0).map(|(k, v)| (k.clone(), *v)).collect();
-        for (class, free) in &self.free {
+        let mut classes: BTreeSet<&String> = self.free.keys().collect();
+        classes.extend(self.held.keys());
+        for class in classes {
             let total = self.total.get(class).copied().unwrap_or(0);
+            let free = self.free.get(class).copied().unwrap_or(0) + self.held.get(class).copied().unwrap_or(0).max(0);
             o.capacity.insert(
                 class.clone(),
                 Capacity {
-                    free: (*free).max(0) as u64,
+                    free: free.max(0) as u64,
                     total,
                 },
             );
@@ -553,6 +575,7 @@ pub fn apply(op: &PlanOp, state: &mut State, ctx: &Context, step: Option<usize>)
     match op.op {
         OpKind::Reserve => {
             state.fence = state.fence.max(op.fence);
+            state.holding.extend(op.holds_devices());
             for id in &op.units {
                 if let Some((unit, revision, _)) = parse_instance(id) {
                     let (class, n) = devices_of(ctx, &unit, &revision);
@@ -573,12 +596,17 @@ pub fn apply(op: &PlanOp, state: &mut State, ctx: &Context, step: Option<usize>)
         OpKind::Rebuild => {
             restarted_in_place(state, &op.disturbs);
             remove(state, ctx, &op.disturbs);
+            // Held devices first: they are the plan's, for its rebuilds.
             for id in &op.units {
                 if let Some((unit, revision, _)) = parse_instance(id) {
                     let (class, n) = devices_of(ctx, &unit, &revision);
-                    *state.free.entry(class).or_insert(0) -= n;
+                    let held = state.held.entry(class.clone()).or_insert(0);
+                    let from_held = n.min((*held).max(0));
+                    *held -= from_held;
+                    *state.free.entry(class).or_insert(0) -= n - from_held;
                 }
             }
+            state.held.retain(|_, n| *n > 0);
             add(state, ctx, &op.units, generation);
             if ctx.is_target(&op.revision) {
                 relabel(state, ctx, generation);
@@ -608,7 +636,14 @@ pub fn apply(op: &PlanOp, state: &mut State, ctx: &Context, step: Option<usize>)
                 relabel(state, ctx, generation);
             }
         }
-        OpKind::Verify | OpKind::Gate | OpKind::Rotate | OpKind::Release => {}
+        OpKind::Release => {
+            // The reservation ends: what it still holds is free again.
+            for (class, n) in std::mem::take(&mut state.held) {
+                *state.free.entry(class).or_insert(0) += n;
+            }
+            state.holding.clear();
+        }
+        OpKind::Verify | OpKind::Gate | OpKind::Rotate => {}
     }
     state.shares.retain(|r, v| *v > 0.0 || state.instances.iter().any(|i| &i.revision == r));
 }
@@ -645,18 +680,23 @@ fn add(state: &mut State, ctx: &Context, ids: &[String], generation: Option<u64>
 
 fn remove(state: &mut State, ctx: &Context, ids: &[String]) {
     let ids: BTreeSet<&String> = ids.iter().collect();
-    let mut freed: Vec<(String, String)> = Vec::new();
+    let mut freed: Vec<(String, String, String)> = Vec::new();
     state.instances.retain(|i| {
         if ids.contains(&i.id()) {
-            freed.push((i.unit.clone(), i.revision.clone()));
+            freed.push((i.id(), i.unit.clone(), i.revision.clone()));
             false
         } else {
             true
         }
     });
-    for (unit, revision) in freed {
+    for (id, unit, revision) in freed {
         let (class, n) = devices_of(ctx, &unit, &revision);
-        *state.free.entry(class).or_insert(0) += n;
+        // An instance the reserve holds frees its devices to the plan.
+        if state.holding.remove(&id) {
+            *state.held.entry(class).or_insert(0) += n;
+        } else {
+            *state.free.entry(class).or_insert(0) += n;
+        }
     }
 }
 

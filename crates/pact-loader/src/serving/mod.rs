@@ -41,6 +41,10 @@
 //! | [`revision`] | a revision's plan, checked statically (S7) |
 //! | [`writers`], [`decisions`] | one writer per field; control laws and replica behaviour (S8) |
 //! | [`bindings`] | the eval gate's host records (S9) |
+//! | [`rewrites`] | rewrite records: a match, one-atom conditions, a patch (phases 5-6, S3) |
+//! | [`pushdown`] | `let`, `warmup`, `stops-when`; a served loop's binding (S6) |
+//! | [`research`] | research packages and engines: why one is research, when it may be bound (S7) |
+//! | [`callers`] | caller classes: `served-first` from a feel, `mirrors-to` (S9) |
 //!
 //! Three shared pieces sit beside them: [`resolve`] merges packages into the
 //! deployments that use them before the schema sees anything (as `based-on:`
@@ -54,6 +58,7 @@
 pub mod adapters;
 pub mod answers;
 pub mod bindings;
+pub mod callers;
 pub mod capability;
 pub mod decisions;
 pub mod demand;
@@ -67,10 +72,13 @@ pub mod lock;
 pub mod packages;
 pub mod profiles;
 pub mod protocols;
+pub mod pushdown;
 pub mod records;
+pub mod research;
 pub mod resolve;
 pub mod resolved;
 pub mod revision;
+pub mod rewrites;
 pub mod route;
 pub mod rows;
 pub mod time;
@@ -505,6 +513,11 @@ pub fn check(root: &Node, schema: &Schema, diags: &mut Diagnostics) {
     writers::check(&cat, &resolved, &mut said);
     decisions::check(&cat, &resolved, &mut said);
     bindings::check(&cat, &resolved, &mut said);
+    // Phases 5-6, one file per slice, in this order.
+    rewrites::check(&cat, &resolved, &mut said);
+    pushdown::check(&cat, &resolved, &mut said);
+    research::check(&cat, &resolved, &mut said);
+    callers::check(&cat, &resolved, &mut said);
     once(&said, diags);
     unresolved_uses_say_nothing_missing(&cat, diags);
 }

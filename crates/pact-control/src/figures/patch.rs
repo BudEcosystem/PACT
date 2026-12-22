@@ -23,7 +23,7 @@ pub fn row_patch_yaml(deployment: &str, rows: &[PublishedRow]) -> String {
         for (key, value) in [("capabilities", &row.capabilities), ("speed", &row.speed), ("cost", &row.cost)] {
             let empty = value.is_null() || value.as_object().is_some_and(serde_json::Map::is_empty);
             if !empty {
-                entry.insert(key.into(), value.clone());
+                entry.insert(key.into(), as_written(value));
             }
         }
         out.push_str(&format!("  {}:\n", key(&row.model)));
@@ -31,14 +31,52 @@ pub fn row_patch_yaml(deployment: &str, rows: &[PublishedRow]) -> String {
         if !row.unknown.is_empty() {
             out.push_str(&format!("    # unknown: {}\n", row.unknown.join(", ")));
         }
+        for (figure, why) in &row.unknown_because {
+            out.push_str(&format!("    # {figure} is unknown: {}\n", one_line(why)));
+        }
     }
     out
 }
 
-/// The cost to serve of the first row that has one, as lines of text.
+/// A figure as a catalogue row writes it: the statistic a measurement holds
+/// at is the row's `speed.statistic` (one fact, one place), never a key of
+/// a figure's `provenance:`, which the schema's `provenance` group does not
+/// have — so it is taken off every provenance here, and the patch reads as
+/// a row (phase 6, D12). `--json` keeps it on each figure.
+fn as_written(v: &Value) -> Value {
+    match v {
+        Value::Object(m) => Value::Object(
+            m.iter()
+                .map(|(k, x)| {
+                    let x = match (k.as_str(), x) {
+                        ("provenance", Value::Object(p)) => {
+                            Value::Object(p.iter().filter(|(pk, _)| pk.as_str() != "statistic").map(|(pk, pv)| (pk.clone(), pv.clone())).collect())
+                        }
+                        _ => as_written(x),
+                    };
+                    (k.clone(), x)
+                })
+                .collect(),
+        ),
+        Value::Array(a) => Value::Array(a.iter().map(as_written).collect()),
+        other => other.clone(),
+    }
+}
+
+/// Text on one line, for a comment.
+fn one_line(text: &str) -> String {
+    text.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+/// The cost to serve of the first row that has one, as lines of text; when
+/// none has one, why.
 pub fn cost_report_text(rows: &[PublishedRow]) -> String {
     let Some(report) = rows.iter().find_map(|r| r.cost_to_serve.as_ref()) else {
-        return "cost to serve: unknown (a device's price, or the measured throughput, is not known)\n".to_string();
+        let why = rows
+            .iter()
+            .find_map(|r| r.unknown_because.get("cost-to-serve"))
+            .map_or_else(|| "a device's price, or the measured throughput, is not known".to_string(), |w| one_line(w));
+        return format!("cost to serve: unknown ({why})\n");
     };
     let mut out = String::from("# cost to serve — a report, never the price callers are charged\ncost-to-serve:\n");
     out.push_str(&yaml(report, 2));

@@ -45,7 +45,7 @@ fn json_is_one_document() {
     assert_eq!(v["revision"].as_str().map(str::len), Some(12));
     assert_eq!(v["rows"].as_array().map(Vec::len), Some(1));
     let keys: Vec<&String> = v["rows"][0].as_object().unwrap().keys().collect();
-    assert_eq!(keys, ["model", "served-by", "capabilities", "speed", "cost", "cost-to-serve", "unknown", "refusals"]);
+    assert_eq!(keys, ["model", "served-by", "capabilities", "speed", "cost", "cost-to-serve", "unknown", "unknown-because", "refusals"]);
 }
 
 #[test]

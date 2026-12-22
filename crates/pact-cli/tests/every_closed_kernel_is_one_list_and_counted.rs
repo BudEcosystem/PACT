@@ -114,6 +114,12 @@ fn one_list(source: &str, schema: &Schema) -> Result<BTreeSet<String>, String> {
             "pact_control::change::OpKind::WORDS" => Ok(to_set(pact_control::change::OpKind::WORDS)),
             "pact_control::walker::Member::WORDS" => Ok(to_set(pact_control::walker::Member::WORDS)),
             "pact_render::Piece::ALL" => Ok(to_set(&pieces)),
+            // Phase 5: the optimiser IR's closed words (`pact_ir::ir`).
+            "pact_ir::ir::Level::WORDS" => Ok(to_set(pact_ir::ir::Level::WORDS)),
+            "pact_ir::ir::Interface::WORDS" => Ok(to_set(pact_ir::ir::Interface::WORDS)),
+            "pact_ir::ir::EdgeKind::WORDS" => Ok(to_set(pact_ir::ir::EdgeKind::WORDS)),
+            "pact_ir::ir::Control::WORDS" => Ok(to_set(pact_ir::ir::Control::WORDS)),
+            "pact_ir::ir::ProvenanceKind::WORDS" => Ok(to_set(pact_ir::ir::ProvenanceKind::WORDS)),
             other => Err(format!("no Rust constant this test knows is named `{other}`")),
         };
     }
@@ -152,7 +158,7 @@ fn table_words(k: &Kernel) -> BTreeSet<String> {
 fn each_kernel_is_its_one_list() {
     let schema = schema();
     let all = kernels();
-    assert!(all.len() >= 16, "spec/kernel.yaml lists the closed kernels; it lists {}", all.len());
+    assert!(all.len() >= 23, "spec/kernel.yaml lists the closed kernels; it lists {}", all.len());
     let mut wrong = Vec::new();
     for k in &all {
         let overlap: Vec<&String> = k.proposed.iter().filter(|p| k.members.contains_key(*p)).collect();
@@ -229,4 +235,21 @@ fn the_walkers_constants_are_the_schemas_lists() {
     assert_eq!(set(pact_control::walker::VALUE_SOURCES), one_list("schema value-source (field names)", &schema).unwrap());
     assert_eq!(set(pact_control::walker::MINTED), one_list("schema value-source.minted", &schema).unwrap());
     assert_eq!(set(pact_control::walker::PRODUCER_FAILURE), one_list("schema failure-call.then", &schema).unwrap());
+}
+
+/// The optimiser IR's own words are the schema's where the schema lists them
+/// too (phase 5): the rewrite's obligations and the patch targets, and the
+/// levels a rewrite may match (the IR's levels but `R` and `O`).
+///
+/// Mutation, measured: adding `R` to the schema's `rewrite-match.level`
+/// alone fails this test.
+#[test]
+fn the_irs_constants_are_the_schemas_lists() {
+    let schema = schema();
+    let set = |v: &[&str]| v.iter().map(|s| (*s).to_string()).collect::<BTreeSet<_>>();
+    assert_eq!(set(pact_ir::ir::Obligation::WORDS), one_list("schema rewrite.obligation", &schema).unwrap());
+    assert_eq!(set(pact_ir::rewrite::Into::WORDS), one_list("schema rewrite-produces.into", &schema).unwrap());
+    assert_eq!(set(pact_ir::plan::Prefer::WORDS), one_list("schema serving-promise.prefer", &schema).unwrap());
+    let ranked: Vec<&str> = pact_ir::ir::Level::ALL.iter().filter(|l| l.rank().is_some()).map(|l| l.word()).collect();
+    assert_eq!(set(&ranked), one_list("schema rewrite-match.level", &schema).unwrap());
 }

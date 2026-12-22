@@ -1,0 +1,13 @@
+# A tuned-only patch beside `raise-the-ceiling`: the pool's replica floor,
+# inside its tuned range [1, 3]. The two write different paths, so when both
+# are proposed on one base and one lands first, the other merges onto it.
+description: Keep a second replica warm when cold starts are slow.
+status: released
+matches: {node: flow.ask, level: L3, kind: decode}
+applies-when:
+  - {metric: cold-start, statistic: percentile, at: p95, over: 1d, more-than: "30"}
+produces:
+  into: deployment
+  patch:
+    replicas: {pools: {together: {at-least: 2}}}
+obligation: exact

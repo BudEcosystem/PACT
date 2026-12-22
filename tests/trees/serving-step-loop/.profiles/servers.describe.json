@@ -1,0 +1,11 @@
+{
+  "describe-version": 1,
+  "engine": "step-engine",
+  "build": "2.1",
+  "tokens": {
+    "work-kinds": ["decode", "prefill"],
+    "parallel-axes": ["dp", "ep", "tp"]
+  },
+  "verbs": ["drain", "replace", "scale"],
+  "ports": {"api": 8000}
+}

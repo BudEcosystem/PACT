@@ -112,6 +112,7 @@ boot-failure.pattern	text | S-CAP | expert | required
 boot-failure.source	text | S-CAP | expert | required
 bound-agent.agent	text | S-GOV | expert | required
 bound-agent.model	text | S-GOV | expert | required
+bound-agent.served-as	group:served-as | S-GOV | expert | optional
 build.digest	text | S-CAP | expert | optional
 build.version	text | S-CAP | expert | required
 bundle.brings	list of one-of | S-EXEC | core | required
@@ -135,6 +136,7 @@ call-shape.until-value	text | S-CAP | expert | optional
 caller-class.breaks-after	integer | S-ROUTE | expert | optional
 caller-class.falls-back-to	list of text | S-ROUTE | expert | optional
 caller-class.falls-back-when	group:hold-condition | S-ROUTE | expert | optional
+caller-class.mirrors-to	group:mirror | S-ROUTE | expert | optional
 caller-class.rate	group:caller-rate | S-ROUTE | expert | optional
 caller-class.retries	group:caller-retries | S-ROUTE | expert | optional
 caller-class.screened-by	text | S-ROUTE | expert | optional
@@ -365,7 +367,9 @@ fill-in.path	text | S-TOPO | expert | required
 fill-in.type	one-of | S-TOPO | expert | required
 forgetting.after	duration | S-TOPO | expert | optional
 forgetting.by	one-of | S-TOPO | expert | optional
+fork.let	map of text | S-ROUTE | expert | optional
 fork.shares	one-of | S-ROUTE | expert | optional
+fork.warmup	text | S-ROUTE | expert | optional
 fork.width	text | S-ROUTE | expert | optional
 hand-off.carries	text | S-TOPO | expert | optional
 hand-off.every	one-of | S-TOPO | expert | optional
@@ -516,6 +520,8 @@ metric.name	text | S-GOV | expert | optional
 metric.threshold	percent | S-GOV | expert | optional
 metric.uri	text | S-GOV | expert | required
 metric.with	map of anything | S-GOV | expert | optional
+mirror.deployment	text | S-ROUTE | expert | required
+mirror.share	number | S-ROUTE | expert | required
 model-can.computer-use	yes-no | S-CAP | expert | optional
 model-can.context-window	group:figure | S-CAP | expert | optional
 model-can.dimensions	integer | S-CAP | expert | optional
@@ -546,6 +552,7 @@ model-part.size	group:figure | S-CAP | expert | optional
 model-requires.accelerator	one-of | S-CAP | expert | optional
 model-requires.memory	group:figure | S-CAP | expert | optional
 model-speed.first-words-within	group:figure | S-CAP | expert | optional
+model-speed.statistic	one-of | S-CAP | expert | optional
 model.adapter-of	text | S-CAP | expert | optional
 model.also-known-as	list of text | S-CAP | expert | optional
 model.benchmarks	map of group:figure | S-CAP | expert | optional
@@ -975,8 +982,38 @@ revision.sessions	group:session-policy | S-CTRL | expert | optional
 revision.splits-traffic	group:traffic-split | S-CTRL | expert | optional
 revision.when-superseded	one-of | S-CTRL | expert | optional
 revision.when-unknown	one-of | S-CTRL | expert | optional
+revision.worth-it-over	number | S-CTRL | expert | optional
+rewrite-condition.at	one-of | S-CAP | expert | optional
+rewrite-condition.fact	text | S-CAP | expert | optional
+rewrite-condition.is	text | S-CAP | expert | optional
+rewrite-condition.less-than	text | S-CAP | expert | optional
+rewrite-condition.metric	text | S-CAP | expert | optional
+rewrite-condition.more-than	text | S-CAP | expert | optional
+rewrite-condition.over	duration | S-CAP | expert | optional
+rewrite-condition.present	yes-no | S-CAP | expert | optional
+rewrite-condition.statistic	one-of | S-CAP | expert | optional
+rewrite-fixture.after	text | S-CAP | expert | required
+rewrite-fixture.before	text | S-CAP | expert | required
+rewrite-match.attrs	map of text | S-CAP | expert | optional
+rewrite-match.kind	text | S-CAP | expert | optional
+rewrite-match.level	one-of | S-CAP | expert | optional
+rewrite-match.node	text | S-CAP | expert | required
+rewrite-match.pool-has	map of text | S-CAP | expert | optional
+rewrite-produces.into	one-of | S-CAP | expert | required
+rewrite-produces.patch	map of anything | S-CAP | expert | required
+rewrite-produces.record	text | S-CAP | expert | optional
+rewrite.applies-when	list of group:rewrite-condition | S-CAP | expert | required
+rewrite.binds	map of text | S-CAP | expert | optional
+rewrite.decomposes	text | S-CAP | expert | optional
 rewrite.description	text | S-GEN | expert | required
+rewrite.fixtures	list of group:rewrite-fixture | S-CAP | expert | optional
+rewrite.matches	group:rewrite-match | S-CAP | expert | required
+rewrite.meters	map of text | S-GOV | expert | optional
+rewrite.obligation	one-of | S-GOV | expert | optional
+rewrite.origin	map of text | S-GOV | expert | optional
+rewrite.produces	group:rewrite-produces | S-CAP | expert | required
 rewrite.status	one-of | S-GOV | expert | optional
+rewrite.within	number | S-GOV | expert | optional
 round.at-most	text | S-ROUTE | expert | required
 round.counted-in	text | S-ROUTE | expert | optional
 round.work	text | S-ROUTE | expert | required
@@ -1001,6 +1038,7 @@ route.rounds	list of group:round | S-ROUTE | expert | optional
 route.splits	group:quantity-counts | S-ROUTE | expert | optional
 route.starts-at	text | S-ROUTE | expert | required
 route.sticks-by	one-of | S-ROUTE | expert | optional
+route.stops-when	group:stop-rule | S-ROUTE | expert | optional
 route.then	list of group:route-edge | S-ROUTE | expert | optional
 route.turns-at-most	integer | S-ROUTE | expert | optional
 route.when-the-picker-is-down	one-of | S-ROUTE | expert | optional
@@ -1009,6 +1047,10 @@ rung.asks	text | S-EXEC | core | optional
 rung.if-it-disagrees	one-of | S-GOV | core | optional
 rung.if-unsure-below	percent | S-GOV | core | optional
 rung.rules	list of group:route-rule | S-EXEC | core | optional
+served-as.deployment	text | S-GOV | expert | required
+served-as.loop	text | S-GOV | expert | required
+served-as.rewrite	text | S-GOV | expert | optional
+served-as.workspace-digest	text | S-GOV | expert | required
 served-by.called-as	text | S-CAP | expert | optional
 served-by.deployment	text | S-CAP | expert | optional
 served-by.endpoint	text | S-CAP | expert | optional
@@ -1133,6 +1175,8 @@ state.survives-shortening	yes-no | S-EXEC | core | optional
 step-limit.count	integer | S-CTRL | expert | optional
 step-limit.every	duration | S-CTRL | expert | required
 step-limit.share	number | S-CTRL | expert | optional
+stop-rule.setting	text | S-ROUTE | expert | required
+stop-rule.value	text | S-ROUTE | expert | required
 storage.at	text | S-CAP | expert | required
 storage.holds	list of one-of | S-CAP | expert | optional
 storage.kind	one-of | S-CAP | expert | required

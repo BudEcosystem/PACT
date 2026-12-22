@@ -1,0 +1,3 @@
+when: What is 17 times 23?
+expect: "391"
+because: Three independent attempts agree on 391.

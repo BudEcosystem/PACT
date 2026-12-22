@@ -1,6 +1,10 @@
 # What chat-a was measured to do, published back by the host (docs/101 §5.2).
 # One figure set, with the harness and the sample it came from. Every figure is
 # illustrative: no run produced these numbers.
+# The revision it was measured at (`pact compile`'s `digest`): the optimiser
+# IR attaches these figures to that revision only, never to the deployment by
+# its name (docs/102 §7.2). Changing the deployment leaves it unmeasured.
+revision: "sha256:cf96dbe7de171b1dcab167a0adfbcdf73a4c9e177eab444642968cac4b8a7d13"
 provenance:
   source: a load run against chat-a on site A (illustrative)
   harness: a replay of recorded prompts at a fixed concurrency (illustrative)

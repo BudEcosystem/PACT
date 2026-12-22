@@ -164,10 +164,19 @@ fn differing(ours: &Value, theirs: &Value) -> Vec<String> {
 
 /// The plan of a rollback.
 pub fn plan(input: &RestoreInput) -> Plan {
+    plan_with_site(input, None, None)
+}
+
+/// The plan of a rollback on a site that holds what `site` says (an
+/// air-gapped one), its capacity sized by `per_class` (see
+/// [`Options::site`], [`Options::per_class`]).
+pub fn plan_with_site(input: &RestoreInput, site: Option<&super::airgap::Site>, per_class: Option<&std::collections::BTreeMap<String, f64>>) -> Plan {
     let rd = input.plan.target;
     let s = settings(rd);
     let base = Options {
         realise: input.realise,
+        site: site.cloned(),
+        per_class: per_class.cloned(),
         ..Options::default()
     };
     let Some(written) = s.restores.clone() else {
@@ -243,6 +252,8 @@ pub fn plan(input: &RestoreInput) -> Plan {
             realise: input.realise,
             restored: Some(stored.short.clone()),
             gate_exempt: Some(exempt(input.key_now, input.stored_key)),
+            site: site.cloned(),
+            per_class: per_class.cloned(),
         },
     )
 }

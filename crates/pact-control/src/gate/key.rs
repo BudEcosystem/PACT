@@ -6,7 +6,8 @@
 //! - `revision` — `<deployment digest>@<lock digest>` of the target (for a
 //!   rollback, of the revision it restores, from its stored compile output);
 //! - `bound-set` — the digest of the bound workspaces as `(workspace,
-//!   digest)` pairs, sorted;
+//!   digest)` pairs, sorted, each with the `served-as` forms its agents are
+//!   bound with when it has any (`bindings::bound_set_digest_of`);
 //! - `suites` — each bound workspace's suite digest (`none` for one with no
 //!   suite);
 //! - `judges` — each judge model's digest: its catalogue row and the
@@ -68,11 +69,11 @@ pub fn judge(cat: &Catalogue, model: &str) -> String {
 
 /// The key of `revision` with `bound` the workspaces in play.
 pub fn compute(cat: &Catalogue, revision: &str, bound: &[&BindingRecord]) -> VerdictKey {
-    let pairs: Vec<(String, Option<String>)> = bound
-        .iter()
-        .map(|b| (b.workspace.clone(), b.digest.clone()))
-        .collect();
-    let bound_set = bindings::bound_set_digest(&pairs);
+    // A binding's `served-as` is part of its entry: the served form answers
+    // otherwise than the agent's own loop, so a verdict of one never vouches
+    // for the other (doc 101 §7.4).
+    let entries: Vec<bindings::BoundSetEntry> = bound.iter().map(|b| bindings::bound_set_entry(b)).collect();
+    let bound_set = bindings::bound_set_digest_of(&entries);
     let suites: BTreeMap<String, String> = bound
         .iter()
         .map(|b| {

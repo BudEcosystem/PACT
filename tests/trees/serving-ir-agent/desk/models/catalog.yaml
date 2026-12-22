@@ -1,0 +1,8 @@
+# The models the desk's agents name. Where each is served is the host's to
+# say (the catalogue around this folder), so neither row says it here.
+version: 1
+models:
+  text-model-a:
+    description: The text model the solver answers with.
+  text-model-b:
+    description: The text model the helper looks things up with.

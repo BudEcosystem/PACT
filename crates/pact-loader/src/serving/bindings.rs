@@ -59,6 +59,40 @@ pub struct SuiteFact {
 pub struct BoundAgent {
     pub agent: String,
     pub model: String,
+    /// Its `served-as:`, when one of its loop's stages is served by a
+    /// deployment: `<loop path>@<deployment>#<rewrite>` (`-` for none). A
+    /// served form answers otherwise than the agent's own loop, so it is part
+    /// of what a verdict vouched for ([`bound_set_entry`]).
+    pub served_as: Option<String>,
+}
+
+/// One workspace's entry of a bound set: the workspace, its digest, and the
+/// `served-as` forms its agents are bound with (sorted). With none, the
+/// entry is `(workspace, digest)` as [`bound_set_digest`] always took it.
+pub type BoundSetEntry = (String, Option<String>, Vec<String>);
+
+/// The entry of a binding in a bound set ([`BoundSetEntry`]).
+pub fn bound_set_entry(b: &BindingRecord) -> BoundSetEntry {
+    let mut served: Vec<String> = b.binds.iter().filter_map(|a| a.served_as.as_ref().map(|s| format!("{}={s}", a.agent))).collect();
+    served.sort();
+    served.dedup();
+    (b.workspace.clone(), b.digest.clone(), served)
+}
+
+/// [`bound_set_digest`] of entries that may carry served forms: an entry
+/// with none is written as `bound_set_digest` writes it, so a bound set
+/// with no served loop keeps its digest; one with any adds them, so a
+/// verdict taken while every agent ran its own loop never vouches for a
+/// served one.
+pub fn bound_set_digest_of(entries: &[BoundSetEntry]) -> String {
+    let mut entries = entries.to_vec();
+    entries.sort();
+    entries.dedup();
+    let list: Vec<serde_json::Value> = entries
+        .iter()
+        .map(|(w, d, s)| if s.is_empty() { json!({"workspace": w, "digest": d}) } else { json!({"workspace": w, "digest": d, "served-as": s}) })
+        .collect();
+    digest_of(&serde_json::Value::Array(list))
 }
 
 /// One `bindings/<name>.yaml`, read.
@@ -221,9 +255,18 @@ fn binding_of(name: &str, n: &Node) -> BindingRecord {
         .unwrap_or_default()
         .iter()
         .filter_map(|b| {
+            let served_as = b.get("served-as").map(|s| {
+                format!(
+                    "{}@{}#{}",
+                    text(s, "loop").unwrap_or_default(),
+                    text(s, "deployment").unwrap_or_default(),
+                    text(s, "rewrite").unwrap_or_else(|| "-".to_string())
+                )
+            });
             Some(BoundAgent {
                 agent: text(b, "agent")?,
                 model: text(b, "model")?,
+                served_as,
             })
         })
         .collect();

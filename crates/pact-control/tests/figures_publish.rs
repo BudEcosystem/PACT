@@ -52,10 +52,12 @@ fn row_of(c: &Checked, deployment: &str) -> PublishedRow {
 }
 
 /// The fixture checks clean, and every figure it publishes names the
-/// measurement, its harness and its sample size.
+/// measurement, its harness, its sample size and (phase 6, D12) the share
+/// of requests it holds for.
 ///
 /// Mutation, measured: publishing the measurement's own `provenance.source`
-/// in place of its file fails the `source` assertion.
+/// in place of its file fails the `source` assertion; leaving `statistic`
+/// off the provenance fails it too.
 #[test]
 fn every_figure_names_its_measurement() {
     let c = figures(&[]);
@@ -66,6 +68,7 @@ fn every_figure_names_its_measurement() {
         "harness": "a closed-loop replay of recorded prompts, sixteen in flight (illustrative)",
         "sample-size": 800,
         "date": "2026-12-10",
+        "statistic": "p95",
     });
     assert_eq!(row.speed["first-words-within"], json!({"value": "440ms", "provenance": provenance}));
     assert_eq!(row.capabilities["context-window"], json!({"value": "32768", "provenance": provenance}));

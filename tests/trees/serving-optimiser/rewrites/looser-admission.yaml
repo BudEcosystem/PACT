@@ -1,0 +1,13 @@
+# A patch to a free value: admission's memory line, free within 5% of the
+# best plan for `first-reply-within`. It lands on its own only when that
+# promise is predicted to stay within the margin.
+description: Admit up to more of the memory when the first reply is quick.
+status: released
+matches: {node: flow.ask, level: L3, kind: prefill}
+applies-when:
+  - {metric: first-reply, statistic: percentile, at: p95, over: 1h, less-than: "0.5"}
+produces:
+  into: deployment
+  patch:
+    route: {admits: {memory-under: 0.95}}
+obligation: exact

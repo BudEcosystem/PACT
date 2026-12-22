@@ -1,0 +1,6 @@
+description: Checks the solver gives one final answer and settles disagreement plainly.
+population: authored-enumeration
+must-pass: 100%
+rules:
+  - must-not-contain: ["I am not sure"]
+    because: the settled answer is given, not hedged

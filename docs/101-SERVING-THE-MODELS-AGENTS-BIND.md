@@ -10,10 +10,10 @@ without an agent's tree ever naming a machine.*
 **Date:** 2026-12-15. **Status: design, third draft.** The first draft was
 revised against what a simulator and a serving runtime use (§4.11), then made
 engine-family neutral (§4.12). Phases 0 and 1 are built (2026-12-21; doc 102
-§17 records what building them changed); nothing from phase 2 on is. Doc
-102's own phase 2 — the resolved deployment, the revision lock and the
-renderers — is built (doc 102 §17.11); `pact demand`, this document's phase
-2, is not.
+§17 records what building them changed), and so are phases 2 to 4
+(2026-12-21; doc 102 §17.12) and phase 5 (2026-12-22; doc 102 §17.13), as
+pure functions and data: each command prints a plan, a report, a patch or a
+recommendation, and nothing applies anything (§11's statuses).
 Where this document and `spec/schema.yaml` disagree, the schema is what PACT
 is. §13 separates what ships, what was designed elsewhere and never built, and
 what is new.
@@ -1078,6 +1078,20 @@ checking:` is a cascade. Both stay **agent-level semantics**, lowered only when
 the engine record supports it and only when the evals pass on the lowered
 form. This is phase 5 (§11) and needs §10's price 4 paid first.
 
+> **Status, 2026-12-22: built as a plan.** The fork and the vote are built
+> (`served-vote@1`, and `confidence-vote@1` for early cancellation from a
+> threshold), and an agent opts in through its binding's `served-as:`,
+> which the agent's owner merges; the loop's text stays the source of
+> meaning. The lowering keeps the agent's ceilings and the model's origin
+> label (doc 102 §7.4's V14 and V15); only a stage that forks and calls no
+> tool is served; the gate keys the same suite on both forms and a bound set
+> that holds the served form, so the served form is chosen only once a
+> passing verdict of it is filed (lowered only when the evals pass on the
+> lowered form, as above); the rewrite `served-vote` proposes the binding
+> patch, which checks once its owner merges it. Price 4 is not yet paid:
+> step speculation's fixture does not check and serve (§10's status, doc
+> 102 §17.14). `model-for-checking:` as a served cascade is not built.
+
 ---
 
 ## 8. The checks
@@ -1378,6 +1392,16 @@ checkpoint is not (rule 15). `per-word-under` here would be refused:
    accept rules cannot be written, so §7.4's pushdown waits. The readmission
    trigger is H6's: a fixture no typed atom covers, answered with one typed
    atom (`stop-when-confidence-below:`), not a grammar.
+   *Status, 2026-12-22:* not yet paid. Adaptive width and confidence-vote
+   cancellation are written as names in closed route slots (`width:
+   let:<name>`, `warmup`, `stops-when` set from a `let`), each name an
+   operator pool's or an engine plugin's answer, and four run-time-rule
+   fixtures check and serve (votes, answer extraction, a confidence
+   threshold, a width allocator). A step-speculation accept rule is not
+   built — no record read lists the engine-plugin token it needs — so the
+   fixture doc 102 §12 price 4 names for it does not check and serve, and
+   by that price's own rule the scoped exception is reopened as
+   `25-ARCHITECTURE-DECISIONS.md` AD-R15 (doc 102 §17.14).
 5. **Twenty-seven research rules deferred** (§8.2; rule 27 came forward with §4.11n). *Price:* the research's
    specs that need them do not load as PACT deployments yet; the list is
    recorded so nobody believes they do.
@@ -1560,6 +1584,65 @@ Each phase lands only when its tests exist and fail first.
 > non-checkpoint number format on any target, so that revision is planned
 > with no render target (doc 102 §17.12, an owner's question).
 
+> **Status, 2026-12-22: phase 5 (planning and pushdown) is built as pure
+> functions and data**, with doc 102's phases 5 and 6, in the crate
+> `pact-ir`; doc 102 §17.13 records where the build departed, and §17.14
+> what the review of these phases changed. As before, nothing runs and
+> nothing is applied.
+>
+> *`pact plan`.* Recommends a deployment for a demand and never binds
+> (§10 price 2): every package × engine × cluster × device class at the
+> smallest layout that fits is composed from the catalogue's packages and
+> records, checked in memory as `pact check` checks it, predicted by two
+> named predictors (`measured-elsewhere@1`, `memory-bandwidth-bound@1`,
+> listed as data in `spec/serving-ir.yaml`), and ranked by `--prefer`
+> (`cheapest`, `fastest`, `balanced`). Every candidate that lost says why
+> (§4.10 `instead-of`), and every figure shown is a prediction naming its
+> model and fidelity, or a recorded price naming its record. The draft
+> holds the demand's promises at the statistic the agent's
+> `limits.measured-at` names (a p90 at the p95, the next one up; `max` at
+> the p99, said to be less than asked), else at the p95. The arrival volume
+> is the host's and never read or written; `--to` writes only the draft's
+> `deployment.yaml`. Fixture: `tests/trees/serving-plan`. Not built:
+> composing add-on packages into one candidate, layouts beyond
+> tensor-parallel on one machine, and predictions beyond the first reply and
+> the time per word.
+>
+> *Proposals.* `pact propose` builds a deployment's optimiser IR, matches the
+> catalogue's rewrite records (`rewrites/`, checked by `pact check`: a match
+> narrower than its operation, one-atom conditions, a patch of literals and
+> bound names onto a field its target has) against it, ranks the proposals
+> by a typed objective, evaluates each in memory, and lands one only by
+> compare-and-swap on its base; auto-accept touches only `tuned` and `free`
+> fields (doc 102 §15 tests 37 and 38). The worked catalogue holds two
+> rewrites (`decode-to-wide-ep`, `capture-graphs`).
+>
+> *Pushdown (§7.4).* An agent's `answer-more-than-once` loop with `forks:
+> yes` is served as one forked request when its binding says so
+> (`served-as:`, host data the agent's owner merges; no workspace field is
+> added) and the deployment serves the agent's model and forks where its
+> route starts; the loop's text stays the agent's. The run-time rules are
+> names in closed route slots (`warmup`, `let`, `cancel`, admitted as
+> route-kernel words), answered by operator pools and engine plugins, and
+> four run-time-rule fixtures check and serve; §10 price 4 is still not
+> paid, because step speculation's fixture does not (§10's status). This
+> phase's fixture is built as far as PACT owns it:
+> `tests/trees/serving-pushdown-desk` bound to `tests/trees/serving-pushdown`'s
+> `votes` keys the same suite on both forms and a bound set that holds the
+> served form, the served form is chosen only once a passing verdict of it
+> is filed, and each of the agent's ceilings trips at the same attempt on
+> both (`answer_more_than_once_serves_as_a_fork_with_the_same_suite_and_ceilings`);
+> nothing runs the suite.
+>
+> *Phase 3's last deferrals.* A measurement's statistic is published and
+> bound: a p50 figure never keeps a p95 promise, the binding is provisional
+> and `pact demand` says why, word by word; an agent's `limits.measured-at`
+> reaches the binding as the promises' statistic. A deployment that scales
+> to zero is priced while it serves. Caller classes derive `served-first`
+> from an agent's feel and mirror calls only to a deployment that keeps
+> tenants apart as finely and in the same region. `blocks` and `meters`
+> wait for a definition (doc 102 §17.13, owner questions).
+
 | Phase | What lands | Fixture |
 |---|---|---|
 | **0 — the seam on what exists** | `served-by.deployment`; `host-only:`; `schema/a-machine-in-the-tree`; doc 26's `measurements/` host records and the per-step token trace (its prerequisites, and nothing here works without them) | a workspace catalogue with `deployment:` is refused; the shipped catalogue still loads |
@@ -1639,6 +1722,25 @@ Each phase lands only when its tests exist and fail first.
 | 39 | `one_quantity_one_price` | accept `per: {text-tokens: …}` beside `input-per-mtok` |
 | 40 | `a_voice_cascade_is_three_deployments_and_one_agent` | add a cascade group to the deployment |
 
+> **Amended, 2026-12-22: which of these are built.** Every test above is
+> built, under the name in the table, except five. Four are built under
+> other names (doc 102 §17.8): test 17 is
+> `a_research_deployment_is_checked_and_never_bound`, test 18
+> `a_catalogue_row_names_one_deployment_and_one_region`, test 32
+> `every_family_loads_and_checks`, and test 36 is two files,
+> `an_engine_with_a_growing_cache_draws_a_memory_line` (admission) and
+> `an_image_part_is_checked_against_device_and_host_memory::an_engine_with_no_growing_cache_lists_no_kv_term`
+> (the budget). Test 38, `a_price_per_image_meters_an_agents_spend_cap`, is
+> **not built**: the meter an agent's `cost-per-request-under` reads is the
+> agent runtime's, in the language ports, which phases 0–6 do not touch;
+> `one_quantity_one_price` (test 39) holds the one price per quantity it
+> would read. Phase 5's fixture (§11) is
+> `answer_more_than_once_serves_as_a_fork_with_the_same_suite_and_ceilings`,
+> and `pact plan` is held by `pact_plan_recommends_and_never_binds`,
+> `pact_plan_names_what_lost_and_why`,
+> `every_figure_pact_plan_shows_is_a_prediction_naming_its_model` and
+> `a_prediction_never_reaches_a_published_row`.
+
 ---
 
 ## 13. What was built here, and what was not
@@ -1647,7 +1749,10 @@ Each phase lands only when its tests exist and fail first.
 build departed from this draft. **Phases 2, 3 and 4** followed the same day,
 as pure functions and data (§11's status; doc 102 §17.12): `pact demand`,
 `pact publish` and the eval gate, with live change planned and never
-applied. The rest of this section describes the draft.
+applied. **Phase 5** followed (2026-12-22; §11's status; doc 102 §17.13):
+`pact plan`, which recommends and never binds, the optimiser's proposals
+landed only by compare-and-swap, and §7.4's pushdown planned as a served
+fork. The rest of this section describes the draft.
 
 **Ships today, and is used here unchanged:** the `catalog`, `model`,
 `served-by`, `provenance`, `figure` and `benchmark` groups; `requires.memory`
@@ -1686,7 +1791,10 @@ against turn-gap comparison; the eval gate on approximate revisions; one
 release story across serving and workflows; `spec/serving-fit.yaml`.
 
 **A reader must not believe** that PACT can serve a deployment today (since
-phases 0 and 1 it can describe and check one, and since phases 2–4 derive its
-demand, publish its row and plan its changes, none of which applies anything); that the research's figures quoted here were re-measured in
+phases 0 and 1 it can describe and check one, since phases 2–4 derive its
+demand, publish its row and plan its changes, and since phase 5 recommend one
+and propose changes to it, none of which applies anything); that a figure
+`pact plan` shows was measured for the deployment it recommends (each is a
+prediction naming its model, or a recorded price); that the research's figures quoted here were re-measured in
 this repository; that any figure in §9 was measured at all; or that the
 research's third-party material has any place in this tree.

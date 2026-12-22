@@ -29,11 +29,29 @@ pub enum RouteKind {
     Loop,
     Width,
     Until,
+    /// A name bound to an operator pool's answer (`together.let`; phase 5).
+    Let,
+    /// How many started requests finish before a `let` is asked
+    /// (`together.warmup`; phase 5).
+    Warmup,
+    /// A request setting set from a `let` name on the requests that follow
+    /// (`route.stops-when`; phase 5).
+    Cancel,
 }
 
 impl RouteKind {
-    pub const ALL: [RouteKind; 6] = [RouteKind::Sequence, RouteKind::Fork, RouteKind::Join, RouteKind::Loop, RouteKind::Width, RouteKind::Until];
-    pub const WORDS: &'static [&'static str] = &["sequence", "fork", "join", "loop", "width", "until"];
+    pub const ALL: [RouteKind; 9] = [
+        RouteKind::Sequence,
+        RouteKind::Fork,
+        RouteKind::Join,
+        RouteKind::Loop,
+        RouteKind::Width,
+        RouteKind::Until,
+        RouteKind::Let,
+        RouteKind::Warmup,
+        RouteKind::Cancel,
+    ];
+    pub const WORDS: &'static [&'static str] = &["sequence", "fork", "join", "loop", "width", "until", "let", "warmup", "cancel"];
 
     pub fn word(self) -> &'static str {
         match self {
@@ -43,6 +61,9 @@ impl RouteKind {
             RouteKind::Loop => "loop",
             RouteKind::Width => "width",
             RouteKind::Until => "until",
+            RouteKind::Let => "let",
+            RouteKind::Warmup => "warmup",
+            RouteKind::Cancel => "cancel",
         }
     }
 }
@@ -208,6 +229,12 @@ pub struct Hop {
     pub dispatch: DispatchPlan,
     pub returns: Option<String>,
     pub bills: Option<String>,
+    /// The step starts several requests at once (`together:`; phase 5):
+    /// its width, warm-up, `let`s and stop rule. `None` on any other step.
+    pub fork: Option<ForkPlan>,
+    /// The step waits for requests started together (`waits-for:`; phase
+    /// 5). `None` on any other step.
+    pub join: Option<JoinPlan>,
 }
 
 /// How a member is chosen for one scorer.
@@ -238,6 +265,9 @@ pub struct WalkPlan {
     /// once per request).
     pub billing: BTreeMap<String, u32>,
     pub refusals: Vec<Refusal>,
+    /// The copies of a caller class's calls sent to another deployment
+    /// (`callers.<class>.mirrors-to`, [`mirror::mirrors`]); sorted by class.
+    pub mirrors: Vec<mirror::MirrorHop>,
 }
 
 impl WalkPlan {
@@ -247,12 +277,11 @@ impl WalkPlan {
         hops.sort_by(|a, b| a.id.cmp(&b.id));
         let mut choosers: Vec<&ChooserPlan> = self.choosers.iter().collect();
         choosers.sort_by(|a, b| a.scorer.cmp(&b.scorer));
-        json!({
-            "deployment": self.deployment,
-            "revision": self.revision,
-            "api": self.api,
-            "starts-at": self.starts_at,
-            "hops": hops.iter().map(|h| json!({
+        // A hop's `fork` and `join`, and the plan's `mirrors`, are printed
+        // only when there is one, so a plan of a route that writes none
+        // prints as it did before phase 5.
+        let hop_json = |h: &Hop| {
+            let mut o = json!({
                 "id": h.id,
                 "from-work": h.from_work,
                 "to-work": h.to_work,
@@ -264,7 +293,23 @@ impl WalkPlan {
                 "dispatch": h.dispatch.to_json(),
                 "returns": h.returns,
                 "bills": h.bills,
-            })).collect::<Vec<_>>(),
+            });
+            if let Some(m) = o.as_object_mut() {
+                if let Some(f) = &h.fork {
+                    m.insert("fork".into(), f.to_json());
+                }
+                if let Some(j) = &h.join {
+                    m.insert("join".into(), j.to_json());
+                }
+            }
+            o
+        };
+        let mut out = json!({
+            "deployment": self.deployment,
+            "revision": self.revision,
+            "api": self.api,
+            "starts-at": self.starts_at,
+            "hops": hops.iter().map(|h| hop_json(h)).collect::<Vec<_>>(),
             "choosers": choosers.iter().map(|c| json!({
                 "scorer": c.scorer,
                 "at": c.at,
@@ -275,7 +320,18 @@ impl WalkPlan {
             "when-the-picker-is-down": self.picker_fallback,
             "billing": self.billing,
             "refusals": crate::change::refusals_json(&self.refusals),
-        })
+        });
+        if !self.mirrors.is_empty()
+            && let Some(m) = out.as_object_mut()
+        {
+            let mut mirrors: Vec<&mirror::MirrorHop> = self.mirrors.iter().collect();
+            mirrors.sort_by(|a, b| a.class.cmp(&b.class).then_with(|| a.to.cmp(&b.to)));
+            m.insert(
+                "mirrors".into(),
+                Value::Array(mirrors.iter().map(|h| json!({"class": h.class, "to": h.to, "share": h.share})).collect()),
+            );
+        }
+        out
     }
 }
 
@@ -313,3 +369,207 @@ mod tests {
 pub mod carry;
 pub mod dispatch;
 pub mod plan;
+
+// ---- Phase 6 (S9): the mirror hops of `callers.<class>.mirrors-to` ----
+
+pub mod mirror;
+
+// ---- Phases 5-6 (S6): forks, joins and the run-time rule slots ----
+//
+// docs/102 §5.4 (9), (10), §6.8: a fork's `width` and `warmup`, its `let`s
+// (each the answer of an operator pool, asked through the stage contract),
+// the route's stop rule (`cancel`: a request setting set from a `let` on the
+// requests that follow), and a join's `until`. Every slot holds a number, a
+// setting's name or a `let:` name: the walker computes nothing.
+
+pub mod fork;
+
+/// Where a count a fork needs comes from (`together.width`,
+/// `together.warmup`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Count {
+    /// A whole number written in the route.
+    Literal(u64),
+    /// `settings.<name>`: a setting of the pool that runs the forked work,
+    /// with the value the pool writes for it, when it writes one.
+    Setting { name: String, value: Option<String> },
+    /// `let:<name>`: the answer a `let` of the fork names, passed on as it
+    /// is.
+    Let(String),
+}
+
+impl Count {
+    /// `literal`, `setting` or `let`.
+    pub fn word(&self) -> &'static str {
+        match self {
+            Count::Literal(_) => "literal",
+            Count::Setting { .. } => "setting",
+            Count::Let(_) => RouteKind::Let.word(),
+        }
+    }
+
+    pub fn to_json(&self) -> Value {
+        match self {
+            Count::Literal(n) => json!({"literal": n}),
+            Count::Setting { name, value } => json!({"setting": name, "value": value}),
+            Count::Let(name) => json!({"let": name}),
+        }
+    }
+
+    /// As a person reads it: `3`, `settings.fork.width (= 4)`, `let:w`.
+    pub fn text(&self) -> String {
+        match self {
+            Count::Literal(n) => n.to_string(),
+            Count::Setting { name, value } => match value {
+                Some(v) => format!("settings.{name} (= {v})"),
+                None => format!("settings.{name}"),
+            },
+            Count::Let(name) => format!("{}{name}", fork::LET_PREFIX),
+        }
+    }
+}
+
+/// One `let` of a fork: a name for the answer of an operator pool's work,
+/// asked once per request through the stage contract.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LetPlan {
+    pub name: String,
+    /// The work whose answer it holds.
+    pub work: String,
+    /// The operator pools that run it, sorted.
+    pub pools: Vec<String>,
+    /// [`fork::BEFORE_THE_FORK`] when the warm-up is 0, else
+    /// [`fork::AFTER_THE_WARMUP`].
+    pub when: String,
+    /// The stage-contract call that asks it.
+    pub call: DispatchPlan,
+    /// The response pointer whose value the name holds; the walker reads it
+    /// as an opaque value and passes it on as it is.
+    pub value_from: String,
+}
+
+impl LetPlan {
+    pub fn to_json(&self) -> Value {
+        json!({
+            "name": self.name,
+            "work": self.work,
+            "pools": self.pools,
+            "when": self.when,
+            "call": self.call.to_json(),
+            "value-from": self.value_from,
+        })
+    }
+}
+
+/// What a stop rule sets its request setting to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StopValue {
+    /// `let:<name>`.
+    Let(String),
+    /// Anything else written, passed as it is.
+    Literal(String),
+}
+
+impl StopValue {
+    pub fn to_json(&self) -> Value {
+        match self {
+            StopValue::Let(n) => json!({"let": n}),
+            StopValue::Literal(v) => json!({"literal": v}),
+        }
+    }
+
+    pub fn text(&self) -> String {
+        match self {
+            StopValue::Let(n) => format!("{}{n}", fork::LET_PREFIX),
+            StopValue::Literal(v) => v.clone(),
+        }
+    }
+}
+
+/// `route.stops-when` on a fork: a request edit (the route kernel's
+/// `cancel`).
+#[derive(Debug, Clone, PartialEq)]
+pub struct CancelPlan {
+    /// The neutral name of the request setting an engine (or a plugin
+    /// installed into it) lists, bound per request.
+    pub setting: String,
+    /// The engine's own key for it in the request, when its record names
+    /// one (`setting-token.name`); `pact walk` reads it from the records
+    /// ([`fork::name_settings`]).
+    pub pointer: Option<String>,
+    pub value: StopValue,
+    /// The requests it is set on: [`fork::THE_ATTEMPTS_THAT_FOLLOW`] (those
+    /// started, or sent on, after its `let` is answered), or every attempt
+    /// for a literal.
+    pub on: String,
+    /// The pools running the forked work, whose engine reads the setting,
+    /// sorted.
+    pub pools: Vec<String>,
+}
+
+impl CancelPlan {
+    pub fn to_json(&self) -> Value {
+        json!({
+            "setting": self.setting,
+            "pointer": self.pointer,
+            "value": self.value.to_json(),
+            "on": self.on,
+            "pools": self.pools,
+        })
+    }
+}
+
+/// A step that starts several requests at once.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ForkPlan {
+    /// The route step's id.
+    pub step: String,
+    /// The work started several times (the step's `to`).
+    pub work: String,
+    pub width: Count,
+    /// How many of them finish before the `let`s asked after the warm-up
+    /// are asked: `Literal(0)` when unwritten.
+    pub warmup: Count,
+    /// `together.shares`, as written.
+    pub shares: Option<String>,
+    /// Sorted by name.
+    pub lets: Vec<LetPlan>,
+    pub cancel: Option<CancelPlan>,
+    /// The meters the walker reports for every attempt, sorted
+    /// ([`fork::METERS`]): `attempts` and `time` always; `tokens` and `cost`
+    /// when a step leaving a forked work bills its completion.
+    pub per_attempt: Vec<String>,
+}
+
+impl ForkPlan {
+    pub fn to_json(&self) -> Value {
+        json!({
+            "step": self.step,
+            "work": self.work,
+            "width": self.width.to_json(),
+            "warmup": self.warmup.to_json(),
+            "shares": self.shares,
+            "lets": self.lets.iter().map(LetPlan::to_json).collect::<Vec<_>>(),
+            "cancel": self.cancel.as_ref().map(CancelPlan::to_json),
+            "per-attempt": self.per_attempt,
+        })
+    }
+}
+
+/// A step that waits for requests started together.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JoinPlan {
+    /// The route step's id.
+    pub step: String,
+    /// `all`, `any` or `all-or-decided` (`all` when unwritten).
+    pub until: String,
+    /// For `all-or-decided`: the stage contract's response pointer that
+    /// says an answer decides the join (`/pact/stage/decided`).
+    pub decided_from: Option<String>,
+}
+
+impl JoinPlan {
+    pub fn to_json(&self) -> Value {
+        json!({"step": self.step, "until": self.until, "decided-from": self.decided_from})
+    }
+}

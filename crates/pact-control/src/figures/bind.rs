@@ -32,8 +32,21 @@
 //! `feel:`) never refuses: the verdict on it is provisional, and says the
 //! line to write. On a refusal, the first other measured row, in name
 //! order, that would bind is named.
+//!
+//! **A statistic is read (phase 6, D12).** A promise is held at a share of
+//! requests: the demand's `promises.statistic` (an agent's `limits.measured-at`),
+//! else [`PROMISED_WHEN_UNSAID`]. A figure is held at the measurement's
+//! `statistic:`. A word is satisfied only when its sum holds on figures at the
+//! same or a higher percentile (p50 < p95 < p99): a `p99` figure keeps a `p95`
+//! promise, a `p50` one never does. A figure at a lower percentile, at none
+//! stated, or a promise held at no percentile (`mean`, `max`) never satisfies
+//! it: the word is not refused on a sum that holds, it is **provisional**
+//! ([`BindReport::provisional_on`]), and its verdict's `statistic` says which
+//! was measured and which promised. A row named as one that would bind keeps
+//! every promise at its statistic.
 
-use pact_loader::serving::{Catalogue, resolve, text_of};
+use pact_loader::serving::exposure::{Coverage, PROMISED_WHEN_UNSAID};
+use pact_loader::serving::{Catalogue, research, resolve, text_of};
 use serde_json::{Value, json};
 
 use super::curve::{Curve, seconds_text};
@@ -141,11 +154,27 @@ impl Bound {
     }
 }
 
-/// The verdicts of one bound on the demand's promises, and the words it
-/// refuses.
-fn verdicts(demand: &Demand, b: &Bound) -> (Value, Vec<String>) {
+/// The statistic a demand's promises are held at: its `promises.statistic`
+/// (an agent's `limits.measured-at`, in a deployment's words), else
+/// [`PROMISED_WHEN_UNSAID`].
+pub fn promised_statistic(demand: &Demand) -> String {
+    demand
+        .promises
+        .get("statistic")
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| PROMISED_WHEN_UNSAID.to_string())
+}
+
+/// The verdicts of one bound on the demand's promises, the words it
+/// refuses, and the words whose sum holds on figures at a statistic that
+/// does not keep the promise's (provisional, never satisfied).
+fn verdicts(demand: &Demand, b: &Bound, measured: Option<&str>) -> (Value, Vec<String>, Vec<String>) {
     let mut out = serde_json::Map::new();
     let mut refused = Vec::new();
+    let mut provisional = Vec::new();
+    let promised_at = promised_statistic(demand);
+    let coverage = Coverage::of(measured, &promised_at);
     for word in CHECKED {
         let Some(promised) = demand.promises.get(word) else {
             continue;
@@ -158,6 +187,8 @@ fn verdicts(demand: &Demand, b: &Bound) -> (Value, Vec<String>) {
         let implied = demand.implied.iter().any(|w| w == word);
         if holds != Some(true) {
             refused.push(word.to_string());
+        } else if !coverage.covers() {
+            provisional.push(word.to_string());
         }
         out.insert(
             word.to_string(),
@@ -166,10 +197,16 @@ fn verdicts(demand: &Demand, b: &Bound) -> (Value, Vec<String>) {
                 "predicted": predicted.map_or_else(|| "unknown".to_string(), seconds_text),
                 "holds": holds,
                 "implied": implied,
+                "statistic": {
+                    "measured": measured,
+                    "promised": promised_at,
+                    "keeps": coverage.covers(),
+                    "says": coverage.says(measured, &promised_at),
+                },
             }),
         );
     }
-    (Value::Object(out), refused)
+    (Value::Object(out), refused, provisional)
 }
 
 fn bound_json(run: Option<&Run>, b: Option<&Bound>, decides: bool, verdicts: Value, why: &str) -> Value {
@@ -185,16 +222,25 @@ fn bound_json(run: Option<&Run>, b: Option<&Bound>, decides: bool, verdicts: Val
     })
 }
 
-/// The measurement a row is bound on: the first of its `served-by` lines
-/// whose deployment's measurement names its harness and sample size and has
-/// both tables.
-fn measured_of<'a>(cat: &Catalogue<'a>, row: &str) -> Option<(Measured<'a>, Curve, Curve)> {
-    cat.model(row)?
-        .get("served-by")
+/// The deployments a row's `served-by` lines name, in the order written.
+fn served_by(cat: &Catalogue, row: &str) -> Vec<String> {
+    cat.model(row)
+        .and_then(|r| r.get("served-by"))
         .and_then(pact_doc::Node::as_list)
         .into_iter()
         .flatten()
         .filter_map(|l| l.get("deployment").and_then(text_of))
+        .collect()
+}
+
+/// The measurement a row is bound on: the first of its `served-by` lines
+/// whose deployment may be bound (`research::bindable`: a research
+/// deployment never is) and whose measurement names its harness and sample
+/// size and has both tables.
+fn measured_of<'a>(cat: &Catalogue<'a>, row: &str) -> Option<(Measured<'a>, Curve, Curve)> {
+    served_by(cat, row)
+        .into_iter()
+        .filter(|d| research::bindable(cat, d))
         .filter_map(|d| Measured::of(cat, &d))
         .filter(Measured::names_its_measurement)
         .find_map(|m| {
@@ -215,15 +261,47 @@ fn reuse_of(cat: &Catalogue, deployment: &str) -> (PrefixReuse, String) {
 fn bind_one(demand: &Demand, cat: &Catalogue, row: &str) -> BindReport {
     let agent = demand.agent.clone().unwrap_or_else(|| demand.workspace.clone());
     let run = Run::of(demand);
+    let deployments = served_by(cat, row);
+    if !deployments.is_empty() && !deployments.iter().any(|d| research::bindable(cat, d)) {
+        // Research is never bound, whatever its figures say.
+        let unknown = Bound {
+            first: None,
+            run: None,
+            per_word: None,
+        };
+        let (v, _, _) = verdicts(demand, &unknown, None);
+        let words: Vec<String> = CHECKED.iter().filter(|w| demand.promises.contains_key(**w)).map(|w| (*w).to_string()).collect();
+        let why = format!(
+            "'{row}' is served only by {}, which nothing may bind until the research that keeps it from being bound is lifted",
+            deployments.iter().map(|d| format!("'{d}'")).collect::<Vec<_>>().join(" and ")
+        );
+        let mut report = finish(
+            agent,
+            row,
+            (words, Vec::new()),
+            demand,
+            bound_json(run.as_ref(), None, true, v.clone(), &why),
+            bound_json(run.as_ref(), None, false, v, &why),
+        );
+        report.binds = false;
+        return report;
+    }
     let Some((m, input, output)) = measured_of(cat, row) else {
         let unknown = Bound {
             first: None,
             run: None,
             per_word: None,
         };
-        let (v, refused) = verdicts(demand, &unknown);
+        let (v, refused, provisional) = verdicts(demand, &unknown, None);
         let why = format!("'{row}' has no measurement naming its harness and sample size: every figure is unknown");
-        return finish(agent, row, refused, demand, bound_json(run.as_ref(), None, true, v.clone(), &why), bound_json(run.as_ref(), None, false, v, &why));
+        return finish(
+            agent,
+            row,
+            (refused, provisional),
+            demand,
+            bound_json(run.as_ref(), None, true, v.clone(), &why),
+            bound_json(run.as_ref(), None, false, v, &why),
+        );
     };
     let (reuse, why_reuse) = reuse_of(cat, &m.deployment);
     let guaranteed = reuse == PrefixReuse::Guaranteed;
@@ -236,9 +314,10 @@ fn bind_one(demand: &Demand, cat: &Catalogue, row: &str) -> BindReport {
         run: None,
         per_word: None,
     };
-    let (vp, refused_p) = verdicts(demand, pess.as_ref().unwrap_or(&none));
-    let (vo, refused_o) = verdicts(demand, opt.as_ref().unwrap_or(&none));
-    let refused = if guaranteed { refused_o } else { refused_p };
+    let statistic = m.statistic.as_deref();
+    let (vp, refused_p, provisional_p) = verdicts(demand, pess.as_ref().unwrap_or(&none), statistic);
+    let (vo, refused_o, provisional_o) = verdicts(demand, opt.as_ref().unwrap_or(&none), statistic);
+    let refused = if guaranteed { (refused_o, provisional_o) } else { (refused_p, provisional_p) };
     let source = m.file();
     let pessimistic = bound_json(
         run.as_ref(),
@@ -257,19 +336,24 @@ fn bind_one(demand: &Demand, cat: &Catalogue, row: &str) -> BindReport {
     finish(agent, row, refused, demand, pessimistic, optimistic)
 }
 
-fn finish(agent: String, row: &str, mut refused: Vec<String>, demand: &Demand, pessimistic: Value, optimistic: Value) -> BindReport {
+/// The report of one row: `words` are the words refused and the words
+/// provisional on a statistic, of the bound that decides.
+fn finish(agent: String, row: &str, words: (Vec<String>, Vec<String>), demand: &Demand, pessimistic: Value, optimistic: Value) -> BindReport {
+    let (mut refused, mut provisional_on) = words;
     refused.sort();
+    provisional_on.sort();
     let compared = CHECKED.iter().any(|w| demand.promises.contains_key(*w) && demand.implied.iter().any(|i| i == w));
     let binds = refused.iter().all(|w| demand.implied.iter().any(|i| i == w));
     BindReport {
         agent,
         row: Some(row.to_string()),
         binds,
-        provisional: compared,
+        provisional: compared || !provisional_on.is_empty(),
         pessimistic,
         optimistic,
         refused_on: refused,
         would_bind: None,
+        provisional_on,
     }
 }
 
@@ -288,15 +372,17 @@ pub fn measured_rows(cat: &Catalogue) -> Vec<String> {
 
 /// docs/26 §6 on measured rows: bind `demand` against `row` (the demand's
 /// own model when `None`); on a refusal, name the first other measured row,
-/// in name order, that would bind.
+/// in name order, that would bind — and keep every promise at the statistic
+/// it is promised at (D12), so a row whose figures hold at a lower
+/// percentile is never named.
 pub fn bind(demand: &Demand, cat: &Catalogue, row: Option<&str>) -> BindReport {
     let row = row.map_or_else(|| demand.model.clone(), str::to_string);
     let mut report = bind_one(demand, cat, &row);
     if !report.binds {
-        report.would_bind = measured_rows(cat)
-            .into_iter()
-            .filter(|r| *r != row)
-            .find(|r| bind_one(demand, cat, r).binds);
+        report.would_bind = measured_rows(cat).into_iter().filter(|r| *r != row).find(|r| {
+            let other = bind_one(demand, cat, r);
+            other.binds && other.provisional_on.is_empty()
+        });
     }
     report
 }
@@ -311,6 +397,7 @@ pub fn report_json(r: &BindReport) -> Value {
         "row": r.row,
         "binds": r.binds,
         "provisional": r.provisional,
+        "provisional-on": r.provisional_on,
         "refused-on": refused,
         "would-bind": r.would_bind,
         "pessimistic": r.pessimistic,

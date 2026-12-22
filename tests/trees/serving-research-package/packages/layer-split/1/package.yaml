@@ -6,7 +6,7 @@ shape:
       runs-on: {keep-together: {level: node, mode: pack}}
 fill-in:
   - {path: pools.servers.unit.parallel.tp, type: count}
-requires: {servers: [parallel-axes.tp]}
+requires: {servers: [parallel-axes.tp, unit-members.layer-relay]}
 must-hold:
   - within: {roles: [servers], level: node}
 status: research

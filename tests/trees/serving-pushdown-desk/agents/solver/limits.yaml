@@ -1,0 +1,7 @@
+# The ceilings that must trip at the same attempt whether the agent runs its
+# loop itself or a deployment serves it as one forked request (docs/102 §7.4
+# V15): each is reported per attempt in its own unit.
+tokens-at-most: 6000
+cost-per-request-under: 0.01 USD
+steps-at-most: 4
+when-it-runs-out: stop-and-say-so

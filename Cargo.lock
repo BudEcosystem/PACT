@@ -208,6 +208,7 @@ dependencies = [
  "pact-control",
  "pact-diag",
  "pact-doc",
+ "pact-ir",
  "pact-lang",
  "pact-loader",
  "pact-render",
@@ -258,6 +259,22 @@ version = "0.1.0"
 dependencies = [
  "pact-loader",
  "serde_json",
+]
+
+[[package]]
+name = "pact-ir"
+version = "0.1.0"
+dependencies = [
+ "camino",
+ "pact-control",
+ "pact-diag",
+ "pact-doc",
+ "pact-loader",
+ "pact-render",
+ "pact-schema",
+ "serde",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

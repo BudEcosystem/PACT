@@ -39,6 +39,7 @@
 //!   - {name: first-reply-within, statistic: percentile, at: p95, over: 5m, value: 0.8, samples: 1200,
 //!      revision: 3f2a9c1b7d4e}        # the revision it was measured on; none: the whole deployment
 //!   - {name: queue-depth, statistic: mean, over: 1m, value: null, samples: 0}   # null: unknown
+//!   - {name: sessions, statistic: count, value: 40}   # optional: the sessions open at taken-at
 //! in-flight: {revision: 3f2a9c1b7d4e, plan: "sha256:…", done: [o1, o2], current: o3,
 //!             step: 1, started-at: 900, priority: rollout,
 //!             builds: [o2]}               # the ops of its stored plan that build units
@@ -56,6 +57,19 @@
 //! role, running by `short`, leases by unit and holder, metrics by name,
 //! statistic, quantile, window and revision, sessions by revision), so the same state
 //! reads the same however it was written.
+//!
+//! # The `sessions` metric
+//!
+//! Optional. A sample named `sessions` is the number of sessions the
+//! deployment holds open at `taken-at` — every caller's conversation in
+//! flight, whether or not it is pinned to a revision (`sessions:` above
+//! counts only the pinned ones). It is read strictly: its statistic is
+//! `count` and it names no quantile, or the file does not read. With a
+//! `revision:` it counts that revision's sessions, and the deployment's are
+//! the sum over revisions; a sample with no `revision:` is the whole
+//! deployment's and is read alone ([`sessions`]). A `value: null` is not
+//! known. The planner sizes `capacity-at-least` by it
+//! (`pact_control::change::capacity`); unwritten, by the floors alone.
 
 use std::collections::BTreeMap;
 
@@ -71,6 +85,32 @@ pub const OBSERVED_VERSION: u32 = 1;
 
 /// The rule an observed state that does not read is refused under.
 pub const DOES_NOT_READ: &str = "cli/an-observed-state-that-does-not-read";
+
+/// The metric that counts the sessions a deployment holds open (see the
+/// format's "The `sessions` metric").
+pub const SESSIONS: &str = "sessions";
+
+/// The sessions the deployment holds open at `taken-at`, from the
+/// `sessions` metric: the sample with no revision when there is one, else
+/// the sum of every revision's; `None` when there is none or a value read is
+/// not known.
+pub fn sessions(o: &Observed) -> Option<f64> {
+    let samples: Vec<&MetricSample> = o.metrics.iter().filter(|m| m.name == SESSIONS && m.statistic == "count").collect();
+    if let Some(whole) = samples.iter().find(|m| m.revision.is_none()) {
+        return whole.value;
+    }
+    if samples.is_empty() {
+        return None;
+    }
+    let mut by: BTreeMap<&str, f64> = BTreeMap::new();
+    for m in samples {
+        let v = m.value?;
+        let revision = m.revision.as_deref().unwrap_or_default();
+        let e = by.entry(revision).or_insert(0.0);
+        *e = e.max(v);
+    }
+    Some(by.values().sum())
+}
 
 /// What a control plane read back, at one logical time.
 #[derive(Debug, Clone, Default, PartialEq)]
@@ -546,6 +586,18 @@ pub fn read(text: &str, file: &str) -> Result<Observed, Vec<Diagnostic>> {
         })
         .collect();
     metrics.sort_by(|a, b| (&a.name, &a.statistic, &a.at, &a.over, &a.revision).cmp(&(&b.name, &b.statistic, &b.at, &b.over, &b.revision)));
+    if let Some(m) = metrics.iter().find(|m| m.name == SESSIONS && (m.statistic != "count" || m.at.is_some())) {
+        return Err(refused(
+            DOES_NOT_READ,
+            file,
+            format!(
+                "The observed state in '{file}' writes the `{SESSIONS}` metric as a {}{}, and it is the count of sessions open at `taken-at`.",
+                m.statistic,
+                m.at.as_deref().map_or_else(String::new, |a| format!(" at {a}"))
+            ),
+            "Write `{name: sessions, statistic: count, value: <sessions open>}`, with no `at:`.",
+        ));
+    }
     let mut sessions: Vec<PinnedSessions> = f
         .sessions
         .into_iter()
@@ -875,6 +927,33 @@ sessions: [{revision: abb, pinned: 12, p95-remaining: 4m}]\n";
         let unknown = read(&YAML.replace("time-sync: yes", "time-sync: yes\nclock: 12"), "o.yaml").unwrap_err();
         assert_eq!(unknown[0].rule, DOES_NOT_READ);
         assert!(unknown[0].message.contains("clock"), "{}", unknown[0].message);
+    }
+
+    /// Mutation, measured: reading the `sessions` metric whatever its
+    /// statistic fails the first assertion; summing a whole-deployment
+    /// sample with the per-revision ones fails the third.
+    #[test]
+    fn the_sessions_metric_reads_strictly_and_counts_the_deployment() {
+        let as_mean = YAML.replace("metrics:\n", "metrics:\n- {name: sessions, statistic: mean, value: 4}\n");
+        let e = read(&as_mean, "o.yaml").unwrap_err();
+        assert!(e[0].message.contains("`sessions` metric as a mean"), "{}", e[0].message);
+        let per = |r: Option<&str>, v: Option<f64>| MetricSample {
+            name: SESSIONS.into(),
+            statistic: "count".into(),
+            value: v,
+            revision: r.map(str::to_string),
+            ..MetricSample::default()
+        };
+        let mut o = Observed::default();
+        assert_eq!(sessions(&o), None, "unwritten: not known");
+        o.metrics = vec![per(Some("a"), Some(30.0)), per(Some("b"), Some(12.0))];
+        assert_eq!(sessions(&o), Some(42.0), "the sum over revisions");
+        o.metrics.push(per(None, Some(40.0)));
+        assert_eq!(sessions(&o), Some(40.0), "the whole deployment's, read alone");
+        o.metrics = vec![per(Some("a"), Some(30.0)), per(Some("b"), None)];
+        assert_eq!(sessions(&o), None, "a value not known makes the sum not known");
+        let written = YAML.replace("metrics:\n", "metrics:\n- {name: sessions, statistic: count, value: 40}\n");
+        assert_eq!(sessions(&read(&written, "o.yaml").unwrap()), Some(40.0));
     }
 
     /// Mutation, measured: accepting any version fails the first; accepting

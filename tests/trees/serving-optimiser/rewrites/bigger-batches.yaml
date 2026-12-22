@@ -1,0 +1,14 @@
+# A tuned-only patch to a setting the work's numerics read: the batch the
+# engine runs at once, inside its tuned range [32, 256]. It lands once a
+# verdict covers the patched revision.
+description: Run bigger batches when the batch is usually full.
+status: released
+matches: {node: flow.ask, level: L3, kind: decode}
+applies-when:
+  - {metric: batch-size, statistic: percentile, at: p50, over: 1h, more-than: "96"}
+produces:
+  into: deployment
+  patch:
+    pools: {together: {settings: {batch.max-running: "192"}}}
+obligation: refines-within
+within: 0.01

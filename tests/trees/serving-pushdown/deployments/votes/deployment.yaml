@@ -1,0 +1,36 @@
+# VOTES — served-vote@1: three attempts at one prompt start together, sharing
+# the cache of its start; each attempt's final answer is read out by an
+# operator, and another combines them, saying `decided` when the rest need
+# not be waited for (`until: all-or-decided`). The served form of
+# tests/trees/serving-pushdown-desk's loop (`bindings/solver-desk.yaml`).
+# Every figure is illustrative.
+description: solver-model-a answering three times at once, each answer read out and the answers combined.
+cluster: site-p
+uses:
+  - {package: served-vote, version: 1, digest: "sha256:bd478e39516aef1105132d2165f54920dee92a6d7516c7b5171958bedd585445", roles: {writers: writers, extractor: extractor, voter: voter}}
+pools:
+  writers:
+    engine: fork-engine
+    models: [solver-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+  extractor:
+    engine: operator-engine
+    models: [operator-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+  voter:
+    engine: operator-engine
+    models: [operator-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+route:
+  api: chat
+  then:
+    - {from: read-prompt, to: attempt, together: {width: "3"}}
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    writers: {at-least: 1, at-most: 4, follows: queue-depth}
+    extractor: {at-least: 1, at-most: 2, follows: queue-depth}
+    voter: {at-least: 1, at-most: 2, follows: queue-depth}

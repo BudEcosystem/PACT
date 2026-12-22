@@ -1,0 +1,25 @@
+# capture-graphs — an opt-in to replaying captured graphs. Where a pool that
+# writes answers runs an engine that can capture graphs, captures none, and
+# its batches stay small, propose the setting that makes it capture them.
+# Replaying a captured graph runs the same steps, so the answers are the
+# same. A settings patch: merged by the platform team unless the deployment's
+# `decided:` leaves the setting tuned. Illustrative.
+description: Replay captured graphs on a pool that writes answers and captures none, when its batches stay small.
+status: released
+matches:
+  node: flow.ask
+  level: L3
+  kind: decode
+  pool-has: {engine.settings.compile.graphs: present}
+binds:
+  pool: matched.pool
+applies-when:
+  - {fact: settings.compile.graphs, present: no}
+  - {metric: batch-size, statistic: percentile, at: p95, over: 1h, less-than: "32"}
+produces:
+  into: deployment
+  patch:
+    pools:
+      "bind:pool":
+        settings: {compile.graphs: piecewise}
+obligation: exact

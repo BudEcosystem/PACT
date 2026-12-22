@@ -2248,6 +2248,20 @@ groups:
         help: >
           how long before the first words (or the first sound) come back, as a
           length of time — `400ms` — with where that figure came from
+      statistic:
+        # docs/101 §10 price 11, phase 6: which share of requests the speed
+        # figures hold for. Written as its own list: the shared `&statistic`
+        # anchor is defined further down this file, and an alias cannot come
+        # before its anchor.
+        type: one-of
+        choices: [p50, p95, p99]
+        surface: S-CAP
+        tier: expert
+        kernel-op: check.aggregate
+        help: >
+          which share of requests the figures above hold for — `p95`. A figure
+          at a lower share than a promise asks for never keeps that promise, and
+          neither does one that says none.
 
   model-requires:
     describe: something a model's needs of the machine that runs it can have
@@ -4091,6 +4105,17 @@ groups:
           which members of two pools may be paired on one hop — only members of
           the same revision, or any two whose handed-on state has the same
           fingerprint. Leave it out for `revision`.
+      stops-when:
+        # docs/102 §5.4 (10) (phase 5): a request setting the walker sets,
+        # valued by a `let` name or a literal. Nothing is computed.
+        type: group:stop-rule
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: flow.cancel
+        help: >
+          when the requests started together stop early — a request setting an
+          engine lists, set on every request that follows to a value the route
+          names
 
   route-edge:
     describe: something a step of a route can have
@@ -4165,6 +4190,26 @@ groups:
         tier: expert
         kernel-op: flow.split
         help: how many requests are started at once — a number, or a setting that holds one
+      warmup:
+        # docs/102 §5.4 (10), §6.8 (phase 5): a run-time rule's slot, never
+        # an expression.
+        type: text
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: flow.join
+        help: >
+          how many of the requests started together finish before the names
+          under `let:` are asked for — a number, or a setting that holds one
+      let:
+        type: map of text
+        names: ^work
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: store.read
+        help: >
+          names for answers the route uses later, each the work whose answer it
+          holds — `{s: threshold}`. Elsewhere in the route a value `let:<name>`
+          is that answer, passed on as it is.
 
   join:
     describe: something a join in a route can have
@@ -4178,6 +4223,24 @@ groups:
         help: >
           how many of the requests started together it waits for — `all`, the
           first one, or all unless one decides early
+
+  stop-rule:
+    describe: something a rule for stopping early can have
+    fields:
+      setting:
+        type: text
+        required: yes
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: flow.cancel
+        help: the request setting that stops a request, by the neutral name an engine lists — `stop.confidence-below`
+      value:
+        type: text
+        required: yes
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: store.read
+        help: the value it is set to — `let:<name>` for an answer the fork named, or a literal
 
   chooser:
     describe: something a scorer can have
@@ -6392,6 +6455,16 @@ groups:
         surface: S-CAP
         tier: expert
         help: on a compiled file, what it was compiled for
+      ops-version:
+        type: integer
+        at-least: 1
+        surface: S-CAP
+        tier: expert
+        help: >
+          on an engine plugin, the version of the operations it adds to the
+          optimiser IR (its namespace `plugin:<record>`), which a reader of the
+          IR reads it at (1 when it says none) — raised only when what its
+          operations take or give changes, never with its build
       renderer:
         type: text
         surface: S-CAP
@@ -7115,6 +7188,262 @@ groups:
         surface: S-GOV
         tier: expert
         help: whether it is `released`, run as a `service`, or only `research`
+      # docs/102 §7.5 (phase 5). A rewrite holds a match, the names it
+      # binds, the one-atom conditions under which it applies, and what it
+      # produces — always a spec patch: an IR-only rewrite has nothing to
+      # roll back or explain, and is refused (`serving/an-ir-only-rewrite`).
+      # Every other fact is read from the records and packages it names.
+      matches:
+        type: group:rewrite-match
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.choose
+        help: >
+          the nodes of a deployment's graph it applies to — an operation and
+          something narrower: a kind, attributes, or a fact of the pool that
+          runs it
+      binds:
+        type: map of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.read
+        help: >
+          names for what the patch refers to, each a reference into the match —
+          `matched.node`, `matched.pool`, `matched.work`, `matched.deployment`,
+          `matched.agent`, `matched.model`, `matched.path` (an L0 match's path
+          in its workspace), `matched.workspace-digest`, `fact.<path>`,
+          `observed.<name>` or `record.<subject>/<name>.<path>`. A name is never
+          worked out from others.
+      applies-when:
+        type: list of group:rewrite-condition
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: check.compare
+        help: >
+          the conditions under which it applies, each one comparison over a
+          record's fact or a named measured value; all of them must hold, and
+          an unknown value never does
+      produces:
+        type: group:rewrite-produces
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.write
+        help: the change it proposes, as a patch to a deployment, a record, a binding or a workspace
+      obligation:
+        type: one-of
+        choices: [exact, refines-within, approximate]
+        unrendered-allowed: never
+        absent-means: approximate
+        needed-when: {within: refines-within}
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.compare
+        help: >
+          how close what it produces is to what it replaces — the same answers
+          (`exact`), within a stated margin (`refines-within`), or only
+          approximately, which a full eval gate must vouch for. Leave it out for
+          `approximate`.
+      within:
+        type: number
+        needs-also: [obligation]
+        summary: the margin it may differ by
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.compare
+        help: the margin of a `refines-within` obligation, as a fraction
+      meters:
+        type: map of text
+        surface: S-GOV
+        tier: expert
+        kernel-op: allowance.quantity
+        help: >
+          for each ceiling an agent may write (`tokens-at-most`, `steps-at-most`,
+          …), the measured quantity of the served form that reports it for every
+          attempt, so a ceiling trips the same way on both forms
+      origin:
+        type: map of text
+        surface: S-GOV
+        tier: expert
+        kernel-op: label.origin
+        help: >
+          for each origin label the replaced form's outputs carry, the label the
+          outputs of what replaces it carry
+      decomposes:
+        type: text
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.composite
+        help: >
+          the operation (or `plugin:<record>/<name>`) this rewrite is a reference
+          breakdown of, into operations a render target lists
+      fixtures:
+        type: list of group:rewrite-fixture
+        surface: S-CAP
+        tier: expert
+        kernel-op: check.compare
+        help: pairs of deployments it was checked on, as it found them and as it leaves them
+
+  rewrite-match:
+    describe: something a rewrite's match can have
+    fields:
+      node:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.signature
+        help: >
+          the operation of the nodes it matches — a row of the kernel
+          (`flow.ask`), or `plugin:<record>/<name>` for one an installed plugin
+          lists
+      level:
+        type: one-of
+        choices: [L0, L1, L2, L3, L4, L5, L6]
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.scope
+        help: the level of the graph the nodes are at — `L3` for a deployment's work and pools
+      kind:
+        type: text
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.signature
+        help: the kind the node must have — a work kind, or what a loop stage does
+      attrs:
+        type: map of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: check.compare
+        help: "attributes the node must hold, each with its value — `forks: yes`"
+      pool-has:
+        type: map of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: check.capability
+        help: >
+          facts the pool that runs the node must have, each with its value or
+          `present` — `model.routed-experts` with `present`
+
+  # One AD-16 atom over a record's fact or a named measured value.
+  rewrite-condition:
+    describe: something a rewrite's condition can have
+    fields:
+      fact:
+        type: text
+        needs-one-of: [fact, metric]
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.read
+        help: the record fact compared, by its path — `model.routed-experts`
+      metric:
+        type: text
+        needs-one-of: [fact, metric]
+        needs-also: [statistic]
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.figures
+        help: the measured value compared, by the name the observed state gives it — `batch-size`
+      statistic:
+        type: one-of
+        choices: [share, mean, percentile, rate, count]
+        surface: S-CAP
+        tier: expert
+        kernel-op: check.aggregate
+        help: how the measured value is summed up — a share, a mean, a percentile, a rate or a count
+      at:
+        type: one-of
+        choices: *statistic
+        surface: S-CAP
+        tier: expert
+        kernel-op: check.aggregate
+        help: which percentile, for a percentile — `p50`
+      over:
+        type: duration
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.period
+        help: the length of time the measured value is read over — `1h`
+      more-than:
+        type: text
+        needs-one-of: [more-than, less-than, is, present]
+        surface: S-CAP
+        tier: expert
+        kernel-op: check.compare
+        help: it holds when the value is above this — a literal, or `fact:<path>` for another fact of the same type
+      less-than:
+        type: text
+        needs-one-of: [more-than, less-than, is, present]
+        surface: S-CAP
+        tier: expert
+        kernel-op: check.compare
+        help: it holds when the value is below this — a literal, or `fact:<path>` for another fact of the same type
+      is:
+        type: text
+        needs-one-of: [more-than, less-than, is, present]
+        surface: S-CAP
+        tier: expert
+        kernel-op: check.compare
+        help: it holds when the value is exactly this — a literal, or `fact:<path>`
+      present:
+        type: yes-no
+        needs-one-of: [more-than, less-than, is, present]
+        surface: S-CAP
+        tier: expert
+        kernel-op: check.compare
+        help: "`yes` when it holds if the value is known at all, `no` when it holds if it is not"
+
+  rewrite-produces:
+    describe: something a rewrite's patch can have
+    fields:
+      into:
+        type: one-of
+        choices: [deployment, record, binding, workspace]
+        required: yes
+        needed-when: {record: record}
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.write
+        help: >
+          what the patch is written into — the matched deployment, a record, the
+          binding of an agent (an opt-in its owner merges), or the workspace
+      record:
+        type: text
+        summary: which subject and name the patch is written into
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.write
+        help: the record patched, as `<subject>/<name>`, for a patch into a record
+      patch:
+        type: map of anything
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.merge
+        help: >
+          the patch, written as the target writes itself and merged over it; a
+          value `bind:<name>` is one of the names the rewrite binds, and nothing
+          in it is worked out
+
+  rewrite-fixture:
+    describe: something a rewrite's fixture can have
+    fields:
+      before:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: check.compare
+        help: a deployment of this catalogue, or `<package>@<version>/<fixture>`, as the rewrite finds it
+      after:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: check.compare
+        help: the deployment the rewrite's patch must make of it
 
   # docs/26 §6a — what a deployment publishes once it has served, in
   # engine-neutral spellings.
@@ -7132,6 +7461,16 @@ groups:
           record that publishes any figure names both `harness:` and
           `sample-size:`; a figure nobody has measured is left out, and a
           figure left out is unknown.
+      revision:
+        type: text
+        surface: S-GEN
+        tier: expert
+        help: >
+          the revision it was measured at — the deployment's digest as `pact
+          compile` prints it (`sha256:…`, or its first twelve hex digits). The
+          optimiser IR attaches its figures to that revision only: a revision
+          nobody measured has no measured figure, and one that does not say is
+          attached to none
       driven-at-concurrency:
         type: integer
         at-least: 1
@@ -7343,6 +7682,17 @@ groups:
           what is expected of it, before it is measured — `first-reply-within`,
           `per-word-under`, `tokens-per-second`, `starts-within` — each a range
           and how it was worked out. A prediction is never published as a figure.
+      worth-it-over:
+        # docs/102 §7.5 (phase 5): the proposal ledger's floor. Absent: the
+        # `worth-it-over-default` of `spec/serving-ir.yaml`.
+        type: number
+        surface: S-CTRL
+        tier: expert
+        kernel-op: check.compare
+        help: >
+          the least share of what is being minimised a proposed change must
+          save to be put to its owner, above `0` and at most `1` — `0.05`.
+          Leave it out for the default the specification states.
 
   # docs/102 §6.10. One condition over one measured value (AD-16).
   hold-condition:
@@ -7518,6 +7868,41 @@ groups:
         tier: expert
         kernel-op: flow.choose
         help: what the class's share of the deployment is divided fairly between
+      mirrors-to:
+        # docs/102 §6.8 (phase 6): a copy of this class's calls, sent to a
+        # deployment whose answers nobody receives.
+        type: group:mirror
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: flow.split
+        help: >
+          a deployment that is also sent a share of this class's calls, whose
+          answers are read and never returned — kept apart and kept in the same
+          places as this one
+
+  mirror:
+    describe: something a mirror of calls can have
+    fields:
+      deployment:
+        # Not `names: deployments`: no field a deployment holds names another
+        # deployment that way (docs/101 test 40,
+        # `a_voice_cascade_is_three_deployments_and_one_agent`). A mirror's
+        # answers are never returned, so it composes nothing; that the name
+        # is a deployment of this catalogue is checked in
+        # `crates/pact-loader/src/serving/callers.rs` with its tenancy rule.
+        type: text
+        required: yes
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: flow.split
+        help: the deployment the copies are sent to
+      share:
+        type: number
+        required: yes
+        surface: S-ROUTE
+        tier: expert
+        kernel-op: flow.split
+        help: the share of the class's calls copied, above `0` and at most `1` — `0.1`
 
   caller-rate:
     describe: something a rate limit can have
@@ -7687,6 +8072,54 @@ groups:
         tier: expert
         kernel-op: actor.model
         help: the model it is bound to, by its name in this catalogue
+      served-as:
+        # docs/101 §7.4, docs/102 §5.4 (9) (phase 5): the opt-in to serving an
+        # agent's loop as a deployment's fork, written by the resolver when
+        # the agent's owner merged it. Host data: the agent's own files keep
+        # the loop's meaning, and no workspace field is added for it.
+        type: group:served-as
+        surface: S-GOV
+        tier: expert
+        kernel-op: actor.composite
+        help: >
+          that one of this agent's loops is served by a deployment as one
+          request, and against which version of the workspace the owner agreed
+          to it
+
+  served-as:
+    describe: something a served loop can have
+    fields:
+      loop:
+        type: text
+        required: yes
+        surface: S-GOV
+        tier: expert
+        kernel-op: actor.identity
+        help: >
+          the loop stage that is served, by its path in the workspace —
+          `loops.<loop>.steps.<stage>`
+      workspace-digest:
+        type: text
+        required: yes
+        surface: S-GOV
+        tier: expert
+        kernel-op: check.digest
+        help: "`sha256:` and the digest of the workspace the owner agreed against; once the workspace moves, the loop is the agent's again"
+      deployment:
+        type: text
+        required: yes
+        names: deployments
+        surface: S-GOV
+        tier: expert
+        kernel-op: actor.composite
+        help: the deployment that serves the loop
+      rewrite:
+        type: text
+        names: rewrites
+        surface: S-GOV
+        tier: expert
+        kernel-op: label.origin
+        help: the rewrite whose obligation, meters and origin labels the served form keeps
 
   suite-fact:
     describe: something a suite can have

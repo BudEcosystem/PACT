@@ -1,0 +1,38 @@
+# ANSWER EXTRACTION — one attempt, whose final answer an operator reads out
+# of the worked one (`answers-from: extract`): the extraction the vote of
+# `votes` runs per attempt, on its own. Every figure is illustrative.
+description: solver-model-a answering once, its final answer read out by an operator.
+cluster: site-p
+work:
+  read-prompt: {kind: prefill, counted-in: tokens, hands-on-every: request}
+  attempt: {kind: decode, counted-in: tokens, hands-on-every: step}
+  extract: {kind: extract, counted-in: items, hands-on-every: request}
+pools:
+  writers:
+    engine: fork-engine
+    can-run: [read-prompt, attempt]
+    runs: [read-prompt, attempt]
+    models: [solver-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+  extractor:
+    engine: operator-engine
+    can-run: [extract]
+    runs: [extract]
+    models: [operator-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+route:
+  api: chat
+  starts-at: read-prompt
+  then:
+    - {from: read-prompt, to: attempt, bills: prompt}
+    - {from: attempt, to: extract, bills: completion}
+  answers-from: extract
+  admits: {memory-under: 0.9}
+hand-offs:
+  attempts: {from: writers, to: extractor, every: request, over: [tcp], on-failure: fail}
+replicas:
+  pools:
+    writers: {at-least: 1, at-most: 4, follows: queue-depth}
+    extractor: {at-least: 1, at-most: 2, follows: queue-depth}

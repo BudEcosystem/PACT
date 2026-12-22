@@ -1,0 +1,60 @@
+# The optimiser's fixture deployment (docs/102 §7.5; phases 5-6, S4):
+# chat-a's shape, with values the optimiser may move on its own and values it
+# may not. Every figure is illustrative.
+#
+# - `replicas.pools.together.at-least` and `.at-most` are TUNED within
+#   [1, 3] and [2, 8]: counts, so a patch inside the range lands with no gate
+#   at all, and two such patches on one base merge;
+# - `pools.together.settings.batch.max-running` is TUNED within [32, 256]:
+#   a setting the work's numerics read, so a patch lands once a verdict
+#   covers it;
+# - `route.admits.memory-under` is FREE within 5% of the best plan for
+#   `first-reply-within`: it lands only when that promise is predicted to
+#   stay within the margin;
+# - `pools.together.models` is decided by nobody: its owner merges any change.
+description: chat-model-a on one pool, with tuned and free values for the optimiser.
+cluster: site-a
+uses:
+  - {package: aggregated, version: 1, digest: "sha256:f3868d6497414f69da50b803da28dc85445b4d28aff4d9052d6b8a61a2a363c7", roles: {together: together}}
+pools:
+  together:
+    engine: token-engine-a
+    models: [chat-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+    settings:
+      batch.max-running: "128"
+route:
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    together: {at-least: 1, at-most: 4, follows: queue-depth}
+promises:
+  first-reply-within: 1s
+  per-word-under: 50ms
+  statistic: p95
+revision:
+  worth-it-over: 0.1
+expects:
+  arrivals: {per-second: 5, pattern: poisson}
+  requests:
+    - share: 1
+      in: {text-tokens: {typical: 600, at-most: 4000}}
+      out: {text-tokens: {typical: 200, at-most: 1000}}
+decided:
+  replicas.pools.together.at-least:
+    how: tuned
+    law: target-track
+    within: [1, 3]
+  replicas.pools.together.at-most:
+    how: tuned
+    law: target-track
+    within: [2, 8]
+  pools.together.settings.batch.max-running:
+    how: tuned
+    law: step-bounded
+    within: [32, 256]
+  route.admits.memory-under:
+    how: free
+    within: [0.05]
+    for: first-reply-within

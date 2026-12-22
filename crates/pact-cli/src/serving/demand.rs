@@ -313,6 +313,7 @@ fn as_json(reports: &[Report], digest: &str, runs: Option<usize>, against: Optio
                             "row": b.row,
                             "binds": b.binds,
                             "provisional": b.provisional,
+                            "provisional-on": b.provisional_on,
                             "pessimistic": b.pessimistic,
                             "optimistic": b.optimistic,
                             "refused-on": refused_on,
@@ -458,8 +459,20 @@ fn print_text(reports: &[Report], digest: &str, runs: Option<usize>, traces: Opt
         if let Some(b) = &r.bind {
             let row = b.row.clone().unwrap_or_else(|| "any row".into());
             out!("  binds         {row}: {}", if b.binds { "yes" } else { "no" });
-            if b.provisional {
+            // Two reasons a verdict is provisional: a promise implied by
+            // `feel:` was compared, or a figure is held at a statistic that
+            // does not keep the promise's (D12), said word by word from the
+            // bound that decides.
+            let d = &r.derived.demand;
+            if b.provisional && d.implied.iter().any(|w| d.promises.contains_key(w)) {
                 out!("                  provisional: a promise it rests on is implied by `feel:`");
+            }
+            let deciding = if b.pessimistic["decides"] == Value::Bool(true) { &b.pessimistic } else { &b.optimistic };
+            for word in &b.provisional_on {
+                match deciding["verdicts"][word.as_str()]["statistic"]["says"].as_str() {
+                    Some(says) => out!("                  provisional on: {word} — {says}"),
+                    None => out!("                  provisional on: {word}"),
+                }
             }
             for why in &b.refused_on {
                 out!("                  refused on: {why}");

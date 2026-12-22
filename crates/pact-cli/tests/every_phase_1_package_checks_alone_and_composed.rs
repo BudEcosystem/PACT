@@ -323,6 +323,23 @@ fn fixtures_of(root: &Path, (name, version): (&str, &str)) -> Vec<String> {
     out
 }
 
+/// The packages later phases put beside the eight of phase 1, each named so
+/// that a package nobody named is still caught: phase 5's served forms of an
+/// agent's loop and phase 6's research arrangements (docs/102 §5.4). The
+/// last column is where its fixture lives when the worked catalogue cannot
+/// hold it: the two vote packages need an operator engine this catalogue
+/// does not record, so their fixtures are the pushdown tree's deployments.
+const LATER: [(&str, &str, &str, Option<&str>); 4] = [
+    ("served-vote", "1", "phase 5", Some("tests/trees/serving-pushdown/deployments/votes")),
+    ("confidence-vote", "1", "phase 5", Some("tests/trees/serving-pushdown/deployments/confidence-threshold")),
+    ("afd-split", "1", "phase 6", None),
+    ("elastic-ep", "1", "phase 6", None),
+];
+
+/// Mutation, measured: a package folder no list names (or a later package
+/// left out of [`LATER`]) fails the set comparison; a later package with no
+/// fixture under `fixtures/`, or an outside fixture that does not use it,
+/// fails its fixture assertion.
 #[test]
 fn the_worked_catalogue_holds_the_eight_phase_1_packages_each_with_a_fixture() {
     let mut found = BTreeSet::new();
@@ -337,10 +354,23 @@ fn the_worked_catalogue_holds_the_eight_phase_1_packages_each_with_a_fixture() {
             }
         }
     }
-    let wanted: BTreeSet<String> = PHASE_1.iter().map(|(n, v)| format!("{n}@{v}")).collect();
-    assert_eq!(found, wanted, "examples/serving/packages holds the eight packages of phase 1");
+    let mut wanted: BTreeSet<String> = PHASE_1.iter().map(|(n, v)| format!("{n}@{v}")).collect();
+    wanted.extend(LATER.iter().map(|(n, v, _, _)| format!("{n}@{v}")));
+    assert_eq!(found, wanted, "examples/serving/packages holds the eight packages of phase 1 and the later phases' named ones");
     for package in PHASE_1 {
         assert!(!fixtures_of(&catalogue(), package).is_empty(), "{}@{} has no fixture", package.0, package.1);
+    }
+    for (name, version, phase, outside) in LATER {
+        match outside {
+            None => assert!(!fixtures_of(&catalogue(), (name, version)).is_empty(), "{name}@{version} ({phase}) has no fixture"),
+            Some(dir) => {
+                let text = std::fs::read_to_string(repo().join(dir).join("deployment.yaml")).unwrap_or_else(|e| panic!("{dir}: {e}"));
+                assert!(
+                    text.contains(&format!("package: {name}, version: {version},")),
+                    "{name}@{version} ({phase}): its fixture {dir} does not use it"
+                );
+            }
+        }
     }
 }
 

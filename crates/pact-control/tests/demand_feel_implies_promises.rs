@@ -40,6 +40,25 @@ fn a_feel_fills_only_what_the_author_left_out_and_says_so() {
     assert_eq!(implied, ["finishes-within", "first-reply-within"]);
 }
 
+/// An agent's `limits.measured-at` is the statistic its promises are held
+/// at, carried to the binding in the deployment's word for it
+/// (`promises.statistic`), written and never implied — so a p99 promise is
+/// bound as a p99, not read at the p95 a demand without one is read at (D12).
+///
+/// Mutation, measured: not reading `measured-at` in `derive::promises` fails
+/// the first assertion; marking it implied fails the second.
+#[test]
+fn measured_at_is_the_statistic_the_promises_are_held_at() {
+    let (p, implied) = promises("{first-reply-within: 2s, measured-at: p99}");
+    assert_eq!(p.get("statistic").map(String::as_str), Some("p99"));
+    assert!(implied.is_empty(), "written, never implied");
+    let (p, implied) = promises("{feel: interactive, measured-at: p50}");
+    assert_eq!(p.get("statistic").map(String::as_str), Some("p50"));
+    assert_eq!(implied, ["finishes-within", "first-reply-within"], "a feel never implies a statistic");
+    let (p, _) = promises("{first-reply-within: 2s}");
+    assert!(!p.contains_key("statistic"), "nothing invents one");
+}
+
 /// `slo.py`'s `FEELS`, read as text: feel → (first reply, finishes) seconds.
 fn python_feels() -> BTreeMap<String, (f64, f64)> {
     let file = Utf8Path::new(env!("CARGO_MANIFEST_DIR")).join("../../adapters/python/src/pact_adapters/slo.py");

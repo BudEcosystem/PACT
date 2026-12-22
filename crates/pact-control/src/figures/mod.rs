@@ -7,6 +7,13 @@
 //! Owner: slice S4. The foundation wrote the types and the stubs; S4 fills
 //! the bodies and may add private submodules, and public ones only below
 //! the marker at the end of this file.
+//!
+//! Phases 5-6 (slice S9, D12): a measurement's `statistic` is read — on
+//! every published figure's provenance and as `speed.statistic`, and by
+//! [`bind`], which keeps a promise only on figures at the same or a higher
+//! percentile ([`BindReport::provisional_on`]); a pool that sleeps when idle
+//! is priced while serving; why a figure is unknown is said
+//! ([`PublishedRow::unknown_because`]).
 
 use pact_loader::serving::Catalogue;
 use pact_loader::serving::resolved::ResolvedDeployment;
@@ -58,6 +65,10 @@ pub struct PublishedRow {
     /// Figures nobody measured, by name, sorted.
     pub unknown: Vec<String>,
     pub refusals: Vec<Refusal>,
+    /// Phase 6: why a figure of [`Self::unknown`] is unknown, where more
+    /// can be said than that nobody measured it (`cost-to-serve` with no
+    /// measured throughput; `speed.statistic` a measurement does not state).
+    pub unknown_because: std::collections::BTreeMap<String, String>,
 }
 
 impl PublishedRow {
@@ -73,6 +84,7 @@ impl PublishedRow {
             "cost": self.cost,
             "cost-to-serve": self.cost_to_serve,
             "unknown": unknown,
+            "unknown-because": self.unknown_because,
             "refusals": crate::change::refusals_json(&self.refusals),
         })
     }
@@ -97,6 +109,12 @@ pub struct BindReport {
     pub refused_on: Vec<String>,
     /// A row that would bind, when this one does not.
     pub would_bind: Option<String>,
+    /// Phase 6 (D12): the promise words whose sum holds on figures held at
+    /// a lower percentile than promised, at no stated one, or against a
+    /// promise held at no percentile (`mean`) — never satisfied, so the
+    /// verdict on each is provisional; sorted. Each verdict's `statistic`
+    /// says which was measured and which promised.
+    pub provisional_on: Vec<String>,
 }
 
 /// Bind `demand` against `row` of the catalogue; `row` is the demand's own

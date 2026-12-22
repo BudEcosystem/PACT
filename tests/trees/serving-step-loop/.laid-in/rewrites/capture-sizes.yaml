@@ -1,0 +1,30 @@
+# capture-sizes — docs/102 §7.5's last table, an L6 proposal: where a pool's
+# engine captured graphs and the batches it runs at outgrow the largest size
+# it captured, propose capturing at the sizes it was seen to run at. The
+# graphs node is observed (L6, from a profile); the lever is the setting that
+# asked for them, so what is produced is a settings patch on the deployment,
+# merged by the platform team unless the deployment's `decided:` leaves the
+# setting tuned. Nothing is worked out: the sizes are the profile's, as seen.
+# Its condition reads two observed attributes of the matched node
+# (`observed.<attr>`), which only a profile gives. Kept under `.laid-in/`,
+# which `pact check` does not read; a test lays it in and builds the IR with
+# the profile under `.profiles/`.
+# Illustrative.
+description: Capture graphs at the batch sizes a pool was seen to run at, when it runs above the largest size it captured.
+status: released
+matches:
+  node: actor.program
+  level: L6
+  attrs: {observed.graphs.captured: "yes"}
+binds:
+  pool: matched.pool
+  sizes: observed.batch-sizes.seen-as-text
+applies-when:
+  - {fact: observed.batch-sizes.p99, more-than: "fact:observed.graphs.largest"}
+produces:
+  into: deployment
+  patch:
+    pools:
+      "bind:pool":
+        settings: {compile.capture-sizes: "bind:sizes"}
+obligation: exact

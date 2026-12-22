@@ -30,8 +30,11 @@
 //! pool's key; and its exposure against the site profile the cluster names.
 //!
 //! A refusal that rests on a `record-basis: baseline` record arrives as a note
-//! under the same rule ([`super::decide_on`]). One that rests on a token whose
-//! `source:` is `unknown` arrives as a warning, `serving/a-capability-nobody-sourced`;
+//! under the same rule ([`super::decide_on`]), and so does a name a research
+//! package's own line writes and its `requires:` names: what its gate waits
+//! for, not a mistake ([`super::research::waiting`], docs/102 §5.4 (2)). One
+//! that rests on a token whose `source:` is `unknown` arrives as a warning,
+//! `serving/a-capability-nobody-sourced`;
 //! a pass that rests on one is reported the same way.
 //!
 //! | Rule | Fires when |
@@ -991,7 +994,7 @@ fn pools_phrase(pools: &[String]) -> String {
 
 fn check_deployment(cat: &Catalogue, d: &Merged, out: &mut Out) {
     let uses = uses_of(cat, d);
-    refuse_unlisted(cat, &uses, out);
+    refuse_unlisted(cat, d.is_fixture, &uses, out);
     report_unsourced(&uses, out);
     refuse_exposure(cat, d, &uses, out);
     refuse_combinations(cat, &uses, out);
@@ -1357,7 +1360,7 @@ fn by_site<'u, 'a>(
     groups.into_values().collect()
 }
 
-fn refuse_unlisted(cat: &Catalogue, uses: &[Use], out: &mut Out) {
+fn refuse_unlisted(cat: &Catalogue, fixture: bool, uses: &[Use], out: &mut Out) {
     for (pools, u) in by_site(uses, |u| {
         u.found.is_none() && !matches!(u.site, Site::Protocol)
     }) {
@@ -1379,8 +1382,14 @@ fn refuse_unlisted(cat: &Catalogue, uses: &[Use], out: &mut Out) {
             Site::Protocol => continue,
         };
         let basis = cat.engine(&u.engine).map_or(Basis::Exact, Basis::of_record);
+        // A research package's own line naming what it waits for is a note
+        // (docs/102 §5.4 (2), plan D8); every other refusal stays one.
+        let token = format!("{}.{name}", u.section);
         if let Some(why) = capability::excluded(cat, &u.key, u.section, name) {
-            out.push(decide_on(basis, out_of_range(&lead, u, &pools, noun, &why)));
+            let d = decide_on(basis, out_of_range(&lead, u, &pools, noun, &why));
+            if let Some(d) = super::research::waiting_in(cat, fixture, &u.span, &token, d) {
+                out.push(d);
+            }
             continue;
         }
         let plugins = if capability::installed(cat, &u.key).is_empty() {
@@ -1431,10 +1440,10 @@ fn refuse_unlisted(cat: &Catalogue, uses: &[Use], out: &mut Out) {
                 listed(&available)
             ),
         };
-        out.push(decide_on(
-            basis,
-            Diagnostic::error(CANNOT, u.span.clone(), message, fix),
-        ));
+        let d = decide_on(basis, Diagnostic::error(CANNOT, u.span.clone(), message, fix));
+        if let Some(d) = super::research::waiting_in(cat, fixture, &u.span, &token, d) {
+            out.push(d);
+        }
     }
 }
 

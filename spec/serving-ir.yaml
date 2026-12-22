@@ -1,0 +1,143 @@
+# The optimiser IR's tables (docs/102 §7; phases 5 and 6).
+#
+# The optimiser IR is a compiled artefact, never a kind (AD-10): no schema
+# group describes it, no catalogue folder holds it, and no lock pins it. It is
+# built on top of a deployment's resolved form (`pact_loader::serving::resolved`,
+# which checking, diffing, rendering and live change keep reading) and keyed by
+# `(spec digest, lock digest)`. This file is compiled into `pact`
+# (`pact_ir::ir::table`) and is NOT an input of a revision's lock: an IR table
+# changing never makes a new revision, only a new IR.
+#
+# Every operation named here is a row of `spec/kernel.yaml` (one op table), or
+# `plugin:<record>/<name>`. Every level, edge kind and control word is a word of
+# that file's `ir-levels`, `hyperedge-kinds` and `controls` kernels. Nothing
+# here names an engine, a vendor or a render target.
+
+ir-version: 1
+
+# The op namespaces this build writes, each at its version. A plugin op's
+# namespace is `plugin:<record>`, at the version of the ops the record adds
+# (its `ops-version:`, absent means 1 — never its build's version); a
+# consumer reads every plugin namespace its catalogue's engine-plugin records
+# register, and refuses an IR that uses a namespace it does not list
+# (`ir/an-ir-this-consumer-does-not-read`).
+namespaces: {serving: 1, agent: 1}
+
+# Lowering order, L0 highest; R and O are beside it, never lowered into. Each
+# level's status is what its nodes are: authored (declared), worked out
+# (derived, constrained), read back (observed, probed) or pointed at
+# (referenced — an L0 node holds a reference into a workspace, never a copy).
+levels:
+  - {level: L0, status: referenced, from: the workspace tree}
+  - {level: L1, status: derived, from: pact demand and traces}
+  - {level: L2, status: declared, from: callers and route}
+  - {level: L3, status: declared, from: deployment and packages}
+  - {level: L4, status: constrained, from: records and settings}
+  - {level: L5, status: observed, from: "the model row's parts, describe, the profile"}
+  - {level: L6, status: observed, from: the profile}
+  - {level: R, status: probed, from: probed.yaml}
+  - {level: O, status: observed, from: observe()}
+
+# docs/102 §7.6 as data: which spec path becomes which node, edge, attribute or
+# choice. A row's `spec` is a dotted path of the merged deployment, `*`
+# standing for one name (a key of a map, or a keyed list's key such as
+# `<from>-><to>`). A row matches a path when its pattern is a prefix of the
+# path, segment by segment; of the rows that match, the one with the most
+# segments wins, and between rows of the same length the first written. So
+# `pools.*.unit.parallel.tp` is the `pools.*.unit` node's, and
+# `work.read.kind` the `work.*` node's.
+#
+#   level, op      a node at that level with that operation
+#   edge           a hyperedge of that kind (`control` with its `control:` word)
+#   attr, of       an attribute, under that name, of the node of the row whose
+#                  pattern is `of` — its `*`s filled, in order, with the names
+#                  the path's `*`s matched; a `*` left over stands for every
+#                  node of that row (`revision` is an attribute of every pool)
+#   choice         a choice node per `decided.<path>` (with `instead-of`)
+spec-to-ir:
+  - {spec: "work.*", level: L3, op: flow.ask}
+  - {spec: "pools.*", level: L3, op: actor.pool}
+  - {spec: "pools.*.unit", level: L4, op: actor.unit}
+  - {spec: "pools.*.unit.members.*", level: L4, op: actor.unit}
+  - {spec: "pools.*.settings", attr: settings, of: "pools.*.unit"}
+  - {spec: "pools.*.runs-on.keep-together", edge: within-domain}
+  - {spec: "pools.*.runs-on.shares-devices-with", edge: shares}
+  - {spec: "keeps.*", level: L3, op: store.write}
+  - {spec: "keeps.*.tiers.*", level: L3, op: store.tier}
+  - {spec: "hand-offs.*", edge: dataflow}
+  - {spec: "route.then.*", edge: control, control: sequence}
+  - {spec: "route.then.*.together", edge: control, control: fork}
+  - {spec: "route.then.*.waits-for", edge: control, control: join}
+  - {spec: "route.rounds.*", edge: control, control: loop}
+  - {spec: "route.chooses-by.*", level: L2, op: flow.choose}
+  - {spec: "route.admits", level: L2, op: flow.await}
+  - {spec: "callers.*", level: L2, op: flow.choose}
+  - {spec: "promises.*", edge: budget}
+  - {spec: "replicas.pools.*", attr: replicas, of: "pools.*"}
+  - {spec: "changes.*", attr: changes, of: "pools.*"}
+  - {spec: "revision", attr: revision, of: "pools.*"}
+  - {spec: "decided.*", choice: yes}
+
+# The L0 vocabulary: an element of an agent's workspace and what it is in the
+# IR. L0 nodes are references (`{workspace, path, digest}`), never copies.
+agent-ops:
+  - {element: agent, op: actor.model}
+  - {element: workspace, op: actor.composite}
+  - {element: call, op: flow.ask}
+  - {element: loop-stage, op: flow.ask}
+  - {element: workflow-step, op: flow.ask}
+  - {element: tool, op: actor.tool}
+  - {element: together, edge: control, control: fork}
+  - {element: waits-for, edge: control, control: join}
+  - {element: then, edge: control, control: sequence}
+  - {element: at-most, edge: control, control: loop}
+
+# V15: an agent's ceiling word and the measured quantity a lowering of its
+# loop must report for every attempt, so the ceiling trips the same way on the
+# served form as on the agent's own.
+ceilings:
+  tokens-at-most: tokens
+  cost-per-request-under: cost
+  steps-at-most: attempts
+  tool-calls-at-most: tool-calls
+  runs-for-at-most: time
+
+# docs/102 §7.5's last table: what a proposal at each level is written into,
+# who merges it, and whether it may be accepted without them
+# (`tuned-and-free`: only when every path it writes is decided `tuned` or
+# `free`). `merged-by` words: agent-owner, field-owner, platform-team.
+proposal-targets:
+  - {levels: [L0, L1], into: [binding, workspace], merged-by: agent-owner, auto-accept: no}
+  - {levels: [L2, L3], into: [deployment], merged-by: field-owner, auto-accept: tuned-and-free}
+  - {levels: [L4], into: [deployment, record], merged-by: platform-team, auto-accept: tuned-and-free}
+  - {levels: [L5, L6], into: [deployment, record], merged-by: platform-team, auto-accept: tuned-and-free}
+
+# The proposal ledger's back-off: a patch rejected or rolled back on a base
+# and load is not proposed again before `first × factor^(attempts − 1)`, at
+# most `at-most`, after it was.
+backoff: {first: 1h, factor: 2, at-most: 7d}
+
+# The least share of the objective a proposal must improve by to be put to
+# its owner, where a deployment's `revision.worth-it-over` does not say.
+worth-it-over-default: 0.05
+
+# The only things that predict (`pact plan`, `pact propose`). A prediction
+# names `<name>@<version>` and its fidelity, and is never published as a
+# figure. Nothing else predicts.
+#
+# `reads-fields:` are the deployment's field paths a predictor reads (`*` one
+# name): a patch moves a prediction only through one of them, so a predicted
+# move holds a `free` value's margin only when the patch writes a path its
+# predictor reads; a move of 0 from a predictor that never read the path is
+# no prediction of it, and an unknown never passes.
+predictors:
+  - name: measured-elsewhere
+    version: 1
+    fidelity: measured-elsewhere
+    reads: [measurements]
+    reads-fields: [cluster, uses, expects.requests, "pools.*.engine", "pools.*.models", "pools.*.runs-on.devices", "pools.*.outside"]
+  - name: memory-bandwidth-bound
+    version: 1
+    fidelity: bound
+    reads: [device-class.memory-bandwidth, model.requires.memory, layout.tp]
+    reads-fields: [cluster, "pools.*.models", "pools.*.runs-on.devices", "pools.*.unit.parallel.tp", "pools.*.runs", "pools.*.outside", "work.*.kind"]

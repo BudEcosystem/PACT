@@ -1,0 +1,18 @@
+{"trace-version": 1, "workspace": "desk",
+ "runs": [
+  {"case": "01-one-question", "agent": "solver", "steps": [
+    {"step": 1, "prompt-tokens": 3200, "completion-tokens": 400, "prefix-tokens": 2100, "started-at-ms": 0, "ended-at-ms": 4100},
+    {"step": 2, "prompt-tokens": 3700, "completion-tokens": 380, "prefix-tokens": 2100, "started-at-ms": 4300, "ended-at-ms": 8200},
+    {"step": 3, "prompt-tokens": 4200, "completion-tokens": 420, "prefix-tokens": 2100, "started-at-ms": 8400, "ended-at-ms": 12600},
+    {"step": 4, "prompt-tokens": 4800, "completion-tokens": 200, "prefix-tokens": 2100, "started-at-ms": 12800, "ended-at-ms": 15000}
+  ]},
+  {"case": "02-another-question", "agent": "solver", "steps": [
+    {"step": 1, "prompt-tokens": 3100, "completion-tokens": 360, "prefix-tokens": 2100, "started-at-ms": 0, "ended-at-ms": 3900},
+    {"step": 2, "prompt-tokens": 3600, "completion-tokens": 390, "prefix-tokens": 2100, "started-at-ms": 4100, "ended-at-ms": 8000},
+    {"step": 3, "prompt-tokens": 4100, "completion-tokens": 180, "prefix-tokens": 2100, "started-at-ms": 8200, "ended-at-ms": 10100}
+  ]},
+  {"case": "01-one-question", "agent": "helper", "steps": [
+    {"step": 1, "prompt-tokens": 900, "completion-tokens": 120, "started-at-ms": 0, "ended-at-ms": 1500},
+    {"step": 2, "prompt-tokens": 1300, "completion-tokens": 90, "prefix-tokens": 900, "started-at-ms": 2500, "ended-at-ms": 3600}
+  ]}
+ ]}

@@ -1,11 +1,11 @@
-# The 201 kinds
+# The 208 kinds
 
 Generated from `spec/schema.yaml`. Every kind, what it is for, and how
 many fields it has. You do not need to learn these — `pact check` names the
 right one when you need it.
 
 
-**201 kinds.** A kind is a *shape a document can take*, not a file you must
+**208 kinds.** A kind is a *shape a document can take*, not a file you must
 write: most workspaces use a dozen.
 
 
@@ -78,7 +78,7 @@ write: most workspaces use a dozen.
 | `model-cost` | 6 | — |
 | `model-cost-tier` | 5 | — |
 | `model-requires` | 2 | — |
-| `model-speed` | 1 | — |
+| `model-speed` | 2 | — |
 | `needs` | 12 | `reasoning`, `tool-calling`, `images`, `audio`, `computer-use` |
 | `provenance` | 9 | — |
 | `figure-interval` | 3 | — |
@@ -157,9 +157,9 @@ These kinds are written only in a host's catalogue — the folder with `catalog.
 | `tier` | 6 | — |
 | `forgetting` | 2 | — |
 | `hand-off` | 12 | — |
-| `route` | 13 | — |
+| `route` | 14 | — |
 | `route-edge` | 8 | — |
-| `fork` | 2 | — |
+| `fork` | 4 | — |
 | `join` | 1 | — |
 | `chooser` | 5 | — |
 | `admission` | 5 | — |
@@ -195,7 +195,7 @@ These kinds are written only in a host's catalogue — the folder with `catalog.
 | `link-class` | 3 | — |
 | `probed` | 3 | — |
 | `records` | 9 | — |
-| `record` | 32 | — |
+| `record` | 33 | — |
 | `record-tokens` | 11 | — |
 | `compiled-for` | 4 | — |
 | `package` | 10 | — |
@@ -210,8 +210,8 @@ These kinds are written only in a host's catalogue — the folder with `catalog.
 | `atom-at-least` | 2 | — |
 | `atom-listed` | 2 | — |
 | `pays-when` | 2 | — |
-| `rewrite` | 2 | — |
-| `measurement` | 13 | — |
+| `rewrite` | 12 | — |
+| `measurement` | 14 | — |
 | `revision-lock` | 6 | — |
 | `unit-member` | 4 | — |
 | `engine-image` | 4 | — |
@@ -248,21 +248,28 @@ These kinds are written only in a host's catalogue — the folder with `catalog.
 | `boot-failure` | 3 | — |
 | `remote-scorer` | 2 | — |
 | `stream-rate` | 2 | — |
-| `revision` | 15 | — |
+| `revision` | 16 | — |
 | `hold-condition` | 6 | — |
 | `session-policy` | 2 | — |
 | `traffic-split` | 2 | — |
 | `prediction` | 4 | — |
-| `caller-class` | 8 | — |
+| `caller-class` | 9 | — |
 | `caller-rate` | 7 | — |
 | `caller-retries` | 3 | — |
 | `start-rung` | 4 | — |
 | `binding` | 5 | — |
-| `bound-agent` | 2 | — |
+| `bound-agent` | 3 | — |
 | `suite-fact` | 3 | — |
 | `verdict` | 4 | — |
 | `verdict-key` | 5 | — |
 | `verdict-result` | 3 | — |
+| `stop-rule` | 2 | — |
+| `served-as` | 4 | — |
+| `mirror` | 2 | — |
+| `rewrite-match` | 5 | — |
+| `rewrite-condition` | 9 | — |
+| `rewrite-produces` | 3 | — |
+| `rewrite-fixture` | 2 | — |
 
 ## How to read a kind
 

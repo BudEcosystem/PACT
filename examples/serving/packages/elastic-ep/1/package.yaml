@@ -1,0 +1,38 @@
+# elastic-ep@1 — docs/102 §5.4 (3) and §14 row 6, status research: wide-ep's
+# experts, spread over the data-parallel members of one unit, with the count
+# of those members changed while the unit serves instead of by replacing it.
+# Unlike wide-ep@1, which reaches a degraded layout by replacing the unit
+# where an engine's record lacks the change, this arrangement needs the live
+# change. One engine clone read shows it only behind its own enabling switch
+# and a scaling call (read from vllm tests/test_config.py:2242 and
+# examples/ray_serving/elastic_ep/scale.py:12-13; unverified: that any build
+# offers it as a stable seam). So a deployment that uses it checks today and is
+# never bound until the pool's engine, or a plugin installed into it, lists
+# the change `resize-unit` (the verb kernel's change of a running unit's size) at
+# `stable` or `plugin` exposure (docs/102 §14 row 6, plan D8). wide-ep@1 is
+# released and never changes: this is a new package, not a version of it.
+description: The experts of a pool spread over many devices, their count of members changed while it serves; no stable engine seam offers it.
+roles: [experts, generating]
+shape:
+  work:
+    generating: {kind: decode, hands-on-every: step}
+  pools:
+    experts:
+      can-run: [generating]
+      runs: [generating]
+      unit: {in-step: layer, fails-as: unit}
+      runs-on:
+        keep-together: {level: rack, mode: pack}
+  hand-offs:
+    dispatch: {within: experts, every: layer, over: [rdma]}
+  changes:
+    - {does: resize-unit, writes: pools.experts.unit.parallel.ep}
+fill-in:
+  - {path: pools.experts.unit.parallel.dp, type: count}
+  - {path: pools.experts.unit.parallel.ep, type: count}
+requires:
+  experts: [parallel-axes.ep, parallel-axes.dp, verbs.resize-unit]
+must-hold:
+  - divides: {axis: ep, fact: model.routed-experts}
+  - within: {roles: [experts], level: rack}
+status: research

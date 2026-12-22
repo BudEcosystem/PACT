@@ -1,7 +1,7 @@
 description: chat-model-a on the research arrangement.
 cluster: site-a
 uses:
-  - {package: layer-split, version: 1, digest: "sha256:396271963927b11cdde8fee67ebe43dcf0b89cc47e42b65b20d0395ae1c010f3", roles: {servers: servers}}
+  - {package: layer-split, version: 1, digest: "sha256:bb9166245984bcc0b92fac106847114b860e0e1869030b4e487c6ce036f67db0", roles: {servers: servers}}
 work:
   read-input: {kind: read-input, counted-in: tokens, hands-on-every: request}
   write-output: {kind: write-output, counted-in: tokens, hands-on-every: step}

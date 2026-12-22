@@ -55,12 +55,25 @@ USAGE:
                           measurements publish
     pact observe <DEPLOYMENT> --target <T> --objects <FOLDER> [--json]
                           Read a target's objects back as observed state
-    pact plan-change <DEPLOYMENT> --observed <FILE> --target <T> [--target <T2>…] [--json]
+    pact plan-change <DEPLOYMENT> --observed <FILE> --target <T> [--target <T2>…] [--bundle <FOLDER>] [--json]
                           Plan one live change from what is observed running
     pact bundle <DEPLOYMENT> --from <FOLDER> --to <FOLDER>
     pact bundle <BUNDLE> --verify [--against <DEPLOYMENT>]
                           Gather a locked revision's artefacts for a site with
                           no way out, or verify a bundle
+    pact ir <DEPLOYMENT> [--workspace <W> --traces <T> [--agent <A>]] [--observed <O>] [--describe <F>]… [--profile <P>] [--target <T>]… [--level <L>] [--into <DIR>] [--json]
+                          Print the optimiser's graph of one deployment, from
+                          its agents down to its kernels, or write it to a
+                          folder keyed by its spec and lock
+    pact propose <DEPLOYMENT> [the inputs] [--minimise cost|energy|devices|latency:<word>]… [--ledger <L>] [--at <TICK>] [--json]
+    pact propose <DEPLOYMENT> [the inputs] --accept <PROPOSAL> --head <SPEC@LOCK> [--ledger <L> [--into <DIR>]] [--at <TICK>] [--json]
+                          Propose changes to a deployment ranked by what they
+                          save, or land one only on the revision it was
+                          proposed against. The inputs are `pact ir`'s but
+                          --target and --level, which it does not read
+    pact plan <CATALOGUE> --demand <FILE> | --workspace <W> --traces <T> --agent <A> [--model <ROW>] [--cluster <C>] [--prefer cheapest|fastest|balanced] [--to <DIR>] [--json]
+                          Recommend a deployment for a demand, saying what
+                          lost and why; it never binds anything
     pact about            Say which commit this `pact` was built from, and
                           whether it was built with uncommitted changes
     pact help             Show this message (also written -h or --help)
@@ -72,28 +85,63 @@ OPTIONS:
     --deny-warnings       Fail the run on a warning as well as on a problem. For
                           a pipeline, where a run with warnings and a run
                           without them are the same green tick.
-    --to <folder>         For `pact build` and `pact render`: the folder to
-                          write, which must not exist yet or must be empty.
-    --target <name>       For `pact render`: a render target of the catalogue,
-                          by its record's name under `records/render-targets/`.
-                          Give it once for each target of the set.
+    --to <folder>         For `pact build`, `pact render` and `pact plan`: the
+                          folder to write, which must not exist yet or must be
+                          empty.
+    --target <name>       For `pact render`, `ir`: a render target of
+                          the catalogue, by its record's name under
+                          `records/render-targets/`. Give it once for each
+                          target of the set.
     --mode <mode>         For `pact render`: native, staged or sidecar. Without
                           it each target tries its record's modes in order.
     --lock                For `pact check` of a host's catalogue or one of its
                           deployments: write each deployment's revision lock
                           (`lock.yaml` beside it) when nothing it reads is wrong.
     --json                For `pact demand`, `walk`, `publish`, `observe`,
-                          `plan-change`: print one JSON document and nothing
-                          else.
-    --traces <file>       For `pact demand`: the eval trace to derive demand from.
-    --agent <name>        For `pact demand`: one agent of the workspace.
+                          `plan-change`, `ir`, `propose`, `plan`: print one
+                          JSON document and nothing else.
+    --traces <file>       For `pact demand`, `ir`, `propose`, `plan`: the eval
+                          trace to derive demand from.
+    --agent <name>        For `pact demand`, `ir`, `propose`, `plan`: one agent
+                          of the workspace.
     --against <path>      For `pact demand`: the deployment (or catalogue) to
                           compare the demand with. For `pact bundle --verify`:
                           the deployment whose lock says what the bundle holds.
     --model <row>         For `pact demand`: the catalogue row to bind against.
+                          For `pact plan`: the row the deployment is to serve.
     --into <path>         For `pact demand`: the deployment whose `expects.yaml`
-                          to write.
-    --observed <file>     For `pact plan-change`: the observed state to plan from.
+                          to write. For `pact ir`: the folder to write the
+                          graph into, as one file named after its spec and lock.
+                          For `pact propose --accept`: the folder to write the
+                          ledger into, with the outcome recorded (with --ledger).
+    --observed <file>     For `pact plan-change`, `ir`, `propose`: the observed
+                          state to plan from or read.
+    --bundle <folder>     For `pact plan-change`: the bundle a site with no way
+                          out holds, whose artefacts the plan may use.
+    --workspace <path>    For `pact ir`, `propose`, `plan`: the workspace whose
+                          agents the deployment serves.
+    --describe <file>     For `pact ir`, `propose`: what one engine instance
+                          says of itself. Give it once for each.
+    --profile <file>      For `pact ir`, `propose`: what a profiler observed
+                          of the deployment's pools.
+    --level <level>       For `pact ir`: print only the nodes at one level,
+                          L0 to L6, R or O.
+    --minimise <term>     For `pact propose`: what to save — cost, energy,
+                          devices or latency:<promise word>. Give it once for
+                          each, most important first.
+    --ledger <file>       For `pact propose`: the proposals already turned
+                          down, so they are not made again too soon. With
+                          --accept and --into, the outcome is recorded in a
+                          copy written there.
+    --at <tick>           For `pact propose`: the time to propose at, in the
+                          ledger's seconds.
+    --accept <proposal>   For `pact propose`: the proposal to land.
+    --head <spec@lock>    For `pact propose --accept`: the revision the
+                          deployment is at now.
+    --demand <file>       For `pact plan`: the demand to plan for, as `pact
+                          demand --json` prints it.
+    --cluster <name>      For `pact plan`: only this cluster.
+    --prefer <word>       For `pact plan`: cheapest, fastest or balanced.
     --objects <folder>    For `pact observe`: the target objects to read back.
     --from <folder>       For `pact bundle`: the folder to gather artefacts from.
     --verify              For `pact bundle`: verify a bundle instead of making one.
@@ -150,6 +198,19 @@ const OPTIONS: &[&str] = &[
     "--objects",
     "--from",
     "--verify",
+    "--bundle",
+    "--workspace",
+    "--describe",
+    "--profile",
+    "--level",
+    "--minimise",
+    "--ledger",
+    "--at",
+    "--accept",
+    "--head",
+    "--demand",
+    "--cluster",
+    "--prefer",
 ];
 
 /// The options that are followed by a value, which is theirs and not a path.
@@ -169,6 +230,19 @@ const TAKES_A_VALUE: &[&str] = &[
     "--observed",
     "--objects",
     "--from",
+    "--bundle",
+    "--workspace",
+    "--describe",
+    "--profile",
+    "--level",
+    "--minimise",
+    "--ledger",
+    "--at",
+    "--accept",
+    "--head",
+    "--demand",
+    "--cluster",
+    "--prefer",
 ];
 
 /// What a diagnostic points at when the mistake is in the command rather than in
@@ -540,9 +614,9 @@ fn run() -> Result<i32> {
                 None => Ok(not_a_catalogue("render", &path)),
             }
         }
-        // Phases 3-4: one file per command under `serving/`, each given the
+        // Phases 3-6: one file per command under `serving/`, each given the
         // whole command line to read its own options from.
-        "demand" | "walk" | "publish" | "observe" | "plan-change" | "bundle" => {
+        "demand" | "walk" | "publish" | "observe" | "plan-change" | "bundle" | "ir" | "propose" | "plan" => {
             let spec = find_spec(unsafe_spec).text()?;
             let inv = serving::Invocation {
                 path: &path,
@@ -558,6 +632,10 @@ fn run() -> Result<i32> {
                 "publish" => serving::publish::run(&inv),
                 "observe" => serving::observe::run(&inv),
                 "plan-change" => serving::plan_change::run(&inv),
+                // Phases 5-6.
+                "ir" => serving::ir::run(&inv),
+                "propose" => serving::propose::run(&inv),
+                "plan" => serving::plan::run(&inv),
                 _ => serving::bundle::run(&inv),
             }
         }
@@ -609,8 +687,8 @@ fn run() -> Result<i32> {
             // two functions up already uses.
             let verbs = [
                 "check", "show", "waits", "discover", "card", "fill", "write", "build", "compile",
-                "render", "demand", "walk", "publish", "observe", "plan-change", "bundle", "about",
-                "help",
+                "render", "demand", "walk", "publish", "observe", "plan-change", "bundle", "ir",
+                "propose", "plan", "about", "help",
             ];
             let fix = match pact_schema::suggest::closest(other, &verbs) {
                 Some(near) => format!("Did you mean `pact {near}`?"),

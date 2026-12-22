@@ -1,0 +1,8 @@
+description: Looks up the records a question needs.
+instructions: |
+  Find the record the question names and read back what it says, nothing more.
+model: text-model-b
+uses: [records]
+limits:
+  steps-at-most: 4
+  when-it-runs-out: stop-and-say-so

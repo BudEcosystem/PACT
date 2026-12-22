@@ -25,6 +25,8 @@ fn hop(id: &str, from: &str, to: &str, dispatch: DispatchPlan) -> Hop {
         dispatch,
         returns: None,
         bills: None,
+        fork: None,
+        join: None,
     }
 }
 
@@ -39,6 +41,7 @@ fn plan(hops: Vec<Hop>) -> WalkPlan {
         picker_fallback: None,
         billing: BTreeMap::new(),
         refusals: Vec::new(),
+        mirrors: Vec::new(),
     }
 }
 

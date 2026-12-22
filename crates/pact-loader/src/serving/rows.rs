@@ -548,52 +548,9 @@ fn how_taken(record: &Node) -> String {
 
 // ── serving/a-research-deployment-is-never-bound ───────────────────────────
 
-/// Whether a status keeps what carries it from being bound. The three words
-/// are `&status` in `spec/schema.yaml`: an engine's `kind:`, a package's and a
-/// rewrite's `status:` (docs/101 §4.8, docs/102 §5.1).
-fn never_bound(status: &str) -> bool {
-    match status.trim() {
-        "research" => true,
-        // A released build and a service somebody runs are bound like
-        // anything else; any other word the schema has refused already.
-        "released" | "service" => false,
-        _ => false,
-    }
-}
-
-/// Why one deployment is research: the packages it uses and the engines its
-/// pools run on whose status says so, in the order written.
-fn research_reasons(cat: &Catalogue, deployment: &Node) -> Vec<String> {
-    let mut reasons = Vec::new();
-    for pin in deployment.get("uses").and_then(Node::as_list).into_iter().flatten() {
-        let (Some(name), Some(version)) = (
-            pin.get("package").and_then(text_of),
-            pin.get("version").and_then(text_of),
-        ) else {
-            continue;
-        };
-        let status = cat
-            .packages(&name, &version)
-            .and_then(|p| p.get("status"))
-            .and_then(text_of);
-        if status.as_deref().is_some_and(never_bound) {
-            reasons.push(format!("uses the research package '{name}@{version}'"));
-        }
-    }
-    for (_, entry) in deployment.get("pools").and_then(Node::as_map).into_iter().flatten() {
-        let Some(engine) = entry.node.get("engine").and_then(text_of) else {
-            continue;
-        };
-        let kind = cat.engine(&engine).and_then(|e| e.get("kind")).and_then(text_of);
-        if kind.as_deref().is_some_and(never_bound) {
-            let reason = format!("runs on the research engine '{engine}'");
-            if !reasons.contains(&reason) {
-                reasons.push(reason);
-            }
-        }
-    }
-    reasons
-}
+// `never_bound` and the reasons a deployment is research live in
+// `research.rs` (phases 5-6: slice S7 owns when a research gate lifts); this
+// rule still says them.
 
 /// A row served by a research deployment is checked like any other, and no
 /// agent is ever bound to it through that line (docs/101 §4.8, docs/102 §5.1).
@@ -611,7 +568,7 @@ fn research(cat: &Catalogue, model: &str, row: &Node, diags: &mut Diagnostics) {
             // `names: deployments` has refused it already.
             continue;
         };
-        let reasons = research_reasons(cat, deployment);
+        let reasons = super::research::reasons(cat, deployment);
         if reasons.is_empty() {
             continue;
         }
@@ -659,12 +616,5 @@ mod tests {
         assert!(publishes(&doc("guaranteed")));
         assert!(publishes(&doc("opportunistic")));
         assert!(!publishes(&doc("none")));
-    }
-
-    #[test]
-    fn only_research_is_never_bound() {
-        assert!(never_bound("research"));
-        assert!(!never_bound("released"));
-        assert!(!never_bound("service"));
     }
 }

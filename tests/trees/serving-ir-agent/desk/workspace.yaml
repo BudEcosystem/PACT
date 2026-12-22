@@ -1,0 +1,5 @@
+# The workspace the catalogue around it serves (docs/102 §7.1 rows L0 and
+# L1). The IR references every part of it by path and digest and copies no
+# word of it. Every name is neutral.
+name: desk
+description: A desk that answers a hard question three times and has a helper look the records up.

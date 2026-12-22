@@ -243,6 +243,11 @@ const SENTENCES: &[(&str, &str, &str)] = &[
     ("decision", "inputs", "what the value is computed from"),
     ("decision", "within", "how far from its bounds or from the best plan the value may go"),
     ("decision", "for", "which promise the value is chosen to keep"),
+    // docs/102 §7.5 (phase 5): a rewrite's `refines-within` obligation owes
+    // its margin, and a patch into a record owes which record. Both helps
+    // name the value that makes them owed, so each has a `summary:`.
+    ("rewrite", "within", "the margin it may differ by"),
+    ("rewrite-produces", "record", "which subject and name the patch is written into"),
 ];
 
 fn expected(pair: &Pair) -> Option<&'static str> {
@@ -346,12 +351,12 @@ fn the_settings_that_carry_a_summary_are_named_by_it_and_not_by_their_help() {
         .filter(|p| !field_strings(&p.group, &p.owed).0.is_empty())
         .count();
     assert_eq!(
-        with_summary, 23,
+        with_summary, 25,
         "seven of the ten pairings needed a `summary:` when this was written — `port.every`, \
          `teamwork.enough-is`, `teamwork.gives-up-after`, and the four `asks:` fields — and the \
          three a workflow's stage added (`call`, `chooses-between`, `over`) need one each, as do \
          the two a wait and a table added (`question.enough-is`, `value.rows-are`) and the two \
-         a failure plan added (its `asks:` and `undo:`), a `run-code` stage's `fuel:`, a sampled frame's `sample:` and `reviewed-by:`, the question a changed MCP server is asked under (`asks-when-it-changes:`), and what set a deployment's pinned value (`decision.source`), and three a decision owes by its `how:` (`decision.inputs`, `decision.within`, `decision.for`). If that count moved, the table above still holds; this line is here so a `summary:` \
+         a failure plan added (its `asks:` and `undo:`), a `run-code` stage's `fuel:`, a sampled frame's `sample:` and `reviewed-by:`, the question a changed MCP server is asked under (`asks-when-it-changes:`), and what set a deployment's pinned value (`decision.source`), and three a decision owes by its `how:` (`decision.inputs`, `decision.within`, `decision.for`), and the two a rewrite owes (`rewrite.within`, `rewrite-produces.record`). If that count moved, the table above still holds; this line is here so a `summary:` \
          cannot be quietly deleted and replaced by a fallback that happens to read."
     );
 }

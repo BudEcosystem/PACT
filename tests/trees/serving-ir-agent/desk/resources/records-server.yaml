@@ -1,0 +1,3 @@
+resource-kind: mcp-server
+endpoint: host/records
+description: Where the records are reached.

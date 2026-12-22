@@ -272,6 +272,13 @@ fn no_engine_or_vendor_is_named_in_the_serving_vocabulary_or_its_messages() {
     assert!(serving.len() >= 10, "the serving commands are read: {serving:?}");
     assert!(serving.iter().any(|f| f.ends_with("/plan_change.rs")), "{serving:?}");
     read.extend(serving);
+    // Phases 5-6: the optimiser IR's table and every file of the crate.
+    read.push("spec/serving-ir.yaml".to_string());
+    let mut ir = Vec::new();
+    rust_files_under(&repo().join("crates/pact-ir/src"), &mut ir);
+    ir.sort();
+    assert!(ir.iter().any(|f| f.ends_with("crates/pact-ir/src/ir/mod.rs")), "the optimiser IR is read: {ir:?}");
+    read.extend(ir);
     for file in &read {
         let text = std::fs::read_to_string(repo().join(file)).unwrap();
         for (n, line) in text.lines().enumerate() {
@@ -289,4 +296,16 @@ fn no_engine_or_vendor_is_named_in_the_serving_vocabulary_or_its_messages() {
     assert!(hits(&schema_of(&mutated)).iter().any(|h| h.contains("'vllm'")));
     assert_eq!(vendors_in("a row of Bud's gateway"), vec!["bud".to_string()]);
     assert!(vendors_in("a budget, not a vendor").is_empty());
+}
+
+/// Every `.rs` file under `dir`, recursively, as a repository-relative path.
+fn rust_files_under(dir: &Path, out: &mut Vec<String>) {
+    for e in std::fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())).flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            rust_files_under(&p, out);
+        } else if p.extension().is_some_and(|x| x == "rs") {
+            out.push(p.strip_prefix(repo()).unwrap_or(&p).to_string_lossy().into_owned());
+        }
+    }
 }

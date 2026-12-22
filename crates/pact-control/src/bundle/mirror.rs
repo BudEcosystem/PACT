@@ -2,11 +2,17 @@
 //! rollback artefact"): an artefact stays while any revision that may still
 //! run names it — every live revision, and every retired one still within
 //! the deployment's `revision.keeps-previous-for`, which a rollback restores
-//! from the mirror with nothing fetched.
+//! from the mirror with nothing fetched. Unwritten, it is the gate's
+//! detection horizon ([`keeps_for`], `crate::change::keep`): the mirror
+//! keeps the artefacts as long as the previous revision itself is kept.
 
+use std::collections::BTreeMap;
 use std::time::Duration;
 
+use serde_json::Value;
+
 use super::Manifest;
+use crate::observed::MetricSample;
 use crate::{Refusal, Tick};
 
 /// The rule a collection of an artefact a revision that may still run names
@@ -36,6 +42,16 @@ pub fn live<'a>(held: &[Held<'a>], keeps_previous_for: Option<Duration>, now: Ti
         .collect();
     out.sort_by(|a, b| a.lock.cmp(&b.lock));
     out
+}
+
+/// How long the mirror keeps a retired revision's artefacts: the revision
+/// fields' `revision.keeps-previous-for` (path → value, as the fields table
+/// holds them), else the gate's detection horizon — the longest
+/// `holds-if.over` plus the longest window of a sample of `metrics` a hold
+/// reads; `None` with neither (no `holds-if`: nothing to detect, nothing
+/// kept past retirement). Pass it to [`live`].
+pub fn keeps_for(fields: &BTreeMap<String, Value>, metrics: &[MetricSample]) -> Option<Duration> {
+    crate::change::keep::keeps_previous_for(&crate::change::plan::settings_of(fields), metrics)
 }
 
 /// Whether the mirror must keep the artefact of `digest`: some manifest of

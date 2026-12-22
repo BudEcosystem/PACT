@@ -1,0 +1,13 @@
+description: Answers a hard question by three attempts, then settles on one answer.
+instructions: |
+  Answer the question you are given. Work it through from the beginning each
+  time, and say plainly when your attempts disagree.
+model: text-model-a
+loop: three-tries
+uses: [records]
+limits:
+  first-reply-within: 2s
+  steps-at-most: 6
+  tokens-at-most: 40000
+  tool-calls-at-most: 4
+  when-it-runs-out: stop-and-say-so

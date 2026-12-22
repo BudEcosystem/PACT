@@ -110,7 +110,29 @@ invariant, with the eval gate it needs before any traffic moves. `pact bundle`
 gathers a locked revision's artefacts for a site with no way out and verifies
 them by digest.
 
-The trees the repository keeps for these phases, under its tests folder,
+Phases 5 and 6 build the optimiser's view of a deployment and what reads it.
+Nothing here runs or applies anything either:
+
+```bash
+pact ir examples/serving/deployments/chat-b-pd --json
+pact propose <deployment> --observed observed.json
+pact plan examples/serving --model chat-model-a --demand demand.json
+```
+
+`pact ir` prints the optimiser IR, built on top of the resolved deployment:
+one vocabulary of nodes and hyperedges from the workspace's references down
+to what a profile observed, the lowerings between levels, a choice for every
+`decided:` line, the render legality of every node on each target, and a
+figure with its provenance on every node and edge. `pact propose` matches the
+catalogue's `rewrites/` against that IR and prints the ranked proposals, each
+a patch with its base, what it predicts and by which named predictor, and who
+must merge it; `--accept` lands one only by compare and swap. `pact plan`
+recommends a deployment for a demand from the packages and records — every
+candidate checked in memory, predicted by named predictors and ranked by
+`--prefer` — names what lost and why, and never binds; `--to` writes only the
+draft's `deployment.yaml`.
+
+The trees the repository keeps for phases 3 to 6, under its tests folder,
 each laid over a copy of this folder unless it has a `catalog.yaml` of its
 own:
 
@@ -121,6 +143,7 @@ own:
 | `serving-walker` | Stage contracts, served and named scorers, and a walker build that lists the kernel members it carries. |
 | `serving-agent` | A standalone catalogue: an engine whose every verb says what must hold first and the call that makes it, a start-up ladder, two adapters, and an engine's start-up report as recorded and drifted (`.describe/`). |
 | `serving-figures` | `chat-b-pd` measured (harness, sample size), site A's device figures and prices, and its callers. |
+| `serving-callers` | `chat-b-pd` with two classes of caller: `interactive` served first from its feel, `batch` not, and a tenth of interactive calls mirrored to `moe-pd` on the same site, both caches kept apart by tenant. |
 | `serving-fresh` | A standalone catalogue whose every renamable name is renamed at test time to one minted then, so nothing can branch on a name. |
 | `serving-batch` | Two one-machine jobs on the batch scheduler, rotated before their walltime. |
 | `serving-airgap` | An edge site with no way out, its artefacts by digest (`.artefacts/`), for `pact bundle`. |
@@ -128,6 +151,14 @@ own:
 | `serving-live` | Aggregated to disaggregated on a full site of sixteen devices: r12 (in its README) running, r13 the target. |
 | `serving-laws` | `pd-split@2` with the replica behaviour the count lane keeps, a shedding line at the gateway, and a decision that says what it set aside. |
 | `serving-gate` | The refund desk bound to `chat-model-b`; a revision that quantises the writers' weights, held at its dark gate until the suite passes. |
+| `serving-ir` | Three deployments for `pact ir`: one using a package, one using a research package (its choice has no legal alternative), and one whose pool runs an engine plugin's op. |
+| `serving-ir-agent` | A standalone catalogue with the workspace it serves beside it (`desk/`, and its trace): the IR's references into the workspace, its calls derived from demand, the prompt-cache edge, and a binding whose `served-as` names a workspace digest that has moved. |
+| `serving-rewrites` | The worked catalogue's two rewrites with their before and after deployments as fixtures, and a research rewrite that is never enumerated. |
+| `serving-optimiser` | A deployment with tuned, free and owned values, six rewrites a planner may propose, an observed state they read, and a ledger that has turned one down, for `pact propose`. |
+| `serving-plan` | A standalone catalogue for `pact plan`: two engines, two sites (one dear with large devices, one cheap with small ones), three packages — one of them research — a deployment already measured, and a demand as `pact demand --json` prints it (`demand.json`, and `demand-tight.json` with a promise no small device keeps). |
+| `serving-pushdown` | A standalone catalogue: the four run-time-rule fixtures (votes, answer extraction, a confidence threshold, a width allocator) on a token engine, an operator engine and a stop-on-low-confidence plugin; copies of the two vote packages; the rewrite that serves an agent's loop as a fork; and the binding of `serving-pushdown-desk` with `served-as:`. |
+| `serving-pushdown-desk` | A workspace: one agent working a question three times independently and settling, with token, money and step ceilings and an eval suite — the loop `serving-pushdown` serves as one forked request. |
+| `serving-step-loop` | The two research packages on an engine that lists none of what they require (checked, never bound), the plugin records a test lays in to lift their gate, a profile of what one of them ran (`pact ir --profile`), and the capture-size rewrite. |
 
 ## What each file is for
 
@@ -168,6 +199,10 @@ own:
 | `packages/draft-verify/` | `draft-verify@1`: a writing pool that guesses several words ahead and checks them in one step. |
 | `packages/staged-diffusion/` | `staged-diffusion@1`: a picture drawn in three stages on one pool. |
 | `packages/streaming-asr/` | `streaming-asr@1`: live speech written down as it is heard, a session per caller. |
+| `packages/afd-split/` | `afd-split@1`, research: one unit of an attention member and a feed-forward member handing activations every layer; checked, never bound until an engine or a plugin lists its members and payload. |
+| `packages/elastic-ep/` | `elastic-ep@1`, research: a pool's experts spread over many devices and resized while it serves; checked, never bound until the pool's engine or a plugin lists the change `resize-unit`. |
+| `packages/served-vote/` | `served-vote@1`: several attempts at one prompt started together, sharing its start; each answer read out by an operator pool and the answers combined by another, which says when the rest need not be waited for. The served form of an agent's "answer more than once" loop. |
+| `packages/confidence-vote/` | `confidence-vote@1`: traces started together, a threshold set from the first few by an operator pool, the traces that follow stopped early below it by an engine plugin's per-request setting, and the traces combined by confidence. A run-time rule with no expression in it. |
 | `deployments/chat-a/deployment.yaml` | Language on `token-engine-a`, from `aggregated@1`. |
 | `deployments/chat-b-pd/deployment.yaml` | Language on `token-engine-b`, from `pd-split@2` and `kv-tiers@1`, with a shared remote tier. |
 | `deployments/moe-pd/deployment.yaml` | The composite: `pd-split@2`, `wide-ep@1`, `kv-tiers@1`, `draft-verify@1` and `graph-capture@1`, nothing merged by hand. |
@@ -179,6 +214,8 @@ own:
 | `deployments/listen/deployment.yaml` | Speech to text, from `streaming-asr@1`. |
 | `deployments/speak/deployment.yaml` | Text to speech. |
 | `measurements/chat-a.yaml` | What `chat-a` was measured to do, with the harness and the sample size. |
+| `rewrites/decode-to-wide-ep.yaml` | A change of shape a planner may propose: spread the experts of a pool that writes a routed-experts model's answers over its devices with `wide-ep@1`, when its batches are large. The patch says every key it changes, and nothing in it is worked out. |
+| `rewrites/capture-graphs.yaml` | A change of shape a planner may propose: replay captured graphs on a pool that writes answers and captures none, when its batches stay small. |
 
 ## The families
 
@@ -204,7 +241,10 @@ could.
 ## The packages
 
 Each package is `packages/<name>/<version>/package.yaml`, with at least one
-deployment under `fixtures/` that uses it alone. A package is a partial
+deployment under `fixtures/` that uses it alone. The two vote packages are the
+exception: they need an operator engine this catalogue does not record, so
+the deployments that use them alone are the pushdown tree's (`votes` and
+`confidence-threshold`). A package is a partial
 deployment written with roles in place of pool or work names. It also lists
 the places it leaves for a deployment to fill in, the capabilities each role's
 engine must list, and the relations that must hold between roles. A deployment
