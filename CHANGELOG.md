@@ -36,6 +36,9 @@ files of shared cases under `tests/conformance/`.
 
 ### What was wrong and is fixed
 
+- **`data-stays-in` did not see a model served elsewhere.** The check read `served-by:` as one entry
+  where the schema makes it a list, so an agent pinned to a model served only outside the region
+  passed. It is now refused (`loader/a-model-outside-the-region`) unless one entry is in the region.
 - A unit that exactly fills a fraction of its device was refused by one byte: 57 GB on 0.57 of 100 GB.
 - `<0` read as a range of versions, though no version is in it.
 - A price written `$400` or `USD 400` was promised to the spend cap and never counted towards it in

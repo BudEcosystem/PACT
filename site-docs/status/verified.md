@@ -12,7 +12,7 @@ from an earlier document.
 
 | Claim | Value | How to check |
 |---|---|---|
-| Rust tests | **3576** | `cargo test --workspace` |
+| Rust tests | **3578** | `cargo test --workspace` |
 | Adapter tests | **4656** | `cd adapters/python && uv run pytest tests/ -q` |
 | Total | **8,232** | both of the above |
 | TypeScript type-checks | clean | `cd adapters/typescript && npx tsc --noEmit` |

@@ -128,39 +128,64 @@ fn a_value_hidden_from_the_logs_may_still_be_read_by_the_ai() {
     assert!(ok, "{said}");
 }
 
-const CATALOGUE: &str = "models:\n  models:\n    tenant-model:\n      description: A model in the university's own tenant.\n      served-by:\n        region: REGION\n";
-
-#[test]
-fn a_model_served_outside_the_region_is_refused() {
-    let t = tree("region");
+/// The shipped tree with one catalogue row, its `served-by:` lines as given, and
+/// the card writer pinned to it. `served-by:` is a list in the schema. These tests
+/// wrote it as one map, and the check read only that: every properly written row
+/// served outside the region passed.
+fn served_by(name: &str, ways: &[&str]) -> (bool, String) {
+    let t = tree(name);
     let ws = t.join("workspace.yaml");
     let mut text = std::fs::read_to_string(&ws).unwrap();
-    text.push_str(&CATALOGUE.replace("REGION", "us-east"));
+    text.push_str(
+        "models:\n  models:\n    tenant-model:\n      description: A model in the university's own tenant.\n      served-by:\n",
+    );
+    for way in ways {
+        text.push_str(&format!("        - {{ {way} }}\n"));
+    }
     std::fs::write(&ws, text).unwrap();
     let card = t.join("agents/card-writer/agent.yaml");
     let mut text = std::fs::read_to_string(&card).unwrap();
     text.push_str("model:\n  - tenant-model\n");
     std::fs::write(&card, text).unwrap();
-    let (ok, said) = check(&t);
+    check(&t)
+}
+
+const OUTSIDE: &str = "rule: loader/a-model-outside-the-region";
+const EAST: &str = "runtime: one, endpoint: local, region: us-east";
+const WEST: &str = "runtime: two, endpoint: local, region: us-west";
+const TENANT: &str = "runtime: three, endpoint: local, region: university-tenant-region";
+const UNSAID: &str = "runtime: four, endpoint: local";
+
+#[test]
+fn a_model_served_outside_the_region_is_refused() {
+    let (ok, said) = served_by("region", &[EAST]);
     assert!(!ok, "{said}");
-    assert!(
-        said.contains("rule: loader/a-model-outside-the-region"),
-        "{said}"
-    );
+    assert_eq!(said.matches(OUTSIDE).count(), 1, "{said}");
+    assert_eq!(said.matches("error: ").count(), 1, "nothing else is wrong:\n{said}");
     assert!(said.contains("'us-east'"), "{said}");
 }
 
 #[test]
+fn a_model_served_in_several_regions_none_of_them_the_one_is_refused_once() {
+    let (ok, said) = served_by("regions", &[WEST, UNSAID, EAST]);
+    assert!(!ok, "{said}");
+    assert_eq!(said.matches(OUTSIDE).count(), 1, "{said}");
+    assert!(said.contains("'us-east' and 'us-west'"), "{said}");
+}
+
+#[test]
 fn a_model_served_inside_it_is_fine() {
-    let t = tree("in-region");
-    let ws = t.join("workspace.yaml");
-    let mut text = std::fs::read_to_string(&ws).unwrap();
-    text.push_str(&CATALOGUE.replace("REGION", "university-tenant-region"));
-    std::fs::write(&ws, text).unwrap();
-    let card = t.join("agents/card-writer/agent.yaml");
-    let mut text = std::fs::read_to_string(&card).unwrap();
-    text.push_str("model:\n  - tenant-model\n");
-    std::fs::write(&card, text).unwrap();
-    let (_, said) = check(&t);
-    assert!(!said.contains("a-model-outside-the-region"), "{said}");
+    // Anywhere in the list: the run is held to the way that is in the region.
+    for (name, ways) in [("in-region", &[TENANT][..]), ("in-second", &[EAST, TENANT][..])] {
+        let (ok, said) = served_by(name, ways);
+        assert!(ok, "{said}");
+        assert!(!said.contains(OUTSIDE), "{said}");
+    }
+}
+
+#[test]
+fn a_model_whose_row_names_no_region_is_left_to_the_run() {
+    let (ok, said) = served_by("unsaid", &[UNSAID]);
+    assert!(ok, "{said}");
+    assert!(!said.contains(OUTSIDE), "{said}");
 }
