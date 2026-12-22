@@ -70,6 +70,12 @@ yaml-rust2 = "0.11"
 # alike in both ports.
 minijinja = { version = "=2.21.0", default-features = false, features = ["builtins", "unstable_machinery", "preserve_order"] }
 
+# Most tests start the `pact` binary or check a whole catalogue, hundreds of
+# times. Built with no optimisation each start took about seven times as long,
+# and the gate ran past its time limit. Debug assertions stay on.
+[profile.dev]
+opt-level = 1
+
 [workspace.lints.rust]
 unsafe_code = "forbid"
 
