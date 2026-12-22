@@ -9,6 +9,8 @@
 //! Mutations, measured on the source: reading `**` as one segment in
 //! `matches_by`, and taking the last matching row of `classes:`, each fail it.
 
+mod support;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use pact_control::change::classes::ChangeTable;
@@ -45,6 +47,11 @@ fn decided(decider: &str, case: &Value) -> Option<Value> {
         "change-class" => json!({"is": change().class_of(path(), case["bound-at"].as_str().unwrap_or_default()).word()}),
         "topology" => json!({"is": change().is_topology(path())}),
         "platform-input" => json!({"is": change().is_platform_input(path())}),
+        "lock-input" => {
+            let row = change().input_row(path());
+            json!({"class": row.class.map(|c| c.word()), "pools": row.pools})
+        }
+        "starts-nothing" => json!({"is": change().starts_nothing(path())}),
         "diffed" => json!({"is": change().diffed(path())}),
         "drift-family" => {
             let (family, default) = change().family_of(path());
@@ -85,7 +92,40 @@ fn every_case_of_a_live_change_and_of_the_gate_is_answered_here_too() {
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     assert_eq!(
         asked.keys().map(String::as_str).collect::<Vec<_>>(),
-        ["change-class", "diffed", "drift-family", "gate-need", "minimum-cases", "platform-input", "topology", "writer"],
+        [
+            "change-class",
+            "diffed",
+            "drift-family",
+            "gate-need",
+            "lock-input",
+            "minimum-cases",
+            "platform-input",
+            "starts-nothing",
+            "topology",
+            "writer"
+        ],
         "each decider has a case"
     );
+}
+
+/// Every input a lock of the worked catalogue holds is held by a row, so
+/// none falls to the last resort, which touches every pool.
+///
+/// Mutation, measured: a row of `lock-inputs:` taken out fails this.
+#[test]
+fn every_input_a_lock_writes_is_held_by_a_row() {
+    let table = ChangeTable::compiled();
+    let mut families = BTreeSet::new();
+    for tree in ["", "serving-render-edges", "serving-walker"] {
+        let c = support::checked(&support::overlay(tree, &[]));
+        let cat = c.catalogue();
+        for m in pact_loader::serving::resolve::merged(&cat).iter().filter(|m| !m.is_fixture) {
+            let lock = pact_loader::serving::lock::compute(&cat, &c.authored, m, &pact_render::compiler_id());
+            for key in lock.inputs.keys() {
+                assert_ne!(table.input_row(key).pools, "every", "no row holds '{key}', an input of '{}'", m.name);
+                families.insert(key.split('/').take(if key.starts_with("records/") { 2 } else { 1 }).collect::<Vec<_>>().join("/"));
+            }
+        }
+    }
+    assert!(families.len() > 6, "{families:?}");
 }

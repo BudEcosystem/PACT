@@ -152,6 +152,21 @@ fn an_engine_that_may_fetch_at_start_is_refused_at_check() {
     }
 }
 
+/// A bundle that would hold no weights is refused as it is asked for, not
+/// once it is written: `--verify` refuses such a one already.
+///
+/// Mutation, measured: not asking before the first file is written leaves a
+/// folder no verify accepts.
+#[test]
+fn a_deployment_that_names_no_weights_is_refused_before_anything_is_written() {
+    let dir = edge(&[("deployments/edge-chat/deployment.yaml", "      weights.artefact: edge-weights\n", "")]);
+    lock(&dir);
+    let out = fresh("airgap-bundle").join("to");
+    let r = bundle(&dir, &source(), &out);
+    assert_eq!((r.code, r.count("serving/a-bundle-with-no-weights")), (1, 1), "{}\n{}", r.stdout, r.stderr);
+    assert!(!out.exists(), "nothing written");
+}
+
 #[test]
 fn an_unlocked_deployment_is_refused_lock_it_first() {
     let dir = edge(&[]);

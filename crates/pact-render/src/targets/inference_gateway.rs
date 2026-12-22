@@ -205,6 +205,20 @@ fn lacks(record: &TargetRecord, what: &str, name: &str, section: &str) -> Refusa
     .at(record.file.clone())
 }
 
+/// What tells one deployment's route from another's on a gateway: the
+/// gateway it hangs from and the path it takes, as `record` spells them for
+/// calls of `api`. Two deployments with equal ones are not told apart: the
+/// gateway sends every call to one of them.
+pub fn route_match(record: &TargetRecord, api: Option<&str>) -> (String, String, String) {
+    let parent = ["group", "kind", "name"].map(|k| record.spelling("gateway", "parent", k).unwrap_or_default()).join("/");
+    let spelled = |what: &str, name: &str| Some((record.spelling(what, name, "path-type")?.to_string(), record.spelling(what, name, "path")?.to_string()));
+    let (path_type, path) = api
+        .and_then(|a| spelled("apis", a))
+        .or_else(|| spelled("routes", "every-path"))
+        .unwrap_or_else(|| ("PathPrefix".to_string(), "/".to_string()));
+    (parent, path_type, path)
+}
+
 // ---------------------------------------------------------------------------
 // What one InferencePool holds
 
@@ -1169,7 +1183,9 @@ fn picker_of(record: &TargetRecord, cm: &Value) -> Option<Value> {
 /// holds, per parent Gateway, its `parentRef` and `conditions` (read from
 /// gateway-api-inference-extension site-src/guides/implementers.md:196-204)
 /// and no generation a replica acknowledged; PACT's own gateway reports its
-/// acknowledgements through the observed-state file.
+/// acknowledgements through the observed-state file. The splits are left empty
+/// too: a scorer's weight is no share of traffic, and the route sends all of
+/// it to the one InferencePool whatever its revision.
 pub fn observe(objects: &[Object], record: &TargetRecord) -> ObservedSlice {
     let mut out = ObservedSlice::default();
     let kind_of = |k: &str| record.objects.get(k).map(|o| o.kind.clone()).unwrap_or_default();
@@ -1209,9 +1225,6 @@ pub fn observe(objects: &[Object], record: &TargetRecord) -> ObservedSlice {
                     if let Some(found) = filters.get(r) {
                         role = Some(found.clone());
                     }
-                    if let Some(weight) = at(record, p, "profile-plugin-weight", &[&i, &j]).and_then(Value::as_f64) {
-                        out.split_shares.push((format!("{}/{name}/{r}", o.name), weight));
-                    }
                 }
                 pools.push((name.to_string(), role));
             }
@@ -1237,6 +1250,5 @@ pub fn observe(objects: &[Object], record: &TargetRecord) -> ObservedSlice {
     }
     out.units.sort_by(|a, b| a.unit.cmp(&b.unit));
     out.units.dedup_by(|a, b| a.unit == b.unit);
-    out.split_shares.sort_by(|a, b| a.0.cmp(&b.0));
     out
 }

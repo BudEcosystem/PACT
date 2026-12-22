@@ -10,8 +10,8 @@
 //! | Fact | Holds when |
 //! |---|---|
 //! | `class-worsens` | a work on both sides derives a worse class, or the deployment's worst class worsens |
-//! | `models-change` | a pool on both sides loads other models, or a work names another model; or the diff changes `pools.<p>.models` of a pool on both sides / `work.<w>.model` (a pool only the target has is no models change: what the work reaches is compared as a set, by `reachable-models-change`) |
-//! | `compute-precision-changes` | a pool on both sides holds something in another number format; or the diff changes `pools.<p>.precision…` of a pool on both sides |
+//! | `models-change` | a pool on both sides loads other models, or a work names another model; or the diff changes `pools.<p>.models` of a pool on both sides / `work.<w>.model`, or a model's row moved under the revision's lock (a pool only the target has is no models change: what the work reaches is compared as a set, by `reachable-models-change`) |
+//! | `compute-precision-changes` | a pool on both sides holds something in another number format, or loads a model whose checkpoint is in another; or the diff changes `pools.<p>.precision…` of a pool on both sides |
 //! | `fallback-added` | a caller class falls back to a model it did not; or the diff adds to `callers.<c>.falls-back-to` |
 //! | `reachable-models-change` | the set of reachable models differs, or — where more than one model is reachable — what chooses among them does |
 //! | `models-change` (adapters) | a pool on both sides loads an adapter name as other weights, or loads other adapter names |
@@ -32,6 +32,10 @@ use serde_json::Value;
 use super::sides::Side;
 use super::table::Fact;
 use crate::change::{Class, Diff, UnitAction};
+
+/// The lock input of a model's row: one that moved under a revision is a
+/// model that changed under its name.
+const MODEL_ROW: &str = "catalog.yaml#models/";
 
 /// One fact, with what made it hold, for the reasons a decision gives.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -155,6 +159,12 @@ pub fn facts(before: &[Side], after: &Side, diff: &Diff) -> Vec<Found> {
                     ),
                 );
             }
+            if was.models == now.models && was.checkpoints != now.checkpoints {
+                say(
+                    Fact::ComputePrecisionChanges,
+                    format!("a model pool `{p}` loads is in another number format in {} than in {}", after.short, b.short),
+                );
+            }
             let not_exact = now
                 .runs
                 .iter()
@@ -265,6 +275,7 @@ pub fn facts(before: &[Side], after: &Side, diff: &Diff) -> Vec<Found> {
         };
         if (pool_path(&c.path, &["models", "adapters"]) && on_both(&c.path))
             || (c.path.starts_with("work.") && c.path.ends_with(".model"))
+            || c.path.starts_with(MODEL_ROW)
         {
             say(Fact::ModelsChange, format!("`{}` changes", c.path));
         } else if pool_path(&c.path, &["models", "adapters", "precision"]) && !on_both(&c.path) {
@@ -295,7 +306,7 @@ pub fn facts(before: &[Side], after: &Side, diff: &Diff) -> Vec<Found> {
         );
     }
     if not_exact && diff.classes.contains(&Class::P) {
-        say(Fact::NumericsChange, "an engine, plugin or target record under the revision moved (class P), and what the deployment answers is not derived `exact`".to_string());
+        say(Fact::NumericsChange, "an engine, plugin, target or cluster record under the revision moved (class P), and what the deployment answers is not derived `exact`".to_string());
     }
     // unpinned
     for (w, now) in &after.works {

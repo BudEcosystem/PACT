@@ -13,7 +13,7 @@ import { decideDevice } from "./devices.ts";
 import { decideLayout } from "./layouts.ts";
 import {
   decideBackoff, decideCeiling, decideChangeClass, decideDiffed, decideDriftFamily,
-  decideGateNeed, decideIrRow, decideMinimumCases, decidePlatformInput, decideProposalTarget,
+  decideGateNeed, decideIrRow, decideLockInput, decideMinimumCases, decidePlatformInput, decideProposalTarget, decideStartsNothing,
   decideTopology, decideWorthItOver, decideWriter,
 } from "./planner.ts";
 import { decideBill, decideCanPrice } from "./prices.ts";
@@ -50,6 +50,8 @@ export const DECIDERS: Record<string, (c: Case) => Answer | null> = {
   "change-class": decideChangeClass,
   topology: decideTopology,
   "platform-input": decidePlatformInput,
+  "lock-input": decideLockInput,
+  "starts-nothing": decideStartsNothing,
   diffed: decideDiffed,
   "drift-family": decideDriftFamily,
   writer: decideWriter,

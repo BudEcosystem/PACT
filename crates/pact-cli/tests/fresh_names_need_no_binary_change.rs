@@ -231,6 +231,10 @@ fn the_renamed_catalogue_does_what_the_original_does() {
             (k, v)
         })
         .collect();
+    // A revision is a digest, and names are in what it is taken over.
+    for e in std::fs::read_dir(Path::new(&fresh_root).join("measurements")).unwrap().flatten() {
+        remeasured(&fresh_root, e.path().file_stem().unwrap().to_str().unwrap());
+    }
     let after = outputs(&fresh_root);
     assert_eq!(before.keys().collect::<Vec<_>>(), after.keys().collect::<Vec<_>>());
     for (what, b) in &before {

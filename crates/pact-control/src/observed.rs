@@ -25,7 +25,7 @@
 //!      generation: 4, role: leader, mode: native, drained: no, replicas: 2, ready: 2, restarts: 0,
 //!      started-at: 1000, rotations: 0}         # started-at: when the substrate started its allocation
 //! co-writers: {autoscaler: disabled}  # enabled | disabled
-//! splits: {chat-b-pd: 1.0}            # split name -> share
+//! splits: {3f2a9c1b7d4e: 1.0}         # revision label -> the share of traffic it is sent, 0 to 1
 //! gateway-replicas: {gw-0: 7, gw-1: 6}   # replica -> the configuration generation it acknowledges (null: unknown)
 //! fields:                             # field values a target holds, for drift
 //!   - {path: replicas.pools.readers.count, value: 3, written-by: autoscaler}
@@ -58,6 +58,24 @@
 //! statistic, quantile, window and revision, sessions by revision), so the same state
 //! reads the same however it was written.
 //!
+//! # What is refused as no state a target could be in
+//!
+//! A count below zero or above [`MOST_UNITS`] units; a generation, a total or
+//! a free count above 2^53 (where a JSON number stops being exact); more
+//! devices free than there are; a share outside 0 to 1; and a split of a
+//! revision that neither `running` nor any unit names.
+//!
+//! `unit:` is the unit's id, or the label a target carries it as (the first
+//! twelve hex digits of the id's hash): [`crate::settle`] puts the id back.
+//!
+//! # From `pact observe` to `pact plan-change`
+//!
+//! `pact observe --json` prints this file with what one target holds:
+//! `observed-version`, `deployment`, `units`, `co-writers`, `splits`,
+//! `gateway-replicas` and `fields`. The caller adds what no target's objects
+//! say: `taken-at`, `running` (each revision's `pact compile` output) and
+//! `capacity`; and `generation-seen` and `control-plane` where it has them.
+//!
 //! # The `sessions` metric
 //!
 //! Optional. A sample named `sessions` is the number of sessions the
@@ -82,6 +100,13 @@ use crate::Tick;
 
 /// The version of this file format this build reads and writes.
 pub const OBSERVED_VERSION: u32 = 1;
+
+/// The most units one row, or the whole file, may say there are: past it a
+/// count is a mistake, and planning from it would take a working day.
+pub const MOST_UNITS: i64 = 10_000;
+
+/// The largest whole number every JSON reader holds exactly.
+const MOST_EXACT: u64 = 1 << 53;
 
 /// The rule an observed state that does not read is refused under.
 pub const DOES_NOT_READ: &str = "cli/an-observed-state-that-does-not-read";
@@ -468,12 +493,54 @@ fn refused(rule: &'static str, file: &str, what: String, fix: &str) -> Vec<Diagn
     vec![Diagnostic::error(rule, Span::whole_file(file), what, fix.to_string())]
 }
 
+/// What `f` says that no target could: the first of the module's "What is
+/// refused" list, in words that follow "The observed state".
+fn impossible(f: &File) -> Option<String> {
+    let mut units = 0i64;
+    for u in &f.units {
+        for (key, n) in [("replicas", u.replicas), ("ready", u.ready), ("restarts", u.restarts)] {
+            if n.is_some_and(|n| n < 0) {
+                return Some(format!("says unit '{}' has `{key}: {}`, a count below zero", u.unit, n.unwrap_or(0)));
+            }
+        }
+        units = units.saturating_add(u.replicas.unwrap_or(1).max(u.ready.unwrap_or(0)));
+        if units > MOST_UNITS {
+            return Some(format!("reports more than {MOST_UNITS} units, at '{}'", u.unit));
+        }
+    }
+    let generations = f
+        .generation_seen
+        .iter()
+        .map(|g| ("`generation-seen`".to_string(), *g))
+        .chain(f.fence.iter().map(|x| ("`fence.generation`".to_string(), x.generation)))
+        .chain(f.units.iter().filter_map(|u| Some((format!("the `generation` of unit '{}'", u.unit), u.generation?))));
+    let counts = f.capacity.iter().map(|(class, c)| (format!("the `total` of '{class}'"), c.total));
+    for (what, n) in generations.chain(counts) {
+        if n > MOST_EXACT {
+            return Some(format!("gives {what} as {n}, above 2^53"));
+        }
+    }
+    if let Some((class, c)) = f.capacity.iter().find(|(_, c)| c.free > c.total) {
+        return Some(format!("says {} of the {} '{class}' devices are free", c.free, c.total));
+    }
+    for (split, share) in &f.splits {
+        if !(0.0..=1.0).contains(share) {
+            return Some(format!("sends '{split}' a share of {share}, which is not between 0 and 1"));
+        }
+        if !f.running.iter().any(|r| &r.short == split) && !f.units.iter().any(|u| u.revision.as_ref() == Some(split)) {
+            return Some(format!("splits traffic to '{split}', which is the label of no revision under `running:` and of no unit"));
+        }
+    }
+    None
+}
+
 /// Read an observed state from `text`, the contents of `file` (JSON or
 /// YAML), strictly. `running` entries that name a `file` are left with
 /// `compiled: null` for the caller to fill.
 pub fn read(text: &str, file: &str) -> Result<Observed, Vec<Diagnostic>> {
-    let fix = "Write it in the observed-state format `pact_control::observed` describes: kebab-case keys, \
-               `observed-version: 1`, `deployment:` and `taken-at:`, and nothing it does not know.";
+    let fix = "Write what `pact observe --json` prints, and add `taken-at:`, `running:` and `capacity:` \
+               (the reference page for `pact plan-change` shows a whole file): kebab-case keys, `observed-version: 1`, \
+               and nothing the format does not know.";
     let value = as_json(text, file)?;
     let f: File = serde_json::from_value(value)
         .map_err(|e| refused(DOES_NOT_READ, file, format!("The observed state in '{file}' does not read: {e}."), fix))?;
@@ -487,6 +554,9 @@ pub fn read(text: &str, file: &str) -> Result<Observed, Vec<Diagnostic>> {
             ),
             fix,
         ));
+    }
+    if let Some(what) = impossible(&f) {
+        return Err(refused(DOES_NOT_READ, file, format!("The observed state in '{file}' {what}."), "Write what the target reports; leave out what it does not say."));
     }
     let mut co_writers = Vec::new();
     for (name, state) in f.co_writers {
@@ -868,6 +938,19 @@ pub fn to_json(o: &Observed) -> Value {
     ])
 }
 
+impl Observed {
+    /// What the lock of running revision `short` pins: the entry's `inputs:`,
+    /// else what its stored compile output says (`revision.inputs`). `None`
+    /// when neither says it: whether a record moved under it is not known.
+    pub fn lock_inputs(&self, short: &str) -> Option<BTreeMap<String, String>> {
+        if let Some(i) = self.locks.get(short) {
+            return Some(i.clone());
+        }
+        let r = self.running.iter().find(|r| r.short == short)?;
+        serde_json::from_value(r.compiled.get("revision")?.get("inputs")?.clone()).ok()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -883,7 +966,7 @@ units:\n\
   - {unit: u2, pool: b, revision: abc, generation: 4, drained: yes, replicas: 1, ready: 0, restarts: 2}\n\
   - {unit: u1, pool: a, revision: abc, generation: 4, replicas: 2, ready: 2}\n\
 co-writers: {scaler: disabled}\n\
-splits: {d: 1.0}\n\
+splits: {abc: 1.0}\n\
 gateway-replicas: {gw-1: null, gw-0: 7}\n\
 fields:\n\
   - {path: z.y, value: 3, written-by: scaler}\n\

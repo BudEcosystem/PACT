@@ -858,6 +858,18 @@ impl Schema {
             if known.contains(&key.as_str()) {
                 continue;
             }
+            // The host's half of a catalogue, written as a folder or a key at
+            // the top of an agent's tree: the same mistake as the host-only
+            // fields below, said the same way.
+            if g.name == "workspace"
+                && !self.hosting
+                && let Some(host) = self.group("catalog").and_then(|c| {
+                    c.fields.iter().find(|f| f.host_only && (f.name == *key || f.aliases.iter().any(|a| a == key)))
+                })
+            {
+                diags.push(a_machine_in_the_tree(&host.name, entry));
+                continue;
+            }
             let d = match suggest::closest(key, &known) {
                 Some(best) => {
                     misspelt.push(best);
@@ -909,18 +921,7 @@ impl Schema {
             // mistake plus every name inside it that resolves to nothing.
             if f.host_only && !self.hosting {
                 for (_, entry) in &spellings {
-                    diags.push(Diagnostic::error(
-                        "schema/a-machine-in-the-tree",
-                        entry.key_span.clone(),
-                        format!(
-                            "'{}' says how this host serves a model, and a workspace never \
-                             names a machine.",
-                            f.name
-                        ),
-                        "Move it to the host's catalogue (a folder with `catalog.yaml` at the \
-                         top, checked with `pact check <that folder>`) and keep only the \
-                         model's name here.",
-                    ));
+                    diags.push(a_machine_in_the_tree(&f.name, entry));
                 }
                 continue;
             }
@@ -3649,6 +3650,17 @@ fn example(g: &Group) -> String {
         .map(|f| format!("{}: ...", f.name))
         .collect::<Vec<_>>()
         .join("\n         ")
+}
+
+/// The refusal of a line only a host's catalogue may hold, at its key.
+fn a_machine_in_the_tree(field: &str, entry: &pact_doc::Entry) -> Diagnostic {
+    Diagnostic::error(
+        "schema/a-machine-in-the-tree",
+        entry.key_span.clone(),
+        format!("'{field}' says how this host serves a model, and a workspace never names a machine."),
+        "Move it to the host's catalogue (a folder with `catalog.yaml` at the top, checked with \
+         `pact check <that folder>`) and keep only the model's name here.",
+    )
 }
 
 #[cfg(test)]

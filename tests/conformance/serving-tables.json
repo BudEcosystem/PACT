@@ -434,6 +434,206 @@
    }
   },
   {
+   "name": "an engine is the platform's before any other row",
+   "decider": "lock-input",
+   "case": {
+    "path": "engines/token-engine-b",
+    "table": "change"
+   },
+   "expect": {
+    "class": "P",
+    "pools": "engine"
+   }
+  },
+  {
+   "name": "a model's row is one started again, on the pools that load it",
+   "decider": "lock-input",
+   "case": {
+    "path": "catalog.yaml#models/chat-model-a",
+    "table": "change"
+   },
+   "expect": {
+    "class": "U",
+    "pools": "model"
+   }
+  },
+  {
+   "name": "an artefact is one started again, on the pools that name it",
+   "decider": "lock-input",
+   "case": {
+    "path": "records/artefacts/draft-weights",
+    "table": "change"
+   },
+   "expect": {
+    "class": "U",
+    "pools": "settings"
+   }
+  },
+  {
+   "name": "a store is one started again, on the pools that keep in it",
+   "decider": "lock-input",
+   "case": {
+    "path": "records/stores/cluster-kv",
+    "table": "change"
+   },
+   "expect": {
+    "class": "U",
+    "pools": "stores"
+   }
+  },
+  {
+   "name": "a transport is one started again, at both ends of its hand-offs",
+   "decider": "lock-input",
+   "case": {
+    "path": "records/transports/connector-a",
+    "table": "change"
+   },
+   "expect": {
+    "class": "U",
+    "pools": "hand-offs"
+   }
+  },
+  {
+   "name": "a scorer moves routing and no unit",
+   "decider": "lock-input",
+   "case": {
+    "path": "records/scorers/load",
+    "table": "change"
+   },
+   "expect": {
+    "class": "R",
+    "pools": "none"
+   }
+  },
+  {
+   "name": "a site is the platform of what is placed on it",
+   "decider": "lock-input",
+   "case": {
+    "path": "clusters/site-a",
+    "table": "change"
+   },
+   "expect": {
+    "class": "P",
+    "pools": "assigned"
+   }
+  },
+  {
+   "name": "a profile is the platform of what is placed on its site",
+   "decider": "lock-input",
+   "case": {
+    "path": "records/profiles/site",
+    "table": "change"
+   },
+   "expect": {
+    "class": "P",
+    "pools": "assigned"
+   }
+  },
+  {
+   "name": "a substrate is read when a target is rendered, and changes nothing that runs",
+   "decider": "lock-input",
+   "case": {
+    "path": "records/substrates/s",
+    "table": "change"
+   },
+   "expect": {
+    "class": null,
+    "pools": "none"
+   }
+  },
+  {
+   "name": "a package's own fields are compared, and not the package",
+   "decider": "lock-input",
+   "case": {
+    "path": "packages/pd-split/2",
+    "table": "change"
+   },
+   "expect": {
+    "class": null,
+    "pools": "none"
+   }
+  },
+  {
+   "name": "what binds a caller changes nothing that runs",
+   "decider": "lock-input",
+   "case": {
+    "path": "bindings/desk",
+    "table": "change"
+   },
+   "expect": {
+    "class": null,
+    "pools": "none"
+   }
+  },
+  {
+   "name": "the tables a revision is checked by change nothing that runs",
+   "decider": "lock-input",
+   "case": {
+    "path": "spec/serving-fit.yaml",
+    "table": "change"
+   },
+   "expect": {
+    "class": null,
+    "pools": "none"
+   }
+  },
+  {
+   "name": "an input no row holds touches every pool",
+   "decider": "lock-input",
+   "case": {
+    "path": "records/a-kind-nobody-listed/x",
+    "table": "change"
+   },
+   "expect": {
+    "class": "P",
+    "pools": "every"
+   }
+  },
+  {
+   "name": "a promise starts no unit",
+   "decider": "starts-nothing",
+   "case": {
+    "path": "promises.first-reply-within",
+    "table": "change"
+   },
+   "expect": {
+    "is": true
+   }
+  },
+  {
+   "name": "how a change is rolled out starts no unit",
+   "decider": "starts-nothing",
+   "case": {
+    "path": "changes.on-stall",
+    "table": "change"
+   },
+   "expect": {
+    "is": true
+   }
+  },
+  {
+   "name": "the site a deployment is on starts every one",
+   "decider": "starts-nothing",
+   "case": {
+    "path": "cluster",
+    "table": "change"
+   },
+   "expect": {
+    "is": false
+   }
+  },
+  {
+   "name": "a kept state starts the units that keep it",
+   "decider": "starts-nothing",
+   "case": {
+    "path": "keeps.conversations.tiers.host.holds",
+    "table": "change"
+   },
+   "expect": {
+    "is": false
+   }
+  },
+  {
    "name": "how a revision is rolled out is not compared",
    "decider": "diffed",
    "case": {

@@ -1,3 +1,5 @@
+# The revision it was measured at (`pact compile`'s `digest`).
+revision: "sha256:689c60491d56e1f47cffbce568048af09165271f600fff61dc647db8ec253742"
 provenance:
   source: a load run against chat-mixed on site D
   harness: a closed-loop load generator, sessions held open

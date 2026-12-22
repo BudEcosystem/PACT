@@ -9,7 +9,7 @@
 //! | engine@build | the pool's `engine:` and that record's `build.version` |
 //! | platform@version | the `platform:` of the device class the pool is placed on first ([`super::assign::classes`]) |
 //! | device class | that class |
-//! | connector | the connector of the first hand-off touching the pool (by name) that has one: its written `protocol: <payload>/<connector>`, else the `hand-off-protocol` entry for its payload every engine at its ends lists (on its record or an installed plugin), at an exposure the site allows, the first the first end lists |
+//! | connector | the connector of the first hand-off touching the pool (by name) that has one: its written `protocol: <payload>/<connector>`, else the `hand-off-protocol` entry for its payload every engine at its ends lists (on its record or an installed plugin), at an exposure the site allows, the first by name |
 //! | layout | the pool's `unit.parallel`, axis → size |
 //!
 //! **The tokens** a pool uses, each looked up through
@@ -141,8 +141,9 @@ fn refused_exposures(cat: &Catalogue, merged: &Merged) -> Vec<String> {
 
 /// The `hand-off-protocol` entry a hand-off carrying `payload` between
 /// `engines` moves by: written, or else the first entry for the payload that
-/// every engine lists at an exposure the site allows, in the first engine's
-/// order. `<payload>/<connector>`.
+/// every engine lists at an exposure the site allows, by name: a record's
+/// lock holds its keys in no order, so their order decides nothing.
+/// `<payload>/<connector>`.
 pub(crate) fn protocol_of(cat: &Catalogue, merged: &Merged, h: &Node, payload: &str, engines: &[String]) -> Option<String> {
     if let Some(written) = text(h, "protocol") {
         return Some(if written.contains('/') {
@@ -167,7 +168,7 @@ pub(crate) fn protocol_of(cat: &Catalogue, merged: &Merged, h: &Node, payload: &
             Lookup::NotListed | Lookup::NoRecord => false,
         })
     });
-    candidates.into_iter().next()
+    candidates.into_iter().min()
 }
 
 /// The engines of the pools in `ends`.

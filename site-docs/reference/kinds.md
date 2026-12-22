@@ -131,7 +131,7 @@ write: most workspaces use a dozen.
 
 ## Serving (a host's catalogue)
 
-These kinds are written only in a host's catalogue — the folder with `catalog.yaml` at its top that says how each model is served — never in an agent's tree (`schema/a-machine-in-the-tree`). See `docs/101-SERVING-THE-MODELS-AGENTS-BIND.md` and `docs/102-ONE-SPEC-FROM-SILICON-TO-AGENT-GRAPH.md`.
+These kinds are written only in a host's catalogue — the folder with `catalog.yaml` at its top that says how each model is served — never in an agent's tree (`schema/a-machine-in-the-tree`) — but for `model-part` and `quantity-prices`, which a model's row in an agent's own `catalog.yaml` uses too, under `parts:` and `cost.per:`. See `docs/101-SERVING-THE-MODELS-AGENTS-BIND.md` and `docs/102-ONE-SPEC-FROM-SILICON-TO-AGENT-GRAPH.md`.
 
 | Kind | Fields | Core fields |
 |---|---:|---|

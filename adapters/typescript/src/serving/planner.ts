@@ -89,6 +89,26 @@ export function decidePlatformInput(c: Case): Answer {
   return { is: anyHolds(c, "platform-inputs", "/") };
 }
 
+// `{path, table}` → `{class, pools}`: what a moved lock input does to what runs. The
+// platform's is `P` on the pools whose `engine` it is; otherwise the first row of
+// `lock-inputs:` that holds it (a `no-change:` row has no class and touches `none`), and
+// where none does `P` on `every` pool: never wrong, only dearer.
+export function decideLockInput(c: Case): Answer {
+  if (anyHolds(c, "platform-inputs", "/")) return { class: "P", pools: "engine" };
+  for (const row of section<Row>(c, "lock-inputs")) {
+    if (holds(row.key as string, c.path as string, "/")) {
+      return { class: word(row, "class"), pools: word(row, "pools") ?? "none" };
+    }
+  }
+  return { class: "P", pools: "every" };
+}
+
+// `{path, table}` → `{is}`: whether a field bound at start starts no unit, so that a
+// change to it, which names no pool, replaces none.
+export function decideStartsNothing(c: Case): Answer {
+  return { is: anyHolds(c, "starts-nothing") };
+}
+
 // `{path, table}` → `{is}`: whether a diff of two revisions compares it at all.
 export function decideDiffed(c: Case): Answer {
   return { is: !anyHolds(c, "not-diffed") };

@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 use camino::Utf8PathBuf;
 use pact_control::demand::{Demand, RequestShape, Spread, Turns};
-use pact_control::figures::bind::bind;
+use pact_control::figures::bind::{bind, revision_of};
 use pact_control::figures::curve::{Curve, seconds_text};
 use pact_control::figures::{PrefixReuse, prefix_reuse, report_json};
 use pact_diag::Severity;
@@ -98,7 +98,7 @@ fn demand(v: &Value) -> Demand {
     d
 }
 
-/// This crate's word and reason for every deployment the catalogue has a
+/// This crate's word, reason and revision for every deployment the catalogue has a
 /// measurement of. One that does not resolve is `none`, as the binding says it.
 fn reuse(cat: &Catalogue) -> Value {
     let merged = resolve::merged(cat);
@@ -112,7 +112,11 @@ fn reuse(cat: &Catalogue) -> Value {
                 |_| (PrefixReuse::None, format!("'{name}' does not resolve, so no reuse is counted on")),
                 |rd| prefix_reuse(&rd),
             );
-            (name.clone(), json!({"reuse": word.word(), "because": because}))
+            let mut said = json!({"reuse": word.word(), "because": because});
+            if let Some(spec) = revision_of(cat, name) {
+                said["revision"] = json!(spec);
+            }
+            (name.clone(), said)
         })
         .collect();
     json!(said)
@@ -145,7 +149,8 @@ fn asked(case: &Value) -> (Value, Value, Vec<&'static str>) {
 /// longer than the longest one measured"; deciding on the optimistic bound whatever the
 /// reuse fails "reuse that may not happen is not counted on"; reading a measurement with
 /// no harness fails "a measurement that names no harness"; an unstated statistic that
-/// keeps a promise fails "figures that state no statistic".
+/// keeps a promise fails "figures that state no statistic"; attaching a measurement by the
+/// deployment's name alone fails "a measurement taken at another revision".
 #[test]
 fn every_case_binds_as_it_says() {
     let mut wrong = Vec::new();

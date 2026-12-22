@@ -140,8 +140,12 @@ pub fn run(inv: &Invocation) -> Result<i32> {
             return Ok(1);
         }
     };
-    let observed = match read_observed(&text, &observed_file) {
-        Ok(o) => o,
+    let pools: Vec<String> = compiled.resolved.pools.iter().map(|p| p.name.clone()).collect();
+    let observed = match read_observed(&text, &observed_file, &name) {
+        Ok(mut o) => {
+            pact_control::settle::name_units(&mut o, &pools);
+            o
+        }
         Err(ds) => {
             eprint!("{}", ds.render());
             eprintln!("{} problem(s) in '{observed_file}': nothing was planned.", ds.error_count());
@@ -157,6 +161,15 @@ pub fn run(inv: &Invocation) -> Result<i32> {
             format!("Give the observed state of '{name}'."),
         ));
         eprint!("{}", ds.render());
+        return Ok(1);
+    }
+
+    let strangers = pact_control::settle::undeclared(&observed, &pools, observed_file.as_str());
+    if !strangers.is_empty() {
+        let mut ds = Diagnostics::new();
+        ds.extend(strangers);
+        eprint!("{}", ds.render());
+        eprintln!("{} problem(s) in '{observed_file}': nothing was planned.", ds.error_count());
         return Ok(1);
     }
 
@@ -316,8 +329,11 @@ fn site_of(
 }
 
 /// The observed state of `file`, each running revision's stored compile
-/// output read from the file it names (relative to `file`).
-fn read_observed(text: &str, file: &Utf8Path) -> std::result::Result<Observed, Diagnostics> {
+/// output read from the file it names (relative to `file`) and held to be the
+/// revision it is filed under ([`pact_control::settle::mismatched`]). A state
+/// of another deployment than `wanted` is handed back as it reads: the caller
+/// refuses it as that.
+pub(super) fn read_observed(text: &str, file: &Utf8Path, wanted: &str) -> std::result::Result<Observed, Diagnostics> {
     let mut ds = Diagnostics::new();
     let mut o = match observed::read(text, file.as_str()) {
         Ok(o) => o,
@@ -344,6 +360,9 @@ fn read_observed(text: &str, file: &Utf8Path) -> std::result::Result<Observed, D
                 "Write the revision's `pact compile` output there, or inline it as `compiled:`.".to_string(),
             )),
         }
+    }
+    if o.deployment == wanted {
+        ds.extend(pact_control::settle::mismatched(&o, file.as_str()));
     }
     if ds.has_errors() { Err(ds) } else { Ok(o) }
 }

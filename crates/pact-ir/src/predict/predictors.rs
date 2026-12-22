@@ -159,7 +159,12 @@ pub(super) fn subject_of(cat: &Catalogue, name: &str, node: &Node, prompts: Opti
             engine: pool.get("engine").and_then(text_of).unwrap_or_default(),
             models: words(pool.get("models")),
             class: class_of(pool),
-            tp: at(pool, "unit.parallel.tp").and_then(text_of).and_then(|t| t.parse().ok()).unwrap_or(1),
+            layout: at(pool, "unit.parallel")
+                .and_then(Node::as_map)
+                .into_iter()
+                .flatten()
+                .filter_map(|(axis, e)| Some((axis.clone(), text_of(&e.node)?.parse().ok()?)))
+                .collect(),
             streams: streams(cat, node, pool),
         });
     }
@@ -217,6 +222,43 @@ fn value_text(v: &Value) -> Option<String> {
     }
 }
 
+/// How many ways an IR node's attributes split it on each axis: the map
+/// `parallel` (or `unit.parallel`), or a key of its own for one axis.
+fn axes_of(attrs: &BTreeMap<String, Value>) -> BTreeMap<String, i64> {
+    let ways = |v: &Value| value_text(v).and_then(|t| t.parse::<i64>().ok());
+    let mut out = BTreeMap::new();
+    for root in ["unit.parallel", "parallel"] {
+        if let Some(Value::Object(m)) = attr_at(attrs, root) {
+            out.extend(m.iter().filter_map(|(a, v)| Some((a.clone(), ways(v)?))));
+        }
+        let own = format!("{root}.");
+        out.extend(attrs.iter().filter_map(|(k, v)| Some((k.strip_prefix(&own)?.to_string(), ways(v)?))));
+    }
+    out
+}
+
+/// The axes `engine` (with its plugins) splits each layer of a model on, by
+/// name: those its record says `occupies: multiplies` devices and exchanges
+/// by `collective: all-reduce`, whatever they are called. Devices added on
+/// one read a share of the weights each; on any other they do not shorten a
+/// token's reading of them.
+pub(crate) fn layer_axes(cat: &Catalogue, engine: &str) -> Vec<String> {
+    let key = Key::engine(engine);
+    let mut named: Vec<String> = pact_loader::serving::capability::available(cat, &key, "parallel-axes")
+        .into_iter()
+        .filter(|name| match lookup_under(cat, &key, "parallel-axes", name) {
+            Lookup::Listed(t) => {
+                let says = |k: &str, v: &str| t.node.get(k).and_then(text_of).as_deref() == Some(v);
+                says("occupies", "multiplies") && says("collective", "all-reduce")
+            }
+            Lookup::NotListed | Lookup::NoRecord => false,
+        })
+        .map(str::to_string)
+        .collect();
+    named.sort();
+    named
+}
+
 pub(super) fn subject_of_ir(cat: &Catalogue, ir: &Ir) -> Option<Subject> {
     let d = ir.deployment.as_str();
     let node = cat.deployment(d);
@@ -253,7 +295,7 @@ pub(super) fn subject_of_ir(cat: &Catalogue, ir: &Ir) -> Option<Subject> {
                     engine: String::new(),
                     models: Vec::new(),
                     class: None,
-                    tp: 1,
+                    layout: BTreeMap::new(),
                     streams: false,
                 });
                 subject.pools.last_mut().expect("just pushed")
@@ -273,12 +315,8 @@ pub(super) fn subject_of_ir(cat: &Catalogue, ir: &Ir) -> Option<Subject> {
             pool.class = Some(c);
             said = true;
         }
-        if let Some(tp) = attr_at(&n.attrs, "parallel.tp")
-            .or_else(|| attr_at(&n.attrs, "unit.parallel.tp"))
-            .and_then(value_text)
-            .and_then(|t| t.parse().ok())
-        {
-            pool.tp = tp;
+        for (axis, ways) in axes_of(&n.attrs) {
+            pool.layout.insert(axis, ways);
             said = true;
         }
     }
@@ -421,10 +459,19 @@ fn bandwidth_bound(cat: &Catalogue, subject: &Subject, row: &PredictorRow) -> Ve
                 format!("the class '{class}' of '{}' records no `memory-bandwidth` that reads", subject.cluster),
             )];
         };
-        let tp = pool.tp.max(1);
-        let floor = weights as f64 / (bandwidth * tp as f64);
+        let split: Vec<(String, i64)> = layer_axes(cat, &pool.engine)
+            .into_iter()
+            .filter_map(|a| Some((a.clone(), (*pool.layout.get(&a)?).max(1))))
+            .collect();
+        let ways: f64 = split.iter().map(|(_, n)| *n as f64).product();
+        let floor = weights as f64 / (bandwidth * ways);
+        let over = if split.is_empty() {
+            "one device".to_string()
+        } else {
+            split.iter().map(|(a, n)| format!("{a} {n}")).collect::<Vec<_>>().join(" × ")
+        };
         let from = format!(
-            "pool '{}': the weights' {} ÷ ({} of '{class}' × tp {tp}); a floor, so it says no high",
+            "pool '{}': the weights' {} ÷ ({} of '{class}' × {over}); a floor, so it says no high",
             pool.name,
             pact_loader::hardware::shown(weights),
             written.unwrap_or_default()

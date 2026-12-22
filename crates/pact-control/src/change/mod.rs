@@ -756,6 +756,7 @@ pub mod fence;
 pub mod airgap;
 pub mod capacity;
 pub mod keep;
+pub mod members;
 
 // ---- S7 submodules ----
 pub mod dag;

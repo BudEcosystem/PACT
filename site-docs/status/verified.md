@@ -12,9 +12,9 @@ from an earlier document.
 
 | Claim | Value | How to check |
 |---|---|---|
-| Rust tests | **3578** | `cargo test --workspace` |
-| Adapter tests | **4656** | `cd adapters/python && uv run pytest tests/ -q` |
-| Total | **8,232** | both of the above |
+| Rust tests | **3614** | `cargo test --workspace` |
+| Adapter tests | **4684** | `cd adapters/python && uv run pytest tests/ -q` |
+| Total | **8,298** | both of the above |
 | TypeScript type-checks | clean | `cd adapters/typescript && npx tsc --noEmit` |
 | Lints | clean | `cargo clippy --all-targets` |
 | Worked example loads | 498 settings | `cargo run -p pact-cli -- check examples/refund-desk` |

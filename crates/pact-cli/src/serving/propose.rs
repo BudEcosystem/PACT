@@ -39,7 +39,7 @@
 use anyhow::Result;
 use camino::{Utf8Path, Utf8PathBuf};
 use pact_control::Tick;
-use pact_control::observed::{self, Observed};
+use pact_control::observed::Observed;
 use pact_diag::{Diagnostic, Diagnostics, Span};
 use pact_ir::build::{Inputs, WorkspaceInput, build};
 use pact_ir::ir::{Key, admit};
@@ -195,7 +195,7 @@ pub fn run(inv: &Invocation) -> Result<i32> {
                 Ok(t) => t,
                 Err(d) => return Ok(say(vec![*d], 1)),
             };
-            match observed::read(&text, f) {
+            match super::plan_change::read_observed(&text, Utf8Path::new(f), &name).map_err(|d| d.items().to_vec()) {
                 Ok(o) if o.deployment != name => {
                     return Ok(say(
                         vec![Diagnostic::error(

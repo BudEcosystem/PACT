@@ -28,6 +28,22 @@ const PUBLISHING: &[&str] = &[
     "served-window",
 ];
 
+/// Whether the measurement `m` (read from `file`) was taken at the revision
+/// whose digest is `spec`: its `revision:` is that digest, or its first
+/// twelve (or more) hex digits. One keyed to another revision — the
+/// deployment changed since, or a patch is being weighed — or to none is
+/// attached to no figure of this one (docs/102 §7.2: a measurement attaches
+/// by what it was taken on, never by the deployment's name alone). `Err`
+/// says which.
+pub fn taken_at(m: &Node, file: &str, spec: &str) -> Result<(), String> {
+    let hex = |d: &str| d.trim().strip_prefix("sha256:").unwrap_or(d.trim()).to_ascii_lowercase();
+    match m.get("revision").and_then(text_of) {
+        None => Err(format!("{file} names no revision it was measured at (`revision:`), so it is attached to none")),
+        Some(r) if hex(&r).len() >= 12 && hex(spec).starts_with(&hex(&r)) => Ok(()),
+        Some(r) => Err(format!("{file} was measured at the revision {r}, and this one is {spec}: nobody measured it")),
+    }
+}
+
 /// A measurement record, read.
 #[derive(Debug, Clone)]
 pub struct Measured<'a> {
@@ -80,6 +96,11 @@ impl<'a> Measured<'a> {
     /// The file it is read from, catalogue-relative.
     pub fn file(&self) -> String {
         format!("measurements/{}.yaml", self.deployment)
+    }
+
+    /// [`taken_at`] of this record.
+    pub fn taken_at(&self, spec: &str) -> Result<(), String> {
+        taken_at(self.node, &self.file(), spec)
     }
 
     /// Whether it says how it was measured: a harness and a sample size.

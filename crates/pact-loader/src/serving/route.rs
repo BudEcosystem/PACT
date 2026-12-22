@@ -12,6 +12,7 @@
 //! | `serving/a-fork-that-never-joins` | 14 | a work started together with others (a step with `together:`) from which no path reaches a step that waits for them (`waits-for:`) |
 //! | `serving/a-join-with-nothing-forked` | 14 | a step that waits for requests started together, leaving a work no `together:` step started |
 //! | `serving/a-fallback-the-route-cannot-survive` | docs/102 §6.2 | `when-the-picker-is-down: any-member` on a route whose works run on more than one pool; or a hand-off that says `on-failure: recompute` to a pool that cannot run the work that produced it, or cannot hold it: the weights of the producer's model (or of the part it runs), added to what the receiving pool already holds, are more than one member of it has (docs/102 §17.10) |
+//! | `serving/prompt-billed-twice` | — | one request bills its prompt more than once: from one of the works a request may start at, more than one step it can reach says `bills: prompt` or `all` ([`billed_from`]) |
 //! | `serving/a-drain-shorter-than-a-session` | docs/102 §6.2 | on a route that `sticks-by: session`, a change whose `drain-within` is shorter than the load's `session-seconds` p95, and which does not say `in-flight: abort` |
 //!
 //! **Fork and join (research rule 14).** docs/101 §4.6 reads the research's
@@ -58,6 +59,63 @@ pub fn check(cat: &Catalogue, resolved: &[Merged], diags: &mut Diagnostics) {
         picker_fallback(deployment, &graph, diags);
         recompute(cat, deployment, &graph, diags);
         drain(deployment, diags);
+        billed_once(deployment, &graph, diags);
+    }
+}
+
+/// The rule a prompt paid for more than once is refused under.
+pub const PROMPT_BILLED_TWICE: &str = "serving/prompt-billed-twice";
+
+/// For each work a request may start at (`starts`), the places in `steps`
+/// (`(from, to, bills)`) of the steps it can reach that bill `quantity`
+/// (`prompt` or `completion`; `all` bills both). A request starts at one of
+/// them, so steps on the ways in from two of them bill two requests, not one
+/// twice. The checker and the route walker both count through here.
+pub fn billed_from(steps: &[(&str, &str, Option<&str>)], starts: &[String], quantity: &str) -> Vec<(String, Vec<usize>)> {
+    starts
+        .iter()
+        .map(|start| {
+            let mut seen: BTreeSet<&str> = BTreeSet::new();
+            let mut queue: Vec<&str> = vec![start];
+            while let Some(w) = queue.pop() {
+                if seen.insert(w) {
+                    queue.extend(steps.iter().filter(|(from, _, _)| *from == w).map(|(_, to, _)| *to));
+                }
+            }
+            let billed = steps
+                .iter()
+                .enumerate()
+                .filter(|(_, (from, _, bills))| seen.contains(from) && bills.is_some_and(|b| b == quantity || b == "all"))
+                .map(|(i, _)| i)
+                .collect();
+            (start.clone(), billed)
+        })
+        .collect()
+}
+
+fn billed_once(deployment: &Merged, graph: &Graph, diags: &mut Diagnostics) {
+    let bills: Vec<Option<String>> = graph.steps.iter().map(|s| s.node.get("bills").and_then(text_of)).collect();
+    let steps: Vec<(&str, &str, Option<&str>)> =
+        graph.steps.iter().zip(&bills).map(|(s, b)| (s.from.as_str(), s.to.as_str(), b.as_deref())).collect();
+    for (start, billed) in billed_from(&steps, &graph.starts, "prompt") {
+        if billed.len() < 2 {
+            continue;
+        }
+        let named: Vec<String> = billed.iter().map(|i| format!("'{}' to '{}'", steps[*i].0, steps[*i].1)).collect();
+        let last = billed[billed.len() - 1];
+        let span = span_of(graph.steps[last].node, "bills").unwrap_or_else(|| graph.spans[last].clone());
+        diags.push(Diagnostic::error(
+            PROMPT_BILLED_TWICE,
+            span,
+            format!(
+                "A request to '{}' that starts at '{start}' has its prompt billed {} times: by the steps {}. A caller pays for one prompt once.",
+                deployment.name,
+                billed.len(),
+                named.join(", ")
+            ),
+            "Write `bills: prompt` (or `all`) on the one step that reads the prompt, and `bills: completion` or `none` on the others.",
+        ));
+        return;
     }
 }
 

@@ -3,7 +3,8 @@
 //! What `pact compile` prints. Every object is written with its keys in the
 //! order of the type it comes from, every list sorted by id (the builder sorts
 //! them; nothing here reorders), and `digest` is sha256 over the canonical
-//! form — keys sorted, lists in order — of everything but `digest` itself.
+//! form — keys sorted, lists in order — of everything but `digest` itself and
+//! whether it is locked.
 //! The same deployment therefore prints the same bytes whatever order its
 //! files were read or its keys written in, and from any directory.
 
@@ -55,16 +56,38 @@ pub fn digest_of(value: &Value) -> String {
 }
 
 /// `sha256:` over the canonical form of the whole resolved deployment without
-/// its `digest`.
+/// its `digest` and without its lock state (`revision.lock`,
+/// `revision.locked`): what it compiles to is the same before and after it is
+/// locked, and whatever is keyed by this digest stays keyed.
 pub fn digest(rd: &ResolvedDeployment) -> String {
-    digest_of(&body(rd))
+    let mut b = body(rd);
+    if let Some(r) = b.get_mut("revision").and_then(Value::as_object_mut) {
+        r.shift_remove("lock");
+        r.shift_remove("locked");
+    }
+    digest_of(&b)
+}
+
+/// [`digest`] taken over a printed resolved deployment: what its own
+/// `digest` has to say for the text to be what was compiled.
+pub fn digest_of_printed(printed: &Value) -> String {
+    let mut b = printed.clone();
+    if let Some(o) = b.as_object_mut() {
+        o.shift_remove("digest");
+        if let Some(r) = o.get_mut("revision").and_then(Value::as_object_mut) {
+            for k in ["lock", "locked", "inputs"] {
+                r.shift_remove(k);
+            }
+        }
+    }
+    digest_of(&b)
 }
 
 /// The whole resolved deployment, `digest` included, keys in their fixed
 /// order.
 pub fn to_json(rd: &ResolvedDeployment) -> Value {
     let body = body(rd);
-    let digest = digest_of(&body);
+    let digest = digest(rd);
     let mut out = Map::new();
     for (k, v) in body.as_object().into_iter().flatten() {
         out.insert(k.clone(), v.clone());

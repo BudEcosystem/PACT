@@ -37,6 +37,9 @@ pub struct PoolSide {
     /// `weights`, `kv`, `activations`, `parts.<p>` → number format; empty for
     /// the checkpoint's own.
     pub precision: BTreeMap<String, String>,
+    /// Each model it loads → the number format its row says its checkpoint
+    /// is in, where the row says.
+    pub checkpoints: BTreeMap<String, String>,
     /// The engine, its build and platform, the device class and connector
     /// of the capability key, the layout, the device classes it is assigned
     /// to, and the settings it writes (neutral name → value): what decides
@@ -140,10 +143,20 @@ impl Side {
                 });
                 let precision = precision_of(&fields, &name);
                 let adapters = adapters_of(&fields, &name);
+                let models = strs(p.get("models"));
+                let checkpoints = compiled
+                    .get("models")
+                    .and_then(Value::as_array)
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|m| Some((s(m.get("name"))?, s(m.get("checkpoint-precision"))?)))
+                    .filter(|(m, _)| models.contains(m))
+                    .collect();
                 Some((
                     name,
                     PoolSide {
-                        models: strs(p.get("models")),
+                        models,
+                        checkpoints,
                         adapters,
                         runs: strs(p.get("runs")),
                         precision,

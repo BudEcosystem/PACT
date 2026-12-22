@@ -118,6 +118,9 @@ fn artefact_record(cat: &Catalogue, g: &mut Gather, name: &str, wanted: &str) {
     }
 }
 
+/// The rule a revision that names no weights is refused a bundle under.
+pub const NO_WEIGHTS: &str = "serving/a-bundle-with-no-weights";
+
 /// Every artefact the locked revision `rd` needs, from its lock: refused
 /// when the revision is not locked, and with every artefact the catalogue
 /// gives no digest for.
@@ -173,6 +176,31 @@ pub fn build(cat: &Catalogue, rd: &ResolvedDeployment, lock: &Lock) -> Result<Ma
     if let Some(profile) = rd.cluster.profile.as_ref().and_then(|p| cat.records("profiles", &p.name)) {
         for root in words(profile.get("signature-roots")) {
             artefact_record(cat, &mut g, &root, "signature-root");
+        }
+    }
+
+    // A bundle whose engines have nothing to load starts nothing: said here,
+    // where the author can write it, before a file is copied.
+    if !g.found.iter().any(|a| a.kind == "weights") && !g.refusals.iter().any(|r| r.fact.starts_with("the weights ")) {
+        let pools: Vec<&str> = rd.pools.iter().filter(|p| !p.outside).map(|p| p.name.as_str()).collect();
+        if let Some(first) = pools.first() {
+            g.refusals.push(
+                Refusal::new(
+                    NO_WEIGHTS,
+                    format!(
+                        "no setting of pool(s) {} of deployment '{}' names the weights it loads, so a bundle of it would start nothing",
+                        pools.iter().map(|p| format!("'{p}'")).collect::<Vec<_>>().join(", "),
+                        rd.deployment
+                    ),
+                    "an artefact of the catalogue that is `artefact: weights`, named by a setting of the pool".to_string(),
+                    "none of the artefacts the lock lists is weights".to_string(),
+                    "Add `records/artefacts/<name>.yaml` with `artefact: weights` and its `sha256:` digest, name it in the \
+                     setting the engine loads weights from, and lock the deployment again."
+                        .to_string(),
+                )
+                .on(format!("pools.{first}"))
+                .at(format!("deployments/{}/deployment.yaml", rd.deployment)),
+            );
         }
     }
 

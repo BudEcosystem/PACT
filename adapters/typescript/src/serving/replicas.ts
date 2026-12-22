@@ -19,6 +19,10 @@ type Ratio = { of: string; to: string; least: Proportion | null; most: Proportio
 // an author can write.
 const ENDLESS = 2n ** 63n;
 
+// How many times the walk goes over the ratios before it says the bounds do not
+// settle. The checker and every port have the same number, so all say the same.
+const PASSES = 10_000;
+
 const floor = (a: bigint, b: bigint): bigint => a / b;
 const ceil = (a: bigint, b: bigint): bigint => (a + b - 1n) / b;
 const least = (a: bigint, b: bigint): bigint => (a < b ? a : b);
@@ -83,7 +87,9 @@ function poolOf(name: string, line: Record<string, unknown>): Pool {
 }
 
 // Narrow every count to the least fixed point, in place; the bounds that meet when
-// no count is left. Each step only raises a least or lowers a most, so it ends.
+// no count is left. Each step only raises a least or lowers a most; two ratios
+// nearly each other's opposite raise the counts by one a pass, so the walk is held
+// to `PASSES`, and past it the bounds still moving a count are the ones that meet.
 function narrow(pools: Map<string, Pool>, ratios: Ratio[], devicesAtMost: bigint | null): Set<string> | null {
   let changed = true;
   const raise = (pool: Pool, at: bigint, because: Iterable<string>): void => {
@@ -96,11 +102,17 @@ function narrow(pools: Map<string, Pool>, ratios: Ratio[], devicesAtMost: bigint
     pool.high = { at, because: new Set(because) };
     changed = true;
   };
-  while (changed) {
+  const meet = (): Set<string> | null => {
     for (const { low, high } of pools.values()) {
       if (high !== null && low.at > high.at) return new Set([...low.because, ...high.because]);
       if (low.at >= ENDLESS) return low.because;
     }
+    return null;
+  };
+  for (let pass = 1; changed; pass++) {
+    const met = meet();
+    if (met !== null) return met;
+    const was = pass === PASSES ? new Map([...pools].map(([name, p]) => [name, [p.low.at, p.high?.at]])) : null;
     changed = false;
     for (const ratio of ratios) {
       const [of, to] = [pools.get(ratio.of), pools.get(ratio.to)];
@@ -124,6 +136,15 @@ function narrow(pools: Map<string, Pool>, ratios: Ratio[], devicesAtMost: bigint
     if (devicesAtMost !== null) {
       const over = holdDevices([...pools.values()], devicesAtMost, lower);
       if (over !== null) return over;
+    }
+    if (changed && was !== null) {
+      const now = meet();
+      if (now !== null) return now;
+      const moved = [...pools].filter(([name, p]) => {
+        const [low, high] = was.get(name) as [bigint, bigint | undefined];
+        return p.low.at !== low || p.high?.at !== high;
+      });
+      return new Set(moved.flatMap(([, p]) => [...p.low.because, ...(p.high?.because ?? [])]));
     }
   }
   return null;

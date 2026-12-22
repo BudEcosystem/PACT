@@ -344,6 +344,8 @@ HOST_API: dict[str, str] = {
             "planner.decide_change_class": "the class of a changed field of a deployment",
             "planner.decide_topology": "whether a changed field changes the topology",
             "planner.decide_platform_input": "whether a changed lock input is the platform's",
+            "planner.decide_lock_input": "what a changed lock input does, and to which pools",
+            "planner.decide_starts_nothing": "whether a field bound at start starts no unit",
             "planner.decide_diffed": "whether two revisions are compared on a field",
             "planner.decide_drift_family": "how an out-of-band write is reported and met",
             "planner.decide_writer": "the one writer of a field while it serves",

@@ -1,5 +1,7 @@
 # What chat-one published once it had served (docs/26 §6a), every figure
 # naming the run it came from.
+# The revision it was measured at (`pact compile`'s `digest`).
+revision: "sha256:97e82e0edcdd1a2b92c491d52f39c20dcc49f582fb36f8ea964d7d28f7469d0f"
 provenance:
   source: a closed-loop load run against chat-one at site A
   harness: a closed-loop run, four requests in flight, prompts drawn from the planned load

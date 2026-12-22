@@ -98,8 +98,8 @@ pub struct Provenance {
 /// Which revision was compiled.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Revision {
-    /// `sha256:` of the deployment: the lock's `deployment:` when it is
-    /// locked; otherwise the merged deployment's own digest.
+    /// `sha256:` of the merged deployment without its `lock:`, the same
+    /// before and after it is locked.
     pub spec: String,
     /// The lock's `digest:`, when it is locked.
     pub lock: Option<String>,

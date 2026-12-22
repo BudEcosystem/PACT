@@ -76,6 +76,12 @@ def every_row() -> "list[tuple[str, dict[str, Any], dict[str, Any]]]":
         ask("change-class", "change", {"path": under(pattern), "bound-at": "live"}, {"is": "T"})
     for pattern in kit.rows("change", "platform-inputs"):
         ask("platform-input", "change", {"path": under(pattern)}, {"is": True})
+        ask("lock-input", "change", {"path": under(pattern)}, {"class": "P", "pools": "engine"})
+    for row in kit.rows("change", "lock-inputs"):
+        ask("lock-input", "change", {"path": under(row["key"])},
+            {"class": row.get("class"), "pools": row.get("pools", "none")})
+    for pattern in kit.rows("change", "starts-nothing"):
+        ask("starts-nothing", "change", {"path": under(pattern)}, {"is": True})
     for pattern in kit.rows("change", "not-diffed"):
         ask("diffed", "change", {"path": under(pattern)}, {"is": False})
     for row in kit.rows("change", "drift-families"):

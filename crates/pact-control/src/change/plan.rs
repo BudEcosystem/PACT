@@ -251,9 +251,13 @@ pub fn plan(input: &PlanInput) -> Plan {
     plan_with(input, &Options::default())
 }
 
+/// The flag of a running revision whose lock's inputs nobody says: a model's
+/// row, a site or an engine that moved under it is not seen.
+pub const INPUTS_NOT_KNOWN: &str = "lock-inputs-not-known";
+
 /// The observed generation the plan's fence goes above.
 pub fn generation_of(observed: &Observed) -> u64 {
-    observed.fence.as_ref().map(|f| f.generation).max(observed.generation_seen).unwrap_or(0) + 1
+    observed.fence.as_ref().map(|f| f.generation).max(observed.generation_seen).unwrap_or(0).saturating_add(1)
 }
 
 fn obj_name(object_id: &str) -> String {
@@ -318,6 +322,14 @@ pub fn plan_with(input: &PlanInput, opts: &Options) -> Plan {
     plan.keeps_true = ctx.invariants(&start.serving_revisions());
     if super::capacity::at_least(&ctx, &start, input.observed, opts.per_class.as_ref(), &at_most(rd)).from_floors {
         plan.flags.push(super::capacity::FROM_FLOORS.to_string());
+    }
+
+    // A record that moved under a running revision is seen in what its lock
+    // pinned; where nobody says that, the plan says so.
+    for r in input.observed.running.iter().filter(|r| r.short != short) {
+        if input.observed.lock_inputs(&r.short).is_none() {
+            plan.flags.push(format!("{INPUTS_NOT_KNOWN}:{}", r.short));
+        }
     }
 
     let gate_op = gate_wanted(input, opts, &mut plan.flags);
@@ -766,18 +778,30 @@ fn deficits(ctx: &Context, state: &State) -> BTreeMap<String, i64> {
         .collect()
 }
 
-/// The target's unit of `pool`: its id, device class and devices.
-fn unit_of(ctx: &Context, pool: &str) -> Option<(String, String, u64)> {
+/// The target's unit of `pool`: its id, and the class and devices its
+/// instance `n` takes.
+fn unit_of(ctx: &Context, pool: &str, n: u32) -> Option<(String, String, i64)> {
     let id = ctx.target_units.get(pool)?;
-    ctx.shape(id, &ctx.target).map(|s| (id.clone(), s.class.clone(), s.devices))
+    ctx.shape(id, &ctx.target).map(|s| {
+        let (class, devices) = s.takes(n);
+        (id.clone(), class, devices)
+    })
+}
+
+/// The number the next instance of `pool`'s target unit has, `more` after
+/// those there are.
+fn next_n(ctx: &Context, state: &State, pool: &str, revision: &str, more: u32) -> u32 {
+    ctx.target_units.get(pool).map_or(0, |unit| state.last_n(unit, revision)) + 1 + more
 }
 
 /// Devices the target needs that are not running, per class.
 fn need_of(ctx: &Context, state: &State) -> BTreeMap<String, u64> {
     let mut need: BTreeMap<String, u64> = BTreeMap::new();
     for (pool, d) in deficits(ctx, state) {
-        if let Some((_, class, devices)) = unit_of(ctx, &pool) {
-            *need.entry(class).or_insert(0) += d as u64 * devices;
+        for more in 0..d as u32 {
+            if let Some((_, class, devices)) = unit_of(ctx, &pool, next_n(ctx, state, &pool, &ctx.target, more)) {
+                *need.entry(class).or_insert(0) += devices.max(0) as u64;
+            }
         }
     }
     need
@@ -980,30 +1004,31 @@ impl Builder<'_> {
             if at_most.is_some_and(|n| out.len() >= n) {
                 break;
             }
-            let mut best: Option<(f64, String, String, String, u64)> = None;
+            let mut best: Option<(f64, String, String, String, i64, u32)> = None;
             for (pool, d) in &deficit {
                 if *d <= 0 {
                     continue;
                 }
-                let Some((unit, class, devices)) = unit_of(self.ctx, pool) else {
+                let more = self.ctx.target_units.get(pool).and_then(|u| taken.get(u)).copied().unwrap_or(0);
+                let n = next_n(self.ctx, state, pool, self.short, more);
+                let Some((unit, class, devices)) = unit_of(self.ctx, pool, n) else {
                     continue;
                 };
-                if avail.get(&class).copied().unwrap_or(0) < devices as i64 {
+                if avail.get(&class).copied().unwrap_or(0) < devices {
                     continue;
                 }
                 let floor = floors.get(pool).copied().unwrap_or(1).max(1) as f64;
                 let weight = *d as f64 / floor;
                 if best.as_ref().is_none_or(|b| weight > b.0 + 1e-12) {
-                    best = Some((weight, pool.clone(), unit, class, devices));
+                    best = Some((weight, pool.clone(), unit, class, devices, n));
                 }
             }
-            let Some((_, pool, unit, class, devices)) = best else {
+            let Some((_, pool, unit, class, devices, n)) = best else {
                 break;
             };
-            let n = state.last_n(&unit, self.short) + 1 + *taken.get(&unit).unwrap_or(&0);
             *taken.entry(unit.clone()).or_insert(0) += 1;
             out.push(instance_id(&unit, self.short, n));
-            *avail.entry(class).or_insert(0) -= devices as i64;
+            *avail.entry(class).or_insert(0) -= devices;
             if let Some(d) = deficit.get_mut(&pool) {
                 *d -= 1;
             }
@@ -1253,21 +1278,30 @@ fn step(b: &Builder, ops: &mut Vec<PlanOp>, mut op: PlanOp, state: &mut State) -
 /// the most serving units, never one whose drain breaks an invariant while
 /// another does not (ties by revision, unit, and the last-numbered first).
 fn next_old(ctx: &Context, state: &State, k: usize) -> Vec<Instance> {
+    // Instances of one unit at one revision, both ready or both not, are
+    // alike: the last-numbered of each such group stands for it, so a pick
+    // weighs a handful of groups however many instances there are. Draining
+    // changes no share, so which revisions are served stays the same.
     let mut trial = state.clone();
     let mut out: Vec<Instance> = Vec::new();
+    let serving = trial.serving_revisions();
+    let mut groups: BTreeMap<(String, String, bool), Vec<Instance>> = BTreeMap::new();
+    for i in old_instances(ctx, &trial).into_iter().filter(|i| !i.drained) {
+        groups.entry((i.revision.clone(), i.unit.clone(), i.ready)).or_default().push(i);
+    }
+    let mut running: BTreeMap<(String, String), usize> = BTreeMap::new();
+    for i in trial.instances.iter().filter(|i| i.serving()) {
+        *running.entry((i.revision.clone(), i.pool.clone())).or_default() += 1;
+    }
+    for g in groups.values_mut() {
+        g.sort_by_key(|i| i.n);
+    }
     while out.len() < k {
-        let serving = trial.serving_revisions();
-        let mut candidates: Vec<Instance> = old_instances(ctx, &trial).into_iter().filter(|i| !i.drained).collect();
+        let mut candidates: Vec<Instance> = groups.values().filter_map(|g| g.last().cloned()).collect();
         if candidates.is_empty() {
             break;
         }
-        let redundancy = |i: &Instance| {
-            trial
-                .instances
-                .iter()
-                .filter(|j| j.serving() && j.revision == i.revision && j.pool == i.pool)
-                .count()
-        };
+        let redundancy = |i: &Instance| running.get(&(i.revision.clone(), i.pool.clone())).copied().unwrap_or(0);
         candidates.sort_by(|a, b| {
             (serving.contains(&a.revision), std::cmp::Reverse(redundancy(a)), &a.revision, &a.unit, std::cmp::Reverse(a.n)).cmp(&(
                 serving.contains(&b.revision),
@@ -1278,16 +1312,25 @@ fn next_old(ctx: &Context, state: &State, k: usize) -> Vec<Instance> {
             ))
         });
         let before = simulate::check(&trial, ctx);
-        let keeps = |i: &Instance| {
-            let mut t = trial.clone();
-            if let Some(x) = t.instances.iter_mut().find(|x| x.unit == i.unit && x.revision == i.revision && x.n == i.n) {
-                x.drained = true;
-            }
-            simulate::check(&t, ctx).len() <= before.len()
+        let find = |s: &State, i: &Instance| s.instances.iter().position(|x| x.unit == i.unit && x.revision == i.revision && x.n == i.n);
+        let mut keeps = |i: &Instance| {
+            let Some(at) = find(&trial, i) else { return false };
+            trial.instances[at].drained = true;
+            let kept = simulate::check(&trial, ctx).len() <= before.len();
+            trial.instances[at].drained = false;
+            kept
         };
         let pick = candidates.iter().find(|i| keeps(i)).unwrap_or(&candidates[0]).clone();
-        if let Some(x) = trial.instances.iter_mut().find(|x| x.unit == pick.unit && x.revision == pick.revision && x.n == pick.n) {
-            x.drained = true;
+        if let Some(at) = find(&trial, &pick) {
+            trial.instances[at].drained = true;
+        }
+        if pick.serving()
+            && let Some(n) = running.get_mut(&(pick.revision.clone(), pick.pool.clone()))
+        {
+            *n -= 1;
+        }
+        if let Some(g) = groups.get_mut(&(pick.revision.clone(), pick.unit.clone(), pick.ready)) {
+            g.pop();
         }
         out.push(pick);
     }
@@ -1298,7 +1341,7 @@ fn next_old(ctx: &Context, state: &State, k: usize) -> Vec<Instance> {
 fn devices(ctx: &Context, units: &[Instance]) -> BTreeMap<String, i64> {
     let mut out: BTreeMap<String, i64> = BTreeMap::new();
     for i in units {
-        let (class, n) = simulate::devices_of(ctx, &i.unit, &i.revision);
+        let (class, n) = simulate::devices_of(ctx, &i.unit, &i.revision, i.n);
         *out.entry(class).or_insert(0) += n;
     }
     out
@@ -1307,8 +1350,8 @@ fn devices(ctx: &Context, units: &[Instance]) -> BTreeMap<String, i64> {
 fn devices_of_ids(ctx: &Context, ids: &[String]) -> BTreeMap<String, i64> {
     let mut out: BTreeMap<String, i64> = BTreeMap::new();
     for id in ids {
-        if let Some((unit, revision, _)) = simulate::parse_instance(id) {
-            let (class, n) = simulate::devices_of(ctx, &unit, &revision);
+        if let Some((unit, revision, n)) = simulate::parse_instance(id) {
+            let (class, n) = simulate::devices_of(ctx, &unit, &revision, n);
             *out.entry(class).or_insert(0) += n;
         }
     }
@@ -1349,8 +1392,8 @@ fn interleave(b: &Builder, start: &State, k: usize) -> Result<Vec<PlanOp>, Vec<S
         let one_each: Vec<String> = deficits(ctx, &state)
             .keys()
             .filter(|p| state.serving_for(ctx, &ctx.target, p) == 0)
-            .filter_map(|p| unit_of(ctx, p))
-            .map(|(unit, _, _)| instance_id(&unit, b.short, state.last_n(&unit, b.short) + 1))
+            .filter_map(|p| ctx.target_units.get(p))
+            .map(|unit| instance_id(unit, b.short, state.last_n(unit, b.short) + 1))
             .collect();
         let need = devices_of_ids(ctx, &one_each);
         let covered = |free: &BTreeMap<String, i64>| need.iter().all(|(c, n)| free.get(c).copied().unwrap_or(0) >= *n);

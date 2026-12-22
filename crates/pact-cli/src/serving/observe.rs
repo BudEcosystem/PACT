@@ -7,9 +7,12 @@
 //! one object of the target (a manifest), every other file one text object;
 //! the target is a render-target record of the deployment's catalogue, and
 //! its built-in renderer's `observe` reads them. What it prints is the
-//! observed-state file's `deployment`, `units`, `co-writers`, `splits`,
+//! observed-state file's `observed-version`, `deployment`, `units`, `co-writers`, `splits`,
 //! `gateway-replicas` and `fields` (with `--json`), ready to be laid into an
-//! observed state (`pact_control::observed`); without it, one line per unit.
+//! observed state (`pact_control::observed`), each unit by its id where the
+//! target holds only its label; without it, one line per unit. An observed
+//! state also needs `taken-at`, `running` and `capacity`, which no target's
+//! objects say.
 //!
 //! Exit 0 done; 1 an object that does not read (diagnostics on stderr); 2
 //! the command misused (no deployment folder, no `--target`, no
@@ -52,10 +55,17 @@ fn files(dir: &Utf8Path) -> Result<Vec<Utf8PathBuf>> {
     Ok(out)
 }
 
+/// The kind of a file that lists where members answer, as records name it.
+const ENDPOINTS_FILE: &str = "endpoints-file";
+
 /// The objects of `dir` as the target's: a manifest from each YAML or JSON
 /// file (its `kind` and `metadata.name`), a text object from each other
 /// file. Problems are diagnostics, one per file that does not read.
-fn objects(dir: &Utf8Path, deployment: &str, target: &str, said: &mut Diagnostics) -> Result<Vec<Object>> {
+///
+/// The endpoints file a target of machines writes is no manifest: it holds
+/// `endpoints:` alone, and is read as the object of that kind where the
+/// target's record lists one ([`ENDPOINTS_FILE`]), named by its file.
+fn objects(dir: &Utf8Path, deployment: &str, target: &str, record: &TargetRecord, said: &mut Diagnostics) -> Result<Vec<Object>> {
     let mut out = Vec::new();
     for rel in files(dir)? {
         let path = dir.join(&rel);
@@ -88,6 +98,13 @@ fn objects(dir: &Utf8Path, deployment: &str, target: &str, said: &mut Diagnostic
         };
         let kind = value.get("kind").and_then(Value::as_str).map(str::to_string);
         let name = value.pointer("/metadata/name").and_then(Value::as_str).map(str::to_string);
+        let lists_endpoints = record.objects.values().any(|o| o.kind == ENDPOINTS_FILE)
+            && value.as_object().is_some_and(|o| o.len() == 1 && o.contains_key("endpoints"));
+        let (kind, name) = if lists_endpoints {
+            (Some(ENDPOINTS_FILE.to_string()), rel.file_stem().map(str::to_string))
+        } else {
+            (kind, name)
+        };
         let (Some(kind), Some(name)) = (kind, name) else {
             said.push(Diagnostic::error(
                 "cli/an-object-that-does-not-read",
@@ -170,17 +187,24 @@ pub fn run(inv: &Invocation) -> Result<i32> {
         ));
     };
     let mut said = Diagnostics::new();
-    let objects = objects(&dir, &deployment, &target, &mut said)?;
+    let objects = objects(&dir, &deployment, &target, &record, &mut said)?;
     if said.has_errors() {
         eprint!("{}", said.render());
         eprintln!("{} object(s) of '{dir}' do not read.", said.error_count());
         return Ok(1);
     }
-    let slice = renderer.observe(&objects, &record);
+    let mut slice = renderer.observe(&objects, &record);
+    // A target carries a unit's id as a label; the id is what an observed
+    // state, and a plan, name it by.
+    let declared = super::merged_of(&checked, &deployment)
+        .and_then(|m| m.node.get("pools").and_then(pact_doc::Node::as_map).map(|p| p.keys().cloned().collect()))
+        .unwrap_or_default();
+    pact_control::settle::unit_ids(&deployment, &mut slice.units, &declared);
     if inv.json {
         let mut v = pact_control::observed::slice_json(&slice);
         if let Some(o) = v.as_object_mut() {
             let mut out = serde_json::Map::new();
+            out.insert("observed-version".into(), json!(pact_control::observed::OBSERVED_VERSION));
             out.insert("deployment".into(), json!(deployment));
             out.extend(std::mem::take(o));
             v = Value::Object(out);

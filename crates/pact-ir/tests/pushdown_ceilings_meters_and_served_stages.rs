@@ -99,6 +99,7 @@ fn walk(per_attempt: &[&str]) -> WalkPlan {
         billing: BTreeMap::new(),
         refusals: Vec::new(),
         mirrors: Vec::new(),
+        ..WalkPlan::default()
     }
 }
 

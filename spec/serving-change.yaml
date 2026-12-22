@@ -37,6 +37,35 @@ topology: [work, "pools.*.can-run", "pools.*.runs", "pools.*.models", "pools.*.u
 # render target or a gateway record moved under a running revision.
 platform-inputs: ["engines/*", "records/engine-plugins/*", "records/render-targets/*", "records/gateways/*"]
 
+# Every other input a revision's lock holds, and what its moving does to what
+# runs: a `class:` and the pools it touches, or `no-change:` with why nothing
+# running reads it. A moved input neither list holds touches every pool.
+# `pools:` says which pools of either revision:
+#   model      those that load the row, or run work that names it
+#   settings   those with a setting that names the record
+#   stores     those of a kept state with a tier in the store
+#   hand-offs  the two ends of a hand-off sent over the transport
+#   assigned   those placed on a device class whose description moved; every
+#              pool, when anything else a unit is placed by moved (the site's
+#              machines, one by one, and its description touch none)
+#   none       none: what it changes is decided for each request
+lock-inputs:
+  - {key: "catalog.yaml#models/**", class: U, pools: model}
+  - {key: "records/artefacts/*", class: U, pools: settings}
+  - {key: "records/stores/*", class: U, pools: stores}
+  - {key: "records/transports/*", class: U, pools: hand-offs}
+  - {key: "records/scorers/*", class: R, pools: none}
+  - {key: "clusters/*", class: P, pools: assigned}
+  - {key: "records/profiles/*", class: P, pools: assigned}
+  - {key: "records/substrates/*", no-change: read when a target is rendered; a unit started from it reads nothing more}
+  - {key: "packages/**", no-change: merged into the deployment, whose own fields are compared}
+  - {key: "bindings/*", no-change: read by the gate and the bundle alone}
+  - {key: "spec/*", no-change: what a revision is checked and planned against}
+
+# Fields bound at start that start no unit: a change to one replaces nothing.
+# Any other change of class U, T or P that names no pool touches every pool.
+starts-nothing: [promises, changes]
+
 # Fields a diff of the running and the target revision never compares: they
 # say how a revision is planned, described or locked, not what runs.
 not-diffed: [revision, decided, expects, description, uses, lock, on-drift, if-it-will-not-start]

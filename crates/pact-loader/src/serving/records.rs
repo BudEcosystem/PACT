@@ -47,6 +47,8 @@
 //! | `serving/a-capability-reference-that-does-not-read` | a `requires[].token` or `cannot-combine` entry that is not `<section>.<name>`; an engine `cannot-combine` entry that is not two references joined by `+`; a `when-layout` that is not `<axis><comparison><whole number>`; a setting's `lossy-below:` that is not `model.<fact>` |
 //! | `serving/a-cost-without-provenance` | a token's `costs` figure with no `provenance:` (a `value: unknown` needs none) |
 //! | `serving/a-level-that-contains-itself` | a cluster level that contains itself, directly or through the levels it contains |
+//! | `serving/a-port-nothing-can-listen-on` | an engine record's `ports.<p>.number` above 65535, or equal to the number of another of its ports: every process of a member listens on them all at once |
+//! | `serving/a-name-the-host-cannot-hold` | a machine under `clusters/<c>/probed.yaml` whose name is no host name (letters, digits, `-` and `.`, each part starting and ending with a letter or digit) — it is written into file names and commands; a variable under an engine's `env:` or named by a setting `into: env` that is no variable name (a letter or `_`, then letters, digits and `_`) |
 //! | `serving/a-setting-named-like-a-flag` | a record's `settings:` key spelt like a flag (a leading `-`), or equal to the `name:` some setting of any record gives as the engine's own spelling |
 //! | `serving/a-probed-fact-typed-by-hand` | a cluster's `probed:` written anywhere but `clusters/<c>/probed.yaml`; a device class's `facts:` naming a fact the probe writes — one its `probed.yaml` holds, or one whose name ends in `-version` or `-seen` |
 //! | `serving/a-name-for-nothing` | a `route.chooses-by[].scorer` with no record under `records/scorers/`, in a catalogue that has that folder; a cluster `profile:` naming no `records/profiles/` record; a render target's `substrate:` naming no `records/substrates/` record; a version range's `engine:` naming no engine record, or `plugin:` no `records/engine-plugins/` record; an artefact's `compiled-for.engine` naming no engine record, or its `found-at:` starting with no storage place (`<place>:<path>`) any cluster declares |
@@ -69,6 +71,8 @@ const COST: &str = "serving/a-cost-without-provenance";
 const NOTHING: &str = "serving/a-name-for-nothing";
 const BY_HAND: &str = "serving/a-probed-fact-typed-by-hand";
 const FLAG_KEY: &str = "serving/a-setting-named-like-a-flag";
+const PORT: &str = "serving/a-port-nothing-can-listen-on";
+const HOST_NAME: &str = "serving/a-name-the-host-cannot-hold";
 const CYCLE: &str = "serving/a-level-that-contains-itself";
 
 /// The endings of a fact only a probe can know: what is installed on the
@@ -106,6 +110,8 @@ pub fn check(cat: &Catalogue, resolved: &[Merged], diags: &mut Diagnostics) {
     check_probed(cat, &mut out);
     check_levels(cat, &mut out);
     check_setting_keys(&records, &mut out);
+    check_ports(cat, &mut out);
+    check_host_names(cat, &records, &mut out);
     for deployment in resolved {
         check_deployment(cat, deployment, &mut out);
     }
@@ -659,6 +665,102 @@ fn check_setting_keys(records: &[Record], out: &mut Out) {
             ));
         }
     }
+}
+
+/// A port number is one of 65535, and no two ports of one engine share one.
+fn check_ports(cat: &Catalogue, out: &mut Out) {
+    for (engine, entry) in cat.engines().into_iter().flatten() {
+        let mut taken: BTreeMap<i64, &str> = BTreeMap::new();
+        for (port, line) in entry.node.get("ports").and_then(Node::as_map).into_iter().flatten() {
+            let Some(number) = line.node.get("number").and_then(text_of).and_then(|n| n.parse::<i64>().ok()) else {
+                continue;
+            };
+            let span = span_of(&line.node, "number").unwrap_or_else(|| line.key_span.clone());
+            if number > 65_535 {
+                out.push(Diagnostic::error(
+                    PORT,
+                    span,
+                    format!("The engine record '{engine}' gives its port '{port}' the number {number}, and the highest port a machine has is 65535."),
+                    format!("Write the number the engine listens on for '{port}', from 1 to 65535."),
+                ));
+            } else if let Some(other) = taken.insert(number, port) {
+                out.push(Diagnostic::error(
+                    PORT,
+                    span,
+                    format!(
+                        "The engine record '{engine}' gives its ports '{other}' and '{port}' the same number, {number}, and one process cannot listen on it twice."
+                    ),
+                    format!(
+                        "Give '{port}' its own number; where the engine serves both on one port, keep one entry and list both under its `serves:`."
+                    ),
+                ));
+            }
+        }
+    }
+}
+
+/// Whether `name` is a host's name: parts joined by dots, each of letters,
+/// digits and `-`, starting and ending with a letter or a digit.
+pub fn is_host_name(name: &str) -> bool {
+    name.len() <= 253
+        && name.split('.').all(|part| {
+            let b = part.as_bytes();
+            !b.is_empty()
+                && b.len() <= 63
+                && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'-')
+                && b[0] != b'-'
+                && b[b.len() - 1] != b'-'
+        })
+}
+
+/// Whether `name` is an environment variable's name.
+pub fn is_variable_name(name: &str) -> bool {
+    let b = name.as_bytes();
+    !b.is_empty() && !b[0].is_ascii_digit() && b.iter().all(|c| c.is_ascii_alphanumeric() || *c == b'_')
+}
+
+/// A machine's name becomes part of a file's name and of a command, and a
+/// variable's name a line of a script and of a service unit.
+fn check_host_names(cat: &Catalogue, records: &[Record], out: &mut Out) {
+    for (cluster, entry) in cat.clusters().into_iter().flatten() {
+        let machines = at(&entry.node, "probed.machines").and_then(Node::as_map);
+        for (machine, line) in machines.into_iter().flatten() {
+            if is_host_name(machine) {
+                continue;
+            }
+            out.push(Diagnostic::error(
+                HOST_NAME,
+                line.key_span.clone(),
+                format!("The cluster '{cluster}' has a machine called {machine:?}, which is no host name: what starts on a machine is written into files and commands by its name."),
+                "Name it as the machine names itself — letters, digits, `-` and `.`, as in `node-7.rack-2`.",
+            ));
+        }
+    }
+    for record in records {
+        let env = record.node.get("env").and_then(Node::as_map).filter(|_| record.is_engine);
+        for (name, line) in env.into_iter().flatten().filter(|(n, _)| !is_variable_name(n)) {
+            out.push(variable(&record.path, name, line.key_span.clone()));
+        }
+        let settings = record.tokens.and_then(|t| t.get("settings")).and_then(Node::as_map);
+        for (_, line) in settings.into_iter().flatten() {
+            if line.node.get("into").and_then(text_of).as_deref() != Some("env") {
+                continue;
+            }
+            if let Some(name) = line.node.get("name").and_then(text_of).filter(|n| !is_variable_name(n)) {
+                let span = span_of(&line.node, "name").unwrap_or_else(|| line.key_span.clone());
+                out.push(variable(&record.path, &name, span));
+            }
+        }
+    }
+}
+
+fn variable(record: &str, name: &str, span: Span) -> Diagnostic {
+    Diagnostic::error(
+        HOST_NAME,
+        span,
+        format!("{} sets a variable called {name:?}, which is no variable's name: a start script and a service unit write it as it is.", capitalised(record)),
+        "Write it with letters, digits and `_`, not starting with a digit — `HOST_IP`.",
+    )
 }
 
 fn capitalised(text: &str) -> String {

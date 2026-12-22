@@ -29,6 +29,17 @@ pub const SLOT_MISFILLED: &str = "serving/a-slot-written-without-its-place";
 /// one of them would be lost when the objects are written or applied.
 pub const WRITTEN_TWICE: &str = "serving/an-object-written-twice";
 
+/// The rule an object whose file would be written anywhere but below the
+/// render's own folder is refused under.
+pub const FILE_OUTSIDE: &str = "serving/an-object-written-outside-its-folder";
+
+/// Whether `file` is a plain path below the folder it is written into: parts
+/// joined by `/`, none empty, `.` or `..`, and no character a file's name or
+/// a path on any system reads as something else.
+pub fn is_plain_file(file: &str) -> bool {
+    file.split('/').all(|part| !matches!(part, "" | "." | "..") && !part.chars().any(|c| c.is_control() || c == '\\' || c == ':'))
+}
+
 /// An object (or a part of one, such as a pod template) being written, with
 /// every concrete path a slot has written into it.
 #[derive(Debug, Clone, PartialEq)]
@@ -316,8 +327,22 @@ impl<'a> Writer<'a> {
         (format!("{}#{}/{kind}/{name}", self.deployment, self.target), kind)
     }
 
-    /// Finish `draft` as the object of kind `object` called `name`, written
-    /// to `file` by `pact render --to`. Returns its id.
+    /// Whether `file` is no plain path below the render's folder: then
+    /// refused, and its object dropped.
+    fn outside(&mut self, id: &str, file: &str) -> bool {
+        if is_plain_file(file) {
+            return false;
+        }
+        self.refuse(Refusal::new(
+            FILE_OUTSIDE,
+            format!("the render for '{}' would write the object '{id}' to {file:?}, which is not a file inside the folder it writes", self.target),
+            "a file name of plain parts, below the folder `--to` names".to_string(),
+            "a name that goes into the file's path (a machine's, or a pool's) holds a part a path reads as another place".to_string(),
+            "Rename the machine or the pool: letters, digits, `-` and `.` only.".to_string(),
+        ));
+        true
+    }
+
     /// Whether an object of id `id` or file `file` is already written: then
     /// refused, and the second one dropped.
     fn twice(&mut self, id: &str, file: &str) -> bool {
@@ -335,9 +360,11 @@ impl<'a> Writer<'a> {
         true
     }
 
+    /// Finish `draft` as the object of kind `object` called `name`, written
+    /// to `file` by `pact render --to`. Returns its id.
     pub fn finish(&mut self, draft: Draft, object: &str, name: &str, file: &str) -> String {
         let (id, kind) = self.object_id(object, name);
-        if self.twice(&id, file) {
+        if self.outside(&id, file) || self.twice(&id, file) {
             return id;
         }
         self.written.insert(id.clone(), draft.written);
@@ -368,7 +395,7 @@ impl<'a> Writer<'a> {
             );
         }
         let (id, kind) = self.object_id(object, name);
-        if self.twice(&id, file) {
+        if self.outside(&id, file) || self.twice(&id, file) {
             return id;
         }
         self.objects.push(Object {

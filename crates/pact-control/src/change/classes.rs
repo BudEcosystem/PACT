@@ -48,6 +48,18 @@ pub struct ClassRow {
     pub class: Class,
 }
 
+/// One row of `lock-inputs:`: what a moved lock input does to what runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InputRow {
+    pub key: String,
+    /// `None`: nothing that runs reads it (`no-change:` says why).
+    pub class: Option<Class>,
+    /// Which pools it touches (`model`, `settings`, `stores`, `hand-offs`,
+    /// `assigned`, `none`; `engine` for a platform input, `every` for an
+    /// input no row holds).
+    pub pools: String,
+}
+
 /// One row of `drift-families:`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FamilyRow {
@@ -87,6 +99,9 @@ pub struct ChangeTable {
     pub classes: Vec<ClassRow>,
     pub topology: Vec<String>,
     pub platform_inputs: Vec<String>,
+    pub lock_inputs: Vec<InputRow>,
+    /// Paths bound at start whose change starts no unit.
+    pub starts_nothing: Vec<String>,
     pub not_diffed: Vec<String>,
     pub drift_families: Vec<FamilyRow>,
     pub writers: Vec<WriterRow>,
@@ -164,6 +179,21 @@ impl ChangeTable {
             classes,
             topology: texts(v.get("topology")),
             platform_inputs: texts(v.get("platform-inputs")),
+            lock_inputs: rows("lock-inputs")
+                .iter()
+                .filter_map(|r| {
+                    let class = match text(r, "class") {
+                        Some(c) => Some(Class::from_word(&c)?),
+                        None => text(r, "no-change").map(|_| None)?,
+                    };
+                    Some(InputRow {
+                        key: text(r, "key")?,
+                        class,
+                        pools: text(r, "pools").unwrap_or_else(|| "none".to_string()),
+                    })
+                })
+                .collect(),
+            starts_nothing: texts(v.get("starts-nothing")),
             not_diffed: texts(v.get("not-diffed")),
             drift_families,
             writers,
@@ -187,6 +217,26 @@ impl ChangeTable {
     /// Whether the lock input `key` (`engines/<e>`) is the platform's.
     pub fn is_platform_input(&self, key: &str) -> bool {
         self.platform_inputs.iter().any(|p| matches_by(p, key, '/'))
+    }
+
+    /// What the lock input `key` moving does: the platform's row (P, on the
+    /// pools whose engine or plugin it is), else the first of `lock-inputs:`
+    /// that holds it, else P on every pool (never wrong, only dearer).
+    pub fn input_row(&self, key: &str) -> InputRow {
+        let row = |class, pools: &str| InputRow { key: key.to_string(), class: Some(class), pools: pools.to_string() };
+        if self.is_platform_input(key) {
+            return row(Class::P, "engine");
+        }
+        self.lock_inputs
+            .iter()
+            .find(|r| matches_by(&r.key, key, '/'))
+            .cloned()
+            .unwrap_or_else(|| row(Class::P, "every"))
+    }
+
+    /// Whether a change to `path`, bound at start, starts no unit.
+    pub fn starts_nothing(&self, path: &str) -> bool {
+        self.starts_nothing.iter().any(|p| matches(p, path))
     }
 
     /// Whether `path` is compared at all.

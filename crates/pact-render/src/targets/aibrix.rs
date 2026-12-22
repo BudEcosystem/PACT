@@ -741,12 +741,8 @@ impl<'s, 'a> Render<'s, 'a> {
                 }
             }
             let devices = format!("pools.{p}.runs-on.devices");
-            let shared = self.value(&devices).and_then(Value::as_array).is_some_and(|d| d.iter().any(|x| x.get("share").is_some()));
-            if shared && self.mine(&devices) {
-                w.unrendered(&devices, "a share of a device is not asked for: each pod asks for whole devices by the class's name");
-            } else {
-                self.read(w, &devices);
-            }
+            // The harness leaves a share unrendered, whatever is read here.
+            self.read(w, &devices);
         }
         for work in &self.rd.works {
             if !work.pools.iter().any(|p| self.rendered(p)) {

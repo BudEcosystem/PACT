@@ -60,7 +60,7 @@ FILES: dict[str, frozenset[str]] = {
     "traces": frozenset({"trace"}),
     "bindings": frozenset({"bind"}),
     "serving-tables": frozenset({
-        "change-class", "topology", "platform-input", "diffed", "drift-family", "writer",
+        "change-class", "topology", "platform-input", "lock-input", "starts-nothing", "diffed", "drift-family", "writer",
         "gate-need", "ir-row", "backoff", "ceiling", "minimum-cases", "worth-it-over",
         "proposal-target",
     }),
@@ -143,6 +143,8 @@ DECIDERS: dict[str, Callable[[Mapping[str, Any]], "dict[str, Any] | None"]] = {
     "change-class": planner.decide_change_class,
     "topology": planner.decide_topology,
     "platform-input": planner.decide_platform_input,
+    "lock-input": planner.decide_lock_input,
+    "starts-nothing": planner.decide_starts_nothing,
     "diffed": planner.decide_diffed,
     "drift-family": planner.decide_drift_family,
     "writer": planner.decide_writer,

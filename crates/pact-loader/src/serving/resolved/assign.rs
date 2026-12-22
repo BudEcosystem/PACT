@@ -214,7 +214,7 @@ fn verdict(class: Option<&ClassFit>) -> &'static str {
 }
 
 fn fit_on(fitted: Option<&UnitFit>, class: &str) -> FitFact {
-    FitFact {
+    let mut fact = FitFact {
         verdict: verdict(fitted.and_then(|f| f.classes.iter().find(|c| c.class == class))).to_string(),
         terms: fitted
             .map(|f| {
@@ -228,7 +228,11 @@ fn fit_on(fitted: Option<&UnitFit>, class: &str) -> FitFact {
                     .collect()
             })
             .unwrap_or_default(),
-    }
+    };
+    // By name: an engine record's terms are a map, and the order its keys
+    // are written in moves no digest, so it may move no byte here.
+    fact.terms.sort_by(|a, b| (&a.what, a.on_host, a.bytes).cmp(&(&b.what, b.on_host, b.bytes)));
+    fact
 }
 
 /// The assignment groups of pool `pool`, one per class it is placed on

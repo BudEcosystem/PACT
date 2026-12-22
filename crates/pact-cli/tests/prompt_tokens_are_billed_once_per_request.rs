@@ -24,8 +24,17 @@ const FIRST: &str = "{from: read-input, to: attempt, ";
 const SECOND: &str = "{from: attempt, to: combine, ";
 
 fn walk(path: &str) -> Run {
-    assert_clean(&check_with(&["--deny-warnings"], path));
     run_in(None, &["walk", &format!("{path}/deployments/fork-a"), "--json"])
+}
+
+/// Refused by the check, at the second step that bills it, and by the walk.
+fn refused(path: &str) {
+    let c = check(path);
+    assert_refused(&c, RULE);
+    assert_eq!(c.count(RULE), 1, "{}", c.stdout);
+    let r = walk(path);
+    assert_eq!(r.code, 1, "{}", r.stdout);
+    assert_eq!(r.count(RULE), 1, "{}", r.stderr);
 }
 
 #[test]
@@ -34,6 +43,7 @@ fn the_prompt_billed_on_one_step_is_billed_once() {
         "serving-routes",
         &[(FILE, FIRST, "{from: read-input, to: attempt, bills: prompt, "), (FILE, SECOND, "{from: attempt, to: combine, bills: completion, ")],
     );
+    assert_clean(&check_with(&["--deny-warnings"], &path));
     let r = walk(&path);
     assert!(r.ok(), "{}", r.stderr);
     let plan = r.json();
@@ -46,10 +56,7 @@ fn two_steps_billing_the_prompt_are_refused() {
         "serving-routes",
         &[(FILE, FIRST, "{from: read-input, to: attempt, bills: prompt, "), (FILE, SECOND, "{from: attempt, to: combine, bills: prompt, ")],
     );
-    let r = walk(&path);
-    assert_eq!(r.code, 1, "{}", r.stdout);
-    assert_eq!(r.count(RULE), 1, "{}", r.stderr);
-    assert_eq!(r.json()["billing"]["prompt"], 2);
+    refused(&path);
 }
 
 #[test]
@@ -58,6 +65,5 @@ fn all_bills_the_prompt_too() {
         "serving-routes",
         &[(FILE, FIRST, "{from: read-input, to: attempt, bills: prompt, "), (FILE, SECOND, "{from: attempt, to: combine, bills: all, ")],
     );
-    let r = walk(&path);
-    assert_eq!(r.count(RULE), 1, "{}", r.stderr);
+    refused(&path);
 }

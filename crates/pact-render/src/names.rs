@@ -31,6 +31,11 @@ pub const DEPLOYMENT: &str = "pact/deployment";
 pub const POOL: &str = "pact/pool";
 /// The label naming the unit: the first twelve hex digits of sha256 of its id.
 pub const UNIT: &str = "pact/unit";
+/// The value of [`UNIT`] for the unit `id`.
+pub fn unit_label(id: &str) -> String {
+    hex(id.as_bytes())[..12].to_string()
+}
+
 /// The label naming the revision: the lock digest's first twelve hex digits.
 pub const REVISION: &str = "pact/revision";
 /// The label a gateway target asks for on the pods that answer calls, when
@@ -80,7 +85,7 @@ pub fn pod_labels_of(rd: &ResolvedDeployment, lock: &Lock, pool: &str, wanted: &
     let mut out = vec![
         (DEPLOYMENT.to_string(), dns(d, d, 63)),
         (POOL.to_string(), dns(pool, &pool_id(d, pool), 63)),
-        (UNIT.to_string(), hex(unit_id(d, pool).as_bytes())[..12].to_string()),
+        (UNIT.to_string(), unit_label(&unit_id(d, pool))),
         (REVISION.to_string(), lock.short()),
     ];
     if let Some(g) = rd.revision.generation {

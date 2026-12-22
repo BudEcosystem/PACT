@@ -28,8 +28,11 @@ fn a_file_and_a_workspace_plan_the_same() {
     from_file.extend(common);
     let mut from_workspace = vec!["--workspace", "examples/refund-desk", "--traces", TRACE, "--agent", "refund-desk"];
     from_workspace.extend(common);
-    let a = plan(tree("serving-plan"), &from_file);
-    let b = plan(tree("serving-plan"), &from_workspace);
+    // The desk calls tools, so an engine that reads its calls is asked for.
+    let reads = "\nparsers:\n  tool-calls:\n    json-calls: {source: \"the engine's manual, readers (illustrative)\"}\nmetrics:\n";
+    let site = edited_all("serving-plan", &[("engines/engine-a.yaml", "\nmetrics:\n", reads), ("engines/engine-b.yaml", "\nmetrics:\n", reads)]);
+    let a = plan(&site, &from_file);
+    let b = plan(&site, &from_workspace);
     assert_eq!(a.code, 0, "{}", a.stderr);
     assert_eq!(b.code, 0, "{}", b.stderr);
     let (a, b) = (a.json(), b.json());

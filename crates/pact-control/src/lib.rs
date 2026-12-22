@@ -39,6 +39,7 @@ pub mod figures;
 pub mod gate;
 pub mod laws;
 pub mod observed;
+pub mod settle;
 pub mod substrate;
 pub mod walker;
 

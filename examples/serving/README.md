@@ -122,7 +122,7 @@ pact plan examples/serving --model chat-model-a --demand demand.json
 `pact ir` prints the optimiser IR, built on top of the resolved deployment:
 one vocabulary of nodes and hyperedges from the workspace's references down
 to what a profile observed, the lowerings between levels, a choice for every
-`decided:` line, the render legality of every node on each target, and a
+`decided:` line that says what it was chosen instead of (`instead-of:`), the render legality of every node on each target, and a
 figure with its provenance on every node and edge. `pact propose` matches the
 catalogue's `rewrites/` against that IR and prints the ranked proposals, each
 a patch with its base, what it predicts and by which named predictor, and who

@@ -2594,6 +2594,68 @@
    }
   },
   {
+   "name": "two ratios that cannot both hold are refused, however near one another",
+   "decider": "replicas",
+   "case": {
+    "pools": {
+     "a": {},
+     "b": {}
+    },
+    "ratio": [
+     {
+      "of": "a",
+      "to": "b",
+      "at-least": 1.5
+     },
+     {
+      "of": "b",
+      "to": "a",
+      "at-least": 0.6666666667
+     }
+    ]
+   },
+   "expect": {
+    "holds": false,
+    "narrows-to": null,
+    "conflict": [
+     "b.at-least",
+     "ratio.0.at-least",
+     "ratio.1.at-least"
+    ]
+   }
+  },
+  {
+   "name": "two ratios a hair apart are refused in a bounded number of passes",
+   "decider": "replicas",
+   "case": {
+    "pools": {
+     "a": {},
+     "b": {}
+    },
+    "ratio": [
+     {
+      "of": "a",
+      "to": "b",
+      "at-least": 1.0000001
+     },
+     {
+      "of": "b",
+      "to": "a",
+      "at-least": 0.9999999
+     }
+    ]
+   },
+   "expect": {
+    "holds": false,
+    "narrows-to": null,
+    "conflict": [
+     "b.at-least",
+     "ratio.0.at-least",
+     "ratio.1.at-least"
+    ]
+   }
+  },
+  {
    "name": "a part of a version too big to count with does not read",
    "decider": "version",
    "case": {

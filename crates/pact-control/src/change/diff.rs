@@ -18,14 +18,21 @@
 //! topology path is T whatever it is bound at, and the derived edges of the
 //! target and of what runs are compared — an edge is added when it is new
 //! or now carries what runs (`does`), removed when it is gone or no longer
-//! does. A platform input of the target lock
-//! (`platform-inputs:`) that moved under a running revision is P (when the
-//! observed state carries that revision's lock inputs).
+//! does.
+//!
+//! **What the revision was locked to.** An input of the target's lock that
+//! moved under a running revision is a change too, when the observed state
+//! carries that revision's lock inputs: `spec/serving-change.yaml` says the
+//! class and the pools of each (`platform-inputs:`, `lock-inputs:`) — an
+//! engine record is P on the pools that run it, a model's row U on those that
+//! load it — or that nothing running reads it.
 //!
 //! **Units** (each at the revision it runs now; a `build` at the target's).
 //! Each observed unit at a revision other than the target's is
 //! `replace`d when its own stored revision differs from the target at a
-//! start-bound (U), topology (T) or platform (P) change of its pool; `retire`d
+//! start-bound (U), topology (T) or platform (P) change of its pool — a change
+//! of one of these classes that names no pool is every pool's, unless
+//! `starts-nothing:` lists it; `retire`d
 //! when its pool is gone; else kept (it is relabelled, not restarted). A
 //! target pool whose kept and replaced units fall short of its `at-least` is
 //! `build`. A replacement adds U to the classes: a role change is T and U,
@@ -130,6 +137,8 @@ pub(crate) struct View {
     pub keeps: BTreeMap<String, Value>,
     /// edge id → its strength (`does`, `may`).
     pub edges: BTreeMap<String, String>,
+    /// The cluster slice, `Null` when the revision has none.
+    pub cluster: Value,
 }
 
 impl View {
@@ -147,7 +156,10 @@ impl View {
                 .filter_map(|f| {
                     let path = f.get("path")?.as_str()?.to_string();
                     let bound = f.get("bound-at").and_then(Value::as_str).unwrap_or("start").to_string();
-                    Some((path, (f.get("value").cloned().unwrap_or(Value::Null), bound)))
+                    // One spelling for one meaning: a revision stored before
+                    // that rule is read through it.
+                    let value = pact_loader::serving::resolved::fields::normal(&path, f.get("value").cloned().unwrap_or(Value::Null));
+                    Some((path, (value, bound)))
                 })
                 .collect(),
             pools: named("pools"),
@@ -157,7 +169,29 @@ impl View {
                 .into_iter()
                 .filter_map(|e| Some((e.get("id")?.as_str()?.to_string(), e.get("strength").and_then(Value::as_str).unwrap_or("may").to_string())))
                 .collect(),
+            cluster: v.get("cluster").cloned().unwrap_or(Value::Null),
         }
+    }
+
+    /// The pools a kept store is in: its home, else every pool.
+    fn homes(&self, keep: &str) -> Vec<String> {
+        match self.keeps.get(keep).map(|k| k.get("home").and_then(Value::as_str)) {
+            Some(Some(home)) => vec![home.to_string()],
+            Some(None) => self.pools.keys().cloned().collect(),
+            None => Vec::new(),
+        }
+    }
+
+    /// The device classes `pool` is placed on.
+    fn classes_of(&self, pool: &str) -> BTreeSet<String> {
+        self.pools
+            .get(pool)
+            .and_then(|p| p.get("assignment"))
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|g| g.get("class")?.as_str().map(str::to_string))
+            .collect()
     }
 
     fn value(&self, path: &str) -> Option<&Value> {
@@ -229,8 +263,9 @@ pub(crate) fn pool_of_path(path: &str) -> Option<String> {
 }
 
 /// The pools a change to `path` touches in `views`: the path's own pool; the
-/// pools running a work; a hand-off's two ends; a kept store's home.
-fn pools_touched(path: &str, views: &[&View]) -> Vec<String> {
+/// pools running a work; a hand-off's two ends; a kept store's home, every
+/// pool where it names none; every pool, for the cluster.
+fn pools_named(path: &str, views: &[&View]) -> BTreeSet<String> {
     let mut out = BTreeSet::new();
     if let Some(p) = pool_of_path(path) {
         out.insert(p);
@@ -238,6 +273,7 @@ fn pools_touched(path: &str, views: &[&View]) -> Vec<String> {
     let s: Vec<&str> = path.split('.').collect();
     for v in views {
         match s.as_slice() {
+            ["cluster", ..] => out.extend(v.pools.keys().cloned()),
             ["work", w, ..] => out.extend(v.pools_running(w)),
             ["hand-offs", h, ..] => {
                 for end in ["from", "to"] {
@@ -248,15 +284,97 @@ fn pools_touched(path: &str, views: &[&View]) -> Vec<String> {
                     }
                 }
             }
-            ["keeps", k, ..] => {
-                if let Some(home) = v.keeps.get(*k).and_then(|x| x.get("home")).and_then(Value::as_str) {
-                    out.insert(home.to_string());
-                }
-            }
+            ["keeps", k, ..] => out.extend(v.homes(k)),
             _ => {}
         }
     }
-    out.into_iter().collect()
+    out
+}
+
+/// [`pools_named`]; and a change of class U, T or P that names no pool
+/// touches every pool, unless `spec/serving-change.yaml` says its path
+/// starts nothing (`starts-nothing:`): no change that replaces units ends as
+/// a shift between units that are the same.
+fn pools_touched(table: &ChangeTable, class: Class, path: &str, views: &[&View]) -> Vec<String> {
+    let named = pools_named(path, views);
+    if named.is_empty() && matches!(class, Class::U | Class::T | Class::P) && !table.starts_nothing(path) {
+        return every_pool(views);
+    }
+    named.into_iter().collect()
+}
+
+fn every_pool(views: &[&View]) -> Vec<String> {
+    views.iter().flat_map(|v| v.pools.keys().cloned()).collect::<BTreeSet<_>>().into_iter().collect()
+}
+
+/// The pools the moved lock input `key` touches, by its row's `pools:`
+/// ([`super::classes::InputRow`]); `None` when what moved in it is nothing a
+/// revision was compiled from (a cluster's description). `was` is the
+/// running revision, `tv` the target.
+fn pools_of_input(key: &str, row: &super::classes::InputRow, was: &View, tv: &View) -> Option<Vec<String>> {
+    let views = [was, tv];
+    let fixed = row.key.split('/').take_while(|s| !s.contains('*')).count();
+    let name = key.splitn(fixed + 1, '/').last().unwrap_or(key);
+    let mut out: BTreeSet<String> = BTreeSet::new();
+    for v in views {
+        match row.pools.as_str() {
+            "engine" => {
+                let last = key.rsplit('/').next().unwrap_or(key);
+                out.extend(v.pools.keys().filter(|p| v.engine_names(p).iter().any(|n| n == last)).cloned());
+            }
+            "model" => {
+                out.extend(v.pools.iter().filter(|(_, p)| View::strings(p.get("models")).iter().any(|m| m == name)).map(|(p, _)| p.clone()));
+                for w in v.works.iter().filter(|w| w.get("model").and_then(Value::as_str) == Some(name)) {
+                    out.extend(View::strings(w.get("pools")));
+                }
+            }
+            "settings" => {
+                let says = |x: &Value| x.as_str() == Some(name) || x.as_array().is_some_and(|a| a.iter().any(|y| y.as_str() == Some(name)));
+                out.extend(v.fields.iter().filter(|(path, (x, _))| path.split('.').nth(2) == Some("settings") && says(x)).filter_map(|(path, _)| pool_of_path(path)));
+                // An artefact no setting names is one the gate or the bundle reads.
+            }
+            "stores" | "hand-offs" => {
+                let says = |x: &Value| x.as_str() == Some(name) || x.as_array().is_some_and(|a| a.iter().any(|y| y.as_str() == Some(name)));
+                let head = if row.pools == "stores" { "keeps." } else { "hand-offs." };
+                for (path, _) in v.fields.iter().filter(|(path, (x, _))| path.starts_with(head) && says(x)) {
+                    out.extend(pools_named(path, &[v]));
+                }
+            }
+            "none" => return Some(Vec::new()),
+            _ => {}
+        }
+    }
+    if row.pools == "assigned" {
+        // What a unit is placed by: the slice without the site's machines,
+        // its classes compared one by one.
+        let without = |v: &View| -> Value {
+            let mut c = v.cluster.clone();
+            if let Some(m) = c.as_object_mut() {
+                m.shift_remove("machines");
+                m.shift_remove("classes");
+            }
+            c
+        };
+        if was.cluster.is_null() || tv.cluster.is_null() || without(was) != without(tv) {
+            return Some(every_pool(&views));
+        }
+        let classes = |v: &View| -> BTreeMap<String, Value> {
+            let all = v.cluster.get("classes").and_then(Value::as_array).cloned().unwrap_or_default();
+            all.into_iter().filter_map(|c| Some((c.get("name")?.as_str()?.to_string(), c))).collect()
+        };
+        let (a, b) = (classes(was), classes(tv));
+        let moved: BTreeSet<&String> = a.keys().chain(b.keys()).filter(|c| a.get(*c) != b.get(*c)).collect();
+        for v in views {
+            out.extend(v.pools.keys().filter(|p| v.classes_of(p).iter().any(|c| moved.contains(c))).cloned());
+        }
+        return (!out.is_empty()).then(|| out.into_iter().collect());
+    }
+    // A row said to touch pools that names none it can find (a model written
+    // by another of its names) touches every pool.
+    if out.is_empty() && !matches!(row.pools.as_str(), "engine" | "settings") {
+        return Some(every_pool(&views));
+    }
+    Some(out.into_iter().collect())
 }
 
 /// The pool an observed unit belongs to.
@@ -275,7 +393,7 @@ fn pool_of_unit(u: &pact_loader::serving::resolved::ObservedUnit, views: &[&View
 }
 
 fn weight(u: &pact_loader::serving::resolved::ObservedUnit) -> i64 {
-    u.replicas.unwrap_or(1).max(0)
+    super::members::replicas(u)
 }
 
 /// The revision most of `units`' replicas run; ties to the lower label.
@@ -363,17 +481,19 @@ pub fn diff_with(target: &ResolvedDeployment, target_lock: &Lock, observed: &Obs
         .collect();
     let all: Vec<&View> = std::iter::once(&tv).chain(stored.values()).collect();
 
-    // Which revision each pool's units run, and the deployment's.
-    let unit_pools: Vec<Option<String>> = observed.slice.units.iter().map(|u| pool_of_unit(u, &all)).collect();
+    // Which revision each pool's units run, and the deployment's; a unit's
+    // leader and worker rows are one unit.
+    let seen_units = super::members::folded(&observed.slice.units);
+    let unit_pools: Vec<Option<String>> = seen_units.iter().map(|u| pool_of_unit(u, &all)).collect();
     let mut pool_rev: BTreeMap<String, String> = BTreeMap::new();
     let pools_seen: BTreeSet<String> = unit_pools.iter().flatten().cloned().collect();
     for p in &pools_seen {
-        let units = observed.slice.units.iter().zip(&unit_pools).filter(|(_, q)| q.as_deref() == Some(p.as_str())).map(|(u, _)| u);
+        let units = seen_units.iter().zip(&unit_pools).filter(|(_, q)| q.as_deref() == Some(p.as_str())).map(|(u, _)| u);
         if let Some(r) = most_run(units) {
             pool_rev.insert(p.clone(), r);
         }
     }
-    let main_rev = most_run(observed.slice.units.iter());
+    let main_rev = most_run(seen_units.iter());
     let view_of = |path: &str| -> Option<&View> {
         let rev = match pool_of_path(path) {
             Some(p) => pool_rev.get(&p)?,
@@ -416,7 +536,7 @@ pub fn diff_with(target: &ResolvedDeployment, target_lock: &Lock, observed: &Obs
         let class = table.class_of(&path, &bound_at);
         let views: Vec<&View> = std::iter::once(&tv).chain(view_of(&path)).collect();
         d.changes.push(FieldChange {
-            pools: pools_touched(&path, &views),
+            pools: pools_touched(&table, class, &path, &views),
             path,
             running: running_value,
             target: target_value,
@@ -431,25 +551,30 @@ pub fn diff_with(target: &ResolvedDeployment, target_lock: &Lock, observed: &Obs
         }
     }
 
-    // The platform under each running revision.
-    let mut platform_moved: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    for r in &used {
-        let (Some(inputs), Some(view)) = (observed.locks.get(*r), stored.get(*r)) else {
+    // What the lock of each running revision names that has moved under it:
+    // the platform, a model's row, the site. Pool → what moved, by revision.
+    let mut under: BTreeMap<String, BTreeMap<String, BTreeSet<String>>> = BTreeMap::new();
+    let at_all: BTreeSet<&String> = seen_units.iter().filter_map(|u| u.revision.as_ref()).chain(used.iter().copied()).collect();
+    for r in at_all.into_iter().filter(|r| **r != target_short) {
+        let (Some(inputs), Some(view)) = (observed.lock_inputs(r), stored.get(r)) else {
             continue;
         };
-        for key in lock::inputs_moved(inputs, &target_lock.inputs, |k| table.is_platform_input(k)) {
-            let name = key.rsplit('/').next().unwrap_or(&key).to_string();
-            let pools: Vec<String> = view
-                .pools
-                .keys()
-                .chain(tv.pools.keys())
-                .filter(|p| view.engine_names(p).contains(&name) || tv.engine_names(p).contains(&name))
-                .cloned()
-                .collect::<BTreeSet<_>>()
-                .into_iter()
-                .collect();
-            for p in &pools {
-                platform_moved.entry((*r).clone()).or_default().insert(p.clone());
+        for key in lock::inputs_moved(&inputs, &target_lock.inputs, |_| true) {
+            let row = table.input_row(&key);
+            let Some(class) = row.class else { continue };
+            // An input one side alone has came or went with a field that
+            // names it, which is compared.
+            if !table.is_platform_input(&key) && !(inputs.contains_key(&key) && target_lock.inputs.contains_key(&key)) {
+                continue;
+            }
+            let Some(pools) = pools_of_input(&key, &row, view, &tv) else {
+                continue;
+            };
+            if matches!(class, Class::U | Class::T | Class::P) {
+                let what = if row.pools == "engine" { "its platform".to_string() } else { key.clone() };
+                for p in &pools {
+                    under.entry(r.clone()).or_default().entry(p.clone()).or_default().insert(what.clone());
+                }
             }
             if !d.changes.iter().any(|c| c.path == key) {
                 d.changes.push(FieldChange {
@@ -457,11 +582,11 @@ pub fn diff_with(target: &ResolvedDeployment, target_lock: &Lock, observed: &Obs
                     running: inputs.get(&key).map(|v| json!(v)),
                     target: target_lock.inputs.get(&key).map(|v| json!(v)),
                     bound_at: "start".to_string(),
-                    class: Class::P,
+                    class,
                     pools,
                 });
             }
-            d.classes.insert(Class::P);
+            d.classes.insert(class);
         }
     }
 
@@ -483,7 +608,7 @@ pub fn diff_with(target: &ResolvedDeployment, target_lock: &Lock, observed: &Obs
 
     // Units.
     let mut ready_after: BTreeMap<String, i64> = BTreeMap::new();
-    for (u, pool) in observed.slice.units.iter().zip(&unit_pools) {
+    for (u, pool) in seen_units.iter().zip(&unit_pools) {
         let Some(pool) = pool.clone() else { continue };
         let at = u.revision.clone().unwrap_or_default();
         let ready = u.ready.unwrap_or_else(|| weight(u));
@@ -502,14 +627,15 @@ pub fn diff_with(target: &ResolvedDeployment, target_lock: &Lock, observed: &Obs
                 .filter(|p| was.value(p) != tv.value(p))
                 .filter(|p| {
                     let bound = tv.fields.get(*p).or_else(|| was.fields.get(*p)).map_or("start", |(_, b)| b.as_str());
-                    matches!(table.class_of(p, bound), Class::U | Class::T) && pools_touched(p, &[&tv, was]).contains(&pool)
+                    let class = table.class_of(p, bound);
+                    matches!(class, Class::U | Class::T) && pools_touched(&table, class, p, &[&tv, was]).contains(&pool)
                 })
                 .cloned()
                 .collect::<BTreeSet<_>>()
                 .into_iter()
                 .collect();
-            let platform = platform_moved.get(&at).is_some_and(|ps| ps.contains(&pool));
-            if moved.is_empty() && !platform {
+            let beneath: Vec<String> = under.get(&at).and_then(|ps| ps.get(&pool)).into_iter().flatten().cloned().collect();
+            if moved.is_empty() && beneath.is_empty() {
                 *ready_after.entry(pool.clone()).or_default() += ready;
                 (UnitAction::Keep, format!("nothing it was started with differs from revision {target_short}"))
             } else {
@@ -518,9 +644,7 @@ pub fn diff_with(target: &ResolvedDeployment, target_lock: &Lock, observed: &Obs
                 if moved.len() > 3 {
                     what.push(format!("{} more", moved.len() - 3));
                 }
-                if platform {
-                    what.push("its platform".to_string());
-                }
+                what.extend(beneath);
                 (UnitAction::Replace, format!("it runs revision {at}, which differs from {target_short} in {}", what.join(", ")))
             }
         };
@@ -579,17 +703,11 @@ fn migrations(tv: &View, was: Option<&View>, facts: &EngineFacts) -> Vec<Migrati
     let names = View::strings(tv.value("revision.migrate"));
     let mut out = Vec::new();
     for keep in names {
-        let (Some(to_keep), Some(from_keep)) = (tv.keeps.get(&keep), was.keeps.get(&keep)) else {
+        let (Some(to_keep), Some(_)) = (tv.keeps.get(&keep), was.keeps.get(&keep)) else {
             continue;
         };
         let kind = to_keep.get("kind").and_then(Value::as_str).unwrap_or("kv").to_string();
-        let home = |k: &Value, v: &View| -> Vec<String> {
-            match k.get("home").and_then(Value::as_str) {
-                Some(h) => vec![h.to_string()],
-                None => v.pools.keys().cloned().collect(),
-            }
-        };
-        let (from_pools, to_pools) = (home(from_keep, was), home(to_keep, tv));
+        let (from_pools, to_pools) = (was.homes(&keep), tv.homes(&keep));
         let from_engines: Vec<String> = from_pools.iter().flat_map(|p| was.engine_names(p)).collect();
         let to_engines: Vec<String> = to_pools.iter().flat_map(|p| tv.engine_names(p)).collect();
         let listed = facts.lists(&from_engines, EXPORT) && facts.lists(&to_engines, IMPORT);

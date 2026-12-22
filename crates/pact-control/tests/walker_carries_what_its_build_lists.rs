@@ -42,6 +42,7 @@ fn plan(hops: Vec<Hop>) -> WalkPlan {
         billing: BTreeMap::new(),
         refusals: Vec::new(),
         mirrors: Vec::new(),
+        ..WalkPlan::default()
     }
 }
 

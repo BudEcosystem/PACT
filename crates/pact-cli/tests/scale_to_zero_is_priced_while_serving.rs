@@ -32,7 +32,9 @@ fn figures_tree(changes: &[(&str, &str, &str)]) -> String {
         assert!(text.contains(from), "{file} holds {from:?}");
         std::fs::write(&p, text.replacen(from, to, 1)).unwrap();
     }
-    dst.to_string_lossy().into_owned()
+    let root = dst.to_string_lossy().into_owned();
+    remeasured(&root, "chat-b-pd");
+    root
 }
 
 fn cost_to_serve(root: &str) -> Value {

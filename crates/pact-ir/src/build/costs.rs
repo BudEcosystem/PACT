@@ -360,20 +360,7 @@ fn latency(cat: &Catalogue, rd: &ResolvedDeployment) -> BTreeMap<String, Figure>
     out
 }
 
-/// Whether the measurement was taken on the revision whose digest is
-/// `spec`: its `revision:` is that digest, or its first twelve (or more)
-/// hex digits. A measurement keyed to another revision — the deployment
-/// since changed, or a patch the optimiser is weighing — or to none is
-/// attached to no figure of this one (docs/102 §7.2: a measurement attaches
-/// by what it was taken on, never by the deployment's name alone).
-pub(crate) fn measured_at(m: &Doc, file: &str, spec: &str) -> Result<(), String> {
-    let hex = |d: &str| d.trim().strip_prefix("sha256:").unwrap_or(d.trim()).to_ascii_lowercase();
-    match m.get("revision").and_then(text_of) {
-        None => Err(format!("{file} names no revision it was measured at (`revision:`), so it is attached to none")),
-        Some(r) if hex(&r).len() >= 12 && hex(spec).starts_with(&hex(&r)) => Ok(()),
-        Some(r) => Err(format!("{file} was measured at the revision {r}, and this one is {spec}: nobody measured it")),
-    }
-}
+pub(crate) use pact_control::figures::measured::taken_at as measured_at;
 
 /// One promise word read off a measurement record.
 fn measured_latency(m: &Doc, file: &str, word: &str, typical: Option<f64>) -> Figure {

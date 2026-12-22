@@ -64,8 +64,14 @@ fn requirements_are_held_to_what_the_deployment_offers() {
     let offered = against::requirements(&demand(), &rd, &c.catalogue());
     assert_eq!(
         offered.get("tool-calling").map(String::as_str),
-        Some("yes: 'readers' reads calls with json-calls; 'writers' reads calls with json-calls")
+        Some("yes: not met: the engine lists json-calls, and 'writers' does not turn it on (`speaks.tool-calls`)"),
+        "the pool that answers alone, and what it turns on: `pact publish` says `none` of it"
+    );
+    let (on, _) = compile(&c, "chat-a");
+    assert_eq!(
+        against::requirements(&demand(), &on, &c.catalogue()).get("tool-calling").map(String::as_str),
+        Some("yes: met: 'together' reads calls with json-calls")
     );
     assert!(offered.get("context-at-least").unwrap().contains("unknown: the row of 'chat-model-b'"), "{offered:?}");
-    assert_eq!(offered.get("images").map(String::as_str), Some("yes: the deployment's work is sized by text-tokens"));
+    assert_eq!(offered.get("images").map(String::as_str), Some("yes: unknown: the deployment's work is sized by text-tokens, and nothing says it reads images"));
 }

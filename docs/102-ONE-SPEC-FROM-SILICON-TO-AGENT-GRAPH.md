@@ -3107,7 +3107,7 @@ pages, the source strings of translated documentation, generated deep-copy
 code, conversion code, validation code and tests. Where §9 and a record
 differ, the record is what was read. Neither Slurm's directives nor the
 service manager's unit lines are in any clone; those slots cite
-`unverified:` and the manual they come from (46 entries in the two
+`unverified:` and the manual they come from (nearly every entry of the two
 records; one more, a volume claim, is in the pod template's), and the owner was asked whether manuals count as evidence.
 Findings that §9 did not have: a Dynamo pod template's engine container must
 be named `main`; Dynamo gives a multi-node component's processes their rank
@@ -3278,8 +3278,8 @@ what was not fixed is listed as such.
   Writer refuses a second object of an id or a file it already holds,
   `serving/an-object-written-twice`, so no render overwrites one in silence.
 - **Placement on machines.** Bare metal and the batch scheduler place every
-  process holding its engine's ports on its machine, so two processes that
-  listen on one port never share a machine (or the render is refused, naming
+  process holding its engine's ports on its machine, so two processes of one
+  deployment that listen on one port never share a machine (or the render is refused, naming
   the port), and bare metal selects the devices it placed each process on,
   by the variable the device class names for it (`requested-as.<target>`,
   through the record's `device-selection` slot). The pod targets place every
@@ -3798,7 +3798,7 @@ reverse any):
 | D6 | `let`, `warmup` and `cancel` are route-kernel members (`since: phase-5`); a `let:` value is a name, never arithmetic. `kernel-growth.added` goes **5 → 8** | §5.4 (10), §6.8's slots, §12 price 4 |
 | D7 | The four run-time-rule fixtures are votes, answer extraction, a confidence threshold and a width allocator; step-level speculation keeps `draft-verify@1`'s shape and its per-token accept rule is not built | no record read lists the engine-plugin token it needs |
 | D8 | A research package checks like any other; what it waits for is a note (`serving/a-research-package-waits-for-a-token`); its gate lifts for one deployment when every `requires:` token is listed at `stable` or `plugin` exposure under each of its pools' keys, its status unchanged; a package requiring nothing never lifts; binding a deployment whose gate is shut is `serving/a-binding-to-a-research-deployment` | §5.4 (2), test 40 |
-| D9 | Only named predictors predict: `measured-elsewhere@1` (another deployment's measurement of the same model, engine, class and packages, `low = high`, never grounded) and `memory-bandwidth-bound@1` (a per-word floor: weights ÷ bandwidth × tp) | doc 101 phase 5: every figure a prediction naming its model |
+| D9 | Only named predictors predict: `measured-elsewhere@1` (another deployment's measurement of the same model, engine, class and packages, `low = high`, never grounded) and `memory-bandwidth-bound@1` (a per-word floor: weights ÷ bandwidth × the ways each layer is split, on the axis the engine's record says does that) | doc 101 phase 5: every figure a prediction naming its model |
 | D10 | The profile (`profile-version: 1`) and the ledger (`ledger-version: 1`) are run-time state decoded strictly, not schema groups | as the trace, the observed state and `describe` |
 | D11 | A caller class named after an agent's feel derives `served-first` from it (`spec/serving-fit.yaml` `served-first-feels`), never deployment-wide; `blocks` and `meters` have no meaning in the design and are not built | §17.12's deferral |
 | D12 | `model-speed` gains `statistic`: a figure at a lower quantile than promised, at none stated, or against a promise over the mean never satisfies it; the binding is provisional on that word and says why | a change to a shipped group; the ports follow |
@@ -4013,7 +4013,7 @@ workspace may copy a host's published row verbatim (its provenance carries
 
 The review of phases 5 and 6 found two blockers and nineteen majors. Each
 was verified against the build and fixed with a test that fails without the
-fix, or recorded here; the notes are the fixer's (`p56/fix-done.md`).
+fix, or recorded here.
 What §17.13 says is superseded where this section says otherwise.
 
 **The optimiser lands only what it can hold.**
@@ -4163,12 +4163,12 @@ hold the cases the rows leave out:
 
 | File | Cases | Decided | Replayed in Rust by |
 |---|---|---|---|
-| `serving-fit.json` | 131 | quantities, rates, admission, pace, versions, cadences, layouts, shares, replicas, devices, weights, units, and whether a machine runs a model | `pact-loader/tests/serving_fit_cases.rs` |
+| `serving-fit.json` | 133 | quantities, rates, admission, pace, versions, cadences, layouts, shares, replicas, devices, weights, units, and whether a machine runs a model | `pact-loader/tests/serving_fit_cases.rs` |
 | `statistics.json` | 36 | which measured statistic keeps which promise | `pact-loader/tests/statistic_cases.rs` |
 | `prices.json` | 82 | what a call costs, and whether a row can price a transport | `pact-control/tests/price_cases.rs` |
 | `traces.json` | 15 | the run a trace holds | `pact-control/tests/trace_cases.rs` |
-| `bindings.json` | 46 | a demand bound to a measured row, the whole report | `pact-control/tests/binding_cases.rs` |
-| `serving-tables.json` | 93 | change classes, topology, drift, writers, gates, the fewest cases, IR rows, ceilings, back-off, the least worth proposing, who merges | `table_cases.rs` in `pact-control` and `pact-ir` |
+| `bindings.json` | 47 | a demand bound to a measured row, the whole report | `pact-control/tests/binding_cases.rs` |
+| `serving-tables.json` | 110 | change classes, what a moved lock input does, topology, drift, writers, gates, the fewest cases, IR rows, ceilings, back-off, the least worth proposing, who merges | `table_cases.rs` in `pact-control` and `pact-ir` |
 
 `test_every_serving_section_is_decided_or_host_only.py` lists every section of
 the five tables as decided by all three or read only by a host's own piece,
@@ -4239,13 +4239,89 @@ cap's currency is the row's. The TypeScript port's closing request, after a
 ceiling, still sends the bare instructions where Python sends its closing
 words, the skills and the answer's shape.
 
-**Questions left to the owner.** (1) Two ratios that turn round just above
-one (`a` at least 1.000000000001 of `b`, `b` at least one of `a`) raise a
-least count by one a pass, so `pact check` and both ports effectively hang; a
-cap on passes would end it and could refuse a contrived case that holds.
-(2) `data-stays-in` is not held against a model's region: the check in
-`origins.rs` reads `served-by.region` from a map, and `served-by:` is a list,
-so a properly written row outside the region passes. This is older than the
-serving work. (3) `sample-size: 0` counts as a measurement in all three
-languages; only the checker refuses it. (4) The host-only register of 17
-fields.
+**Questions left to the owner.** (1) `sample-size: 0` counts as a measurement
+in all three languages; only the checker refuses it. (2) The host-only register
+of 17 fields. Two more that stood here are answered: ratios that turn round just
+above one no longer hang (§17.16), and `data-stays-in` now sees a model served
+outside its region.
+
+### 17.16 After the review of the whole range (2026-12-22)
+
+A last review read every phase together, by running what a host would run: the
+worked catalogue rendered, observed, edited, locked and planned. What it found
+is fixed here at the layer that owns it.
+
+**A live change sees everything that runs.**
+
+- A unit of several machines is observed as a leader's row and a worker's. They
+  are one unit in the diff, the plan and the simulator (`change/members.rs`).
+- `spec/serving-change.yaml` gains `lock-inputs:`, which says what each input of
+  a lock does when it moves, and to which pools: a model's row replaces the units
+  that load it and raises the gate's `models-change`; a device class replaces
+  those placed on it; a site's description nothing. `starts-nothing:` lists the
+  fields bound at start that start no unit. Any other change of class U, T or P
+  that names no pool (`cluster:`, a kept state with no `home:`) touches every
+  pool. All three languages read both.
+- `pact compile` prints what a locked revision's lock pins (`revision.inputs`,
+  outside its `digest`), so a stored output says it to a later plan. Where nobody
+  says it the plan is flagged `lock-inputs-not-known:<short>`.
+- A stored compile output is held to the revision it is filed under, and one read
+  from a file to its own `digest`. A count, a share or a generation no target
+  could report is refused.
+- Devices are counted per assignment group: a pool on two classes deals its
+  members over both, a unit of unlike members takes all of theirs, and a share is
+  a share. A plan of thousands of units weighs groups of like ones.
+
+**One meaning is one revision.** The compared value of a field has one spelling
+(`resolved/fields.rs`): the order of `runs:`, `"128"` and `128`, `can-run:` left
+unsaid, a checkpoint's own number format written out. Nested map keys and
+the keys of a record choose nothing by their order. `pact check --lock` moves no digest: the
+one a measurement, a verdict or a proposal names is taken without the lock.
+
+**A render does only what its target can.** On bare metal only the machine that
+answers has a health check. A Slurm job starts the program its image names, and
+is refused where the engine names none. A share of a device that a target hands
+out whole is said, and refused past `devices-at-most`. `pact render` names
+the other deployments of the cluster whose route on one gateway would match the same calls.
+
+**A figure belongs to a revision.** A measurement's `revision:` is the `digest`
+`pact compile` prints. `pact publish`, `pact demand --against`, the binding of
+all three languages and the cost in the IR read a measurement taken at another revision, or at
+none, as unmeasured.
+
+**A recommendation is for the model asked for.** `pact plan` drops an
+arrangement whose calls or work the model's `kind:` does not do (`kind-answers:`
+in `spec/serving-fit.yaml`), and one that a requirement or `residency` of the
+demand is known not to be met by; what the records do not say is printed, never
+taken as met. It splits a model on the axis the engine's record says
+`occupies: multiplies` with `collective: all-reduce`, whatever it is called, and so
+does the bandwidth floor. `pact demand --against` and `pact publish` ask the
+same question of the same pools about tool calls.
+
+**The walker's plan holds what a render says the walker carries**: the ways in and
+out, the rounds, `splits`, each chooser's weight and kept state, and every line
+of `hand-offs:`. A prompt is billed once per request, so once for each way in.
+
+**Ratios that do not settle** end after 10 000 passes in all three languages, as
+bounds that cannot hold. A contrived set that would settle later is refused with
+them.
+
+| Rule | Refuses |
+|---|---|
+| `serving/a-name-with-a-dot-in-it` | a work, pool, kept state, hand-off, caller class, member or tier whose name splits its own field path |
+| `serving/a-name-the-host-cannot-hold` | a machine that is no host name; an environment variable that is none |
+| `serving/a-port-nothing-can-listen-on` | an engine's port above 65535, or one number twice |
+| `serving/a-value-that-would-write-a-second-line` | a value holding a line break, in a script or a service unit |
+| `serving/an-object-written-outside-its-folder` | a rendered file whose name leaves the folder |
+| `serving/a-bundle-with-no-weights` | a bundle that `--verify` would refuse, before a file is written |
+| `serving/prompt-billed-twice` | at `pact check` too, not only in the walker's plan |
+| `schema/a-machine-in-the-tree` | a catalogue's `deployments`, `engines`, `clusters` or `records` in an agent's tree, as a folder or a key |
+| `plan/an-arrangement-for-another-kind-of-model`, `plan/a-need-of-the-demand-not-met` | a candidate of `pact plan`, which lose with the reason |
+
+**Left to the owner.** (1) Bare metal and Slurm place each deployment alone. Two
+deployments rendered for the same machines are given the same devices and ports;
+both records' `loses` say so. Refusing it needs an input that says what else
+the machines hold, and where that comes from is a decision. (2) A chat
+arrangement that writes no `api:` matches every path, so beside one that does it takes what
+the other leaves. (3) The roles a package names are not held to the dot rule
+apart from the pools they bind.

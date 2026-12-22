@@ -72,10 +72,41 @@ pub fn parse_instance(id: &str) -> Option<(String, String, u32)> {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct UnitShape {
     pub pool: String,
-    /// The device class (the pool's first assignment group, by id).
-    pub class: String,
-    /// Devices one instance takes: pods × devices per pod.
-    pub devices: u64,
+    /// `(device class, devices one instance takes of it)`, one for each
+    /// assignment group of the pool, in the order members are dealt over
+    /// them (the class given more members first, then by id; the renderers
+    /// deal the same way, [`pact_loader::serving::resolved::assign::split`]).
+    /// Devices are the group's own `devices-per-member` — every member of a
+    /// unit made of unlike members counted — times the share of a device it
+    /// asks for, rounded up to whole devices.
+    pub groups: Vec<(String, u64)>,
+}
+
+impl UnitShape {
+    /// The class and devices instance `n` (from 1) takes.
+    pub fn takes(&self, n: u32) -> (String, i64) {
+        let k = self.groups.len().max(1);
+        self.groups
+            .get((n.max(1) as usize - 1) % k)
+            .map_or_else(|| ("devices".to_string(), 0), |(c, d)| (c.clone(), *d as i64))
+    }
+
+    /// The shape of `pool` from its groups `(id, class, devices per member,
+    /// members at least, share)`; `else_devices` when it has none.
+    fn of(pool: String, mut groups: Vec<(String, String, u64, i64, Option<f64>)>, else_devices: u64) -> UnitShape {
+        groups.sort_by(|a, b| b.3.cmp(&a.3).then_with(|| a.0.cmp(&b.0)));
+        let mut groups: Vec<(String, u64)> = groups
+            .into_iter()
+            .map(|(_, class, devices, _, share)| {
+                let whole = share.filter(|s| *s > 0.0 && *s < 1.0).map_or(devices, |s| (devices as f64 * s - 1e-9).ceil() as u64);
+                (class, whole)
+            })
+            .collect();
+        if groups.is_empty() {
+            groups.push(("devices".to_string(), else_devices));
+        }
+        UnitShape { pool, groups }
+    }
 }
 
 /// The pools of one revision and the works its route walks.
@@ -213,15 +244,23 @@ fn shape_of_pool_json(p: &Value) -> Option<(String, UnitShape)> {
     let id = unit.get("id")?.as_str()?.to_string();
     let pods = i64_of(unit.get("pods")).unwrap_or(1).max(1) as u64;
     let per = i64_of(unit.get("devices-per-pod")).unwrap_or(0).max(0) as u64;
-    let mut groups: Vec<&Value> = p.get("assignment").and_then(Value::as_array).into_iter().flatten().collect();
-    groups.sort_by_key(|g| g.get("id").and_then(Value::as_str).unwrap_or_default().to_string());
-    let class = groups
-        .first()
-        .and_then(|g| g.get("class"))
-        .and_then(Value::as_str)
-        .unwrap_or("devices")
-        .to_string();
-    Some((id, UnitShape { pool, class, devices: pods * per }))
+    let groups = p
+        .get("assignment")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|g| {
+            let word = |k: &str| g.get(k).and_then(Value::as_str).unwrap_or_default().to_string();
+            (
+                word("id"),
+                word("class"),
+                i64_of(g.get("devices-per-member")).map_or(pods * per, |n| n.max(0) as u64),
+                i64_of(g.get("members-at-least")).unwrap_or(0),
+                g.get("share").and_then(Value::as_f64),
+            )
+        })
+        .collect();
+    Some((id, UnitShape::of(pool, groups, pods * per)))
 }
 
 fn route_works_json(compiled: &Value) -> BTreeSet<String> {
@@ -284,17 +323,14 @@ pub fn shape_of_target(rd: &ResolvedDeployment) -> (Vec<(String, UnitShape)>, Re
         ..RevisionShape::default()
     };
     for p in &rd.pools {
-        let mut groups: Vec<_> = p.assignment.iter().collect();
-        groups.sort_by(|a, b| a.id.cmp(&b.id));
-        let class = groups.first().map_or_else(|| "devices".to_string(), |g| g.class.clone());
-        let devices = p.unit.pods.max(1) * p.unit.devices_per_pod;
+        let groups = p
+            .assignment
+            .iter()
+            .map(|g| (g.id.clone(), g.class.clone(), g.devices_per_member, g.members_at_least.unwrap_or(0), g.share))
+            .collect();
         shapes.push((
             p.unit.id.clone(),
-            UnitShape {
-                pool: p.name.clone(),
-                class,
-                devices,
-            },
+            UnitShape::of(p.name.clone(), groups, p.unit.pods.max(1) * p.unit.devices_per_pod),
         ));
         rev.pools.insert(p.name.clone(), p.runs.clone());
         rev.floors.insert(p.name.clone(), p.replicas.as_ref().and_then(|r| r.at_least).unwrap_or(1));
@@ -380,7 +416,9 @@ impl State {
         // Instances are numbered in one order whatever order the rows were
         // written in: by unit, revision, serving before drained, generation,
         // role and counts.
-        let mut rows: Vec<&ObservedUnit> = observed.slice.units.iter().collect();
+        // A unit's leader and worker rows are one unit ([`super::members`]).
+        let units = super::members::folded(&observed.slice.units);
+        let mut rows: Vec<&ObservedUnit> = units.iter().collect();
         rows.sort_by(|a, b| {
             (&a.unit, &a.revision, a.drained, a.generation, &a.role, &a.mode, a.replicas, a.ready, a.restarts).cmp(&(
                 &b.unit,
@@ -563,9 +601,9 @@ fn relabel(state: &mut State, ctx: &Context, generation: Option<u64>) {
     }
 }
 
-/// The device class and devices one instance of `unit` at `revision` takes.
-pub fn devices_of(ctx: &Context, unit: &str, revision: &str) -> (String, i64) {
-    ctx.shape(unit, revision).map_or_else(|| ("devices".to_string(), 0), |s| (s.class.clone(), s.devices as i64))
+/// The device class and devices instance `n` of `unit` at `revision` takes.
+pub fn devices_of(ctx: &Context, unit: &str, revision: &str, n: u32) -> (String, i64) {
+    ctx.shape(unit, revision).map_or_else(|| ("devices".to_string(), 0), |s| s.takes(n))
 }
 
 /// Apply `op` to `state`. A shift-split is applied up to and including step
@@ -577,8 +615,8 @@ pub fn apply(op: &PlanOp, state: &mut State, ctx: &Context, step: Option<usize>)
             state.fence = state.fence.max(op.fence);
             state.holding.extend(op.holds_devices());
             for id in &op.units {
-                if let Some((unit, revision, _)) = parse_instance(id) {
-                    let (class, n) = devices_of(ctx, &unit, &revision);
+                if let Some((unit, revision, n)) = parse_instance(id) {
+                    let (class, n) = devices_of(ctx, &unit, &revision, n);
                     *state.free.entry(class).or_insert(0) -= n;
                 }
             }
@@ -598,8 +636,8 @@ pub fn apply(op: &PlanOp, state: &mut State, ctx: &Context, step: Option<usize>)
             remove(state, ctx, &op.disturbs);
             // Held devices first: they are the plan's, for its rebuilds.
             for id in &op.units {
-                if let Some((unit, revision, _)) = parse_instance(id) {
-                    let (class, n) = devices_of(ctx, &unit, &revision);
+                if let Some((unit, revision, n)) = parse_instance(id) {
+                    let (class, n) = devices_of(ctx, &unit, &revision, n);
                     let held = state.held.entry(class.clone()).or_insert(0);
                     let from_held = n.min((*held).max(0));
                     *held -= from_held;
@@ -680,17 +718,16 @@ fn add(state: &mut State, ctx: &Context, ids: &[String], generation: Option<u64>
 
 fn remove(state: &mut State, ctx: &Context, ids: &[String]) {
     let ids: BTreeSet<&String> = ids.iter().collect();
-    let mut freed: Vec<(String, String, String)> = Vec::new();
+    let mut freed: Vec<(String, (String, i64))> = Vec::new();
     state.instances.retain(|i| {
         if ids.contains(&i.id()) {
-            freed.push((i.id(), i.unit.clone(), i.revision.clone()));
+            freed.push((i.id(), devices_of(ctx, &i.unit, &i.revision, i.n)));
             false
         } else {
             true
         }
     });
-    for (id, unit, revision) in freed {
-        let (class, n) = devices_of(ctx, &unit, &revision);
+    for (id, (class, n)) in freed {
         // An instance the reserve holds frees its devices to the plan.
         if state.holding.remove(&id) {
             *state.held.entry(class).or_insert(0) += n;
@@ -822,8 +859,8 @@ mod tests {
             capacity_at_least: Some(2),
             ..Context::default()
         };
-        c.shapes.insert("u-old".into(), UnitShape { pool: "together".into(), class: "g".into(), devices: 2 });
-        c.shapes.insert("u-r".into(), UnitShape { pool: "readers".into(), class: "g".into(), devices: 2 });
+        c.shapes.insert("u-old".into(), UnitShape { pool: "together".into(), groups: vec![("g".into(), 2)] });
+        c.shapes.insert("u-r".into(), UnitShape { pool: "readers".into(), groups: vec![("g".into(), 2)] });
         c.revisions.insert(
             "old".into(),
             RevisionShape {

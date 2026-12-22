@@ -16,6 +16,7 @@ modes:
   native:
     carries: [pools, work, replicas, route, hand-offs, keeps, changes, promises]
     loses:
+      - "machines, devices and ports are placed for this deployment alone: what another deployment on the same machines was given is not known here"
       - "the count is fixed at at-least; following load or a ratio is the controller's, by new units"
       - "machines are filled first-fit in name order; keep-together and spread are not placed by level"
 limits:

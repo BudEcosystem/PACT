@@ -8,6 +8,7 @@
 //! | `serving/an-engine-that-cannot` | a member of a unit (`unit.members.<m>`) the engine lists no `unit-members` token for, under the pool's key |
 //! | `serving/a-pool-runs-what-it-cannot` | a member of a unit `runs` a work its pool does not |
 //! | `serving/two-names-that-render-as-one` | two pools — of one deployment or of two deployments of the catalogue — or the parts of a pool on two device classes, or a deployment itself, take the same name once made a name a target takes ([`super::ids::dns`]: `<deployment>-<pool>[-<class>]`, lower case, runs of anything but letters and digits made one `-`): rendered, one object would replace the other. Reported at the one that sorts second |
+//! | `serving/a-name-with-a-dot-in-it` | a pool, a work, a kept state, one of its tiers, a hand-off, a class of caller or a member of a unit whose name holds a dot: every line below it is known by its dotted path (`pools.<pool>.settings.<name>`), and a dot in the name would read as another path. A setting's name may hold dots; it is the last part of its path |
 //!
 //! Each refusal that rests on an engine record is decided on that record's
 //! basis ([`crate::serving::decide_on`]): a baseline record's arrives as a
@@ -29,6 +30,7 @@ pub const PORTS: &str = "serving/ports-that-do-not-meet";
 pub const PLATFORM: &str = "serving/a-platform-the-engine-does-not-run-on";
 const CANNOT: &str = "serving/an-engine-that-cannot";
 const RUNS: &str = "serving/a-pool-runs-what-it-cannot";
+pub const DOTTED: &str = "serving/a-name-with-a-dot-in-it";
 pub const NAMES: &str = "serving/two-names-that-render-as-one";
 
 fn text(node: &Node, key: &str) -> Option<String> {
@@ -45,6 +47,41 @@ pub fn check(cat: &Catalogue, merged: &[Merged], diags: &mut Diagnostics) {
         members(cat, m, diags);
     }
     names(cat, merged, diags);
+    dotted(merged, diags);
+}
+
+/// The names that are one part of a dotted path hold no dot, each refused
+/// once, where it is written.
+fn dotted(merged: &[Merged], diags: &mut Diagnostics) {
+    let mut seen = BTreeSet::new();
+    for m in merged {
+        let mut held = |of: Option<&Node>, what: &str| {
+            for (name, entry) in of.and_then(Node::as_map).into_iter().flatten().filter(|(n, _)| n.contains('.')) {
+                let at = &entry.key_span;
+                if !seen.insert((at.file.to_string(), at.line, at.col)) {
+                    continue;
+                }
+                diags.push(Diagnostic::error(
+                    DOTTED,
+                    at.clone(),
+                    format!("{what} called '{name}' has a dot in its name, and what is written under it is known by a path of names joined by dots, so it would read as another line's."),
+                    format!("Name it without the dot — `{}` — here and wherever it is named.", name.replace('.', "-")),
+                ));
+            }
+        };
+        let d = &m.node;
+        held(d.get("work"), "The work");
+        held(d.get("pools"), "The pool");
+        held(d.get("keeps"), "The kept state");
+        held(d.get("hand-offs"), "The hand-off");
+        held(d.get("callers"), "The class of caller");
+        for (_, pool) in super::fields::entries(d.get("pools")) {
+            held(pool.get("unit").and_then(|u| u.get("members")), "The member");
+        }
+        for (_, keep) in super::fields::entries(d.get("keeps")) {
+            held(keep.get("tiers"), "The tier");
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------

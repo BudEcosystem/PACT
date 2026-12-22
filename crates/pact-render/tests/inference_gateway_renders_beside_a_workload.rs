@@ -257,10 +257,8 @@ fn observe_reads_back_what_was_written() {
             ("chat-b-pd#pool/writers/unit", Some(rev.as_str()), Some("decode"), Some("FailClose")),
         ]
     );
-    let weights: Vec<(&str, f64)> = seen.split_shares.iter().map(|(k, v)| (k.as_str(), *v)).collect();
-    assert!(weights.contains(&("chat-b-pd-readers/readers/prefix-hit", 4.0)), "{weights:?}");
-    assert!(weights.contains(&("chat-b-pd-readers/writers/kv-transfer-cost", 1.0)), "{weights:?}");
-    assert!(!weights.iter().any(|(k, _)| k.ends_with("/readers/kv-transfer-cost")), "{weights:?}");
+    // A share is of traffic, by revision: a scorer's weight is none.
+    assert!(seen.split_shares.is_empty(), "{:?}", seen.split_shares);
     assert!(seen.co_writers.is_empty(), "the target has no controller of its own that writes what it renders");
 }
 

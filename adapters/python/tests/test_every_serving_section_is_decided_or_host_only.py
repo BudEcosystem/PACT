@@ -65,7 +65,9 @@ DECIDED: dict[str, dict[str, tuple[str, ...]]] = {
     "change": {
         "classes": ("planner.decide_change_class",),
         "topology": ("planner.decide_topology", "planner.decide_change_class"),
-        "platform-inputs": ("planner.decide_platform_input",),
+        "platform-inputs": ("planner.decide_platform_input", "planner.decide_lock_input"),
+        "lock-inputs": ("planner.decide_lock_input",),
+        "starts-nothing": ("planner.decide_starts_nothing",),
         "not-diffed": ("planner.decide_diffed",),
         "drift-families": ("planner.decide_drift_family",),
         "writers": ("planner.decide_writer",),
@@ -112,6 +114,11 @@ HOST_ONLY: dict[str, dict[str, tuple[str, str]]] = {
             "crates/pact-loader/src/serving/callers.rs",
             "which feels go ahead when calls wait: a list the checker derives a deployment's "
             "caller classes from, and no port checks a catalogue",
+        ),
+        "kind-answers": (
+            "crates/pact-ir/src/plan/recommend.rs",
+            "which calls a deployment of each kind of model answers: read while `pact plan` "
+            "composes an arrangement, and no port composes one",
         ),
         "stage-contract": (
             "crates/pact-control/src/walker/dispatch.rs",

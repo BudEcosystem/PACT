@@ -106,7 +106,7 @@ fn a_walltime_expiring_during_a_ramp_rotates_at_its_own_revision() {
         taken_at: 600_000,
         generation_seen: Some(4),
         slice: ObservedSlice {
-            split_shares: vec![("batch-chat".into(), 0.5)],
+            split_shares: vec![(old_lock.short(), 0.5), (head_lock.short(), 0.5)],
             ..ObservedSlice::default()
         },
         running: vec![old_stored, stored(&head, &head_lock)],
@@ -132,7 +132,7 @@ fn a_walltime_expiring_during_a_ramp_rotates_at_its_own_revision() {
     assert!(verify.checks.iter().any(|c| c.contains("\"build\":\"1.4-old\"")), "the old revision's stored fingerprint: {:#?}", verify.checks);
     let shift = first.ops.iter().find(|o| o.op == OpKind::ShiftSplit).unwrap();
     assert!(shift.steps.is_empty(), "the ramp's shares are not moved by a rotation");
-    assert!(shift.checks.iter().any(|c| c == "split 'batch-chat' kept at 0.5"), "{:#?}", shift.checks);
+    assert!(shift.checks.iter().any(|c| *c == format!("split '{}' kept at 0.5", old_lock.short())), "{:#?}", shift.checks);
     assert!(!stalls(first), "two devices free for two one-device jobs");
 
     // The ramp's own jobs rotate at head, a day later; by then the overlap's

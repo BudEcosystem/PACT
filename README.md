@@ -1001,11 +1001,11 @@ framework is an extra.
 |---|---|
 | **Design** | Thesis, 29 binding decisions, FRD (120 requirements), 60-row refusal ledger — complete |
 | **Research** | 14 source-grounded studies, ~15,750 lines, over 140 repos (~15 GB) + 57 papers |
-| **Code** | Loader, diagnostics, schema engine, CLI, harness, resolver, evals, SLO — **8234 tests (3578 Rust + 4656 adapter), clippy clean, TypeScript type-checked** |
+| **Code** | Loader, diagnostics, schema engine, CLI, harness, resolver, evals, SLO — **8298 tests (3614 Rust + 4684 adapter), clippy clean, TypeScript type-checked** |
 | **Adapters** | **All 7 named targets**, proven against one shared conformance suite |
 
 ```bash
-./scripts/test-all.sh          # 8234 tests, Rust + 7 adapters, fully offline
+./scripts/test-all.sh          # 8298 tests, Rust + 7 adapters, fully offline
 ```
 
 **What is still owed** is not hidden — it lives in
@@ -1043,7 +1043,13 @@ crates/              Rust core
   pact-lang/         the PACT language: one `.pact` file, read and printed
   pact-loader/       the Expansion Rule, and every check a schema cannot make
   pact-schema/       validation; the schema is data, not code
-  pact-cli/          check · show · waits · discover · card · write · build — never runs your code
+  pact-render/       a host's deployment written out as each target's objects
+  pact-control/      demand, live change, the gate, the walker's plan, bundles — decided, never applied
+  pact-ir/           the optimiser's graph, its proposals, and the deployment a demand calls for
+  pact-fill-wasm/    `pact fill`, built for the TypeScript port
+  pact-cli/          check · show · waits · discover · card · fill · write · build, and a host's
+                     compile · render · demand · walk · publish · observe · plan-change · bundle ·
+                     ir · propose · plan — never runs your code
 pyproject.toml       the `pact-loader` wheel: `pact-cli`'s binary, built by maturin
 adapters/python/     reference harness, six transports, resolver, evals, learning
 adapters/typescript/ the second port — Node, smaller on purpose, and says so

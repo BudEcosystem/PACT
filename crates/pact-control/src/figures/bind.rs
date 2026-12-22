@@ -236,17 +236,28 @@ fn served_by(cat: &Catalogue, row: &str) -> Vec<String> {
 /// The measurement a row is bound on: the first of its `served-by` lines
 /// whose deployment may be bound (`research::bindable`: a research
 /// deployment never is) and whose measurement names its harness and sample
-/// size and has both tables.
+/// size, has both tables, and was taken at the deployment's revision as it
+/// stands ([`super::measured::taken_at`]).
 fn measured_of<'a>(cat: &Catalogue<'a>, row: &str) -> Option<(Measured<'a>, Curve, Curve)> {
     served_by(cat, row)
         .into_iter()
         .filter(|d| research::bindable(cat, d))
         .filter_map(|d| Measured::of(cat, &d))
         .filter(Measured::names_its_measurement)
+        .filter(|m| revision_of(cat, &m.deployment).is_none_or(|spec| m.taken_at(&spec).is_ok()))
         .find_map(|m| {
             let (input, output) = (m.input_seconds.clone()?, m.output_per_second.clone()?);
             Some((m, input, output))
         })
+}
+
+/// The digest of `deployment`'s revision as the catalogue stands; `None`
+/// when it does not resolve, as only a catalogue that does not check has
+/// one that does not.
+pub fn revision_of(cat: &Catalogue, deployment: &str) -> Option<String> {
+    let merged = resolve::merged(cat).into_iter().find(|m| !m.is_fixture && m.name == deployment)?;
+    let rd = pact_loader::serving::resolved::resolve(cat, &merged, None).ok()?;
+    Some(pact_loader::serving::resolved::json::digest(&rd))
 }
 
 fn reuse_of(cat: &Catalogue, deployment: &str) -> (PrefixReuse, String) {
@@ -293,7 +304,7 @@ fn bind_one(demand: &Demand, cat: &Catalogue, row: &str) -> BindReport {
             per_word: None,
         };
         let (v, refused, provisional) = verdicts(demand, &unknown, None);
-        let why = format!("'{row}' has no measurement naming its harness and sample size: every figure is unknown");
+        let why = format!("'{row}' has no measurement naming its harness and sample size and taken at the revision serving it: every figure is unknown");
         return finish(
             agent,
             row,

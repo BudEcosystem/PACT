@@ -50,7 +50,7 @@ fn mid_dag() -> Observed {
         })
         .collect();
     o.slice.gateway_replicas = vec![("gw-0".into(), Some(7)), ("gw-1".into(), Some(7))];
-    o.slice.split_shares = vec![("observed".into(), 1.0)];
+    o.slice.split_shares = vec![(lock.short(), 1.0)];
     o
 }
 

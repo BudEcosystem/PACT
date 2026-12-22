@@ -28,9 +28,10 @@ echo "rust=$rust adapter=$adapter total=$total"
 [ "$total" -lt 100 ] && { echo "refusing: counted $total, which means a suite did not run" >&2; exit 1; }
 
 python3 - "$rust" "$adapter" <<'PY'
-import re, sys
+import pathlib, re, sys
 rust, adapter = int(sys.argv[1]), int(sys.argv[2])
 total = rust + adapter
+crates = len(list(pathlib.Path('crates').glob('*/Cargo.toml')))
 edits = {
     "README.md": [
         (r"\*\*\d+ tests \(\d+ Rust \+ \d+ adapter\)",
@@ -54,7 +55,7 @@ edits = {
     # above, so a row that is renamed fails this script rather than quietly
     # leaving the old number behind.
     "docs/90-REVIEW.md": [
-        (r"(\| Rust \| 5 crates, \*\*)\d+( tests\*\*)", rf"\g<1>{rust}\g<2>"),
+        (r"\| Rust \| \d+ crates, \*\*\d+ tests\*\*", f"| Rust | {crates} crates, **{rust} tests**"),
         (r"(\| Python \| \*\*\d+ modules\*\*.*?, \*\*)\d+( tests\*\*)",
          rf"\g<1>{adapter}\g<2>"),
     ],

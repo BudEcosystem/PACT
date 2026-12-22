@@ -14,7 +14,9 @@
 //!   them. A **heterogeneous job** (one component per member) is written
 //!   only when the unit has members that must start together.
 //! - **One rank script per member**, started once on every machine of the
-//!   job: one launch line per machine rank, chosen by the rank the scheduler
+//!   job: one launch line per machine rank — the runner, the image, the program the engine's
+//!   build starts (`image.command`, refused when the engine names none) and
+//!   the launch's arguments — chosen by the rank the scheduler
 //!   gives the process. Dynamic launch variables are the scheduler's own
 //!   environment, as the record `supplies:` them (or a line of the record
 //!   that defines one, `define-<variable>`); static ones are literals the
@@ -43,7 +45,7 @@ use super::bare_metal::{
 };
 use crate::contract::{Description, Lock, Mode, Object, ObservedSlice, Phase, Refusal, Renderer, Slice};
 use crate::launch::{self, NOT_SUPPLIED};
-use crate::record::TargetRecord;
+use crate::record::{CANNOT_CARRY, TargetRecord};
 use crate::write::Writer;
 
 /// The renderer `slurm` records name.
@@ -154,7 +156,31 @@ impl Slurm {
             return None;
         };
         put(w, &mut text, "rank-switch", &[], &rank);
-        let runner = image(w, pool).and_then(|i| w.line("run-image", &[&i], ""));
+        // The runner takes the image, then the program to start in it: with
+        // the program left out it would run the first argument as one.
+        let mut runner = image(w, pool).and_then(|i| w.line("run-image", &[&i], ""));
+        match pool.engine.image.as_ref().map(|i| &i.command) {
+            Some(program) if program.is_empty() => w.refuse(
+                Refusal::new(
+                    CANNOT_CARRY,
+                    format!("engine '{}' of pool '{}' names no program its build starts, and a job starts one by name inside the image", pool.engine.name, pool.name),
+                    "the program the engine's build starts, `image.command`, to write before the launch's arguments".to_string(),
+                    format!("engines/{}.yaml gives none", pool.engine.name),
+                    format!("Add `command:` to `image:` in engines/{}.yaml.", pool.engine.name),
+                )
+                .on(format!("pools.{}.engine", pool.name)),
+            ),
+            Some(program) => {
+                if let Some(r) = &mut runner {
+                    for word in program {
+                        r.push(' ');
+                        r.push_str(&shell_word(word, &[]));
+                    }
+                }
+            }
+            // No image at all: refused above.
+            None => {}
+        }
         for r in 0..pods(part) {
             let args = if r == 0 { &a.leader } else { &a.workers };
             let mut command = runner.clone().unwrap_or_default();

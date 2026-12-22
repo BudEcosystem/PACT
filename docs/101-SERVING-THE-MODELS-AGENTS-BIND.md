@@ -14,7 +14,8 @@ engine-family neutral (§4.12). Phases 0 and 1 are built (2026-12-21; doc 102
 (2026-12-21; doc 102 §17.12) and phase 5 (2026-12-22; doc 102 §17.13), as
 pure functions and data: each command prints a plan, a report, a patch or a
 recommendation, and nothing applies anything (§11's statuses). The Python and
-TypeScript ports read the same tables (2026-12-22; doc 102 §17.15).
+TypeScript ports read the same tables (2026-12-22; doc 102 §17.15), and a review of
+the whole range is recorded in doc 102 §17.16.
 Where this document and `spec/schema.yaml` disagree, the schema is what PACT
 is. §13 separates what ships, what was designed elsewhere and never built, and
 what is new.
@@ -951,6 +952,10 @@ into a tree, the figures doc 26 needed and could not get:
 | `measurements/<deployment>.yaml`, cost half | what it costs to serve: device `price` × devices ÷ measured throughput at the planned load. A report, never a row price | `harness:` names the load |
 | `measurements/<deployment>.yaml`, the rest | throughput, queueing time, error rate and cache hit rate; acceptance rate on a `draft` work | the metrics store that produced them |
 | `served-by.called-as`, `.serves` | the name a caller sends and the API surfaces served (§4.11j) | the applied deployment |
+
+A measurement names the revision it was taken at (`revision:`, the `digest`
+`pact compile` prints). Taken at another revision, or naming none, it is no
+figure of this one: nothing is published from it and nothing binds on it.
 
 `prefix-reuse` stops being a guess. Doc 26 had three values and no way to
 choose one. A deployment can: a kept `kv` with `found-by: session-prefix`,

@@ -33,7 +33,8 @@ modes:
       - route.admits
       - route.when-the-picker-is-down
       - route.answers-from
-    loses: []
+    loses:
+      - "the route assumes it is the only one on its gateway that takes this path: the record spells no hostname or header to tell deployments apart by"
 limits:
   picker-port: {value: "9002", says: "the port the endpoint picker's service answers on", read-from: "read from gateway-api-inference-extension site-src/api-types/inferencepool.md:44-45"}
 slots:

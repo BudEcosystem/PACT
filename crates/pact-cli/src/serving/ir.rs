@@ -184,7 +184,7 @@ pub fn run(inv: &Invocation) -> Result<i32> {
     }
     let observed = match inv.value_of("--observed") {
         None => None,
-        Some(file) => match read(file, pact_control::observed::DOES_NOT_READ, "observed state").and_then(|t| pact_control::observed::read(&t, file)) {
+        Some(file) => match read(file, pact_control::observed::DOES_NOT_READ, "observed state").and_then(|t| super::plan_change::read_observed(&t, camino::Utf8Path::new(file), &name).map_err(|d| d.items().to_vec())) {
             Err(ds) => {
                 problems.extend(ds);
                 None

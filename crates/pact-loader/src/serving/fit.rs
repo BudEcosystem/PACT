@@ -978,7 +978,8 @@ fn devices_of_pool(cluster: &Cluster, pool_name: &str, pool: &Node, diags: &mut 
         .iter()
         .filter_map(|(name, class)| {
             whole(class.get("per-node"))
-                .filter(|n| (*n as u64) < per_pod)
+                // Below one is no count of devices; its own line is refused.
+                .filter(|n| *n >= 1 && (*n as u64) < per_pod)
                 .map(|n| (*name, n))
         })
         .collect();
@@ -1728,11 +1729,19 @@ mod proportion_tests {
     }
 }
 
+/// How many times the solver goes over the ratios before it says the bounds do
+/// not settle. Every port has the same number, so every port says the same.
+pub const PASSES: u32 = 10_000;
+
 /// Narrow every pool's count to the least fixed point of its bounds, its
 /// ratios and the deployment's device ceiling, over whole numbers.
 ///
-/// Each step only raises a least count or lowers a most count, so the walk
-/// ends; each carries the bounds that produced it, so a conflict names them.
+/// Each step only raises a least count or lowers a most count, and each
+/// carries the bounds that produced it, so a conflict names them. Two ratios
+/// that are nearly each other's opposite (`1.5` one way, `0.6666666667` the
+/// other) raise the counts by one a pass, for as long as there are numbers, so
+/// the walk is held to [`PASSES`]: bounds that have not settled by then are a
+/// conflict of the bounds still moving a count, in every port alike.
 pub fn solve(
     counts: &BTreeMap<String, Count>,
     ratios: &[Ratio],
@@ -1774,10 +1783,11 @@ pub fn solve(
         }
         None
     };
-    loop {
+    for pass in 1.. {
         if let Some(why) = conflict(&lo, &hi) {
             return Solved::Conflict(why);
         }
+        let before = (pass == PASSES).then(|| (lo.clone(), hi.clone()));
         let mut changed = false;
         let raise = |lo: &mut BTreeMap<String, (u64, BTreeSet<Bound>)>,
                      pool: &str,
@@ -1892,6 +1902,13 @@ pub fn solve(
         }
         if !changed {
             break;
+        }
+        if let Some((lo_was, hi_was)) = before {
+            if let Some(why) = conflict(&lo, &hi) {
+                return Solved::Conflict(why);
+            }
+            let moving = counts.keys().filter(|p| lo[*p].0 != lo_was[*p].0 || hi[*p].0 != hi_was[*p].0);
+            return Solved::Conflict(moving.flat_map(|p| lo[p].1.iter().chain(&hi[p].1)).cloned().collect());
         }
     }
     if let Some(why) = conflict(&lo, &hi) {

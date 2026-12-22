@@ -127,7 +127,7 @@ pub fn bind(demand: &Demand, cat: &Catalogue, row: Option<&str>) -> BindReport {
 pub mod bill;
 pub mod bind;
 pub mod curve;
-mod measured;
+pub mod measured;
 pub mod patch;
 pub mod publish;
 pub mod reuse;

@@ -124,9 +124,8 @@ impl Places<'_> {
 /// Resolve one merged deployment (plan §3).
 ///
 /// `lock` is the deployment's revision lock when it is locked (read from its
-/// `lock.yaml` and found fresh by the caller); the revision is then the
-/// lock's. Unlocked, the revision's `spec` is the merged deployment's own
-/// digest and `locked` is false.
+/// `lock.yaml` and found fresh by the caller). The revision's `spec` is the
+/// merged deployment's own digest either way.
 ///
 /// Refused only when the deployment names no cluster the catalogue has, which
 /// the checker has already refused: nothing of R can be read without it.
@@ -183,25 +182,19 @@ pub fn resolve(cat: &Catalogue, merged: &Merged, lock: Option<&Lock>) -> Result<
     let mut route = route;
     route.sig = ids::sig(&json::route(&route));
 
-    let revision = match lock {
-        Some(lock) => Revision {
-            spec: lock.deployment.clone(),
-            lock: Some(lock.digest.clone()),
-            locked: true,
-            generation: None,
-        },
-        None => {
-            let mut bare = super::super::resolve::keyed_lists_in_order(cat.schema, d);
-            if let Some(m) = bare.as_map_mut() {
-                m.shift_remove("lock");
-            }
-            Revision {
-                spec: pact_doc::digest(&bare),
-                lock: None,
-                locked: false,
-                generation: None,
-            }
-        }
+    // Locking a deployment changes nothing of what it is: its `spec` is the
+    // merged deployment's own digest, with its `lock:` left out, locked or not,
+    // so a verdict, a measurement and a proposal keep the revision they name.
+    // The authored digest the lock holds only says whether the lock is stale.
+    let mut bare = super::super::resolve::keyed_lists_in_order(cat.schema, d);
+    if let Some(m) = bare.as_map_mut() {
+        m.shift_remove("lock");
+    }
+    let revision = Revision {
+        spec: pact_doc::digest(&bare),
+        lock: lock.map(|l| l.digest.clone()),
+        locked: lock.is_some(),
+        generation: None,
     };
 
     let mut rd = ResolvedDeployment {

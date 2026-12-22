@@ -95,6 +95,28 @@ def decide_platform_input(case: Mapping[str, Any]) -> dict[str, Any]:
     return {"is": _any_holds(case["table"], "platform-inputs", case["path"], "/")}
 
 
+def decide_lock_input(case: Mapping[str, Any]) -> dict[str, Any]:
+    """`{path, table}` → `{class, pools}`: what a moved lock input does to what runs.
+
+    The platform's is `P` on the pools whose `engine` it is. Otherwise the first row of
+    `lock-inputs:` that holds it; a `no-change:` row has no class and touches `none`. An
+    input neither list holds is `P` on `every` pool: never wrong, only dearer.
+    """
+    path, table = case["path"], case["table"]
+    if _any_holds(table, "platform-inputs", path, "/"):
+        return {"class": "P", "pools": "engine"}
+    for row in table.get("lock-inputs") or ():
+        if _holds(row["key"], path, "/"):
+            return {"class": _word(row, "class"), "pools": _word(row, "pools") or "none"}
+    return {"class": "P", "pools": "every"}
+
+
+def decide_starts_nothing(case: Mapping[str, Any]) -> dict[str, Any]:
+    """`{path, table}` → `{is}`: whether a field bound at start starts no unit, so that a
+    change to it, which names no pool, replaces none."""
+    return {"is": _any_holds(case["table"], "starts-nothing", case["path"])}
+
+
 def decide_diffed(case: Mapping[str, Any]) -> dict[str, Any]:
     """`{path, table}` → `{is}`: whether a diff of two revisions compares `path` at all."""
     return {"is": not _any_holds(case["table"], "not-diffed", case["path"])}

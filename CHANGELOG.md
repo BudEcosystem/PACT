@@ -3,6 +3,48 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-12 — a review of the whole serving range (22 December)
+
+What running the serving commands one after another showed, fixed (`docs/102` §17.16).
+
+### What an author can do now
+
+- **`pact observe --json` is what `pact plan-change` reads.** `site-docs/reference/cli.md` shows a whole
+  file and the five things no target's objects say.
+- **`pact compile` prints a locked revision's inputs** (`revision.inputs`), so a later plan sees a model's
+  row or a site that moved under what runs.
+- **`pact plan` splits a model on whatever axis the engine names**, and turns on a tool-call reader where
+  the demand needs one.
+
+### What changed, and may refuse what passed
+
+- **A measurement must name the revision it was taken at** (`revision:`, the `digest` that
+  `pact compile` prints). At another, or none, it is not published and nothing binds on it. Add the line to
+  `measurements/<deployment>.yaml`.
+- `pact check` refuses a dot in the name of a work, pool, kept state, hand-off, caller class, member or
+  tier; a machine's name that is no host name; a port above 65535 or listed twice; a prompt billed
+  twice on one way through the route.
+- `pact render` refuses a value that would write a second line, a Slurm job whose engine names no program,
+  and shares given out whole past `devices-at-most`.
+- `pact plan` no longer recommends an arrangement for another kind of model, or one that the demand's
+  requirements or residency are known not to be met by.
+- A catalogue's folder or key in an agent's tree is refused as a machine there
+  (`schema/a-machine-in-the-tree`).
+
+### What was wrong and is fixed
+
+- A unit of two machines counted as two, so a plan could stop the only one.
+- A model's row, a device class, `cluster:` or a kept state with no `home:` could change and replace nothing;
+  another spelling of the same value replaced everything.
+- `pact check --lock` changed the digest that measurements, verdicts and proposals are filed under.
+- The order of keys in a record could choose another hand-off protocol.
+- On bare metal, machines that answer nothing had a health check that restarted them.
+- Two replica ratios nearly each other's opposite hung `pact check` and both ports.
+- The bandwidth floor of `pact plan` read only an axis called `tp`.
+- The walker's plan left out `splits` and the hand-offs a render said it carries.
+- `per-node: 0` and very large counts no longer stop `pact`; `pact bundle` leaves nothing behind when there
+  are no weights to put in it.
+
 ## 2026-12 — the ports read the serving tables, bill per unit and write the trace (22 December)
 
 The Python and TypeScript half of the serving work (`docs/102` §17.15). Every row of the five
@@ -66,7 +108,8 @@ applied.
 
 - **`pact ir <deployment>`** prints the optimiser IR: one vocabulary of nodes and hyperedges from the
   workspace's references (L0) and the calls its demand makes (L1) down to what a profile observed
-  (L5, L6), with one lowering relation, a choice for every `decided:` line, the render legality of
+  (L5, L6), with one lowering relation, a choice for every `decided:` line that says what it was chosen
+  instead of (`instead-of:`), the render legality of
   every node on each `--target`, and a figure with its provenance on every node and edge. `--into`
   writes it once, keyed by the deployment's digest and lock, and checks a cached copy byte for byte.
 - **`rewrites/<name>.yaml`** in a catalogue: a change of shape a planner may propose — a match, bound

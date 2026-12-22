@@ -106,6 +106,19 @@ pub fn edited_example(changes: &[(&str, &str, &str)]) -> String {
 /// package no longer has, to the digest it has now, as an author who meant
 /// the change would. A test that edits a package, or moves a deployment to
 /// another version, uses it so that the pin is not what it measures.
+/// The measurement of `deployment` in the catalogue at `root` as though it
+/// had been taken at the revision the deployment now is: an edit moves the
+/// `digest` it names (`revision:`), and a figure of another is none.
+pub fn remeasured(root: &str, deployment: &str) {
+    let r = run_in(None, &["compile", &format!("{root}/deployments/{deployment}")]);
+    assert_eq!(r.code, 0, "{}", r.stderr);
+    let digest = r.json()["digest"].as_str().unwrap().to_string();
+    let file = Path::new(root).join(format!("measurements/{deployment}.yaml"));
+    let text = std::fs::read_to_string(&file).unwrap();
+    let line = text.lines().find(|l| l.starts_with("revision:")).expect("the measurement names its revision").to_string();
+    std::fs::write(&file, text.replacen(&line, &format!("revision: \"{digest}\""), 1)).unwrap();
+}
+
 pub fn repinned(path: &str) -> String {
     let out = check(path);
     let mut moves: Vec<(String, String)> = Vec::new();

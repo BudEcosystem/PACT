@@ -228,9 +228,26 @@ class _Measured:
     writes: Curve
 
 
-def _measured_of(catalogue: Mapping[str, Any], row: str) -> "_Measured | None":
+def _taken_elsewhere(record: Any, revision: "str | None") -> bool:
+    """Whether a measurement was taken at another revision than `revision`, the digest of
+    the deployment as it stands, or names none: `revision:` is that digest, or twelve or
+    more of its first hex digits. `None`, where the host says no digest, decides nothing."""
+    if revision is None:
+        return False
+
+    def digits(written: str) -> str:
+        return written.strip(SPACE).removeprefix("sha256:").lower()
+
+    taken = digits(text_of(_get(record, "revision")) or "")
+    return len(taken) < 12 or not digits(revision).startswith(taken)
+
+
+def _measured_of(
+    catalogue: Mapping[str, Any], row: str, reuse: Mapping[str, Mapping[str, str]]
+) -> "_Measured | None":
     """What a row is bound on: the first of its deployments that may be bound and whose
-    measurement names its harness and sample size and has both tables."""
+    measurement names its harness and sample size, has both tables, and was taken at the
+    revision the host says the deployment is at."""
     for deployment in _served_by(catalogue, row):
         if not _bindable(catalogue, deployment):
             continue
@@ -238,6 +255,8 @@ def _measured_of(catalogue: Mapping[str, Any], row: str) -> "_Measured | None":
         if not text_of(_get(record, "provenance", "harness")):
             continue
         if whole_of(_get(record, "provenance", "sample-size")) is None:
+            continue
+        if _taken_elsewhere(record, reuse.get(deployment, {}).get("revision")):
             continue
         reads = Curve.read(_get(record, "input-seconds"))
         writes = Curve.read(_get(record, "output-per-second"))
@@ -450,7 +469,7 @@ def _bind_one(
 ) -> dict[str, Any]:
     """The report on `row` alone, naming no other."""
     run = _Run.of(demand)
-    measured = _measured_of(catalogue, row)
+    measured = _measured_of(catalogue, row, reuse)
     if measured is None:
         said = _verdicts(demand, _UNKNOWN, None)
         served = _served_by(catalogue, row)
@@ -464,8 +483,8 @@ def _bind_one(
             said = _Judged(said.verdicts, tuple(w for w in CHECKED if w in demand["promises"]), ())
         else:
             why = (
-                f"'{row}' has no measurement naming its harness and sample size: "
-                "every figure is unknown"
+                f"'{row}' has no measurement naming its harness and sample size and "
+                "taken at the revision serving it: every figure is unknown"
             )
         report = _report(
             demand, row, said,
@@ -532,7 +551,9 @@ def bind(
     name, how far requests that share a start reuse it, and why: `{"chat-a": {"reuse":
     "opportunistic", "because": "..."}}`, the word one of `guaranteed`, `opportunistic`
     and `none`. It follows from how a deployment is built, so only a host that can
-    resolve one knows it. Every measured deployment is asked for, not the one bound
+    resolve one knows it. An entry's `revision`, where the host gives one, is the digest
+    `pact compile` prints for the deployment as it stands: a measurement taken at another
+    is no figure of it. Every measured deployment is asked for, not the one bound
     alone: a refusal names another row that would bind, on that row's own reuse. One
     that is not there is `none`.
 
@@ -543,7 +564,7 @@ def bind(
     report = _bind_one(demand, catalogue, asked, reuse)
     if not report["binds"]:
         for other in sorted(name for name, _ in _items(_get(catalogue, "models"))):
-            if other == asked or _measured_of(catalogue, other) is None:
+            if other == asked or _measured_of(catalogue, other, reuse) is None:
                 continue
             said = _bind_one(demand, catalogue, other, reuse)
             # A row named as one that would bind keeps every promise at its statistic.

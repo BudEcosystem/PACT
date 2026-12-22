@@ -238,7 +238,7 @@ pub struct Hop {
 }
 
 /// How a member is chosen for one scorer.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ChooserPlan {
     pub scorer: String,
     pub at: Option<String>,
@@ -246,10 +246,14 @@ pub struct ChooserPlan {
     pub how: String,
     pub by_pool: Option<String>,
     pub within: Option<String>,
+    /// How much its score counts beside the others'.
+    pub weight: Option<f64>,
+    /// The kept store it scores by.
+    pub keeps: Option<String>,
 }
 
 /// What the walker does for one deployment.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct WalkPlan {
     pub deployment: String,
     /// The revision label it routes within.
@@ -261,13 +265,25 @@ pub struct WalkPlan {
     /// Sorted by scorer.
     pub choosers: Vec<ChooserPlan>,
     pub picker_fallback: Option<String>,
-    /// Quantity billed → how many hops bill it (prompt tokens are billed
-    /// once per request).
+    /// Quantity billed → how many of the steps one request takes bill it
+    /// (prompt tokens are billed once per request).
     pub billing: BTreeMap<String, u32>,
     pub refusals: Vec<Refusal>,
     /// The copies of a caller class's calls sent to another deployment
     /// (`callers.<class>.mirrors-to`, [`mirror::mirrors`]); sorted by class.
     pub mirrors: Vec<mirror::MirrorHop>,
+    /// The other works a request may start at.
+    pub also_starts_at: Vec<String>,
+    /// The work whose answer is the caller's.
+    pub answers_from: Option<String>,
+    /// How many times a request may go round the route.
+    pub turns_at_most: Option<i64>,
+    /// Work → how many rounds of it one request may take.
+    pub rounds: BTreeMap<String, String>,
+    /// `route.splits`: each line of it, as the fields table holds it.
+    pub splits: BTreeMap<String, Value>,
+    /// Hand-off → each of its lines, as the fields table holds them.
+    pub hand_offs: BTreeMap<String, Value>,
 }
 
 impl WalkPlan {
@@ -309,6 +325,12 @@ impl WalkPlan {
             "revision": self.revision,
             "api": self.api,
             "starts-at": self.starts_at,
+            "also-starts-at": self.also_starts_at,
+            "answers-from": self.answers_from,
+            "turns-at-most": self.turns_at_most,
+            "rounds": self.rounds,
+            "splits": self.splits,
+            "hand-offs": self.hand_offs,
             "hops": hops.iter().map(|h| hop_json(h)).collect::<Vec<_>>(),
             "choosers": choosers.iter().map(|c| json!({
                 "scorer": c.scorer,
@@ -316,6 +338,8 @@ impl WalkPlan {
                 "how": c.how,
                 "by-pool": c.by_pool,
                 "within": c.within,
+                "weight": c.weight,
+                "keeps": c.keeps,
             })).collect::<Vec<_>>(),
             "when-the-picker-is-down": self.picker_fallback,
             "billing": self.billing,

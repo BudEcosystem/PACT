@@ -110,9 +110,9 @@ fn class_of(ctx: &Context, label: &str, pool: &str) -> Option<String> {
     ctx.by_revision
         .iter()
         .filter(|((_, rev), shape)| rev == label && shape.pool == pool)
-        .map(|(_, shape)| shape.class.clone())
+        .map(|(_, shape)| shape.takes(1).0)
         .next()
-        .or_else(|| ctx.shapes.values().find(|s| s.pool == pool).map(|s| s.class.clone()))
+        .or_else(|| ctx.shapes.values().find(|s| s.pool == pool).map(|s| s.takes(1).0))
 }
 
 /// The sessions one member of `deployment` keeps at once, per device class:

@@ -16,6 +16,7 @@ use crate::ir::Ir;
 use crate::optimise::{Prediction, Term};
 
 mod predictors;
+pub(crate) use predictors::layer_axes;
 
 /// What the named predictors say of `ir` for each term.
 pub fn predict(cat: &Catalogue, ir: &Ir, terms: &[Term]) -> Vec<Prediction> {
@@ -51,8 +52,8 @@ pub struct PoolSubject {
     pub models: Vec<String>,
     /// The first device class it asks for.
     pub class: Option<String>,
-    /// `unit.parallel.tp`; 1 where the pool does not split on it.
-    pub tp: i64,
+    /// `unit.parallel`: each axis the pool splits on, and how many ways.
+    pub layout: std::collections::BTreeMap<String, i64>,
     /// Whether it runs a work whose kind its engine's record says streams
     /// `tokens` (so `per-word-under` is a figure of it).
     pub streams: bool,
@@ -90,7 +91,7 @@ impl Subject {
 
     /// The subject of `ir`: its deployment as `cat` holds it, with what the
     /// IR's pool and unit nodes say laid over it (an `engine`, `models`,
-    /// `runs-on.devices` or `parallel.tp` attribute), so a patched IR is
+    /// `runs-on.devices` or `parallel.<axis>` attribute), so a patched IR is
     /// predicted as patched. `None` when neither says anything.
     pub fn of_ir(cat: &Catalogue, ir: &Ir) -> Option<Subject> {
         predictors::subject_of_ir(cat, ir)

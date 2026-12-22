@@ -39,6 +39,7 @@ use pact_loader::serving::resolved::FieldFact;
 use pact_loader::serving::{text_of, words};
 
 use crate::contract::*;
+use crate::record::CANNOT_CARRY;
 use crate::write::Writer;
 
 pub const UNRENDERABLE: &str = "serving/an-unrenderable-required-field";
@@ -233,9 +234,69 @@ fn field_at(resolved: &ResolvedDeployment, path: &str) -> Option<String> {
         .and_then(|f| f.at.clone())
 }
 
+/// Why a device request that asks for part of a device is not read.
+pub const SHARE_NOT_ASKED: &str = "a share of a device is not asked for: each process asks for whole devices by the class's name";
+
+/// The device requests of the pools this target read (`runs-on.devices`)
+/// that ask for a `share:` of a device: no target has a place for one, so
+/// each such field is left unrendered, said so, whatever the renderer said
+/// of it. Whole devices are asked for instead; where that is more of them
+/// than `replicas.devices-at-most`, the target is refused.
+fn shares(resolved: &ResolvedDeployment, target: &str, w: &mut Writer) {
+    let mut shared: Vec<&str> = Vec::new();
+    for pool in resolved.pools.iter().filter(|p| !p.outside) {
+        let path = format!("pools.{}.runs-on.devices", pool.name);
+        let asks = resolved
+            .field(&path)
+            .and_then(|f| f.value.as_array())
+            .is_some_and(|d| d.iter().any(|x| x.get("share").is_some()));
+        let spoken = w.reads.iter().any(|r| matches(r, &path)) || w.unrendered.iter().any(|u| matches(&u.path, &path));
+        if asks && spoken {
+            w.unrendered.retain(|u| u.path != path);
+            w.unrendered(&path, SHARE_NOT_ASKED);
+            shared.push(&pool.name);
+        }
+    }
+    if shared.is_empty() {
+        return;
+    }
+    let bound = resolved
+        .field("replicas.devices-at-most")
+        .and_then(|f| f.value.as_u64().or_else(|| f.value.as_str()?.trim().parse::<u64>().ok()));
+    let Some(bound) = bound else { return };
+    let whole: u64 = resolved
+        .pools
+        .iter()
+        .filter(|p| !p.outside)
+        .map(|p| {
+            let floor = p.replicas.as_ref().and_then(|r| r.at_least).map_or(1, |n| u64::try_from(n).unwrap_or(0));
+            let member = if p.unit.members.is_empty() {
+                p.unit.pods.max(1) * p.unit.devices_per_pod
+            } else {
+                p.unit.members.iter().map(|m| m.pods.max(1) * m.devices_per_pod).sum()
+            };
+            floor.saturating_mul(member)
+        })
+        .sum();
+    if whole > bound {
+        let named = shared.iter().map(|p| format!("'{p}'")).collect::<Vec<_>>().join(", ");
+        w.refuse(
+            Refusal::new(
+                CANNOT_CARRY,
+                format!("pool(s) {named} ask for a share of a device, {target} gives each process whole ones, and the smallest counts then take {whole} devices"),
+                format!("{bound} device(s) or fewer (`replicas.devices-at-most`)"),
+                format!("{target} has no place for a share"),
+                "Raise `replicas.devices-at-most`, ask for whole devices, or put the works that share a device into one pool.".to_string(),
+            )
+            .on("replicas.devices-at-most"),
+        );
+    }
+}
+
 /// One target's render, held to the per-target rules (2, 3, 5).
-fn finish(resolved: &ResolvedDeployment, req: &Request, mode: Mode, w: Writer, profile: &[Piece], rows: &[CarrierRow]) -> Rendered {
+fn finish(resolved: &ResolvedDeployment, req: &Request, mode: Mode, mut w: Writer, profile: &[Piece], rows: &[CarrierRow]) -> Rendered {
     let record = &req.record;
+    shares(resolved, &req.target, &mut w);
     let mut refusals = w.refusals;
     let carries: Vec<String> = record.mode(mode).map(|m| m.carries.clone()).unwrap_or_default();
 
@@ -243,6 +304,10 @@ fn finish(resolved: &ResolvedDeployment, req: &Request, mode: Mode, w: Writer, p
     let mut reads: BTreeSet<String> = BTreeSet::new();
     for pattern in &w.reads {
         for f in resolved.fields.iter().filter(|f| matches(pattern, &f.path)) {
+            // Written into what it starts all but its share: not read.
+            if w.unrendered.iter().any(|u| u.path == f.path && u.why == SHARE_NOT_ASKED) {
+                continue;
+            }
             if !carries.iter().any(|c| matches(c, &f.path)) {
                 refusals.push(
                     Refusal::new(

@@ -1,6 +1,7 @@
 //! `pact compile <deployment folder | catalogue>`: check, compare the lock,
 //! resolve, and print the resolved deployment as JSON — one deployment's, or
-//! an object keyed by deployment for a whole catalogue.
+//! an object keyed by deployment for a whole catalogue. A locked revision
+//! says what its lock pins too (`revision.inputs`), outside its `digest`.
 
 use anyhow::Result;
 use camino::Utf8Path;
@@ -18,7 +19,15 @@ pub fn run(path: &Utf8Path, place: &Place, spec_text: &str, builtin_models: &str
     for name in &names {
         match compile_one(&checked, name) {
             Ok(c) => {
-                out.insert(name.clone(), c.resolved.to_json());
+                let mut printed = c.resolved.to_json();
+                // What the lock pins, so a stored compile output says what its
+                // revision was made of when a later change is planned.
+                if c.resolved.revision.locked
+                    && let Some(r) = printed.get_mut("revision").and_then(Value::as_object_mut)
+                {
+                    r.insert("inputs".into(), serde_json::json!(c.lock.inputs));
+                }
+                out.insert(name.clone(), printed);
             }
             Err(ds) => refused.extend(ds.items().iter().cloned()),
         }

@@ -42,6 +42,7 @@
 
 use std::time::Duration;
 
+use super::members;
 use super::{Advance, Comparator, HoldCondition, OpKind, PlanOp, WhenUnknown};
 use crate::observed::{MetricSample, Observed};
 
@@ -188,14 +189,8 @@ pub fn holds(op: &PlanOp, observed: &Observed, elapsed: Duration) -> Advance {
             }
             let drained = !named.is_empty()
                 && named.iter().all(|((unit, rev), n)| {
-                    let seen: i64 = observed
-                        .slice
-                        .units
-                        .iter()
-                        .filter(|u| &u.unit == unit && u.revision.as_deref() == Some(rev.as_str()) && u.drained)
-                        .map(|u| u.replicas.unwrap_or(1).max(0))
-                        .sum();
-                    seen >= *n
+                    let rows = observed.slice.units.iter().filter(|u| &u.unit == unit && u.revision.as_deref() == Some(rev.as_str()));
+                    members::count(rows, |u| u.drained, members::replicas) >= *n
                 });
             let within = op.drain_within.as_deref().and_then(crate::duration);
             if drained || within.is_some_and(|d| elapsed >= d) {
@@ -292,17 +287,15 @@ fn verify(op: &PlanOp, observed: &Observed) -> Vec<String> {
     let mut why = Vec::new();
     let want = op.fence;
     for pool in &op.pools {
-        let ready: i64 = observed
-            .slice
-            .units
-            .iter()
-            .filter(|u| {
-                u.pool.as_deref() == Some(pool.as_str())
-                    && u.revision.as_deref() == Some(op.revision.as_str())
-                    && !u.drained
-                    && want.is_none_or(|g| u.generation.is_some_and(|ug| ug >= g))
-            })
-            .map(|u| u.ready.unwrap_or(0).max(0))
+        let mut units: std::collections::BTreeMap<&str, Vec<&pact_loader::serving::resolved::ObservedUnit>> = std::collections::BTreeMap::new();
+        for u in observed.slice.units.iter().filter(|u| {
+            u.pool.as_deref() == Some(pool.as_str()) && u.revision.as_deref() == Some(op.revision.as_str()) && !u.drained
+        }) {
+            units.entry(u.unit.as_str()).or_default().push(u);
+        }
+        let ready: i64 = units
+            .into_values()
+            .map(|rows| members::count(rows, |u| want.is_none_or(|g| u.generation.is_some_and(|ug| ug >= g)), |u| u.ready.unwrap_or(0)))
             .sum();
         let needed = op.replicas.get(pool).copied().unwrap_or(1).max(1) as i64;
         if ready < needed {

@@ -35,7 +35,7 @@ fn what_a_render_wrote_is_read_back() {
     let to = rendered();
     let v = run_json(&["observe", D, "--target", "lws", "--objects", &to.to_string_lossy()]);
     let keys: Vec<&str> = v.as_object().unwrap().keys().map(String::as_str).collect();
-    assert_eq!(keys, ["deployment", "units", "co-writers", "splits", "gateway-replicas", "fields"]);
+    assert_eq!(keys, ["observed-version", "deployment", "units", "co-writers", "splits", "gateway-replicas", "fields"]);
     assert_eq!(v["deployment"], json!("chat-b-pd"));
     let units = v["units"].as_array().unwrap();
     assert_eq!(units.iter().map(|u| u["pool"].clone()).collect::<Vec<_>>(), [json!("readers"), json!("writers")]);

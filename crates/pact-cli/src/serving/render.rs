@@ -12,12 +12,44 @@
 use anyhow::{Result, bail};
 use camino::Utf8Path;
 use pact_diag::{Diagnostic, Diagnostics, Span};
+use pact_doc::Node;
+use pact_loader::serving::resolved::ResolvedDeployment;
+use pact_loader::serving::{Catalogue, at, resolve, text_of};
+use pact_render::contract::Renderer;
+use pact_render::targets::inference_gateway;
 use pact_render::{Body, Mode, Piece, Request, TargetRecord};
 
 use super::{Place, compile_one, load};
 
 fn refused(rule: &'static str, message: String, fix: String) -> Diagnostic {
     Diagnostic::error(rule, Span::new("the command line", 1, 1, 0, 0), message, fix)
+}
+
+/// The deployments of the catalogue on the same cluster whose route `request`
+/// would write to match the same calls on the same gateway as this one's, in
+/// words; `None` when there is none, or the target is no gateway.
+fn same_route(cat: &Catalogue, rd: &ResolvedDeployment, request: &Request) -> Option<String> {
+    if request.renderer.id() != inference_gateway::INFERENCE_GATEWAY.id() {
+        return None;
+    }
+    let mine = inference_gateway::route_match(&request.record, rd.route.api.as_deref());
+    let text = |n: &Node, path: &str| at(n, path).and_then(text_of);
+    let mut others: Vec<String> = resolve::merged(cat)
+        .into_iter()
+        .filter(|m| !m.is_fixture && m.name != rd.deployment)
+        .filter(|m| text(&m.node, "cluster").as_deref() == Some(rd.cluster.name.as_str()))
+        .filter(|m| inference_gateway::route_match(&request.record, text(&m.node, "route.api").as_deref()) == mine)
+        .map(|m| format!("'{}'", m.name))
+        .collect();
+    others.sort();
+    let (_, kind, path) = &mine;
+    (!others.is_empty()).then(|| {
+        format!(
+            "the route '{}' writes takes every call at {kind} {path} on its gateway, and so would the route of {} on the same cluster: rendered together, one of them gets the calls of all; apply one of them, or hang each from a gateway of its own",
+            rd.deployment,
+            others.join(", ")
+        )
+    })
 }
 
 pub fn run(path: &Utf8Path, place: &Place, spec_text: &str, builtin_models: &str, targets: &[String], mode: Option<&str>, to: Option<&Utf8Path>) -> Result<i32> {
@@ -120,7 +152,17 @@ pub fn run(path: &Utf8Path, place: &Place, spec_text: &str, builtin_models: &str
         .as_ref()
         .map(|p| p.runs.iter().filter_map(|w| Piece::from_word(w)).collect())
         .unwrap_or_default();
-    let set = pact_render::render(&compiled.resolved, &compiled.lock, &requests, &profile);
+    let mut set = pact_render::render(&compiled.resolved, &compiled.lock, &requests, &profile);
+    // What one render cannot see: another deployment of this catalogue whose
+    // route on the same gateway takes the same calls.
+    for request in &requests {
+        let Some(target) = set.targets.iter().position(|t| t.target == request.target) else { continue };
+        let Some(why) = same_route(&cat, &compiled.resolved, request) else { continue };
+        eprintln!("note: {why}");
+        let loses = &mut set.targets[target].loses;
+        loses.push(why);
+        loses.sort();
+    }
     if set.refused() {
         let mut ds = Diagnostics::new();
         ds.borrow_sources_from(&checked.diags);

@@ -16,13 +16,18 @@
 //! | `speed.statistic` | the measurement's `statistic:` (phase 6, D12), beside `first-words-within` and on every figure's provenance; unknown, and said why, when the measurement states none |
 //! | cost to serve | a report, never the price: Σ over the pools' floors of devices × the class's `price` for the request's `quota` (`on-demand` when it says none) ÷ the measured `throughput`, at `driven-at-concurrency`. A pool that sleeps when idle (`at-least: 0`) is priced **while serving**: the devices of `wakes-with` members (else one member) on its first assignment group, labelled `when-serving`, with what it costs idle (`when-idle`, nothing) beside it — never 0 or absent when a price and a throughput are known. When the cost cannot be worked out, why is said (`unknown-because`) |
 //!
+//! A measurement attaches by the revision it was taken at (`revision:`,
+//! [`super::measured::taken_at`]), never by the deployment's name: one taken
+//! at another revision, or naming none, publishes nothing, and each figure
+//! it would have given is unknown with that as its reason.
+//!
 //! A measurement that names no `harness` or `sample-size` publishes nothing
 //! and is refused. A revision's `predicted:` is never read here: a
 //! prediction is never published as a figure.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use pact_loader::serving::capability::{Key, Lookup, lookup_under};
+use pact_loader::serving::capability::{Key, Lookup, available, lookup_under};
 use pact_loader::serving::exposure::money_per_hour;
 use pact_loader::serving::resolved::{PoolNode, ResolvedDeployment};
 use pact_loader::serving::{Catalogue, at, quantities, text_of, words};
@@ -43,7 +48,10 @@ pub const DEFAULT_QUOTA: &str = "on-demand";
 /// sorted by model.
 pub fn publish(cat: &Catalogue, rd: &ResolvedDeployment) -> Vec<PublishedRow> {
     let measured = Measured::of(cat, &rd.deployment);
-    let usable = measured.as_ref().filter(|m| m.names_its_measurement());
+    // A figure measured at another revision (or at none it names) is no
+    // figure of this one: everything of it is unknown, and says why.
+    let elsewhere = measured.as_ref().and_then(|m| m.taken_at(&pact_loader::serving::resolved::json::digest(rd)).err());
+    let usable = measured.as_ref().filter(|m| m.names_its_measurement() && elsewhere.is_none());
     let refusals: Vec<crate::Refusal> = measured
         .as_ref()
         .filter(|m| !m.names_its_measurement() && m.writes_figures())
@@ -53,6 +61,7 @@ pub fn publish(cat: &Catalogue, rd: &ResolvedDeployment) -> Vec<PublishedRow> {
     let cost_to_serve = match usable {
         Some(m) => cost_to_serve(cat, rd, m),
         None => Err(match &measured {
+            Some(m) if m.names_its_measurement() => elsewhere.clone().unwrap_or_else(|| format!("`{}` is not read", m.file())),
             Some(m) => format!("`{}` does not say how it was measured, so nothing of it is published", m.file()),
             None => format!("no `measurements/{}.yaml`: nothing measured the throughput the cost is divided by", rd.deployment),
         }),
@@ -72,6 +81,13 @@ pub fn publish(cat: &Catalogue, rd: &ResolvedDeployment) -> Vec<PublishedRow> {
                     Value::Null
                 }
             };
+            if let Some(why) = &elsewhere {
+                for field in ["capabilities.context-window", "speed.first-words-within"] {
+                    if unknown.iter().any(|u| u == field) {
+                        because.insert(field.to_string(), why.clone());
+                    }
+                }
+            }
             if let Err(why) = &cost_to_serve {
                 unknown.push("cost-to-serve".to_string());
                 because.insert("cost-to-serve".to_string(), why.clone());
@@ -194,30 +210,63 @@ fn capabilities(cat: &Catalogue, rd: &ResolvedDeployment, model: &str, m: Option
     Value::Object(out)
 }
 
+/// How one pool reads the tool calls its model writes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CallReader {
+    /// With the reader it names (`speaks.tool-calls`), which its engine lists.
+    Reads(String),
+    /// It names a reader its engine does not list.
+    NotListed(String),
+    /// It names none; the readers its engine lists, sorted.
+    Off(Vec<String>),
+    /// Its engine has no record to ask.
+    NoRecord,
+}
+
+/// How `p` reads tool calls: what `pact publish` writes in a row and what
+/// `pact demand --against` says of the deployment, from one reading.
+pub fn call_reader(cat: &Catalogue, rd: &ResolvedDeployment, p: &PoolNode) -> CallReader {
+    const READERS: &str = "parsers.tool-calls";
+    let named = rd
+        .field(&format!("pools.{}.speaks.tool-calls", p.name))
+        .and_then(|f| f.value.as_str().map(str::to_string));
+    match named {
+        Some(r) => match lookup_under(cat, &key_of(p), READERS, &r) {
+            Lookup::Listed(_) => CallReader::Reads(r),
+            Lookup::NotListed => CallReader::NotListed(r),
+            Lookup::NoRecord => CallReader::NoRecord,
+        },
+        None if cat.engine(&p.engine.name).is_none() => CallReader::NoRecord,
+        None => {
+            let mut listed: Vec<String> = available(cat, &key_of(p), READERS).into_iter().map(str::to_string).collect();
+            listed.sort();
+            CallReader::Off(listed)
+        }
+    }
+}
+
+/// The pools the deployment runs that run the work the route answers from,
+/// or all it runs when no work is named; by name.
+pub fn answering_pools(rd: &ResolvedDeployment) -> Vec<&PoolNode> {
+    let all: Vec<&PoolNode> = own_pools(rd).collect();
+    let work = rd.route.answers_from.as_deref();
+    let these: Vec<&PoolNode> = all.iter().copied().filter(|p| work.is_some_and(|w| p.runs.iter().any(|x| x == w))).collect();
+    if these.is_empty() { all } else { these }
+}
+
 /// `single` when every pool that answers reads tool calls with a reader its
-/// engine lists, `none` when one does not; `None` when an engine has no
-/// record to ask.
+/// engine lists, `none` when one does not; `None` when a pool names a reader
+/// and its engine has no record to ask.
 fn tool_calling(cat: &Catalogue, rd: &ResolvedDeployment, model: &str) -> Option<&'static str> {
     let pools = answering(rd, model);
     if pools.is_empty() {
         return None;
     }
-    let mut every = true;
-    for p in pools {
-        let reader = rd
-            .field(&format!("pools.{}.speaks.tool-calls", p.name))
-            .and_then(|f| f.value.as_str().map(str::to_string));
-        let listed = match reader {
-            None => false,
-            Some(r) => match lookup_under(cat, &key_of(p), "parsers.tool-calls", &r) {
-                Lookup::Listed(_) => true,
-                Lookup::NotListed => false,
-                Lookup::NoRecord => return None,
-            },
-        };
-        every &= listed;
+    let read: Vec<CallReader> = pools.into_iter().map(|p| call_reader(cat, rd, p)).collect();
+    if read.contains(&CallReader::NoRecord) {
+        return None;
     }
-    Some(if every { "single" } else { "none" })
+    Some(if read.iter().all(|r| matches!(r, CallReader::Reads(_))) { "single" } else { "none" })
 }
 
 /// The largest typical input the load's request shapes carry, in the first

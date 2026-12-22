@@ -608,6 +608,20 @@ feels:
 # deployment-wide: one class at a time.
 served-first-feels: [voice, interactive]
 
+# Which calls a deployment of each kind of model answers (docs/101 §4.10):
+# a model row's `kind:` beside a route's `api:`, both the schema's own words.
+# `pact plan` composes no arrangement whose calls are not among its model's:
+# a chat arrangement reads no passages into an order. `never-runs:` is the
+# work no model of the kind does, for an arrangement that names no `api:`.
+kind-answers:
+  - {kind: language, apis: [chat, completions, responses, classify, moderation, realtime]}
+  - {kind: decision, apis: [decisions, classify, moderation]}
+  - {kind: embedding, apis: [embeddings], never-runs: [decode]}
+  - {kind: transcription, apis: [transcriptions, realtime]}
+  - {kind: speech, apis: [speech, realtime]}
+  - {kind: reranking, apis: [rerank, classify], never-runs: [decode]}
+  - {kind: image-generation, apis: [images]}
+
 # The stage contract (docs/102 §6.6): the one neutral hand-off between stages
 # an engine that lists `stage-contract:` takes and passes on. One member of the
 # request body and one of the response body, both under `/pact/stage`. The

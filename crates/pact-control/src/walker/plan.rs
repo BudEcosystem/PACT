@@ -7,8 +7,9 @@
 //! | hops | every route step the walker walks (`StepNode.walked`), one per pair of pools that run its two works; id the step's, or `<step>/<from-pool>-><to-pool>` when a work runs on several pools; sorted by id |
 //! | dispatch | `Local` when both works run on one pool, or the edge hands nothing over that is engine state; `StageContract` when the edge's `protocol` says both engines take it; `Protocol` from the edge's protocol entry otherwise ([`super::dispatch`]) |
 //! | pairs-within | `route.pairs-within` in the fields table; `revision` when it is not written |
-//! | choosers | per scorer: `gateway` when its record says how a gateway knows it (`rendered-as`), `remote` when a pool answers it (`remote`), else `walker` |
-//! | billing | how many steps bill the prompt (`bills: prompt` or `all`) and how many the completion (`completion` or `all`) |
+//! | choosers | per scorer, its `weight`, `at` and `keeps`, and how it is answered: `gateway` when its record says how a gateway knows it (`rendered-as`), `remote` when a pool answers it (`remote`), else `walker` |
+//! | billing | how many of the steps one request takes bill the prompt (`bills: prompt` or `all`) and how many the completion (`completion` or `all`): the most over the works a request may start at |
+//! | ways in and out | `starts-at`, `also-starts-at`, `answers-from`, `turns-at-most`, each `rounds:` bound, `splits`, `when-the-picker-is-down`, each line of `hand-offs:` |
 //! | fork, join | a step written `together:` or `waits-for:` ([`super::fork`], phase 5): width, warm-up, `let`s, the stop rule, per-attempt meters; `until` |
 //! | mirrors | [`super::mirror::mirrors`] (phase 6) |
 //!
@@ -17,7 +18,7 @@
 //! | Rule | When |
 //! |---|---|
 //! | `serving/kv-across-fingerprints` | a hop hands engine state between two pools under `pairs-within: fingerprint`, and the two ports' state fingerprints are known and differ (no member of one can be paired with a member of the other), or are not known (nothing shows a pair is in one state) |
-//! | `serving/prompt-billed-twice` | more than one step of the route bills the prompt |
+//! | `serving/prompt-billed-twice` | more than one step a request can take from one of its starts bills the prompt; `pact check` refuses it first |
 //! | `serving/a-scorer-no-pool-answers` | a scorer whose record says a pool answers it (`remote`) names no `by-pool`, or a pool that runs no work of the record's `work-kind` (the operator pool) |
 //! | `serving/a-recompute-the-receiver-cannot-run` | a hop's protocol says `on-producer-failure: recompute`, and the consumer's pool cannot run the producer's work (docs/102 §10: recompute only where the receiver can run it) |
 //! | `serving/engine-state-with-no-protocol` | a hop hands engine state between two pools and the resolved deployment says nothing carries it (the checker refuses this first; the walker does not plan it as forwarding) |
@@ -43,7 +44,7 @@ pub const PAIRS_WITHIN_ABSENT: &str = "revision";
 pub const PAIRS_WITHIN: &str = "route.pairs-within";
 
 pub const KV_ACROSS_FINGERPRINTS: &str = "serving/kv-across-fingerprints";
-pub const PROMPT_BILLED_TWICE: &str = "serving/prompt-billed-twice";
+pub use pact_loader::serving::route::PROMPT_BILLED_TWICE;
 pub const NO_POOL_ANSWERS: &str = "serving/a-scorer-no-pool-answers";
 pub const STATE_WITH_NO_PROTOCOL: &str = "serving/engine-state-with-no-protocol";
 pub const RECOMPUTE_CANNOT_RUN: &str = "serving/a-recompute-the-receiver-cannot-run";
@@ -121,15 +122,13 @@ pub fn plan_with(rd: &ResolvedDeployment, scorers: &Scorers) -> WalkPlan {
     }
     hops.sort_by(|a, b| a.id.cmp(&b.id));
 
-    let billing = billing(&rd.route.steps);
-    if let Some(n) = billing.get("prompt").filter(|n| **n > 1) {
-        let mut billed: Vec<&StepNode> = rd.route.steps.iter().filter(|s| bills_prompt(s)).collect();
-        billed.sort_by(|a, b| a.id.cmp(&b.id));
+    let billing = billing(rd);
+    if let Some((n, billed)) = most_billed(rd, "prompt").filter(|(n, _)| *n > 1) {
         refusals.push(
             Refusal::new(
                 PROMPT_BILLED_TWICE,
                 format!(
-                    "{n} steps of the route of '{}' bill the prompt ({}), so a caller would pay for one prompt {n} times",
+                    "{n} steps one request takes through the route of '{}' bill the prompt ({}), so a caller would pay for one prompt {n} times",
                     rd.deployment,
                     billed.iter().map(|s| format!("{} -> {}", s.from, s.to)).collect::<Vec<_>>().join(", ")
                 ),
@@ -167,6 +166,8 @@ pub fn plan_with(rd: &ResolvedDeployment, scorers: &Scorers) -> WalkPlan {
                 how: how.to_string(),
                 by_pool,
                 within,
+                weight: c.weight,
+                keeps: c.keeps.clone(),
             }
         })
         .collect();
@@ -179,32 +180,75 @@ pub fn plan_with(rd: &ResolvedDeployment, scorers: &Scorers) -> WalkPlan {
         starts_at: rd.route.starts_at.clone(),
         hops,
         choosers,
-        picker_fallback: rd.route.picker_fallback.clone(),
+        // The value the fields table holds, written or not, as a render
+        // target reads it.
+        picker_fallback: rd
+            .field("route.when-the-picker-is-down")
+            .and_then(|f| f.value.as_str().map(str::to_string))
+            .or_else(|| rd.route.picker_fallback.clone()),
         billing,
         refusals,
         mirrors: super::mirror::mirrors(rd),
+        also_starts_at: rd.route.also_starts_at.clone(),
+        answers_from: rd.route.answers_from.clone(),
+        turns_at_most: rd.route.turns_at_most,
+        rounds: rd.route.rounds.iter().map(|r| (r.work.clone(), r.at_most.clone())).collect(),
+        hand_offs: hand_offs(rd),
+        splits: rd
+            .fields
+            .iter()
+            .filter_map(|f| Some((f.path.strip_prefix("route.splits.")?.to_string(), f.value.clone())))
+            .collect(),
     }
 }
 
-fn bills_prompt(s: &StepNode) -> bool {
-    matches!(s.bills.as_deref(), Some("prompt" | "all"))
-}
-
-/// Quantity → how many steps bill it.
-fn billing(steps: &[StepNode]) -> BTreeMap<String, u32> {
-    let mut out = BTreeMap::new();
-    for s in steps {
-        let quantities: &[&str] = match s.bills.as_deref() {
-            Some("prompt") => &["prompt"],
-            Some("completion") => &["completion"],
-            Some("all") => &["prompt", "completion"],
-            _ => &[],
+/// Every line of `hand-offs:` as the fields table holds it, by hand-off: a
+/// hop says how two pools exchange a request; a kept state brought back
+/// (`every: turn`) is no hop, and how old what is handed on may be is said
+/// here alone. All but `protocol:`, which is the hop's own `dispatch`: the
+/// plan is the same whichever connector carries it.
+fn hand_offs(rd: &ResolvedDeployment) -> BTreeMap<String, serde_json::Value> {
+    let mut out: BTreeMap<String, serde_json::Value> = BTreeMap::new();
+    for f in &rd.fields {
+        let Some((name, key)) = f.path.strip_prefix("hand-offs.").and_then(|r| r.split_once('.')) else {
+            continue;
         };
-        for q in quantities {
-            *out.entry((*q).to_string()).or_insert(0) += 1;
+        if key == "protocol" {
+            continue;
+        }
+        let of = out.entry(name.to_string()).or_insert_with(|| serde_json::json!({}));
+        if let Some(m) = of.as_object_mut() {
+            m.insert(key.to_string(), f.value.clone());
         }
     }
     out
+}
+
+/// The most steps one request takes that bill `quantity`, and those steps,
+/// over the works a request may start at
+/// ([`pact_loader::serving::route::billed_from`]); `None` when none does.
+fn most_billed<'a>(rd: &'a ResolvedDeployment, quantity: &str) -> Option<(u32, Vec<&'a StepNode>)> {
+    let r = &rd.route;
+    let steps: Vec<(&str, &str, Option<&str>)> = r.steps.iter().map(|s| (s.from.as_str(), s.to.as_str(), s.bills.as_deref())).collect();
+    let mut starts: Vec<String> = r.starts_at.iter().chain(&r.also_starts_at).cloned().collect();
+    if starts.is_empty() {
+        // A route that names no start is counted whole.
+        starts = r.steps.iter().map(|s| s.from.clone()).collect::<BTreeSet<_>>().into_iter().collect();
+    }
+    let (_, most) = pact_loader::serving::route::billed_from(&steps, &starts, quantity)
+        .into_iter()
+        .max_by(|a, b| a.1.len().cmp(&b.1.len()).then_with(|| b.0.cmp(&a.0)))?;
+    let mut billed: Vec<&StepNode> = most.iter().map(|i| &r.steps[*i]).collect();
+    billed.sort_by(|a, b| a.id.cmp(&b.id));
+    (!billed.is_empty()).then_some((billed.len() as u32, billed))
+}
+
+/// Quantity → how many of the steps one request takes bill it.
+fn billing(rd: &ResolvedDeployment) -> BTreeMap<String, u32> {
+    ["prompt", "completion"]
+        .into_iter()
+        .filter_map(|q| Some((q.to_string(), most_billed(rd, q)?.0)))
+        .collect()
 }
 
 /// The refusal for a served scorer whose `by-pool` is no operator pool of

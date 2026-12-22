@@ -10,6 +10,7 @@ are numbers, a yes or no is a boolean, and something unknown is `None`.
 
 from __future__ import annotations
 
+import itertools
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -24,6 +25,10 @@ _ENDLESS = 2**63
 
 #: The largest count the checker holds; a cap past it is this one.
 _MOST = 2**64 - 1
+
+#: How many times the walk goes over the ratios before it says the bounds do not
+#: settle. The checker and every port have the same number, so all say the same.
+_PASSES = 10_000
 
 _DEVICES = "devices-at-most"
 
@@ -47,8 +52,9 @@ class _Conflict(Exception):
 class _Bounds:
     """Every pool's least and most count, each with the written bounds that made it.
 
-    A step only raises a least count or lowers a most count, so the walk ends, and what
-    each carries is what a conflict names.
+    A step only raises a least count or lowers a most count, and what each carries is what
+    a conflict names. Two ratios nearly each other's opposite raise the counts by one a
+    pass, so the walk is held to `_PASSES`: past it, the bounds still moving are a conflict.
     """
 
     def __init__(self, pools: Mapping[str, Mapping[str, Any]]) -> None:
@@ -82,6 +88,14 @@ class _Bounds:
                 raise _Conflict(why | why_most)
             if least >= _ENDLESS:
                 raise _Conflict(why)
+
+    def counts(self) -> dict[str, tuple[int, "int | None"]]:
+        return {pool: (self.least[pool][0], self.most[pool][0]) for pool in self.least}
+
+    def unsettled(self, was: Mapping[str, tuple[int, "int | None"]]) -> _Conflict:
+        """The bounds of every pool that moved since `was`."""
+        moved = [pool for pool, count in self.counts().items() if count != was[pool]]
+        return _Conflict(frozenset().union(*(self.least[p][1] | self.most[p][1] for p in moved)))
 
     def hold_ratio(self, i: int, ratio: _Ratio) -> None:
         if ratio.of not in self.least or ratio.to not in self.least:
@@ -152,14 +166,18 @@ def decide_replicas(case: Mapping[str, Any]) -> dict[str, Any]:
     bounds = _Bounds(pools)
     try:
         bounds.meet()
-        bounds.changed = True
-        while bounds.changed:
+        for passes in itertools.count(1):
+            was = bounds.counts() if passes == _PASSES else None
             bounds.changed = False
             for i, ratio in enumerate(ratios):
                 bounds.hold_ratio(i, ratio)
             if ceiling is not None:
                 bounds.hold_devices(ceiling, each)
             bounds.meet()
+            if not bounds.changed:
+                break
+            if was is not None:
+                raise bounds.unsettled(was)
     except _Conflict as met:
         return {"holds": False, "narrows-to": None, "conflict": _in_order(met.bounds, pools, len(ratios))}
     narrowed = {pool: [bounds.least[pool][0], bounds.most[pool][0]] for pool in pools}

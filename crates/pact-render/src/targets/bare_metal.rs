@@ -202,8 +202,9 @@ fn probed_file(rd: &ResolvedDeployment) -> String {
 /// Every process of `pools`, placed first-fit onto the probed machines in
 /// name order, each machine holding its device count per class and each of
 /// its ports once: every process listens on its engine's `ports:` on the
-/// machine's own network, so two processes that listen on one port never
-/// share a machine. Refused, naming `probed.yaml`, when the cluster lists no
+/// machine's own network, so two processes of this deployment that listen on
+/// one port never share a machine. Nothing here knows what another
+/// deployment placed: the target's record says so in `loses:`. Refused, naming `probed.yaml`, when the cluster lists no
 /// machines, and naming the process (and the ports, when they are why) when
 /// no machine has room for it.
 pub(crate) fn place(rd: &ResolvedDeployment, pools: &[&PoolNode], why: &str) -> Result<Vec<Placed>, Box<Refusal>> {
@@ -296,8 +297,32 @@ pub(crate) fn placed_at<'p>(placed: &'p [Placed], pool: &str, class: &str, repli
         .find(|p| p.pool == pool && p.class == class && p.replica == replica && p.member.as_deref() == member && p.rank == rank)
 }
 
-/// Write one line of a text object through slot `slot`.
+/// The rule a value that would write a second line of a script or a service
+/// unit is refused under.
+pub const TWO_LINES: &str = "serving/a-value-that-would-write-a-second-line";
+
+/// Whether `text` holds a character that ends a line or is not written:
+/// what follows it would be read as a line of its own.
+fn breaks_a_line(text: &str) -> bool {
+    text.chars().any(|c| c.is_control() && c != '\t')
+}
+
+/// Write one line of a text object through slot `slot`. A value (or a key)
+/// that would end the line is refused: what follows a line break in a script
+/// or a unit file is run, or read as a setting, on its own.
 pub(crate) fn put(w: &mut Writer, out: &mut String, slot: &str, keys: &[&str], value: &str) {
+    if let Some(bad) = keys.iter().copied().chain([value]).find(|t| breaks_a_line(t)) {
+        let target = w.target().to_string();
+        let named = keys.first().filter(|k| !breaks_a_line(k)).map(|k| format!(" for '{k}'")).unwrap_or_default();
+        w.refuse(Refusal::new(
+            TWO_LINES,
+            format!("the '{slot}' line{named} of {target} would hold {bad:?}, which breaks it in two"),
+            "a value written on one line".to_string(),
+            "a line of a start script or a service unit ends at a line break, and what follows is read as another".to_string(),
+            "Take the line break (or other control character) out of the value in the deployment or in the engine's record.".to_string(),
+        ));
+        return;
+    }
     if let Some(line) = w.line(slot, keys, value) {
         out.push_str(&line);
         out.push('\n');
@@ -380,8 +405,25 @@ pub(crate) fn emit(w: &mut Writer, object: &str, name: &str, file: &str, media_t
 }
 
 /// The engine's image as a reference a container runner takes; refused when
-/// the engine names none.
+/// the engine names none, and when the reference holds a character no image
+/// reference has: it goes into a command line as it stands.
 pub(crate) fn image(w: &mut Writer, pool: &PoolNode) -> Option<String> {
+    if let Some(i) = &pool.engine.image {
+        let plain = |t: &str| t.chars().all(|c| c.is_ascii_alphanumeric() || "-_./:@+".contains(c));
+        if let Some(bad) = [Some(&i.reference), i.digest.as_ref()].into_iter().flatten().find(|t| !plain(t)) {
+            w.refuse(
+                Refusal::new(
+                    CANNOT_CARRY,
+                    format!("engine '{}' of pool '{}' names the image {bad:?}, which is no image reference", pool.engine.name, pool.name),
+                    "letters, digits and `-_./:@+` alone in `image.ref` and `image.digest`".to_string(),
+                    format!("engines/{}.yaml writes {bad:?}", pool.engine.name),
+                    format!("Write the image as its registry names it in engines/{}.yaml.", pool.engine.name),
+                )
+                .on(format!("pools.{}.engine", pool.name)),
+            );
+            return None;
+        }
+    }
     match &pool.engine.image {
         Some(i) => Some(match &i.digest {
             Some(d) => format!("{}@{d}", i.reference),
@@ -426,6 +468,11 @@ pub(crate) struct Endpoint {
     pub port: i64,
 }
 
+/// Whether every machine of a member answers calls, not its first alone.
+fn serves_from_every_rank(pool: &PoolNode) -> bool {
+    pool.engine.launch.as_ref().is_some_and(|l| l.serves_from == "every-rank")
+}
+
 /// The endpoints of every placed process that serves a pool's api: the
 /// first machine of each replica (or every machine, for an engine that
 /// serves from every rank).
@@ -435,7 +482,7 @@ pub(crate) fn endpoints(record: &TargetRecord, rd: &ResolvedDeployment, pools: &
         let Some(port) = pool.engine.ports.iter().find(|p| p.serves.iter().any(|s| s == "api")) else {
             continue;
         };
-        let every_rank = pool.engine.launch.as_ref().is_some_and(|l| l.serves_from == "every-rank");
+        let every_rank = serves_from_every_rank(pool);
         for g in groups(rd, pool) {
             for replica in 0..g.replicas {
                 let ps = parts(pool);
@@ -921,9 +968,11 @@ fn inside_quotes(text: &str) -> String {
 /// asking the engine's `alive` probe on the machine itself, every
 /// `watchdog-every`, and killing a unit that does not answer so the service
 /// manager restarts it within its budget. `None` where the engine spells no
-/// `alive` probe or the record no watchdog.
-fn watchdog(w: &mut Writer, record: &TargetRecord, pool: &PoolNode) -> Option<String> {
-    if !w.has_slot("watchdog") {
+/// `alive` probe or the record no watchdog, and on a machine that `answers`
+/// no calls: a unit served from its leader has nothing listening on the
+/// others, and a check there would kill them for ever.
+fn watchdog(w: &mut Writer, record: &TargetRecord, pool: &PoolNode, answers: bool) -> Option<String> {
+    if !answers || !w.has_slot("watchdog") {
         return None;
     }
     let probe = pool.engine.probes.iter().find(|p| p.name == "alive")?;
@@ -1177,7 +1226,10 @@ impl BareMetal {
         }
         put(w, &mut unit, "service-section", &[], "");
         put(w, &mut unit, "environment-file", &[], &env_path);
-        let image = image(w, pool).map(|i| match watchdog(w, record, pool) {
+        // Every rank, or the first machine of the first member: the same
+        // processes the endpoints file lists.
+        let answers = serves_from_every_rank(pool) || (i == 0 && is_leader);
+        let image = image(w, pool).map(|i| match watchdog(w, record, pool, answers) {
             Some(watch) => format!("{watch} {i}"),
             None => i,
         });

@@ -11,6 +11,23 @@
 //! an unmet token of a research package is a note, not a loss) and lost to
 //! the research gate below.
 //!
+//! **What the demand needs.** Before anything is composed, a package is
+//! held to the model's `kind:` (the calls its route answers must be ones a
+//! model of that kind answers: `kind-answers:` in `spec/serving-fit.yaml`)
+//! and to the parts its row lists (each part's `does:` a kind of work the
+//! package runs), and the row, the engine and the cluster to the demand's
+//! `requirements` and `residency`, by the reading `pact demand --against`
+//! makes ([`pact_control::demand::against`]). A known miss loses, naming the
+//! requirement; what the records do not say is printed among the winner's
+//! reasons and at the head of its draft, never taken as met. Where the
+//! demand needs tool calls and the engine lists readers for them, the draft
+//! turns one on (`speaks.tool-calls`) in the pools that answer.
+//!
+//! **The axis.** A layout splits a pool on the engine's own axis whose
+//! record says each device added `multiplies` and exchanges by
+//! `all-reduce`, whatever its name (the first by name when it lists
+//! several); an engine that lists none is tried on one device.
+//!
 //! **Composing.** A deployment that `uses:` the package (pinned by its
 //! digest, each role bound to a pool of its name), with the fill-ins a
 //! demand can say — the model row, the device class, replica bounds
@@ -25,7 +42,7 @@
 //! ([`pact_loader::serving::check_loaded`]); an error the catalogue alone
 //! did not have loses the candidate, under its rule. A layout whose unit
 //! cannot hold its model (`loader/a-unit-that-cannot-hold-its-model`) is
-//! tried at the next tensor-parallel size the class's machines hold, up to
+//! tried at the next size of the splitting axis the class's machines hold, up to
 //! `per-node`. A draft [`research::bindable`] refuses is lost: research,
 //! checked and never bound.
 //!
@@ -53,6 +70,8 @@ use pact_doc::{Entry, Node};
 use pact_loader::serving::capability::{Key, Lookup, available, found_under, lookup_under, reference};
 use pact_loader::serving::{Catalogue, Checked, at, check_loaded, research, text_of, words};
 
+use pact_control::demand::against::{self, Held, Verdict};
+
 use super::compose::{Item, Y, draft_duration, shown_duration, shown_range};
 use super::{Considered, PlanRequest, Prefer, Recommendation};
 use crate::Refusal;
@@ -68,6 +87,11 @@ pub const A_MODEL_WITH_NO_ROW: &str = "plan/a-model-the-catalogue-has-no-row-for
 pub const A_CLUSTER_WITH_NO_RECORD: &str = "plan/a-cluster-the-catalogue-has-no-record-of";
 /// The winner's finished draft does not check (never expected: said, not hidden).
 pub const A_DRAFT_THAT_DOES_NOT_CHECK: &str = "plan/a-draft-that-does-not-check";
+
+/// The package answers other calls, or runs other work, than the model does.
+pub const ANOTHER_KIND_OF_MODEL: &str = "plan/an-arrangement-for-another-kind-of-model";
+/// The model, the engine or the cluster is known not to meet the demand.
+pub const A_NEED_NOT_MET: &str = "plan/a-need-of-the-demand-not-met";
 
 /// The rule the checker refuses a role's missing capability under.
 const AN_ENGINE_THAT_CANNOT: &str = "serving/an-engine-that-cannot";
@@ -173,6 +197,11 @@ pub(super) fn recommend(req: &PlanRequest) -> Recommendation {
             continue;
         }
         let is_research = pkg.get("status").and_then(text_of).as_deref().is_some_and(research::never_bound);
+        let unfit = another_kind(&cat, &req.model, &label, pkg);
+        if !unfit.is_empty() {
+            tried.push(lost(&label, "", "", "", BTreeMap::new(), unfit, vec![ANOTHER_KIND_OF_MODEL.to_string()]));
+            continue;
+        }
         for engine in names(cat.engines()) {
             if !is_research {
                 let missing = unlisted(&cat, pkg, &engine);
@@ -190,11 +219,21 @@ pub(super) fn recommend(req: &PlanRequest) -> Recommendation {
                     continue;
                 }
             }
+            let missed = missed(&needs(req, &cat, &engine, None));
+            if !missed.is_empty() {
+                tried.push(lost(&label, &engine, "", "", BTreeMap::new(), missed, vec![A_NEED_NOT_MET.to_string()]));
+                continue;
+            }
             if clusters.is_empty() {
                 let because = vec!["the catalogue has no cluster to place it on".to_string()];
                 tried.push(lost(&label, &engine, "", "", BTreeMap::new(), because, Vec::new()));
             }
             for cluster in &clusters {
+                let missed = self::missed(&needs(req, &cat, &engine, Some(cluster)));
+                if !missed.is_empty() {
+                    tried.push(lost(&label, &engine, cluster, "", BTreeMap::new(), missed, vec![A_NEED_NOT_MET.to_string()]));
+                    continue;
+                }
                 let classes = names(cat.cluster(cluster).and_then(|c| c.get("devices")).and_then(Node::as_map));
                 if classes.is_empty() {
                     let because = vec![format!("'{cluster}' records no device class to place it on")];
@@ -267,6 +306,104 @@ fn check_with(req: &PlanRequest, base: &BTreeSet<DiagKey>, name: &str, text: &st
     (checked, said)
 }
 
+/// Why `pkg` arranges the serving of another kind of model than `model`:
+/// its route answers calls no model of that kind does, or it runs none of
+/// the work one of the model's parts does. Empty when it fits, or when the
+/// records do not say.
+fn another_kind(cat: &Catalogue, model: &str, label: &str, pkg: &Node) -> Vec<String> {
+    let mut out = Vec::new();
+    let row = cat.model(model);
+    let kind = row.and_then(|r| r.get("kind")).and_then(text_of);
+    let api = at(pkg, "shape.route.api").and_then(text_of);
+    let table = pact_loader::serving::lock::serving_fit();
+    let of_kind = table
+        .as_ref()
+        .and_then(|t| t.get("kind-answers"))
+        .and_then(Node::as_list)
+        .into_iter()
+        .flatten()
+        .find(|r| kind.is_some() && r.get("kind").and_then(text_of) == kind);
+    if let (Some(kind), Some(api)) = (&kind, &api) {
+        let answers = of_kind.map(|r| words(r.get("apis")));
+        if let Some(answers) = answers.filter(|a| !a.contains(api)) {
+            out.push(format!("'{label}' answers {api} calls, and '{model}' is a {kind} model, which answers {}", answers.join(", ")));
+        }
+    }
+    let runs: BTreeSet<String> = at(pkg, "shape.work")
+        .and_then(Node::as_map)
+        .into_iter()
+        .flatten()
+        .filter_map(|(_, w)| w.node.get("kind").and_then(text_of))
+        .collect();
+    if runs.is_empty() {
+        return out;
+    }
+    if let (Some(kind), Some(row)) = (&kind, of_kind) {
+        for w in words(row.get("never-runs")).iter().filter(|w| runs.contains(*w)) {
+            out.push(format!("'{label}' runs {w} work, and '{model}' is a {kind} model, which does none"));
+        }
+    }
+    for (part, e) in row.and_then(|r| r.get("parts")).and_then(Node::as_map).into_iter().flatten() {
+        if let Some(does) = e.node.get("does").and_then(text_of).filter(|d| !runs.contains(d)) {
+            out.push(format!("the part '{part}' of '{model}' does {does}, and '{label}' runs no such work"));
+        }
+    }
+    out
+}
+
+/// The tool-call readers `engine` lists (with its plugins), sorted.
+fn readers(cat: &Catalogue, engine: &str) -> Vec<String> {
+    let mut out: Vec<String> = available(cat, &Key::engine(engine), "parsers.tool-calls").into_iter().map(str::to_string).collect();
+    out.sort();
+    out
+}
+
+/// Whether the demand asks for tool calls to be read.
+fn needs_calls(req: &PlanRequest) -> bool {
+    req.demand.requirements.get("tool-calling").is_some_and(|c| c != "no")
+}
+
+/// What the demand needs, each held to the model's row and `engine` (or,
+/// with a cluster, to where that cluster is): the requirement, and what is
+/// known of it.
+fn needs(req: &PlanRequest, cat: &Catalogue, engine: &str, cluster: Option<&str>) -> Vec<(String, Held)> {
+    let mut out = Vec::new();
+    if let Some(cluster) = cluster {
+        if let Some(residency) = &req.demand.residency {
+            out.push((format!("data-stays-in: {residency}"), against::of_residency(cat, cluster, residency)));
+        }
+        return out;
+    }
+    for (word, wanted) in &req.demand.requirements {
+        if let Some(h) = against::of_model(cat, &req.model, word, wanted) {
+            out.push((format!("{word}: {wanted}"), h));
+        }
+    }
+    if needs_calls(req) && readers(cat, engine).is_empty() {
+        out.push((
+            format!("tool-calling: {}", req.demand.requirements["tool-calling"]),
+            Held { verdict: Verdict::NotMet, says: format!("the record of '{engine}' lists no reader of tool calls") },
+        ));
+    }
+    out
+}
+
+/// The known misses of `held`, in words.
+fn missed(held: &[(String, Held)]) -> Vec<String> {
+    let of = |v: Verdict| held.iter().filter(move |(_, h)| h.verdict == v);
+    of(Verdict::NotMet).map(|(need, h)| format!("does not meet `{need}`: {}", h.says)).collect()
+}
+
+/// What nothing says of the demand's needs, in words.
+fn unsaid(req: &PlanRequest, cat: &Catalogue, c: &Candidate) -> Vec<String> {
+    let mut held = needs(req, cat, c.engine, None);
+    held.extend(needs(req, cat, c.engine, Some(c.cluster)));
+    held.into_iter()
+        .filter(|(_, h)| h.verdict == Verdict::Unknown)
+        .map(|(need, h)| format!("not shown to meet `{need}`: {}", h.says))
+        .collect()
+}
+
 /// What one candidate is.
 struct Candidate<'a> {
     package: &'a str,
@@ -298,7 +435,8 @@ fn attempt(req: &PlanRequest, cat: &Catalogue, base: &BTreeSet<DiagKey>, name: &
         }
     }
     let (tp, doc, checked, errors, over) = outcome.expect("at least one layout is tried");
-    let layout: BTreeMap<String, i64> = [("tp".to_string(), tp)].into();
+    let axis = axis(cat, c.engine);
+    let layout: BTreeMap<String, i64> = axis.iter().map(|a| (a.clone(), tp)).collect();
     let ccat = checked.catalogue();
     let mut because = Vec::new();
     let mut rules: Vec<String> = errors.iter().map(|d| d.rule.to_string()).collect();
@@ -315,8 +453,13 @@ fn attempt(req: &PlanRequest, cat: &Catalogue, base: &BTreeSet<DiagKey>, name: &
     if over {
         let message = errors.iter().find(|d| d.rule == pact_loader::hardware::UNIT_FIT).map(|d| d.message.clone()).unwrap_or_default();
         because.push(format!(
-            "does not fit on '{}' of '{}' at any layout up to tp {tp}: {message}",
-            c.class, c.cluster
+            "does not fit on '{}' of '{}' {}: {message}",
+            c.class,
+            c.cluster,
+            match &axis {
+                Some(a) => format!("at any layout up to {a} {tp}"),
+                None => format!("on one device, and '{}' lists no axis that splits a model across several (`occupies: multiplies`, `collective: all-reduce`)", c.engine),
+            }
         ));
     }
     let mut seen = BTreeSet::new();
@@ -368,6 +511,7 @@ fn attempt(req: &PlanRequest, cat: &Catalogue, base: &BTreeSet<DiagKey>, name: &
     }
     let (cost, cost_from) = cost_of(&ccat, &merged, c);
     let survived = because.is_empty();
+    because.extend(unsaid(req, cat, c));
     Tried {
         considered: considered(false, because, Vec::new(), said.iter().map(|s| s.prediction.clone()).collect()),
         draft: Some(Draft { doc, said, admits_from: admits.map(|(_, f)| f) }),
@@ -605,8 +749,8 @@ fn cost_of(cat: &Catalogue, merged: &Node, c: &Candidate) -> (Result<(f64, Strin
 
 // ─────────────────────────────────────────────────────────── composing
 
-/// The tensor-parallel sizes tried, smallest first: 1, and where the engine
-/// splits on `tp`, each power of two up to the class's `per-node` (and
+/// The sizes of the splitting axis tried, smallest first: 1, and where the
+/// engine lists such an [`axis`], each power of two up to the class's `per-node` (and
 /// `per-node` itself).
 fn layouts(cat: &Catalogue, c: &Candidate) -> Vec<i64> {
     let per_node = cat
@@ -616,7 +760,7 @@ fn layouts(cat: &Catalogue, c: &Candidate) -> Vec<i64> {
         .and_then(|t| t.parse::<i64>().ok())
         .unwrap_or(1)
         .max(1);
-    if !splits(cat, c.engine) {
+    if axis(cat, c.engine).is_none() {
         return vec![1];
     }
     let mut sizes = Vec::new();
@@ -631,9 +775,12 @@ fn layouts(cat: &Catalogue, c: &Candidate) -> Vec<i64> {
     sizes
 }
 
-/// Whether the engine (with its plugins) lists the `tp` axis.
-fn splits(cat: &Catalogue, engine: &str) -> bool {
-    found_under(cat, &Key::engine(engine), "parallel-axes", "tp").is_some()
+/// The axis the engine (with its plugins) splits each layer of a model on:
+/// the one its record says `occupies: multiplies` devices and exchanges by
+/// `collective: all-reduce`, by whatever name; the first by name when it
+/// lists several, `None` when it lists none.
+fn axis(cat: &Catalogue, engine: &str) -> Option<String> {
+    crate::predict::layer_axes(cat, engine).into_iter().next()
 }
 
 /// The admission line to draw and the fixture it is read from: only where
@@ -686,7 +833,11 @@ fn compose(req: &PlanRequest, cat: &Catalogue, c: &Candidate, tp: i64, admits: O
     let sets = |path: &str| shape.is_some_and(|s| at(s, path).is_some());
     let roles = words(c.pkg.get("roles"));
     let mut doc = Y::Map(Vec::new());
-    for line in header(req, c, tp) {
+    let axis = axis(cat, c.engine);
+    for line in header(req, c, axis.as_deref(), tp) {
+        doc.note(line);
+    }
+    for line in unsaid(req, cat, c) {
         doc.note(line);
     }
     doc.set(
@@ -721,7 +872,11 @@ fn compose(req: &PlanRequest, cat: &Catalogue, c: &Candidate, tp: i64, admits: O
         .filter(|f| f.get("needed-when").is_none())
         .filter_map(|f| Some((f.get("path").and_then(text_of)?, f.get("type").and_then(text_of)?)))
         .collect();
-    let lists_tp = splits(cat, c.engine);
+    // The pools that answer read the calls the demand needs read.
+    let readers = if needs_calls(req) { readers(cat, c.engine) } else { Vec::new() };
+    let answers = shape.and_then(|s| at(s, "route.answers-from").or_else(|| at(s, "route.starts-at"))).and_then(text_of);
+    let runs = |role: &str| words(shape.and_then(|s| at(s, &format!("pools.{role}.runs"))));
+    let answering: Vec<&String> = roles.iter().filter(|r| answers.as_ref().is_some_and(|a| runs(r).contains(a))).collect();
     for role in &roles {
         let pool = doc.child("pools").child(role);
         let p = |field: &str| format!("pools.{role}.{field}");
@@ -734,8 +889,18 @@ fn compose(req: &PlanRequest, cat: &Catalogue, c: &Candidate, tp: i64, admits: O
         if !sets(&p("unit.devices-per-pod")) {
             pool.child("unit").set("devices-per-pod", Y::word(tp.to_string()));
         }
-        if lists_tp && !sets(&p("unit.parallel.tp")) {
-            pool.child("unit").child("parallel").set("tp", Y::word(tp.to_string()));
+        if let Some(axis) = axis.as_deref().filter(|a| !sets(&p(&format!("unit.parallel.{a}")))) {
+            pool.child("unit").child("parallel").set(axis, Y::word(tp.to_string()));
+        }
+        if let Some(reader) = readers.first()
+            && (answering.is_empty() || answering.contains(&role))
+            && !sets(&p("speaks.tool-calls"))
+        {
+            let speaks = pool.child("speaks");
+            if readers.len() > 1 {
+                speaks.note(format!("the engine lists {}; which one reads this model's calls is in neither record", readers.join(", ")));
+            }
+            speaks.set("tool-calls", Y::text(reader.clone()));
         }
         if !sets(&p("runs-on.devices")) {
             pool.child("runs-on").set("devices", Y::List(vec![Y::map(vec![("class", Y::text(c.class))])]));
@@ -810,7 +975,7 @@ fn promise_statistic(measured_at: &str) -> (String, Option<String>) {
     }
 }
 
-fn header(req: &PlanRequest, c: &Candidate, tp: i64) -> Vec<String> {
+fn header(req: &PlanRequest, c: &Candidate, axis: Option<&str>, tp: i64) -> Vec<String> {
     let who = match (&req.demand.agent, req.demand.workspace.as_str()) {
         (Some(a), w) if !w.is_empty() => format!("the agent '{a}' of '{w}'"),
         (Some(a), _) => format!("the agent '{a}'"),
@@ -819,7 +984,14 @@ fn header(req: &PlanRequest, c: &Candidate, tp: i64) -> Vec<String> {
     };
     vec![
         format!("Drafted by `pact plan` for {} as {who} asks for it, preferring {}:", req.model, req.prefer.word()),
-        format!("{} on '{}', '{}' of '{}', tp {tp}.", c.label(), c.engine, c.class, c.cluster),
+        format!(
+            "{} on '{}', '{}' of '{}', {}.",
+            c.label(),
+            c.engine,
+            c.class,
+            c.cluster,
+            axis.map_or_else(|| "one device".to_string(), |a| format!("{a} {tp}"))
+        ),
         "Nothing is bound: no row's `served-by` names it, and no binding or measurement".to_string(),
         "is written. A figure under `revision.predicted` is a prediction naming the model".to_string(),
         "that worked it out, never a measurement, and is never published.".to_string(),

@@ -16,6 +16,7 @@ modes:
   native:
     carries: [pools, work, replicas, route, hand-offs, keeps, changes, promises]
     loses:
+      - "machines, devices and ports are placed for this deployment alone: what another deployment on the same machines was given is not known here"
       - "the count is fixed at at-least for the job's life; following load or a ratio is the controller's, by new jobs"
       - "a job ends at its walltime; replacing it before then is the reconciler's (docs/102 §6.7, rotate before walltime)"
 limits:

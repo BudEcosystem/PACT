@@ -37,7 +37,7 @@ type Demand = {
   turns?: { "per-session": Spread } | null;
   reuse?: Spread | null;
 };
-type Reuse = Record<string, { reuse: string; because: string }>;
+type Reuse = Record<string, { reuse: string; because: string; revision?: string }>;
 
 type Run = { steps: number; smallest: number; largest: number; p95: number; answer: number; reuse: number };
 
@@ -189,18 +189,29 @@ type Measured = { deployment: string; statistic: string | null; reads: Curve; wr
 
 // What a row is bound on: the first of its deployments that may be bound and whose
 // measurement names its harness and sample size and has both tables.
-function measuredOf(catalogue: unknown, row: string): Measured | null {
+function measuredOf(catalogue: unknown, row: string, reuse: Reuse): Measured | null {
   for (const deployment of servedBy(catalogue, row)) {
     if (!bindable(catalogue, deployment)) continue;
     const record = get(catalogue, "measurements", deployment);
     if (!text(get(record, "provenance", "harness"))) continue;
     if (wholeOf(get(record, "provenance", "sample-size")) === null) continue;
+    if (takenElsewhere(record, Object.hasOwn(reuse, deployment) ? reuse[deployment].revision : undefined)) continue;
     const reads = readCurve(get(record, "input-seconds") as Record<string, unknown> | undefined);
     const writes = readCurve(get(record, "output-per-second") as Record<string, unknown> | undefined);
     if (reads === null || writes === null) continue;
     return { deployment, statistic: text(get(record, "statistic")) || null, reads, writes };
   }
   return null;
+}
+
+// Whether a measurement was taken at another revision than `revision`, the digest of the
+// deployment as it stands, or names none: `revision:` is that digest, or twelve or more of
+// its first hex digits. Undefined, where the host says no digest, decides nothing.
+function takenElsewhere(record: unknown, revision: string | undefined): boolean {
+  if (revision === undefined) return false;
+  const digits = (written: string) => written.trim().replace(/^sha256:/, "").toLowerCase();
+  const taken = digits(text(get(record, "revision")) || "");
+  return taken.length < 12 || !digits(revision).startsWith(taken);
 }
 
 // ── research, which nothing binds ───────────────────────────────────────────
@@ -382,12 +393,13 @@ function reuseOf(reuse: Reuse, deployment: string): { reuse: string; because: st
 // The report on `row` alone, naming no other.
 function bindOne(demand: Demand, catalogue: unknown, row: string, reuse: Reuse): Answer {
   const run = runOf(demand);
-  const measured = measuredOf(catalogue, row);
+  const measured = measuredOf(catalogue, row, reuse);
   if (measured === null) {
     const judged = judge(demand, UNKNOWN, null);
     const served = servedBy(catalogue, row);
     const research = served.length > 0 && !served.some((d) => bindable(catalogue, d));
-    let why = `'${row}' has no measurement naming its harness and sample size: every figure is unknown`;
+    let why = `'${row}' has no measurement naming its harness and sample size and `
+      + "taken at the revision serving it: every figure is unknown";
     if (research) {
       why = `'${row}' is served only by ${served.map((d) => `'${d}'`).join(" and ")}, which nothing `
         + "may bind until the research that keeps it from being bound is lifted";
@@ -433,7 +445,7 @@ function report(demand: Demand, row: string, decides: Judged, pessimistic: Answe
 
 // `{demand, catalogue, row, reuse}` → `{agent, row, binds, provisional, provisional-on,
 // refused-on, would-bind, pessimistic, optimistic}`. `row` is the demand's own model when
-// `null`. `reuse` is `{<deployment>: {reuse, because}}`, for every measured
+// `null`. `reuse` is `{<deployment>: {reuse, because, revision?}}`, for every measured
 // deployment: only a host that can resolve one knows it, and one not there is `none`.
 export function decideBind(asked: Case): Answer {
   const demand = asked.demand as Demand;
@@ -443,7 +455,7 @@ export function decideBind(asked: Case): Answer {
   const answer = bindOne(demand, catalogue, row, reuse);
   if (answer.binds === true) return answer;
   for (const other of items(get(catalogue, "models")).map(([name]) => name).sort(inOrder)) {
-    if (other === row || measuredOf(catalogue, other) === null) continue;
+    if (other === row || measuredOf(catalogue, other, reuse) === null) continue;
     const one = bindOne(demand, catalogue, other, reuse);
     // A row named as one that would bind keeps every promise at its statistic.
     if (one.binds === true && (one["provisional-on"] as string[]).length === 0) {
