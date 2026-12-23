@@ -16,6 +16,9 @@ memory amount or measurement here was measured, read from a real machine or
 quoted from a real price list. Every name is neutral: the engines, clusters and
 models are made up so that nothing here names a product.
 
+Every field a catalogue may write is listed in
+[the serving field reference](../../site-docs/reference/fields-serving.md).
+
 ## Checking it
 
 From the repository root:

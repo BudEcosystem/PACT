@@ -52,7 +52,9 @@ nav:
       - Variables, functions and loops: guide/programs-in-the-language.md
       - Actors, functions and live changes: guide/pact-core.md
   - Reference:
-      - The 68 kinds: reference/kinds.md
+      - Every field, agents and models: reference/fields.md
+      - Every field, serving: reference/fields-serving.md
+      - The 208 kinds: reference/kinds.md
       - The PACT language: reference/language.md
       - Topics, events and reactions: reference/reactions.md
       - Command line: reference/cli.md

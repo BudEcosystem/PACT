@@ -5,6 +5,9 @@ many fields it has. You do not need to learn these — `pact check` names the
 right one when you need it.
 
 
+Every field of every kind is on two pages: [agents and models](fields.md) and
+[serving](fields-serving.md).
+
 **208 kinds.** A kind is a *shape a document can take*, not a file you must
 write: most workspaces use a dozen.
 
@@ -273,7 +276,7 @@ These kinds are written only in a host's catalogue — the folder with `catalog.
 
 ## How to read a kind
 
-Every kind follows the same shape, so 64 is not 64 things to learn:
+Every kind follows the same shape, so 208 is not 208 things to learn:
 
 ```yaml
 description: what this is, in one line     # every kind has this

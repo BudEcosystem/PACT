@@ -60,6 +60,28 @@ def test_each_kind_row_counts_its_fields_and_names_its_first_core_ones() -> None
         assert (int(count), core) == (len(fields), ", ".join(first) or "—"), name
 
 
+def test_the_field_reference_is_what_the_schema_says() -> None:
+    """`reference/fields*.md` are generated; a field added to the schema has to reach them."""
+    if not (REPO / "target/debug/pact").exists():
+        pytest.skip("build the CLI first: cargo build -p pact-cli")
+    ran = subprocess.run([sys.executable, str(REPO / "scripts/field-reference.py"), "--check"],
+                         capture_output=True, text=True)
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+
+
+def test_the_readme_and_the_menu_count_the_schema_right() -> None:
+    schema = REPO / "spec/schema.yaml"
+    groups = yaml.safe_load(schema.read_text())["groups"]
+    fields = [f for g in groups.values() for f in g["fields"].values()]
+    core = sum(f["tier"] == "core" for f in fields)
+    readme = README.read_text()
+    assert f"**{len(groups)} kinds, {len(fields)} fields.** {core} are `core`" in readme
+    assert f"{len(fields) - core} are `expert`" in readme
+    assert f"{len(groups)} kinds and {len(fields)} fields. The\ncore is {core} of them" in readme
+    assert f"written in PACT ({len(schema.read_text().splitlines()):,} lines)" in readme
+    assert f"The {len(groups)} kinds: reference/kinds.md" in (REPO / "mkdocs.yml").read_text()
+
+
 def test_the_named_field_count_is_the_number_of_fields_that_resolve_a_name() -> None:
     real = len(re.findall(r"^\s*names:", (REPO / "spec/schema.yaml").read_text(), re.M))
     quoted = {int(n) for n in re.findall(r"\*\*(\d+) fields\*\* declare what they name", site_text())}

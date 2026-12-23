@@ -651,8 +651,13 @@ never runs a line of yours.
 
 ## What you can express
 
-**64 kinds, 545 fields.** 327 are `core` — what a non-technical author writes.
-218 are `expert`, and none of them is required for any core capability.
+**208 kinds, 1416 fields.** 358 are `core` — what a non-technical author writes.
+1058 are `expert`, and none of them is required for any core capability. Most of the
+expert ones say how a model is served, and are never written in a workspace.
+
+Every field, with what it takes, what it means and an example value where one of the
+shipped trees writes one: [agents and models](site-docs/reference/fields.md) ·
+[serving](site-docs/reference/fields-serving.md).
 
 <table>
 <tr><th align="left">Capability</th><th align="left">You write</th><th align="left">What it buys</th></tr>
@@ -868,8 +873,8 @@ for things a framework would have let you do. Declaring `spends-money: yes`
 obliges you to say what makes two calls the same call. That is the point, and it
 is still friction.
 
-**There is a vocabulary to learn.** Not code, but 64 kinds and 545 fields. The
-core is 327 of them and the diagnostics name the exact line to type, but "no
+**There is a vocabulary to learn.** Not code, but 208 kinds and 1416 fields. The
+core is 358 of them and the diagnostics name the exact line to type, but "no
 code" is not "nothing to learn".
 
 **The eval suite is work, and it is not optional.** Every portability claim is
@@ -995,17 +1000,34 @@ framework is an extra.
 
 ---
 
+## Serving a model
+
+An agent names a model and never a machine. The people who run the machines say how that
+model is served in a folder of their own, a *catalogue*, held to the same schema.
+
+| To | Read |
+|---|---|
+| See a whole catalogue, and check, compile and render it | [`examples/serving`](examples/serving/README.md) |
+| Look up a field | [Every field: serving](site-docs/reference/fields-serving.md) |
+| Look up a command | [Command line](site-docs/reference/cli.md) |
+| Know why it is shaped this way | [`docs/101`](docs/101-SERVING-THE-MODELS-AGENTS-BIND.md), then [`docs/102`](docs/102-ONE-SPEC-FROM-SILICON-TO-AGENT-GRAPH.md) |
+
+`pact` checks a catalogue, plans changes to it and writes out what a target reads. It
+applies nothing to a cluster.
+
+---
+
 ## Status
 
 | | |
 |---|---|
 | **Design** | Thesis, 29 binding decisions, FRD (120 requirements), 60-row refusal ledger — complete |
 | **Research** | 14 source-grounded studies, ~15,750 lines, over 140 repos (~15 GB) + 57 papers |
-| **Code** | Loader, diagnostics, schema engine, CLI, harness, resolver, evals, SLO — **8311 tests (3627 Rust + 4684 adapter), clippy clean, TypeScript type-checked** |
+| **Code** | Loader, diagnostics, schema engine, CLI, harness, resolver, evals, SLO — **8313 tests (3627 Rust + 4686 adapter), clippy clean, TypeScript type-checked** |
 | **Adapters** | **All 7 named targets**, proven against one shared conformance suite |
 
 ```bash
-./scripts/test-all.sh          # 8311 tests, Rust + 7 adapters, fully offline
+./scripts/test-all.sh          # 8313 tests, Rust + 7 adapters, fully offline
 ```
 
 **What is still owed** is not hidden — it lives in
@@ -1053,7 +1075,7 @@ crates/              Rust core
 pyproject.toml       the `pact-loader` wheel: `pact-cli`'s binary, built by maturin
 adapters/python/     reference harness, six transports, resolver, evals, learning
 adapters/typescript/ the second port — Node, smaller on purpose, and says so
-spec/schema.yaml     the specification, written in PACT (4,792 lines)
+spec/schema.yaml     the specification, written in PACT (14,418 lines)
 spec/loops/          six loop shapes, authored the way anybody's are
 examples/            the worked example, plus eight orchestration patterns
 tests/trees/         twenty fixtures, one idea each

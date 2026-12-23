@@ -47,7 +47,7 @@ so plainly rather than leaving it to be discovered.
 
 | | |
 |---|---|
-| Tests | **8,298** — 3614 Rust, 4684 adapter |
+| Tests | **8,313** — 3627 Rust, 4686 adapter |
 | Schema kinds | **208** |
 | Framework targets | **7**, over 2 runtimes |
 | Eve capabilities accounted for | **101 of 101** |
@@ -68,6 +68,8 @@ so plainly rather than leaving it to be discovered.
   [Gaps and blockers](status/gaps.md), in that order
 - **Comparing with Vercel Eve?** [Compared to Eve](status/eve.md) — a measured
   comparison, including where Eve is better
+- **Looking up a field?** [Agents and models](reference/fields.md) or
+  [serving](reference/fields-serving.md)
 - **Building on it?** [The 208 kinds](reference/kinds.md) and
   [Adapters](reference/adapters.md)
 
