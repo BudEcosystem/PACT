@@ -840,7 +840,7 @@ pub(crate) fn describe_text(record: &TargetRecord, required: &[&str], optional: 
 /// The renderer `bare-metal` records name.
 pub struct BareMetal;
 
-const REQUIRED: [&str; 16] = [
+const REQUIRED: [&str; 17] = [
     "label",
     "unit-section",
     "description",
@@ -850,6 +850,7 @@ const REQUIRED: [&str; 16] = [
     "environment-file",
     "exec-start",
     "run-image",
+    "run-environment",
     "environment-line",
     "unit-name",
     "environment-name",
@@ -1047,36 +1048,38 @@ fn affinity(rd: &ResolvedDeployment, at: &Placed) -> Option<(String, Option<Stri
 /// target>`), its value the devices' places on the machine. A processor
 /// class selects nothing; a device class that gives no such name is refused,
 /// since two processes on one machine would otherwise both start on its
-/// first devices.
-fn select_devices(s: &Slice, w: &mut Writer, out: &mut String, pool: &PoolNode, at: &Placed) {
+/// first devices. The variable written, when one was.
+fn select_devices(s: &Slice, w: &mut Writer, out: &mut String, pool: &PoolNode, at: &Placed) -> Option<String> {
     let rd = s.resolved;
-    let Some(class) = rd.cluster.classes.iter().find(|c| c.name == at.class) else {
-        return;
-    };
+    let class = rd.cluster.classes.iter().find(|c| c.name == at.class)?;
     if class.kind.as_deref() == Some("cpu") {
-        return;
+        return None;
     }
     match class.requested_as.get(s.target) {
         Some(var) => {
             let list: Vec<String> = (at.first_device..at.first_device + at.devices).map(|d| d.to_string()).collect();
             put(w, out, "device-selection", &[var], &list.join(","));
+            Some(var.clone())
         }
-        None => w.refuse(
-            Refusal::new(
-                CANNOT_CARRY,
-                format!(
-                    "device class '{}' of cluster '{}' gives no name '{}' selects its devices by, and a process of pool '{}' must start on the devices it was placed on",
-                    class.name, rd.cluster.name, s.target, pool.name
-                ),
-                format!("`requested-as: {{{}: <the variable that selects the devices>}}` on the class", s.target),
-                format!(
-                    "it gives names for {}",
-                    if class.requested_as.is_empty() { "no system".to_string() } else { class.requested_as.keys().cloned().collect::<Vec<_>>().join(", ") }
-                ),
-                format!("Add a `{}:` line to `requested-as:` of device class '{}' in clusters/{}/cluster.yaml.", s.target, class.name, rd.cluster.name),
-            )
-            .on(format!("pools.{}.runs-on.devices", pool.name)),
-        ),
+        None => {
+            w.refuse(
+                Refusal::new(
+                    CANNOT_CARRY,
+                    format!(
+                        "device class '{}' of cluster '{}' gives no name '{}' selects its devices by, and a process of pool '{}' must start on the devices it was placed on",
+                        class.name, rd.cluster.name, s.target, pool.name
+                    ),
+                    format!("`requested-as: {{{}: <the variable that selects the devices>}}` on the class", s.target),
+                    format!(
+                        "it gives names for {}",
+                        if class.requested_as.is_empty() { "no system".to_string() } else { class.requested_as.keys().cloned().collect::<Vec<_>>().join(", ") }
+                    ),
+                    format!("Add a `{}:` line to `requested-as:` of device class '{}' in clusters/{}/cluster.yaml.", s.target, class.name, rd.cluster.name),
+                )
+                .on(format!("pools.{}.runs-on.devices", pool.name)),
+            );
+            None
+        }
     }
 }
 
@@ -1174,8 +1177,12 @@ impl BareMetal {
         for (k, v) in &env {
             put(w, &mut env_text, "environment-line", &[k], &env_value(v));
         }
+        // Every variable of the file, for the container: it is given each by
+        // name and takes the value the service manager read. The container
+        // runner reads a file of its own another way, quotes and all.
+        let mut given: BTreeSet<String> = env.keys().cloned().collect();
         if let Some(at) = at {
-            select_devices(s, w, &mut env_text, pool, at);
+            given.extend(select_devices(s, w, &mut env_text, pool, at));
         }
         let env_name = w.line("environment-name", &[&name], "").unwrap_or_else(|| format!("{name}.env"));
         let env_path = match record.limit("environment-folder").and_then(|l| l.value.clone()) {
@@ -1233,8 +1240,9 @@ impl BareMetal {
             Some(watch) => format!("{watch} {i}"),
             None => i,
         });
+        let passed = given.iter().filter_map(|k| w.line("run-environment", &[k], "")).collect::<Vec<_>>().join(" ");
         if let Some(image) = image
-            && let Some(runner) = w.line("run-image", &[&env_path, &image], "")
+            && let Some(runner) = w.line("run-image", &[&passed, &image], "")
         {
             let args = if is_leader { &a.leader } else { &a.workers };
             let mut command = runner;

@@ -9,6 +9,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use pact_control::laws::Measure;
 use pact_control::laws::count_lane::{self, Extra, Joint, Signal, Spend};
 use pact_control::laws::{Behaviour, CountInput, Law, RatioBound, StepLimit};
 use pact_control::observed::MetricSample;
@@ -41,7 +42,7 @@ fn pool(name: &str, law: Law, current: i64, bounds: (i64, i64), signal: Option<f
 fn line(name: &str, line: f64) -> Extra {
     Extra {
         signal: Some(Signal {
-            name: name.to_string(),
+            reads: Measure::named(name),
             line,
         }),
         devices_per_member: 1.0,
@@ -304,4 +305,39 @@ fn the_decision_does_not_depend_on_the_order_of_the_inputs() {
     let one = count_lane::decide(&[a.clone(), b.clone()], &extras, &Joint::default(), &[]);
     let two = count_lane::decide(&[b, a], &extras, &Joint::default(), &[]);
     assert_eq!(one.to_json(), two.to_json());
+}
+
+/// Mutation, measured: matching samples on the metric's name alone reads the
+/// p50 and fails this.
+#[test]
+fn the_law_reads_the_percentile_the_line_is_held_at() {
+    let at = |p: &str, value: f64| MetricSample {
+        statistic: "percentile".to_string(),
+        at: Some(p.to_string()),
+        ..metric("first-reply-within", Some(value))
+    };
+    let mut p = pool("writers", Law::TargetTrack, 2, (1, 16), None);
+    p.metrics = vec![at("p50", 0.4), at("p95", 3.0)];
+    let mut extra = line("first-reply-within", 1.0);
+    let reads = &mut extra.signal.as_mut().unwrap().reads;
+    (reads.statistic, reads.at) = (Some("percentile".to_string()), Some("p95".to_string()));
+    assert!(one(p.clone(), extra.clone()).value > 2);
+    // With no p95 observed, the p50 is not taken for it.
+    p.metrics.pop();
+    let d = one(p, extra);
+    assert_eq!(d.value, 2, "{d:?}");
+    assert!(d.why.contains("'first-reply-within at p95' is not known"), "{d:?}");
+}
+
+/// Mutation, measured: waking a pool with a signal of nothing fails this.
+#[test]
+fn a_sleeping_pool_nothing_asks_for_stays_asleep() {
+    let mut p = pool("writers", Law::TargetTrack, 0, (0, 4), Some(0.0));
+    p.behaviour.sleeps_after = Some(Duration::from_secs(300));
+    assert_eq!(one(p.clone(), line("load", 10.0)).value, 0);
+    p.at_least = 1;
+    assert_eq!(one(p.clone(), line("load", 10.0)).value, 1);
+    p.at_least = 0;
+    p.metrics = vec![metric("load", Some(5.0))];
+    assert_eq!(one(p, line("load", 10.0)).value, 1);
 }

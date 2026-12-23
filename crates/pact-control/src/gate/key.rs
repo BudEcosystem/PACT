@@ -153,42 +153,54 @@ pub fn find<'v>(
     if need == GateNeed::None {
         return (VerdictState::NotNeeded, None);
     }
-    let Some(v) = verdicts.iter().find(|v| v.digest == key.digest) else {
-        return match verdicts.iter().find(|v| v.revision == key.revision) {
-            Some(v) => (
-                VerdictState::Stale {
-                    why: format!(
-                        "the verdict `{}` was run under another key: {}",
-                        v.name,
-                        differs(key, v).join("; ")
-                    ),
-                },
-                Some(v),
-            ),
-            None => (VerdictState::Missing, None),
-        };
-    };
-    if need == GateNeed::Full && v.gate != "full" {
-        return (
+    // Several runs may be filed under one key (a smoke run, then the full
+    // one): one that passes vouches; else one that failed is said, else the
+    // first.
+    let mut judged: Vec<(VerdictState, &VerdictRecord)> = verdicts
+        .iter()
+        .filter(|v| v.digest == key.digest)
+        .map(|v| (judged(v, need, dark, vouching), v))
+        .collect();
+    judged.sort_by_key(|(state, _)| match state {
+        VerdictState::Passed => 0,
+        VerdictState::Failed { .. } => 1,
+        _ => 2,
+    });
+    if let Some((state, v)) = judged.into_iter().next() {
+        return (state, Some(v));
+    }
+    match verdicts.iter().find(|v| v.revision == key.revision) {
+        Some(v) => (
             VerdictState::Stale {
                 why: format!(
-                    "the verdict `{}` ran the `{}` subset, and this change needs the full suite",
-                    v.name, v.gate
+                    "the verdict `{}` was run under another key: {}",
+                    v.name,
+                    differs(key, v).join("; ")
                 ),
             },
             Some(v),
-        );
+        ),
+        None => (VerdictState::Missing, None),
+    }
+}
+
+/// What one verdict of the key says of a change that needs `need`.
+fn judged(v: &VerdictRecord, need: GateNeed, dark: bool, vouching: &[String]) -> VerdictState {
+    if need == GateNeed::Full && v.gate != "full" {
+        return VerdictState::Stale {
+            why: format!(
+                "the verdict `{}` ran the `{}` subset, and this change needs the full suite",
+                v.name, v.gate
+            ),
+        };
     }
     if dark && !v.dark {
-        return (
-            VerdictState::Stale {
-                why: format!(
-                    "the verdict `{}` was run with traffic, and this change must pass before any traffic (dark)",
-                    v.name
-                ),
-            },
-            Some(v),
-        );
+        return VerdictState::Stale {
+            why: format!(
+                "the verdict `{}` was run with traffic, and this change must pass before any traffic (dark)",
+                v.name
+            ),
+        };
     }
     let failed: Vec<String> = vouching
         .iter()
@@ -196,9 +208,9 @@ pub fn find<'v>(
         .cloned()
         .collect();
     if failed.is_empty() {
-        (VerdictState::Passed, Some(v))
+        VerdictState::Passed
     } else {
-        (VerdictState::Failed { workspaces: failed }, Some(v))
+        VerdictState::Failed { workspaces: failed }
     }
 }
 
@@ -295,6 +307,25 @@ mod tests {
         assert_eq!(
             find(&vs, &k, GateNeed::None, true, &w).0,
             VerdictState::NotNeeded
+        );
+    }
+
+    /// Mutation measured: judging only the first verdict of the key fails
+    /// this.
+    #[test]
+    fn a_passing_full_run_is_found_behind_a_smoke_a_lit_or_a_failed_one() {
+        let w = vec!["w".to_string()];
+        let k = key('4');
+        let vs = vec![
+            verdict(&k, "smoke", true, true),
+            verdict(&k, "full", false, true),
+            verdict(&k, "full", true, false),
+            verdict(&k, "full", true, true),
+        ];
+        assert_eq!(find(&vs, &k, GateNeed::Full, true, &w).0, VerdictState::Passed);
+        assert_eq!(
+            find(&vs[..3], &k, GateNeed::Full, true, &w).0,
+            VerdictState::Failed { workspaces: w.clone() }
         );
     }
 

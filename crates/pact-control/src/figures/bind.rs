@@ -121,8 +121,13 @@ struct Bound {
 
 fn bound(run: &Run, input: &Curve, output: &Curve, with_reuse: bool) -> Bound {
     let read = |p: f64| if with_reuse { (p - run.reuse).max(1.0) } else { p };
-    let first = (|| Some(input.at(read(run.p95))? + 1.0 / positive(output.at(run.p95)?)?))();
     let prompts = run.prompts();
+    let reply = |p: f64, fresh: f64| Some(input.at(fresh)? + 1.0 / positive(output.at(p)?)?);
+    // A run's first request has nothing to reuse, so it is read whole.
+    let first = match (reply(run.p95, read(run.p95)), prompts.first()) {
+        (Some(later), Some(p)) if with_reuse => reply(*p, *p).map(|cold| cold.max(later)),
+        (later, _) => later,
+    };
     let total = (|| {
         let mut sum = 0.0;
         for (k, p) in prompts.iter().enumerate() {

@@ -164,6 +164,130 @@
    }
   },
   {
+   "name": "a first request is read whole however much later ones reuse",
+   "decider": "bind",
+   "case": {
+    "tree": "serving-figures",
+    "over": "examples/serving",
+    "edits": [],
+    "demand": {
+     "workspace": "desk",
+     "agent": "desk",
+     "model": "chat-model-b",
+     "promises": {
+      "first-reply-within": "300ms"
+     },
+     "implied": [],
+     "requests": [
+      {
+       "share": 1.0,
+       "in": {
+        "at-least": 1000.0,
+        "typical": 2500.0,
+        "p95": 3000.0,
+        "at-most": 4000.0,
+        "samples": 40
+       },
+       "out": {
+        "at-least": 50.0,
+        "typical": 150.0,
+        "p95": 200.0,
+        "at-most": 300.0,
+        "samples": 40
+       },
+       "images": null,
+       "audio-seconds": null
+      }
+     ],
+     "turns": null,
+     "reuse": {
+      "at-least": 0.0,
+      "typical": 900.0,
+      "p95": 1500.0,
+      "at-most": 3000.0,
+      "samples": 40
+     },
+     "rounds": {},
+     "requirements": {},
+     "residency": null,
+     "totals": {
+      "input-without-reuse": 0,
+      "input-with-reuse": 0
+     },
+     "volume": "host's",
+     "refusals": []
+    },
+    "row": null,
+    "reuse": {
+     "chat-a": {
+      "reuse": "none",
+      "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
+      "revision": "sha256:7dbb77eb22e14b860d05462798e61e621ff03caa6865e740f974392cd81c63eb"
+     },
+     "chat-b-pd": {
+      "reuse": "guaranteed",
+      "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
+      "revision": "sha256:51587531234bc474173e0deb96268e6db64d0c137439413b8cc9b7cd8dee8bcd"
+     }
+    }
+   },
+   "expect": {
+    "agent": "desk",
+    "row": "chat-model-b",
+    "binds": false,
+    "provisional": false,
+    "provisional-on": [],
+    "refused-on": [
+     "first-reply-within"
+    ],
+    "would-bind": null,
+    "pessimistic": {
+     "decides": false,
+     "steps": 1,
+     "first-reply": "371ms",
+     "run": "4.46s",
+     "per-word": "21ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "300ms",
+       "predicted": "371ms",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "every prompt read whole, on the figures of measurements/chat-b-pd.yaml"
+    },
+    "optimistic": {
+     "decides": true,
+     "steps": 1,
+     "first-reply": "371ms",
+     "run": "4.46s",
+     "per-word": "21ms",
+     "verdicts": {
+      "first-reply-within": {
+       "promised": "300ms",
+       "predicted": "371ms",
+       "holds": false,
+       "implied": false,
+       "statistic": {
+        "measured": "p95",
+        "promised": "p95",
+        "keeps": true,
+        "says": "measured at p95, promised at p95: the figure holds for at least the share promised"
+       }
+      }
+     },
+     "says": "each prompt after the first read only past what repeats the one before; reuse is guaranteed: 'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start"
+    }
+   }
+  },
+  {
    "name": "reuse that may not happen is not counted on",
    "decider": "bind",
    "case": {

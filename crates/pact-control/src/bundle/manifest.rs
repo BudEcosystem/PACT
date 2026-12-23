@@ -40,6 +40,9 @@ pub const MISSING: &str = "serving/a-bundle-missing-an-artefact";
 /// under.
 pub const DOES_NOT_VERIFY: &str = "serving/an-artefact-that-does-not-verify";
 
+/// The rule an artefact that is there and cannot be read is refused under.
+pub const DOES_NOT_READ: &str = "serving/an-artefact-that-cannot-be-read";
+
 /// The folder of a bundle its artefacts are copied into, and the source
 /// folder's file name for one: `sha256-<hex>`.
 pub const ARTEFACTS: &str = "artefacts";

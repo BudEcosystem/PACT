@@ -107,9 +107,16 @@ def _sums(run: _Run, reads: Curve, writes: Curve, with_reuse: bool) -> _Bound:
         said = writes.at(prompt)
         return said if said is not None and said > 0.0 else None
 
-    read, words = reads.at(fresh(run.p95)), rate(run.p95)
-    first = None if read is None or words is None else read + 1.0 / words
+    def reply(prompt: float, unread: float) -> "float | None":
+        read, words = reads.at(unread), rate(prompt)
+        return None if read is None or words is None else read + 1.0 / words
+
     prompts = run.prompts()
+    first = reply(run.p95, fresh(run.p95))
+    if with_reuse and first is not None:
+        # A run's first request has nothing to reuse, so it is read whole.
+        cold = reply(prompts[0], prompts[0])
+        first = None if cold is None else max(cold, first)
     total: "float | None" = 0.0
     for step, prompt in enumerate(prompts):
         read, words = reads.at(prompt if step == 0 else fresh(prompt)), rate(prompt)

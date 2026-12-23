@@ -417,3 +417,43 @@ fn site_b_unprobed() -> pact_loader::serving::Checked {
     assert!(!c.diags.has_errors(), "{}", c.diags.render());
     c
 }
+
+/// Mutation, measured: passing the environment file to the container runner
+/// (`--env-file=`), which keeps the quotes, fails this.
+#[test]
+fn the_container_is_given_each_variable_by_name() {
+    let (mut rd, lock) = compile(&example(), "chat-a");
+    rd.pools[0].engine.env.insert("ENGINE_EXTRA".to_string(), "--log level=\"info\"".to_string());
+    let set = run(&rd, &lock, record_of(&example()));
+    assert!(refusals(&set).is_empty(), "{:?}", refusals(&set));
+    let env = text_of(&set, "machine-01/chat-a-together.env");
+    assert!(env.contains("ENGINE_EXTRA=\"--log level=\\\"info\\\"\"\n"), "{env}");
+    let unit = text_of(&set, "machine-01/chat-a-together.service");
+    assert!(!unit.contains("--env-file"), "{unit}");
+    for name in ["ENGINE_EXTRA", "ENGINE_METRICS_PORT", "ACCELERATOR_VISIBLE_DEVICES"] {
+        assert!(unit.contains(&format!(" --env={name} ")), "{name} in {unit}");
+    }
+}
+
+/// Mutation, measured: writing every value of the document as text fails
+/// this.
+#[test]
+fn a_json_document_of_settings_holds_numbers_and_booleans() {
+    let c = example();
+    let (mut rd, _) = compile(&c, "chat-a");
+    let mut size = rd.pools[0].engine.settings[0].clone();
+    size.into = Some("json-path-in".to_string());
+    size.inside = Some("--cache-config".to_string());
+    size.path = Some("block.size".to_string());
+    size.spelled = Some("16".to_string());
+    let mut offload = size.clone();
+    offload.path = Some("offload".to_string());
+    offload.spelled = Some("false".to_string());
+    let mut layout = size.clone();
+    layout.path = Some("block.layout".to_string());
+    layout.spelled = Some("paged".to_string());
+    rd.pools[0].engine.settings = vec![size, offload, layout];
+    let a = pact_render::launch::assemble(&rd, &rd.pools[0], &record_of(&c), None);
+    let at = a.leader.iter().position(|x| x == "--cache-config").expect("the flag");
+    assert_eq!(a.leader[at + 1], r#"{"block":{"layout":"paged","size":16},"offload":false}"#);
+}

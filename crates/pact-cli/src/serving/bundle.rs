@@ -30,7 +30,7 @@
 use anyhow::Result;
 use camino::{Utf8Path, Utf8PathBuf};
 use pact_control::Refusal;
-use pact_control::bundle::check::{MANIFEST_FILE, against, read_manifest};
+use pact_control::bundle::check::{MANIFEST_FILE, against, digest_of, read_manifest};
 use pact_control::bundle::manifest::{ARTEFACTS, hex_of};
 use pact_control::bundle::{Manifest, manifest, verify};
 use pact_diag::{Diagnostic, Diagnostics, Span};
@@ -56,8 +56,8 @@ fn artefact_file(from: &str) -> Option<&str> {
 
 /// A reader of a folder that holds artefacts by file name (`--from`), or of
 /// a bundle's `artefacts/` (`--to`, `<BUNDLE>`): what `verify` reads with.
-fn reader(dir: Utf8PathBuf) -> impl Fn(&str) -> Option<Vec<u8>> {
-    move |from: &str| artefact_file(from).and_then(|f| std::fs::read(dir.join(f)).ok())
+pub(super) fn reader(dir: Utf8PathBuf) -> impl Fn(&str) -> std::io::Result<Option<String>> {
+    move |from: &str| artefact_file(from).map_or(Ok(None), |f| digest_of(dir.join(f).as_std_path()))
 }
 
 fn report(json: bool, manifest: Option<&Manifest>, refusals: &[Refusal], root: &str) -> Result<()> {

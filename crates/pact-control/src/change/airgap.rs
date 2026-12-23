@@ -33,9 +33,8 @@ use super::{OpKind, PlanOp};
 use crate::Refusal;
 use crate::bundle::{Artefact, Manifest};
 
-/// What reads a bundle's file by its `from`: its bytes, or `None` when it is
-/// not there.
-pub type ReadFile<'a> = &'a dyn Fn(&str) -> Option<Vec<u8>>;
+/// What says the digest of a bundle's file by its `from`.
+pub type ReadFile<'a> = crate::bundle::check::DigestFile<'a>;
 
 /// The rule a build that needs an artefact the site does not hold is refused
 /// under.
@@ -86,8 +85,8 @@ pub fn needs(rd: &ResolvedDeployment, wanted: &Manifest) -> BTreeMap<String, Vec
 }
 
 /// The digests of `bundle`'s artefacts that verify, as `read` gives the
-/// bytes of each (by its `from`).
-pub fn held(bundle: &Manifest, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> BTreeSet<String> {
+/// digest of each (by its `from`).
+pub fn held(bundle: &Manifest, read: ReadFile) -> BTreeSet<String> {
     let failed: BTreeSet<String> = crate::bundle::verify(bundle, read).into_iter().filter_map(|r| r.at.clone()).collect();
     bundle
         .artefacts

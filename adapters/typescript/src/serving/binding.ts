@@ -85,8 +85,14 @@ function sums(run: Run, reads: Curve, writes: Curve, withReuse: boolean): Bound 
     total = total === null || one === null ? null : total + one;
   }
   const slowest = rate(largest);
+  let first = taken(run.p95, fresh(run.p95), 1);
+  if (withReuse && first !== null) {
+    // A run's first request has nothing to reuse, so it is read whole.
+    const prompt = promptOf(run, 0), cold = taken(prompt, prompt, 1);
+    first = cold === null ? null : Math.max(cold, first);
+  }
   return {
-    first: taken(run.p95, fresh(run.p95), 1),
+    first,
     run: total,
     perWord: slowest === null ? null : 1 / slowest,
   };

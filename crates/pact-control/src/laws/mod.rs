@@ -40,6 +40,46 @@ impl Law {
     }
 }
 
+/// Which of the observed samples a law reads: a metric, and the statistic,
+/// percentile and window it is read at. A part left out matches any sample.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Measure {
+    pub name: Option<String>,
+    pub statistic: Option<String>,
+    pub at: Option<String>,
+    pub over: Option<String>,
+}
+
+impl Measure {
+    /// The metric `name`, however it is measured.
+    pub fn named(name: &str) -> Measure {
+        Measure {
+            name: Some(name.to_string()),
+            ..Measure::default()
+        }
+    }
+
+    fn holds(&self, m: &MetricSample) -> bool {
+        self.name.as_ref().is_none_or(|n| *n == m.name)
+            && self.statistic.as_ref().is_none_or(|s| *s == m.statistic)
+            && (self.at.is_none() || self.at == m.at)
+            && (self.over.is_none() || self.over == m.over)
+    }
+
+    /// The first known value of the samples it matches, in a fixed order.
+    pub fn value(&self, metrics: &[MetricSample]) -> Option<f64> {
+        let mut found: Vec<&MetricSample> = metrics.iter().filter(|m| self.holds(m)).collect();
+        found.sort_by(|a, b| (&a.name, &a.statistic, &a.at, &a.over).cmp(&(&b.name, &b.statistic, &b.at, &b.over)));
+        found.iter().find_map(|m| m.value)
+    }
+
+    /// The metric, and the percentile it is read at when one is said.
+    pub fn said(&self) -> String {
+        let name = self.name.clone().unwrap_or_default();
+        self.at.as_ref().map_or(name.clone(), |at| format!("{name} at {at}"))
+    }
+}
+
 /// The controller's two single writers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Lane {

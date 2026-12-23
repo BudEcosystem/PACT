@@ -74,7 +74,7 @@ fn the_class_of_each_value_is_the_checkers() {
 fn the_tuner_stops_short_of_the_value_that_changes_answers() {
     let root = answers_tree(&[]);
     let classes = classes(&root, (1.0, 8.0));
-    let steer = Steer { line: 0.7, step: Some(2.0) };
+    let steer = Steer { line: 0.7, step: Some(2.0), ..Steer::default() };
     for current in [5.0, 6.0, 7.0] {
         let input = TuneInput {
             path: PATH.to_string(),
@@ -111,7 +111,7 @@ fn a_record_moved_under_the_revision_holds_the_value() {
         metrics: acceptance(0.95),
         classes_at: classes,
     };
-    let d = tuner_lane::tune_with(&input, "verified", Some(&Steer { line: 0.7, step: None }));
+    let d = tuner_lane::tune_with(&input, "verified", Some(&Steer { line: 0.7, step: None, ..Steer::default() }));
     assert_eq!(d.value, 3.0, "{d:?}");
     assert!(d.why.contains("held at 3"), "{d:?}");
 }

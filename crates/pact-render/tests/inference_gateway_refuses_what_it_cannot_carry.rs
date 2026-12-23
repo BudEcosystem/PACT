@@ -247,3 +247,56 @@ fn describe_says_every_slot_and_refuses_a_record_that_lacks_one() {
     let refused = gateway().describe(&record("llm-d", &lacking)).unwrap_err();
     assert!(refused.iter().any(|r| r.fact.contains("'picker-failure-mode'")), "{refused:#?}");
 }
+
+/// What the gateway itself refuses: a set with no workload target refuses the
+/// pools' fields too, which these tests are not about.
+fn of_the_route(t: &Rendered) -> Vec<&pact_render::Refusal> {
+    t.refusals.iter().filter(|r| r.path.as_deref().is_some_and(|p| p.starts_with("route"))).collect()
+}
+
+/// Mutation, measured: one route per start pool fails this.
+#[test]
+fn two_pools_a_request_may_start_at_are_behind_one_route() {
+    let dir = fresh("two-starts");
+    copy_tree(&repo().join("examples/serving"), &dir);
+    let file = dir.join("deployments/embed-items/deployment.yaml");
+    let text = std::fs::read_to_string(&file).unwrap();
+    let from = text.find("  encoders:\n").unwrap();
+    let to = text.find("route:\n").unwrap();
+    let second = text[from..to].replacen("encoders", "second", 1);
+    let bounds = "    encoders: {at-least: 1, at-most: 8, follows: queue-depth}\n";
+    let text = format!("{}{second}{}", &text[..to], &text[to..]).replace(bounds, &format!("{bounds}{}", bounds.replace("encoders", "second")));
+    std::fs::write(&file, text).unwrap();
+    let c = checked(&as_utf8(&dir));
+    assert!(!c.diags.has_errors(), "{}", c.diags.render());
+    let (rd, lock) = compile(&c, "embed-items");
+    let set = alone(&rd, &lock, &record_text(), &every_piece());
+    let t = &set.targets[0];
+    assert!(of_the_route(t).is_empty(), "{:#?}", t.refusals);
+    assert_eq!(t.objects.iter().filter(|o| o.kind == "InferencePool").count(), 2);
+    assert_eq!(t.objects.iter().filter(|o| o.kind == "HTTPRoute").count(), 1);
+    let rules = object(t, "HTTPRoute")["spec"]["rules"].as_array().unwrap().clone();
+    assert_eq!(rules.len(), 1);
+    let named: Vec<&str> = rules[0]["backendRefs"].as_array().unwrap().iter().filter_map(|b| b["name"].as_str()).collect();
+    assert_eq!(named, ["embed-items-encoders", "embed-items-second"]);
+}
+
+/// Mutation, measured: a group for each start work, not each start pool,
+/// fails the first half; letting starts on different pools share the route
+/// fails the second.
+#[test]
+fn several_start_works_render_only_on_the_same_pools() {
+    let (mut rd, lock) = compile(&example(), "chat-a");
+    rd.route.also_starts_at = vec!["write-answer".to_string()];
+    let set = alone(&rd, &lock, &record_text(), &every_piece());
+    assert!(of_the_route(&set.targets[0]).is_empty(), "{:#?}", set.targets[0].refusals);
+    assert_eq!(set.targets[0].objects.iter().filter(|o| o.kind == "HTTPRoute").count(), 1);
+    let twice = |r: &&pact_render::Refusal| r.rule == "serving/an-object-written-twice";
+    assert_eq!(set.targets[0].refusals.iter().filter(twice).count(), 0, "{:#?}", set.targets[0].refusals);
+
+    let (mut rd, lock) = compile(&example(), "chat-b-pd");
+    let last = rd.route.answers_from.clone().unwrap();
+    rd.route.also_starts_at = vec![last];
+    let set = alone(&rd, &lock, &record_text(), &every_piece());
+    assert_eq!(about(&set.targets[0], "route.also-starts-at").len(), 1, "{:#?}", set.targets[0].refusals);
+}

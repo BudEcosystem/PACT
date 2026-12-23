@@ -39,6 +39,7 @@ use camino::{Utf8Path, Utf8PathBuf};
 use pact_control::agent;
 use pact_control::bundle::Manifest;
 use pact_control::bundle::check::{MANIFEST_FILE, read_manifest};
+use pact_control::bundle::manifest::ARTEFACTS;
 use pact_control::change::plan::{Options, generation_of, plan_with, settings};
 use pact_control::change::restore::{self, RestoreInput};
 use pact_control::change::{self, Diff, Plan, PlanInput, Status};
@@ -184,7 +185,7 @@ pub fn run(inv: &Invocation) -> Result<i32> {
         .map(|p| p.runs.iter().filter_map(|w| Piece::from_word(w)).collect())
         .unwrap_or_default();
     let renders = pact_render::render(&rd, &lock, &requests, &profile);
-    let diff = change::diff(&rd, &lock, &observed);
+    let diff = change::diff::diff_with(&rd, &lock, &observed, &change::diff::EngineFacts::from_catalogue(&cat));
     let restores = settings(&rd).restores;
     let gate_input = GateInput {
         cat: &cat,
@@ -272,9 +273,6 @@ pub fn run(inv: &Invocation) -> Result<i32> {
     Ok(if plan.status == Status::Refused { 1 } else { 0 })
 }
 
-/// Reads a file of one bundle by the path its manifest names.
-type BundleReader = dyn Fn(&str) -> Option<Vec<u8>>;
-
 /// What the site holds, on a site with no way out: every `--bundle`
 /// folder's manifest, read strictly, its artefacts verified by digest
 /// (`change::airgap::site`). `Ok(None)` on a site with a way out.
@@ -308,14 +306,8 @@ fn site_of(
     if ds.has_errors() {
         return Err(ds);
     }
-    let readers: Vec<Box<BundleReader>> = bundles
-        .iter()
-        .map(|(_, folder)| {
-            let folder = folder.clone();
-            Box::new(move |from: &str| std::fs::read(folder.join(from)).ok()) as Box<BundleReader>
-        })
-        .collect();
-    let given: Vec<(Manifest, change::airgap::ReadFile)> = bundles.iter().zip(readers.iter()).map(|((m, _), r)| (m.clone(), r.as_ref())).collect();
+    let readers: Vec<_> = bundles.iter().map(|(_, folder)| super::bundle::reader(folder.join(ARTEFACTS))).collect();
+    let given: Vec<(Manifest, change::airgap::ReadFile)> = bundles.iter().zip(readers.iter()).map(|((m, _), r)| (m.clone(), r as change::airgap::ReadFile)).collect();
     match change::airgap::site(cat, rd, lock, &given) {
         Ok(site) => Ok(site),
         Err(refusals) => {

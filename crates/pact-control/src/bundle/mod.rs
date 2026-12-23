@@ -59,10 +59,10 @@ pub fn manifest(cat: &Catalogue, rd: &ResolvedDeployment, lock: &Lock) -> Result
     manifest::build(cat, rd, lock)
 }
 
-/// Every way the bundle `read` gives the bytes of does not hold `manifest`:
-/// an artefact missing, or one whose digest differs. Empty when it holds
+/// Every way the bundle `read` gives the digests of does not hold `manifest`:
+/// an artefact missing, unreadable, or whose digest differs. Empty when it holds
 /// ([`check::check`]).
-pub fn verify(manifest: &Manifest, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Vec<Refusal> {
+pub fn verify(manifest: &Manifest, read: check::DigestFile) -> Vec<Refusal> {
     check::check(manifest, read)
 }
 

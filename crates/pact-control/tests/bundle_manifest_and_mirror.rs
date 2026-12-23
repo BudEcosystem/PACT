@@ -121,15 +121,19 @@ fn an_artefact_with_no_digest_is_refused_by_kind_and_name() {
     assert!(said.iter().any(|(_, f)| f.contains("the weights 'edge-weights'")), "{said:#?}");
 }
 
+fn fixture_digest(from: &str) -> std::io::Result<Option<String>> {
+    Ok(fixture_file(from).map(|b| sha256(&b)))
+}
+
 #[test]
 fn every_artefact_is_verified_on_read_by_its_digest() {
     let (c, rd, lock) = locked(&[]);
     let m = manifest(&c.catalogue(), &rd, &lock).unwrap();
-    assert!(verify(&m, &fixture_file).is_empty(), "{:#?}", verify(&m, &fixture_file));
+    assert!(verify(&m, &fixture_digest).is_empty(), "{:#?}", verify(&m, &fixture_digest));
 
     // One file gone: refused naming its kind, name and digest.
     let weights = m.artefacts.iter().find(|a| a.kind == "weights").unwrap().clone();
-    let gone = verify(&m, &|f| if f == weights.from { None } else { fixture_file(f) });
+    let gone = verify(&m, &|f| if f == weights.from { Ok(None) } else { fixture_digest(f) });
     assert_eq!(gone.len(), 1, "{gone:#?}");
     assert_eq!(gone[0].rule, MISSING);
     for part in ["weights", "'edge-weights'", weights.digest.as_str()] {
@@ -138,11 +142,12 @@ fn every_artefact_is_verified_on_read_by_its_digest() {
 
     // One byte changed: refused, the digest it hashes to said.
     let changed = verify(&m, &|f| {
-        let mut b = fixture_file(f)?;
-        if f == weights.from {
-            b[0] ^= 1;
-        }
-        Some(b)
+        Ok(fixture_file(f).map(|mut b| {
+            if f == weights.from {
+                b[0] ^= 1;
+            }
+            sha256(&b)
+        }))
     });
     assert_eq!(changed.len(), 1, "{changed:#?}");
     assert_eq!(changed[0].rule, DOES_NOT_VERIFY);

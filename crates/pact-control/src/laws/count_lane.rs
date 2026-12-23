@@ -46,6 +46,7 @@ use std::time::Duration;
 
 use pact_loader::serving::Catalogue;
 use pact_loader::serving::capability::{self, Lookup};
+use pact_loader::serving::exposure::{PROMISED_WHEN_UNSAID, quantile};
 use pact_loader::serving::fit::{self, Count, Proportion, Ratio, Solved};
 use pact_loader::serving::resolved::ResolvedDeployment;
 use pact_render::TargetRecord;
@@ -53,7 +54,7 @@ use serde_json::{Value, json};
 
 use super::kernel::{self, Reading};
 use super::writer_table;
-use super::{Behaviour, CountDecision, CountInput, Law, RatioBound, StepLimit};
+use super::{Behaviour, CountDecision, CountInput, Law, Measure, RatioBound, StepLimit};
 use crate::Refusal;
 use crate::observed::{MetricSample, Observed};
 
@@ -65,7 +66,7 @@ pub const DEFAULT_ORDER: [&str; 3] = ["floors", "ratio", "ceiling"];
 /// `at-least-quantile`, the mark `step-bounded` steps around.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Signal {
-    pub name: String,
+    pub reads: Measure,
     pub line: f64,
 }
 
@@ -338,14 +339,12 @@ fn partner_of(pool: &str, ratios: &[RatioBound]) -> Option<String> {
 /// The signal and its line: the one [`Extra`] names, else the first metric
 /// with no line.
 fn signal_of(p: &Pool) -> Option<(String, Option<f64>, Option<f64>)> {
-    let (name, line) = match &p.extra.signal {
-        Some(s) => (s.name.clone(), Some(s.line)),
-        None => (p.input.metrics.first()?.name.clone(), None),
+    let (reads, line) = match &p.extra.signal {
+        Some(s) => (s.reads.clone(), Some(s.line)),
+        None => (Measure::named(&p.input.metrics.first()?.name), None),
     };
-    let mut named: Vec<&MetricSample> = p.input.metrics.iter().filter(|m| m.name == name).collect();
-    named.sort_by(|a, b| (&a.statistic, &a.at, &a.over).cmp(&(&b.statistic, &b.at, &b.over)));
-    let value = named.iter().find_map(|m| m.value);
-    Some((name, value, line))
+    let value = reads.value(&p.input.metrics);
+    Some((reads.said(), value, line))
 }
 
 fn limit(step: Option<&StepLimit>, now: i64) -> Option<(i64, Duration)> {
@@ -439,7 +438,11 @@ fn alone(p: &Pool, partner: Option<Option<(i64, i64)>>) -> Alone {
             let may = floor == 0
                 && b.sleeps_after
                     .is_some_and(|after| p.extra.idle_for.is_some_and(|idle| idle >= after));
-            if may {
+            let quiet = signal.as_ref().and_then(|s| s.1).is_some_and(|v| v <= 0.0);
+            if floor == 0 && serving_now == 0 && quiet {
+                serving = 0;
+                notes.push("stays at zero: nothing serves and the signal asks for nothing".to_string());
+            } else if may {
                 serving = 0;
                 notes.push("sleeps: `at-least: 0` and idle past `sleeps-after`".to_string());
             } else {
@@ -1009,6 +1012,23 @@ fn step(rd: &ResolvedDeployment, path: &str) -> Option<StepLimit> {
     })
 }
 
+/// The measure a followed signal is read at: a promise's own statistic
+/// (`promises.statistic`, else [`PROMISED_WHEN_UNSAID`]), whose line it is
+/// held to. Nothing says one for any other signal.
+fn measure_of(rd: &ResolvedDeployment, name: &str) -> Measure {
+    let mut reads = Measure::named(name);
+    if field(rd, &format!("promises.{name}")).is_some() {
+        let held_at = text(rd, "promises.statistic").unwrap_or_else(|| PROMISED_WHEN_UNSAID.to_string());
+        if quantile(&held_at).is_some() {
+            reads.statistic = Some("percentile".to_string());
+            reads.at = Some(held_at);
+        } else {
+            reads.statistic = Some(held_at);
+        }
+    }
+    reads
+}
+
 /// What one deployment's count lane reads, from its resolved form, the
 /// observed state, the time since each pool's count last changed, and the
 /// line each followed signal is held to (`lines`, by signal name: where a
@@ -1156,7 +1176,10 @@ pub fn read(
         extras.insert(
             name.clone(),
             Extra {
-                signal: follows.zip(line).map(|(name, line)| Signal { name, line }),
+                signal: follows.zip(line).map(|(name, line)| Signal {
+                    reads: measure_of(rd, &name),
+                    line,
+                }),
                 critical: critical.contains(name),
                 may_sleep,
                 idle_for: None,

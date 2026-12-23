@@ -365,8 +365,9 @@ impl<'s, 'a> Render<'s, 'a> {
         let failure = self.failure_mode(w, &groups);
         let (path_type, path) = self.api(w);
         for g in &groups {
-            self.one(w, g, &shared, failure.as_deref(), (&path_type, &path));
+            self.one(w, g, &shared, failure.as_deref());
         }
+        self.route(w, &groups, (&path_type, &path));
     }
 
     // -- groups --------------------------------------------------------------
@@ -375,10 +376,11 @@ impl<'s, 'a> Render<'s, 'a> {
         let route = &self.rd.route;
         let mut starts: Vec<&str> = route.starts_at.iter().map(String::as_str).collect();
         starts.extend(route.also_starts_at.iter().map(String::as_str));
-        let mut out = Vec::new();
-        for start in starts {
-            let Some(work) = self.rd.work(start) else { continue };
-            if work.pools.is_empty() {
+        starts.retain(|s| self.rd.work(s).is_some());
+        let mut entry: Option<(&str, BTreeSet<&str>)> = None;
+        for start in &starts {
+            let pools: BTreeSet<&str> = self.rd.work(start).into_iter().flat_map(|n| n.pools.iter().map(String::as_str)).collect();
+            if pools.is_empty() {
                 self.refuse(
                     w,
                     "route.starts-at",
@@ -386,35 +388,58 @@ impl<'s, 'a> Render<'s, 'a> {
                     "a pool whose `runs:` holds it".to_string(),
                     format!("Add '{start}' to the `runs:` of a pool."),
                 );
-                continue;
+                return Vec::new();
             }
-            // Every work the steps reach from the start.
-            let mut works: BTreeSet<String> = BTreeSet::from([start.to_string()]);
-            let mut frontier = vec![start.to_string()];
-            while let Some(from) = frontier.pop() {
-                for step in route.steps.iter().filter(|st| st.from == from) {
-                    if works.insert(step.to.clone()) {
-                        frontier.push(step.to.clone());
-                    }
+            match &entry {
+                None => entry = Some((start, pools)),
+                // One route takes every call, so whichever pool it sends one
+                // to has to run the work that call starts at.
+                Some((first, run_by)) if *run_by != pools => {
+                    self.refuse_with(
+                        w,
+                        "route.also-starts-at",
+                        format!("requests start at work '{first}' and at work '{start}', which different pools run, and the gateway's one route cannot tell their calls apart"),
+                        "every work a request starts at run by the same pools".to_string(),
+                        format!(
+                            "'{first}' is run by {}, '{start}' by {}",
+                            run_by.iter().copied().collect::<Vec<_>>().join(", "),
+                            pools.iter().copied().collect::<Vec<_>>().join(", ")
+                        ),
+                        "Run both works on the same pools, or give each its own deployment.".to_string(),
+                    );
+                    return Vec::new();
+                }
+                Some(_) => {}
+            }
+        }
+        let Some((_, entry)) = entry else { return Vec::new() };
+        // Every work the steps reach from the starts.
+        let mut works: BTreeSet<String> = starts.iter().map(|s| (*s).to_string()).collect();
+        let mut frontier: Vec<String> = works.iter().cloned().collect();
+        while let Some(from) = frontier.pop() {
+            for step in route.steps.iter().filter(|st| st.from == from) {
+                if works.insert(step.to.clone()) {
+                    frontier.push(step.to.clone());
                 }
             }
-            for p in &work.pools {
-                let Some(pool) = self.rd.pool(p) else { continue };
-                let mut others: BTreeSet<&str> = BTreeSet::new();
-                for wk in works.iter().filter(|wk| wk.as_str() != start) {
-                    if let Some(node) = self.rd.work(wk) {
-                        others.extend(node.pools.iter().map(String::as_str));
-                    }
+        }
+        // One group per pool a request may start at.
+        let mut out = Vec::new();
+        for pool in entry.into_iter().filter_map(|p| self.rd.pool(p)) {
+            let mut others: BTreeSet<&str> = BTreeSet::new();
+            for wk in works.iter().filter(|wk| !starts.contains(&wk.as_str())) {
+                if let Some(node) = self.rd.work(wk) {
+                    others.extend(node.pools.iter().map(String::as_str));
                 }
-                others.remove(pool.name.as_str());
-                let mut pools = vec![pool];
-                pools.extend(others.into_iter().filter_map(|o| self.rd.pool(o)));
-                out.push(Group {
-                    start: pool,
-                    pools,
-                    works: works.clone(),
-                });
             }
+            others.remove(pool.name.as_str());
+            let mut pools = vec![pool];
+            pools.extend(others.into_iter().filter_map(|o| self.rd.pool(o)));
+            out.push(Group {
+                start: pool,
+                pools,
+                works: works.clone(),
+            });
         }
         out
     }
@@ -722,9 +747,9 @@ impl<'s, 'a> Render<'s, 'a> {
         }
     }
 
-    // -- one InferencePool, its picker, its route --------------------------------
+    // -- one InferencePool and its picker ----------------------------------------
 
-    fn one(&self, w: &mut Writer, g: &Group, shared: &Shared, failure: Option<&str>, (path_type, path): (&str, &str)) {
+    fn one(&self, w: &mut Writer, g: &Group, shared: &Shared, failure: Option<&str>) {
         let d = &self.rd.deployment;
         let start = &g.start.name;
         let labels = names::pod_labels(self.rd, self.lock, start, &[]);
@@ -835,10 +860,23 @@ impl<'s, 'a> Render<'s, 'a> {
         }
         let pool_id = w.finish(pool, "pool", &name, &format!("inferencepool-{name}.yaml"));
         w.op(&pool_id, Phase::Shift, Vec::new());
+    }
 
-        // The HTTPRoute from the site's gateway to the pool.
+    /// The HTTPRoute from the site's gateway to the InferencePools: one for
+    /// the deployment, since two with the same match would leave all calls to
+    /// one of them. Its rule lists the InferencePool of every pool a request
+    /// may start at; the gateway shares calls between them evenly.
+    fn route(&self, w: &mut Writer, groups: &[Group], (path_type, path): (&str, &str)) {
+        let d = &self.rd.deployment;
+        let backends: Vec<String> = groups.iter().map(|g| names::object_name(self.rec, d, Some(&g.start.name), None)).collect();
+        let name = match backends.as_slice() {
+            [one] => one.clone(),
+            _ => names::object_name(self.rec, d, None, None),
+        };
+        let labels = names::pod_labels(self.rd, self.lock, &groups[0].start.name, &[]);
+        let deployment = labels.iter().find(|(key, _)| key == names::DEPLOYMENT).map(|(_, v)| v.clone()).unwrap_or_default();
         let mut route = w.draft("route", &name);
-        self.object_labels(w, &mut route, &label(names::DEPLOYMENT));
+        self.object_labels(w, &mut route, &deployment);
         let parent = |k: &str| self.spelling("gateway", "parent", k);
         match (parent("group"), parent("kind"), parent("name")) {
             (Some(group), Some(kind), Some(gw)) => {
@@ -856,12 +894,15 @@ impl<'s, 'a> Render<'s, 'a> {
             ),
         }
         w.push(&mut route, "route-rules", &[], json!({}));
-        w.push(&mut route, "rule-backends", &["0"], json!({}));
         let pool_kind = self.rec.objects.get("pool").map(|o| (o.api_version.clone().unwrap_or_default(), o.kind.clone())).unwrap_or_default();
         let group = pool_kind.0.rsplit_once('/').map_or(pool_kind.0.as_str(), |(g, _)| g).to_string();
-        w.set(&mut route, "backend-group", &["0", "0"], json!(group));
-        w.set(&mut route, "backend-kind", &["0", "0"], json!(pool_kind.1));
-        w.set(&mut route, "backend-name", &["0", "0"], json!(name));
+        for (i, backend) in backends.iter().enumerate() {
+            let i = i.to_string();
+            w.push(&mut route, "rule-backends", &["0"], json!({}));
+            w.set(&mut route, "backend-group", &["0", &i], json!(group));
+            w.set(&mut route, "backend-kind", &["0", &i], json!(pool_kind.1));
+            w.set(&mut route, "backend-name", &["0", &i], json!(backend));
+        }
         w.push(&mut route, "rule-matches", &["0"], json!({}));
         w.set(&mut route, "match-path-type", &["0", "0"], json!(path_type));
         w.set(&mut route, "match-path-value", &["0", "0"], json!(path));

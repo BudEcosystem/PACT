@@ -156,7 +156,7 @@ pub fn settings(cat: &Catalogue, merged: &Merged, pool: &str) -> Vec<SettingNode
 
 /// A value as JSON: a whole number, a number or `true`/`false` when it reads
 /// as one, else text.
-fn json_value(text: &str) -> serde_json::Value {
+pub fn json_value(text: &str) -> serde_json::Value {
     if let Ok(i) = text.parse::<i64>() {
         return serde_json::Value::from(i);
     }

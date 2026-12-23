@@ -288,7 +288,7 @@ fn set_json(doc: &mut Value, path: &str, value: &str) {
         };
         here = map.entry(key.to_string()).or_insert(Value::Null);
     }
-    *here = Value::String(value.to_string());
+    *here = pact_loader::serving::resolved::settings::json_value(value);
 }
 
 /// The launch of `pool` on the target `record` (whose substrate is

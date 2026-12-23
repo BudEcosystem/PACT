@@ -3,10 +3,13 @@
 //! there, or whose bytes hash to another digest, is refused by name. And the
 //! manifest's own file, `manifest.json`, read strictly.
 
+use std::io::{self, Read};
+use std::path::Path;
+
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 
-use super::manifest::{DOES_NOT_VERIFY, MISSING, NO_DIGEST, hex_of};
+use super::manifest::{DOES_NOT_READ, DOES_NOT_VERIFY, MISSING, NO_DIGEST, hex_of};
 use super::{Artefact, Manifest};
 use crate::Refusal;
 
@@ -18,10 +21,33 @@ pub const MANIFEST_DOES_NOT_READ: &str = "cli/a-bundle-manifest-that-does-not-re
 
 /// `sha256:` and the hex digest of `bytes`.
 pub fn sha256(bytes: &[u8]) -> String {
-    let d = Sha256::digest(bytes);
+    said(Sha256::digest(bytes).as_slice())
+}
+
+/// The digest of the file at `path`, read a piece at a time (weights are
+/// larger than memory); `None` when there is no such file.
+pub fn digest_of(path: &Path) -> io::Result<Option<String>> {
+    let mut file = match std::fs::File::open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(e),
+    };
+    let mut hash = Sha256::new();
+    let mut piece = vec![0u8; 1 << 20];
+    loop {
+        match file.read(&mut piece) {
+            Ok(0) => return Ok(Some(said(hash.finalize().as_slice()))),
+            Ok(n) => hash.update(&piece[..n]),
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+            Err(e) => return Err(e),
+        }
+    }
+}
+
+fn said(digest: &[u8]) -> String {
     let mut out = String::with_capacity(7 + 64);
     out.push_str("sha256:");
-    for b in d {
+    for b in digest {
         out.push_str(&format!("{b:02x}"));
     }
     out
@@ -31,11 +57,15 @@ fn says(a: &Artefact) -> String {
     format!("the {} '{}' ({})", a.kind, a.name, a.digest)
 }
 
-/// Every way the files `read` gives (by each artefact's `from`) do not hold
+/// What says the digest of a bundle's file by its `from`: `None` when it is
+/// not there, an error when it is and cannot be read.
+pub type DigestFile<'a> = &'a dyn Fn(&str) -> io::Result<Option<String>>;
+
+/// Every way the files `read` gives the digests of (by each artefact's `from`) do not hold
 /// `manifest`, in the manifest's order: an artefact missing, one whose bytes
 /// hash to another digest, one the manifest names with no digest. Empty
 /// when every artefact verifies.
-pub fn check(manifest: &Manifest, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Vec<Refusal> {
+pub fn check(manifest: &Manifest, read: DigestFile) -> Vec<Refusal> {
     let mut artefacts: Vec<&Artefact> = manifest.artefacts.iter().collect();
     artefacts.sort();
     let mut out = Vec::new();
@@ -54,7 +84,17 @@ pub fn check(manifest: &Manifest, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Vec
             continue;
         }
         match read(&a.from) {
-            None => out.push(
+            Err(e) => out.push(
+                Refusal::new(
+                    DOES_NOT_READ,
+                    format!("'{}', {}, is there and cannot be read: {e}", a.from, says(a)),
+                    "a file that can be read".to_string(),
+                    e.to_string(),
+                    format!("Let '{}' be read by whoever runs this, or replace it if the disk is at fault.", a.from),
+                )
+                .at(a.from.clone()),
+            ),
+            Ok(None) => out.push(
                 Refusal::new(
                     MISSING,
                     format!("the bundle holds no {}: '{}' is not there", says(a), a.from),
@@ -67,8 +107,7 @@ pub fn check(manifest: &Manifest, read: &dyn Fn(&str) -> Option<Vec<u8>>) -> Vec
                 )
                 .at(a.from.clone()),
             ),
-            Some(bytes) => {
-                let got = sha256(&bytes);
+            Ok(Some(got)) => {
                 if got != a.digest {
                     out.push(
                         Refusal::new(
@@ -244,12 +283,26 @@ mod tests {
         let mut m = one(b"weights v1");
         m.artefacts.retain(|a| a.kind == "weights");
         let from = m.artefacts[0].from.clone();
-        assert!(check(&m, &|f| (f == from).then(|| b"weights v1".to_vec())).is_empty());
-        let missing = check(&m, &|_| None);
+        assert!(check(&m, &|f| Ok((f == from).then(|| sha256(b"weights v1")))).is_empty());
+        let missing = check(&m, &|_| Ok(None));
         assert_eq!(missing.iter().map(|r| r.rule).collect::<Vec<_>>(), [MISSING]);
         assert!(missing[0].fact.contains("'w'") && missing[0].fact.contains(&m.artefacts[0].digest), "{}", missing[0].fact);
-        let changed = check(&m, &|_| Some(b"weights v2".to_vec()));
+        let changed = check(&m, &|_| Ok(Some(sha256(b"weights v2"))));
         assert_eq!(changed.iter().map(|r| r.rule).collect::<Vec<_>>(), [DOES_NOT_VERIFY]);
+        let shut = check(&m, &|_| Err(io::ErrorKind::PermissionDenied.into()));
+        assert_eq!(shut.iter().map(|r| r.rule).collect::<Vec<_>>(), [DOES_NOT_READ]);
+    }
+
+    /// Mutation, measured: hashing only the first piece read fails this.
+    #[test]
+    fn a_file_hashes_in_pieces_to_the_digest_of_the_whole() {
+        let path = std::env::temp_dir().join(format!("pact-digest-{}", std::process::id()));
+        let bytes: Vec<u8> = (0..(1usize << 20) * 2 + 7).map(|i| (i % 251) as u8).collect();
+        std::fs::write(&path, &bytes).unwrap();
+        let got = digest_of(&path);
+        std::fs::remove_file(&path).unwrap();
+        assert_eq!(got.unwrap(), Some(sha256(&bytes)));
+        assert_eq!(digest_of(&path).unwrap(), None);
     }
 
     /// Mutation, measured: dropping `deny_unknown_fields` from the manifest

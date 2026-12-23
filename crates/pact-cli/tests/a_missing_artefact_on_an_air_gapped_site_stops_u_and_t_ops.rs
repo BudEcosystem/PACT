@@ -217,3 +217,20 @@ fn a_file_that_does_not_verify_is_not_held() {
     assert!(r.stderr.contains("'edge-weights-2'"), "{}", r.stderr);
     let _ = &site.root;
 }
+
+/// Mutation, measured: reading whatever path the manifest names fails this.
+#[test]
+fn a_manifest_that_points_outside_its_bundle_holds_nothing_there() {
+    let site = site();
+    site.write(&site.r2());
+    let bundle_r2 = fresh("airgap-change-r2");
+    ok(&["bundle", &s(&site.deployment), "--from", &s(&site.source), "--to", &s(&bundle_r2)]);
+    let name = format!("sha256-{}", sha256(WEIGHTS_2).trim_start_matches("sha256:"));
+    let manifest = bundle_r2.join("manifest.json");
+    let text = std::fs::read_to_string(&manifest).unwrap();
+    let from = format!("artefacts/{name}");
+    assert!(text.contains(&from));
+    std::fs::write(&manifest, text.replace(&from, &s(&site.source.join(&name)))).unwrap();
+    let r = site.plan(&[&bundle_r2]);
+    assert_eq!((r.code, r.count(NOT_HELD)), (1, 1), "{}", r.stderr);
+}

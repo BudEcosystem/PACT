@@ -16,7 +16,7 @@
 //! `pact_control::demand`'s and `pact_control::figures`'s.
 
 use anyhow::Result;
-use camino::Utf8Path;
+use camino::{Utf8Path, Utf8PathBuf};
 use pact_control::Refusal;
 use pact_control::demand::derive::{Derived, derive_all};
 use pact_control::demand::trace::{TRACE_DOES_NOT_READ, Trace, read_trace};
@@ -24,6 +24,7 @@ use pact_control::demand::{CacheComparison, Spread, against, cache, expects, spr
 use pact_control::figures::bill::{Costs, traced};
 use pact_control::figures::curve::money_text;
 use pact_diag::{Diagnostic, Diagnostics, Span};
+use pact_loader::policy::{FileKind, Policy};
 use serde_json::{Map, Value, json};
 
 use super::{Invocation, compile_one, deployment_folder, load, place_of};
@@ -244,7 +245,7 @@ pub fn run(inv: &Invocation) -> Result<i32> {
         }
         let name = place.deployment.clone().unwrap_or_default();
         let folder = place.root.join("deployments").join(&name);
-        let deployment_file = folder.join("deployment.yaml");
+        let deployment_file = settings_file(&folder, "deployment").unwrap_or_else(|| folder.join("deployment.yaml"));
         if let Ok(text) = std::fs::read_to_string(&deployment_file)
             && let Ok(doc) = pact_doc::parse_yaml(&text, &deployment_file)
             && doc.get("expects").is_some()
@@ -261,31 +262,37 @@ pub fn run(inv: &Invocation) -> Result<i32> {
                     ),
                     format!(
                         "Move `expects.arrivals` into `deployments/{name}/expects.yaml` (as `arrivals:`), take \
-                         `expects:` out of deployment.yaml, and run `pact demand --into` again."
+                         `expects:` out of the deployment's own file, and run `pact demand --into` again."
                     ),
                 ),
                 1,
             ));
         }
-        let expects_file = folder.join("expects.yaml");
-        let host = match std::fs::read_to_string(&expects_file) {
-            Ok(text) => match pact_doc::parse_yaml(&text, &expects_file) {
-                Ok(doc) => doc.get("arrivals").cloned(),
-                Err(_) => {
+        let existing = settings_file(&folder, "expects");
+        let expects_file = existing.clone().unwrap_or_else(|| folder.join("expects.yaml"));
+        let host = match &existing {
+            Some(file) => match std::fs::read_to_string(file).ok().and_then(|text| pact_doc::parse_yaml(&text, file).ok()) {
+                Some(doc) => doc.get("arrivals").cloned(),
+                None => {
                     return Ok(say(
                         Diagnostic::error(
                             "cli/an-expects-that-does-not-read",
                             Span::whole_file(expects_file.clone()),
-                            format!("'{expects_file}' does not read as YAML, so the host's `arrivals:` in it cannot be kept."),
+                            format!("'{expects_file}' does not read, so the host's `arrivals:` in it cannot be kept."),
                             "Fix the file, or remove it to write it afresh.".to_string(),
                         ),
                         1,
                     ));
                 }
             },
-            Err(_) => None,
+            None => None,
         };
-        let text = expects::yaml(&reports[0].derived.demand, Some(&digest), host.as_ref());
+        let mut text = expects::yaml(&reports[0].derived.demand, Some(&digest), host.as_ref());
+        if expects_file.extension().is_some_and(|e| e.eq_ignore_ascii_case("json"))
+            && let Ok(doc) = pact_doc::parse_yaml(&text, &expects_file)
+        {
+            text = serde_json::to_string_pretty(&doc.to_json())? + "\n";
+        }
         std::fs::write(&expects_file, text)?;
         wrote = Some(expects_file.to_string());
     }
@@ -297,6 +304,20 @@ pub fn run(inv: &Invocation) -> Result<i32> {
         print_text(&reports, &digest, runs, traces, against_name.as_deref(), wrote.as_deref());
     }
     Ok(0)
+}
+
+/// The file of `folder` that writes the setting `name`, in any form of a
+/// settings file the loader reads (`.yaml`, `.yml`, `.json`).
+fn settings_file(folder: &Utf8Path, name: &str) -> Option<Utf8PathBuf> {
+    let policy = Policy::default();
+    let mut files: Vec<Utf8PathBuf> = folder
+        .read_dir_utf8()
+        .ok()?
+        .filter_map(|e| Some(e.ok()?.into_path()))
+        .filter(|f| f.file_stem() == Some(name) && policy.file_kind(f) == FileKind::Structured && f.is_file())
+        .collect();
+    files.sort();
+    files.into_iter().next()
 }
 
 /// Refusals as diagnostics on stderr; exit 1.

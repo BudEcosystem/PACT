@@ -60,7 +60,11 @@ slots:
   exec-start:
     - {path: "ExecStart={}", read-from: "unverified: systemd.service manual, ExecStart= and its ${VAR} expansion; no clone holds it"}
   run-image:
-    - {path: "/usr/bin/podman run --rm --network=host --env-file=* *", read-from: "unverified: podman-run manual, --rm, --network=host and --env-file; no clone holds it"}
+    - {path: "/usr/bin/podman run --rm --network=host * *", read-from: "unverified: podman-run manual, --rm and --network=host; no clone holds it"}
+  # One variable given to the container by name, its value the one the service
+  # manager read: --env-file would keep the quotes EnvironmentFile= takes off.
+  run-environment:
+    - {path: "--env=*", read-from: "unverified: podman-run manual, --env with a name and no value takes the value from the runner's own environment; no clone holds it"}
   environment-line:
     - {path: "*={}", read-from: "unverified: systemd.exec manual, EnvironmentFile=, VAR=value; no clone holds it"}
   # The devices a process was placed on, by the variable the device class

@@ -21,15 +21,16 @@ use pact_loader::serving::answers::{self, AnswerClass};
 use pact_loader::serving::{Catalogue, Merged, text_of};
 
 use super::kernel::{self, Reading};
-use super::{Law, TuneDecision, TuneInput};
-use crate::observed::MetricSample;
+use super::{Law, Measure, TuneDecision, TuneInput};
 
 /// The line a tuned value's signal is held to, and the step `step-bounded`
 /// moves by (one when not said).
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Steer {
     pub line: f64,
     pub step: Option<f64>,
+    /// The measure held to the line; the parts it leaves out are any.
+    pub reads: Measure,
 }
 
 /// The foundation's entry: the value held where it is, inside its range
@@ -69,11 +70,11 @@ fn whole(x: f64) -> bool {
     x.is_finite() && x.fract() == 0.0
 }
 
-/// The next value of one tuned field, steered by its first known signal
+/// The next value of one tuned field, steered by its signal
 /// against `steer`'s line, cut by its range and its class.
 pub fn tune_with(input: &TuneInput, class_now: &str, steer: Option<&Steer>) -> TuneDecision {
     let (lo, hi) = (input.within.0.min(input.within.1), input.within.0.max(input.within.1));
-    let signal = first_known(&input.metrics);
+    let signal = steer.map(|s| s.reads.clone()).unwrap_or_default().value(&input.metrics);
     let step = steer.and_then(|s| s.step).unwrap_or(1.0).max(f64::MIN_POSITIVE);
     let reading = Reading {
         now: input.current,
@@ -118,12 +119,6 @@ pub fn tune_with(input: &TuneInput, class_now: &str, steer: Option<&Steer>) -> T
         clamped_by,
         why: why.join("; "),
     }
-}
-
-fn first_known(metrics: &[MetricSample]) -> Option<f64> {
-    let mut sorted: Vec<&MetricSample> = metrics.iter().collect();
-    sorted.sort_by(|a, b| (&a.name, &a.statistic, &a.at, &a.over).cmp(&(&b.name, &b.statistic, &b.at, &b.over)));
-    sorted.iter().find_map(|m| m.value)
 }
 
 /// The value nearest `asked`, on the way from the value now, that keeps the
@@ -283,6 +278,7 @@ fn with_setting(deployment: &Merged, pool: &str, setting: &str, value: f64) -> M
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::observed::MetricSample;
 
     fn input(current: f64, within: (f64, f64), classes: &[(f64, &str)], signal: f64) -> TuneInput {
         TuneInput {
@@ -314,6 +310,25 @@ mod tests {
         assert!(!worse(&[], "verified", 6.0));
     }
 
+    /// Mutation, measured: leaving `reads` out of the match fails this.
+    #[test]
+    fn the_tuner_reads_the_measure_it_is_steered_by() {
+        let mut i = input(4.0, (1.0, 8.0), &[], 0.5);
+        i.metrics.push(MetricSample {
+            name: "accepted-length".to_string(),
+            value: Some(3.0),
+            ..i.metrics[0].clone()
+        });
+        let steer = |name: &str| Steer {
+            line: 0.7,
+            step: Some(1.0),
+            reads: Measure::named(name),
+        };
+        let first = tune_with(&i, "verified", Some(&steer("acceptance-rate")));
+        let other = tune_with(&i, "verified", Some(&steer("accepted-length")));
+        assert_ne!(first.value, other.value, "{first:?} {other:?}");
+    }
+
     /// Mutation, measured: dropping the `worse` test in `tune_with` lets
     /// the step land on 5 (`approximate`) and the first assertion fails.
     #[test]
@@ -321,6 +336,7 @@ mod tests {
         let steer = Steer {
             line: 0.7,
             step: Some(1.0),
+            ..Steer::default()
         };
         let d = tune_with(&input(4.0, (1.0, 8.0), CLASSES, 0.9), "verified", Some(&steer));
         assert_eq!(d.value, 4.0, "{d:?}");
@@ -331,6 +347,7 @@ mod tests {
         let big = Steer {
             line: 0.7,
             step: Some(3.0),
+            ..Steer::default()
         };
         let d = tune_with(&input(2.0, (1.0, 8.0), CLASSES, 0.9), "verified", Some(&big));
         assert_eq!(
@@ -347,6 +364,7 @@ mod tests {
         let steer = Steer {
             line: 0.7,
             step: Some(1.0),
+            ..Steer::default()
         };
         let d = tune_with(&input(4.0, (1.0, 8.0), CLASSES, 0.2), "verified", Some(&steer));
         assert_eq!(d.value, 3.0);
@@ -362,6 +380,7 @@ mod tests {
         let steer = Steer {
             line: 0.7,
             step: Some(2.0),
+            ..Steer::default()
         };
         let d = tune_with(
             &input(4.0, (1.0, 8.0), classes, 0.2),
