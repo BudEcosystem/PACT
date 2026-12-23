@@ -36,12 +36,26 @@ use crate::write::Writer;
 pub struct Dynamo;
 
 /// The record's own slots this renderer writes through.
-pub const SLOTS: [&str; 20] = [
+pub const SLOTS: [&str; 34] = [
+    "pod-annotation",
+    "init-container-limit",
     "component-runtime-version",
     "pod-init-containers",
     "init-container-name",
     "init-container-image",
     "init-container-restart-policy",
+    "init-container-command",
+    "init-container-args",
+    "init-container-env",
+    "init-env-name",
+    "init-env-value",
+    "init-env-field",
+    "init-env-secret",
+    "init-env-secret-key",
+    "init-container-request",
+    "init-container-mounts",
+    "component-scaling-adapter",
+    "component-shared-memory",
     "graph-annotation",
     "backend-framework",
     "topology-name",
@@ -64,7 +78,10 @@ pub const SLOTS: [&str; 20] = [
 pub const GRAPH: &str = "graph";
 
 /// The target's own writers it leaves off.
-pub const CO_WRITERS: [&str; 2] = ["planner", "scaling-adapter"];
+pub const CO_WRITERS: [&str; 2] = ["planner", ADAPTER];
+/// The one of them that owns the counts when something outside `pact` moves
+/// them.
+pub const ADAPTER: &str = "scaling-adapter";
 
 impl Renderer for Dynamo {
     fn id(&self) -> &'static str {
@@ -72,7 +89,7 @@ impl Renderer for Dynamo {
     }
 
     fn version(&self) -> u32 {
-        1
+        2
     }
 
     fn modes(&self) -> &'static [Mode] {

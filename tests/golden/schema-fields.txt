@@ -186,6 +186,8 @@ chooser.scorer	text | S-ROUTE | expert | required
 chooser.weight	number | S-ROUTE | expert | optional
 cluster.description	text | S-GEN | expert | optional
 cluster.devices	map of group:device-class | S-CAP | expert | required
+cluster.image-pull	one-of | S-CAP | expert | optional
+cluster.image-secrets	list of text | S-CAP | expert | optional
 cluster.levels	map of group:level | S-CAP | expert | optional
 cluster.link-classes	map of group:link-class | S-CAP | expert | optional
 cluster.over	list of text | S-CAP | expert | optional
@@ -200,6 +202,17 @@ co-writer.read-from	text | S-GOV | expert | required
 co-writer.slot	text | S-GOV | expert | optional
 co-writer.touches	list of text | S-GOV | expert | required
 co-writer.value	text | S-GOV | expert | optional
+companion.arguments	list of text | S-CAP | expert | optional
+companion.command	list of text | S-CAP | expert | optional
+companion.cores	number | S-CAP | expert | optional
+companion.env	map of text | S-CAP | expert | optional
+companion.image	text | S-CAP | expert | required
+companion.memory	text | S-CAP | expert | optional
+companion.mounts	yes-no | S-CAP | expert | optional
+companion.name	text | S-CAP | expert | required
+companion.restart-policy	text | S-CAP | expert | required
+companion.runs-only	map of list of text | S-CAP | expert | optional
+companion.version	text | S-CAP | expert | required
 comparand.now-minus	duration | S-EXEC | core | optional
 comparand.now-plus	duration | S-EXEC | core | optional
 comparand.value	text | S-EXEC | core | optional
@@ -265,6 +278,7 @@ device-class.memory	text | S-CAP | expert | optional
 device-class.memory-bandwidth	group:figure | S-CAP | expert | optional
 device-class.node-labels	map of text | S-CAP | expert | optional
 device-class.numa-nodes	integer | S-CAP | expert | optional
+device-class.on-system	map of group:system-needs | S-CAP | expert | optional
 device-class.per-node	integer | S-CAP | expert | optional
 device-class.platform	group:platform-use | S-CAP | expert | optional
 device-class.power	group:figure | S-CAP | expert | optional
@@ -288,6 +302,7 @@ engine-image.digest	text | S-CAP | expert | optional
 engine-image.fetches-at-start	one-of | S-CAP | expert | optional
 engine-image.ref	text | S-CAP | expert | required
 engine-launch.leader	list of text | S-CAP | expert | optional
+engine-launch.loads-adapter	list of text | S-CAP | expert | optional
 engine-launch.needs-shell	yes-no | S-CAP | expert | optional
 engine-launch.runs-only	map of list of text | S-CAP | expert | optional
 engine-launch.serves-from	one-of | S-CAP | expert | optional
@@ -299,6 +314,7 @@ engine-port.protocol	one-of | S-CAP | expert | optional
 engine-port.serves	list of one-of | S-CAP | expert | optional
 engine-probes.alive	group:probe | S-CAP | expert | optional
 engine-probes.ready	group:probe | S-CAP | expert | optional
+engine-probes.started	group:probe | S-CAP | expert | optional
 engine.boot-failures	map of group:boot-failure | S-CAP | expert | optional
 engine.build	group:build | S-CAP | expert | required
 engine.cannot-combine	list of text | S-CAP | expert | optional
@@ -415,6 +431,7 @@ keep-token.lossy	yes-no | S-CAP | expert | optional
 keep-token.per-token	text | S-CAP | expert | optional
 keep-token.requires	list of group:token-need | S-CAP | expert | optional
 keep-token.source	text | S-CAP | expert | required
+keep-token.tiers	map of group:tier-token | S-CAP | expert | optional
 keep-token.versions	list of group:version-range | S-CAP | expert | optional
 kept-warm.as	one-of | S-CTRL | expert | optional
 kept-warm.count	integer | S-CTRL | expert | required
@@ -488,6 +505,9 @@ loop.based-on	text | S-CTRL | core | optional
 loop.description	text | S-GEN | core | optional
 loop.starts-at	text | S-CTRL | expert | optional
 loop.steps	map of group:stage | S-CTRL | expert | optional
+machine-share.cores	number | S-CAP | expert | optional
+machine-share.memory	text | S-CAP | expert | optional
+machine-share.shared-memory	text | S-CAP | expert | optional
 measurement.acceptance-rate	number | S-GEN | expert | optional
 measurement.cache-hit-rate	number | S-GEN | expert | optional
 measurement.driven-at-concurrency	integer | S-GEN | expert | optional
@@ -498,6 +518,7 @@ measurement.per-class	map of number | S-GEN | expert | optional
 measurement.prefix-reuse	one-of | S-GEN | expert | optional
 measurement.provenance	group:provenance | S-GEN | expert | required
 measurement.queued-for	duration | S-GEN | expert | optional
+measurement.revision	text | S-GEN | expert | optional
 measurement.served-window	integer | S-GEN | expert | optional
 measurement.statistic	one-of | S-GEN | expert | optional
 measurement.throughput	map of number | S-GEN | expert | optional
@@ -613,8 +634,17 @@ package.requires	map of list of text | S-CAP | expert | optional
 package.roles	list of text | S-TOPO | expert | required
 package.shape	group:deployment | S-TOPO | expert | required
 package.status	one-of | S-GOV | expert | optional
-parsers.reasoning	map of group:token | S-CAP | expert | optional
-parsers.tool-calls	map of group:token | S-CAP | expert | optional
+parser-token.arguments	list of text | S-CAP | expert | optional
+parser-token.cannot-combine	list of text | S-CAP | expert | optional
+parser-token.costs	map of group:figure | S-CAP | expert | optional
+parser-token.exposure	one-of | S-CAP | expert | optional
+parser-token.lossy	yes-no | S-CAP | expert | optional
+parser-token.requires	list of group:token-need | S-CAP | expert | optional
+parser-token.source	text | S-CAP | expert | required
+parser-token.versions	list of group:version-range | S-CAP | expert | optional
+parsers.reasoning	map of group:parser-token | S-CAP | expert | optional
+parsers.template	list of text | S-CAP | expert | optional
+parsers.tool-calls	map of group:parser-token | S-CAP | expert | optional
 payload-token.attributes	list of text | S-CAP | expert | optional
 payload-token.cannot-combine	list of text | S-CAP | expert | optional
 payload-token.costs	map of group:figure | S-CAP | expert | optional
@@ -660,6 +690,7 @@ pool.runs	list of text | S-TOPO | expert | optional
 pool.runs-on	group:placement | S-TOPO | expert | optional
 pool.settings	map of text | S-TOPO | expert | optional
 pool.speaks	group:speaks | S-TOPO | expert | optional
+pool.takes	group:machine-share | S-CAP | expert | optional
 pool.unit	group:unit | S-TOPO | expert | optional
 port.accepts	map of answer-shape | S-CAP | core | optional
 port.answer-within	duration | S-GOV | core | optional
@@ -683,6 +714,7 @@ port.then-run	text | S-EXEC | core | optional
 port.through	text | S-CAP | core | optional
 port.undo	yes-no | S-EXEC | core | optional
 port.who-can-reach-it	list of text | S-EXEC | core | optional
+precision-token.arguments	list of text | S-CAP | expert | optional
 precision-token.bits	integer | S-CAP | expert | optional
 precision-token.cannot-combine	list of text | S-CAP | expert | optional
 precision-token.costs	map of group:figure | S-CAP | expert | optional
@@ -695,8 +727,12 @@ prediction.by	text | S-CTRL | expert | required
 prediction.grounded	yes-no | S-CTRL | expert | optional
 prediction.high	text | S-CTRL | expert | required
 prediction.low	text | S-CTRL | expert | required
-probe.path	text | S-CAP | expert | required
+probe.every	duration | S-CAP | expert | optional
+probe.fails-after	integer | S-CAP | expert | optional
+probe.path	text | S-CAP | expert | optional
 probe.port	text | S-CAP | expert | required
+probe.times-out-after	duration | S-CAP | expert | optional
+probe.waits-first	duration | S-CAP | expert | optional
 probed-machine.address	text | S-GEN | expert | optional
 probed-machine.class	text | S-GEN | expert | optional
 probed-machine.devices	integer | S-GEN | expert | optional
@@ -862,6 +898,7 @@ record-tokens.unit-members	map of group:member-token | S-CAP | expert | optional
 record-tokens.verbs	map of group:verb-token | S-CAP | expert | optional
 record-tokens.work-kinds	map of group:work-kind-token | S-CAP | expert | optional
 record.artefact	one-of | S-CAP | expert | optional
+record.beside	map of group:companion | S-CAP | expert | optional
 record.build	group:build | S-CAP | expert | optional
 record.co-writers	map of group:co-writer | S-GOV | expert | optional
 record.compiled-for	group:compiled-for | S-CAP | expert | optional
@@ -876,6 +913,7 @@ record.limits	map of group:render-limit | S-CAP | expert | optional
 record.min-suite-cases	integer | S-GOV | expert | optional
 record.modes	map of group:render-mode | S-CAP | expert | optional
 record.objects	map of group:target-object | S-CAP | expert | optional
+record.ops-version	integer | S-CAP | expert | optional
 record.owner	text | S-GOV | expert | optional
 record.platforms	list of group:version-range | S-CAP | expert | optional
 record.record-basis	one-of | S-CAP | expert | optional
@@ -920,6 +958,7 @@ render-mode.loses	list of text | S-CAP | expert | optional
 replica-bounds.at-least	integer | S-CTRL | expert | optional
 replica-bounds.at-most	integer | S-CTRL | expert | optional
 replica-bounds.follows	text | S-CTRL | expert | optional
+replica-bounds.follows-at	number | S-CAP | expert | optional
 replica-bounds.grows-by-at-most	group:step-limit | S-CTRL | expert | optional
 replica-bounds.kept-warm	group:kept-warm | S-CTRL | expert | optional
 replica-bounds.on-signal-loss	one-of | S-CTRL | expert | optional
@@ -931,6 +970,7 @@ replica-bounds.spends-at-most	text | S-CTRL | expert | optional
 replica-bounds.wakes-with	integer | S-CTRL | expert | optional
 replica-bounds.when-it-runs-out	one-of | S-CTRL | expert | optional
 replica-bounds.yields-first	yes-no | S-CTRL | expert | optional
+replicas.counted-by	one-of | S-CAP | expert | optional
 replicas.devices-at-most	integer | S-CTRL | expert | optional
 replicas.pools	map of group:replica-bounds | S-CTRL | expert | optional
 replicas.ratio	list of group:ratio-bound | S-CTRL | expert | optional
@@ -1033,6 +1073,7 @@ route.also-starts-at	list of text | S-ROUTE | expert | optional
 route.answers-from	text | S-ROUTE | expert | optional
 route.api	one-of | S-ROUTE | expert | optional
 route.chooses-by	list of group:chooser | S-ROUTE | expert | optional
+route.copies	integer | S-CAP | expert | optional
 route.pairs-within	one-of | S-ROUTE | expert | optional
 route.rounds	list of group:round | S-ROUTE | expert | optional
 route.splits	group:quantity-counts | S-ROUTE | expert | optional
@@ -1073,10 +1114,12 @@ serving-promise.statistic	one-of | S-GOV | expert | optional
 serving-promise.tokens-per-second-at-least	group:stream-rate | S-GOV | expert | optional
 session-policy.then	one-of | S-CTRL | expert | optional
 session-policy.up-to	duration | S-CTRL | expert | optional
+setting-token.also-writes	list of text | S-CAP | expert | optional
 setting-token.bound-at	one-of | S-CAP | expert | optional
 setting-token.cannot-combine	list of text | S-CAP | expert | optional
 setting-token.costs	map of group:figure | S-CAP | expert | optional
 setting-token.exposure	one-of | S-CAP | expert | optional
+setting-token.format	one-of | S-CAP | expert | optional
 setting-token.in	text | S-CAP | expert | optional
 setting-token.into	one-of | S-CAP | expert | optional
 setting-token.lossy	yes-no | S-CAP | expert | optional
@@ -1089,6 +1132,7 @@ setting-token.source	text | S-CAP | expert | required
 setting-token.unit	text | S-CAP | expert | optional
 setting-token.values	list of text | S-CAP | expert | optional
 setting-token.versions	list of group:version-range | S-CAP | expert | optional
+setting-token.writes	map of list of text | S-CAP | expert | optional
 setting-token.written-as	map of text | S-CAP | expert | optional
 settings.frequency-penalty	number | S-CTRL | expert | optional
 settings.max-tokens	integer | S-CTRL | core | optional
@@ -1189,7 +1233,16 @@ suite-fact.cases	integer | S-GOV | expert | required
 suite-fact.digest	text | S-GOV | expert | required
 suite-fact.must-pass	text | S-GOV | expert | optional
 supplied-variable.as	text | S-CAP | expert | required
+supplied-variable.field	text | S-CAP | expert | optional
 supplied-variable.read-from	text | S-CAP | expert | required
+system-needs.also-asks-for	map of text | S-CAP | expert | optional
+system-needs.capabilities	list of text | S-CAP | expert | optional
+system-needs.runs-as	integer | S-CAP | expert | optional
+system-needs.runtime-class	text | S-CAP | expert | optional
+system-needs.share-compute-as	text | S-CAP | expert | optional
+system-needs.share-memory-as	text | S-CAP | expert | optional
+system-needs.share-memory-in	one-of | S-CAP | expert | optional
+system-needs.tolerates	list of group:toleration | S-CAP | expert | optional
 target-object.api-version	text | S-CAP | expert | optional
 target-object.kind	text | S-CAP | expert | required
 target-object.read-from	text | S-CAP | expert | required
@@ -1209,6 +1262,9 @@ teamwork.waits-for	one-of | S-TOPO | core | optional
 tidy-step.applies-to	text | S-CTRL | expert | optional
 tidy-step.down-to	text | S-CTRL | expert | optional
 tidy-step.what	one-of | S-CTRL | expert | required
+tier-token.arguments	list of text | S-CAP | expert | required
+tier-token.holds-in	one-of | S-CAP | expert | optional
+tier-token.source	text | S-CAP | expert | required
 tier.holds	text | S-TOPO | expert | optional
 tier.medium	one-of | S-TOPO | expert | optional
 tier.reads-at	text | S-TOPO | expert | optional
@@ -1225,6 +1281,9 @@ token.lossy	yes-no | S-CAP | expert | optional
 token.requires	list of group:token-need | S-CAP | expert | optional
 token.source	text | S-CAP | expert | required
 token.versions	list of group:version-range | S-CAP | expert | optional
+toleration.effect	text | S-CAP | expert | optional
+toleration.key	text | S-CAP | expert | required
+toleration.value	text | S-CAP | expert | optional
 tool.actions	map of group:action | S-CAP | core | optional
 tool.available-when	one-of | S-ROUTE | expert | optional
 tool.carries	list of one-of | S-GOV | expert | optional

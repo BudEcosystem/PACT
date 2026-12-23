@@ -243,7 +243,7 @@ fn a_gateway_renders_first_and_its_labels_reach_the_workloads() {
     }
     fn sees(s: &Slice, l: &Lock, m: Mode, w: &mut Writer) {
         whole(s, l, m, w);
-        let labels = names::pod_labels(s.resolved, l, "together", &s.wanted_pod_labels);
+        let labels = names::pod_labels(s.resolved, "together", &s.wanted_pod_labels);
         if !labels.iter().any(|(k, v)| k == "example.test/role" && v == "both") {
             w.refuse(Refusal::new("serving/a-target-that-cannot-carry-it", "the label did not arrive", "", "", ""));
         }

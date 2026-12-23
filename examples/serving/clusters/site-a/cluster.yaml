@@ -15,6 +15,9 @@ devices:
     platform: {name: device-runtime, version: "12.4"}
     requested-as: {kubernetes: example.com/accelerator, bare-metal: ACCELERATOR_VISIBLE_DEVICES}
     node-labels: {example.com/device-class: gpu-80g}
+    # What this site's Kubernetes asks for a share of a device by.
+    on-system:
+      kubernetes: {share-memory-as: example.com/accelerator-memory, share-memory-in: MiB}
 sharing: [exclusive, fraction]
 levels:
   node: {contains: []}

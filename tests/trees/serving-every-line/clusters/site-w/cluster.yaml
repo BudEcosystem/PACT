@@ -1,0 +1,31 @@
+description: Site W, whose machines must be asked for in every way there is.
+region: region-1
+devices:
+  gpu-w:
+    kind: gpu
+    per-node: 4
+    scale-up: 4
+    memory: 80 GB
+    host-memory: 512 GB
+    platform: {name: device-runtime, version: "12.4"}
+    requested-as: {kubernetes: example.com/accelerator, bare-metal: ACCELERATOR_VISIBLE_DEVICES}
+    node-labels: {example.com/device-class: gpu-w}
+    on-system:
+      kubernetes:
+        share-memory-as: example.com/accelerator-memory
+        share-memory-in: percent
+        share-compute-as: example.com/accelerator-cores
+        also-asks-for: {example.com/fabric: "1"}
+        runtime-class: accelerated
+        tolerates: [{key: example.com/accelerator, effect: NoSchedule}, {key: dedicated, value: serving}]
+        capabilities: [IPC_LOCK]
+        runs-as: 1000
+sharing: [exclusive, fraction]
+levels:
+  node: {contains: []}
+over: [tcp]
+profile: site
+image-secrets: [registry-key]
+image-pull: always
+storage:
+  models: {kind: shared-filesystem, at: /mnt/models, holds: [weights]}

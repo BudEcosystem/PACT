@@ -14,7 +14,8 @@
 //!   out exactly once, and both start the same engine process: the same
 //!   image and the same launch arguments the engine record gives, the same
 //!   devices, and the standard labels (`pact/deployment`, `pact/pool`,
-//!   `pact/revision`) at the same revision;
+//!   `pact/revision`). With no lock each is the revision of its own target's
+//!   record; locked for both, both are labelled with the one locked revision;
 //! - rendered as one set (both orders), every field is covered, and no
 //!   field is read by both targets: the harness gives each field to the
 //!   first target whose record carries it, and the other writes nothing of
@@ -40,7 +41,11 @@ const PAIR: [&str; 2] = ["dynamo", "lws"];
 fn chat_a_renders_alone_on_each_and_starts_the_same_engine() {
     let root = overlay();
     let c = compile(&root, "chat-a");
-    let mut revisions = Vec::new();
+    let revision = |name: &str| {
+        let r = render(&root, "chat-a", &[target(&root, name).as_str()]);
+        assert!(r.ok(), "{}", r.label());
+        r.json["revision"].clone()
+    };
     for name in PAIR {
         let t = target(&root, name);
         let r = render(&root, "chat-a", &[t.as_str()]);
@@ -65,9 +70,13 @@ fn chat_a_renders_alone_on_each_and_starts_the_same_engine() {
         ] {
             assert!(text.contains(needle), "{}: {needle} is in no object", r.label());
         }
-        revisions.push(r.json["revision"].clone());
     }
-    assert_eq!(revisions[0], revisions[1], "the same revision on both targets");
+    assert_ne!(revision(PAIR[0]), revision(PAIR[1]), "with no lock, a revision is of the target it is rendered on");
+    let (a, b) = (target(&root, PAIR[0]), target(&root, PAIR[1]));
+    let d = root.join("deployments/chat-a").to_string_lossy().into_owned();
+    let r = serving_support::run_in(None, &["check", "--lock", &d, "--target", &a, "--target", &b]);
+    assert!(r.ok(), "{}", r.stderr);
+    assert_eq!(revision(PAIR[0]), revision(PAIR[1]), "locked for both, one revision on both");
 }
 
 #[test]

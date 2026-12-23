@@ -1,7 +1,7 @@
 <!-- Generated from spec/schema.yaml by scripts/field-reference.py. Do not edit. -->
 # Every field: agents and models
 
-PACT has 208 kinds and 1,416 fields. This page lists the 622 written in a workspace, and those of the models a catalogue lists. How a model is served is on [the serving page](fields-serving.md).
+PACT has 215 kinds and 1,482 fields. This page lists the 622 written in a workspace, and those of the models a catalogue lists. How a model is served is on [the serving page](fields-serving.md).
 
 **required** means the checker refuses the kind without it. **core** marks the
 fields most authors need. A linked name under *Takes* is another kind, with a

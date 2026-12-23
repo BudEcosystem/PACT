@@ -1,0 +1,26 @@
+description: A pool that writes every line a target has a place for.
+cluster: site-w
+uses:
+  - {package: aggregated, version: 1, digest: "sha256:f3868d6497414f69da50b803da28dc85445b4d28aff4d9052d6b8a61a2a363c7", roles: {together: together}}
+pools:
+  together:
+    engine: whole-engine
+    models: [chat-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-w, share: 0.5}], sharing: fraction}
+    settings: {batch.max-running: "128", cache.reuse: "yes"}
+    takes: {cores: 8, memory: 64 GiB, shared-memory: 16 GiB, cores-at-most: 16, memory-at-most: 96 GiB}
+    stops-within: 10m
+    updates: {extra-at-most: 0, missing-at-most: 1}
+route:
+  copies: 2
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    together: {at-least: 1, at-most: 4, follows: queue-depth, follows-at: 8}
+expects:
+  arrivals: {per-second: 5, pattern: poisson}
+  requests:
+    - share: 1
+      in: {text-tokens: {typical: 600, at-most: 4000}}
+      out: {text-tokens: {typical: 200, at-most: 1000}}

@@ -210,7 +210,7 @@ fn platform(p: &PlatformUse) -> Value {
 }
 
 fn cluster(c: &ClusterSlice) -> Value {
-    obj(vec![
+    let mut pairs = vec![
         ("id", json!(c.id)),
         ("name", json!(c.name)),
         ("region", opt(c.region.as_deref())),
@@ -220,7 +220,7 @@ fn cluster(c: &ClusterSlice) -> Value {
                 c.classes
                     .iter()
                     .map(|k| {
-                        obj(vec![
+                        let mut pairs = vec![
                             ("id", json!(k.id)),
                             ("name", json!(k.name)),
                             ("kind", opt(k.kind.as_deref())),
@@ -236,7 +236,11 @@ fn cluster(c: &ClusterSlice) -> Value {
                             ("sockets", opt(k.sockets)),
                             ("numa-nodes", opt(k.numa_nodes)),
                             ("instructions", strs(&k.instructions)),
-                        ])
+                        ];
+                        if !k.on_system.is_empty() {
+                            pairs.push(("on-system", Value::Object(k.on_system.iter().map(|(n, s)| (n.clone(), system_needs(s))).collect())));
+                        }
+                        obj(pairs)
                     })
                     .collect(),
             ),
@@ -296,7 +300,10 @@ fn cluster(c: &ClusterSlice) -> Value {
                 ])
             }),
         ),
-    ])
+    ];
+    when(&mut pairs, "image-secrets", some(&c.image_secrets).map(strs));
+    when(&mut pairs, "image-pull", c.image_pull.as_deref());
+    obj(pairs)
 }
 
 fn port(p: &PortNode) -> Value {
@@ -342,8 +349,40 @@ fn key(k: &CapabilityKey) -> Value {
     ])
 }
 
+/// Add `key` when there is something to say of it: a field added after a form
+/// was first signed is printed only when written, so what does not use it keeps
+/// its signature.
+fn when<T: Into<Value>>(pairs: &mut Vec<(&'static str, Value)>, key: &'static str, value: Option<T>) {
+    if let Some(v) = value {
+        pairs.push((key, v.into()));
+    }
+}
+
+/// The list, when it holds anything.
+fn some<T>(list: &[T]) -> Option<&[T]> {
+    (!list.is_empty()).then_some(list)
+}
+
+fn system_needs(s: &SystemNeeds) -> Value {
+    let mut pairs = Vec::new();
+    when(&mut pairs, "share-memory-as", s.share_memory_as.as_deref());
+    when(&mut pairs, "share-memory-in", s.share_memory_as.as_ref().map(|_| s.share_memory_in.as_str()));
+    when(&mut pairs, "share-compute-as", s.share_compute_as.as_deref());
+    when(&mut pairs, "also-asks-for", (!s.also_asks_for.is_empty()).then(|| map_of(&s.also_asks_for)));
+    when(&mut pairs, "runtime-class", s.runtime_class.as_deref());
+    let past: Vec<Value> = s
+        .tolerates
+        .iter()
+        .map(|t| obj(vec![("key", json!(t.key)), ("value", opt(t.value.as_deref())), ("effect", opt(t.effect.as_deref()))]))
+        .collect();
+    when(&mut pairs, "tolerates", (!past.is_empty()).then_some(past));
+    when(&mut pairs, "capabilities", some(&s.capabilities).map(strs));
+    when(&mut pairs, "runs-as", s.runs_as);
+    obj(pairs)
+}
+
 fn engine(e: &EngineNode) -> Value {
-    obj(vec![
+    let mut pairs = vec![
         ("id", json!(e.id)),
         ("level", json!(Level::L4.word())),
         ("name", json!(e.name)),
@@ -376,7 +415,7 @@ fn engine(e: &EngineNode) -> Value {
                 e.settings
                     .iter()
                     .map(|s| {
-                        obj(vec![
+                        let mut pairs = vec![
                             ("id", json!(s.id)),
                             ("neutral", json!(s.neutral)),
                             ("value", json!(s.value)),
@@ -388,7 +427,13 @@ fn engine(e: &EngineNode) -> Value {
                             ("spelled", opt(s.spelled.as_deref())),
                             ("lossy", json!(s.lossy)),
                             ("bound-at", json!(s.bound_at)),
-                        ])
+                        ];
+                        // `yaml` is what a file was written in before a token
+                        // could say, and is left unsaid.
+                        when(&mut pairs, "format", s.format.as_deref().filter(|f| *f != "yaml"));
+                        when(&mut pairs, "writes", s.writes.as_deref().map(strs));
+                        when(&mut pairs, "also-writes", some(&s.also_writes).map(strs));
+                        obj(pairs)
                     })
                     .collect(),
             ),
@@ -438,11 +483,33 @@ fn engine(e: &EngineNode) -> Value {
             Value::Array(
                 e.probes
                     .iter()
-                    .map(|p| obj(vec![("name", json!(p.name)), ("path", json!(p.path)), ("port", json!(p.port))]))
+                    .map(|p| {
+                        let mut pairs = vec![("name", json!(p.name)), ("path", json!(p.path)), ("port", json!(p.port))];
+                        when(&mut pairs, "every", p.every.as_deref());
+                        when(&mut pairs, "times-out-after", p.times_out_after.as_deref());
+                        when(&mut pairs, "fails-after", p.fails_after);
+                        when(&mut pairs, "waits-first", p.waits_first.as_deref());
+                        obj(pairs)
+                    })
                     .collect(),
             ),
         ),
-    ])
+    ];
+    if !e.before_stop.is_empty() {
+        pairs.push(("before-stop", strs(&e.before_stop)));
+    }
+    if !e.adds.is_empty() {
+        pairs.push((
+            "adds",
+            Value::Array(
+                e.adds
+                    .iter()
+                    .map(|a| obj(vec![("writes", strs(&a.writes)), ("arguments", strs(&a.arguments)), ("given", map_of(&a.given))]))
+                    .collect(),
+            ),
+        ));
+    }
+    obj(pairs)
 }
 
 fn member(m: &MemberNode) -> Value {
@@ -520,7 +587,7 @@ fn placement(p: &assign::Placement) -> Value {
 
 /// One pool, as it is printed and signed.
 pub fn pool(p: &PoolNode) -> Value {
-    obj(vec![
+    let mut pairs = vec![
         ("id", json!(p.id)),
         ("sig", json!(p.sig)),
         ("level", json!(Level::L3.word())),
@@ -533,17 +600,33 @@ pub fn pool(p: &PoolNode) -> Value {
         (
             "replicas",
             p.replicas.as_ref().map_or(Value::Null, |r| {
-                obj(vec![
+                let mut pairs = vec![
                     ("at-least", opt(r.at_least)),
                     ("at-most", opt(r.at_most)),
                     ("follows", opt(r.follows.as_deref())),
-                ])
+                ];
+                when(&mut pairs, "follows-at", r.follows_at.as_deref());
+                obj(pairs)
             }),
         ),
         ("outside", json!(p.outside)),
         ("assignment", Value::Array(p.assignment.iter().map(assignment).collect())),
         ("provenance", provenance(&p.provenance)),
-    ])
+    ];
+    if p.takes != MachineShare::default() {
+        let mut takes = Vec::new();
+        when(&mut takes, "cores", p.takes.cores.as_deref());
+        when(&mut takes, "memory", p.takes.memory.as_deref());
+        when(&mut takes, "shared-memory", p.takes.shared_memory.as_deref());
+        when(&mut takes, "cores-at-most", p.takes.cores_at_most.as_deref());
+        when(&mut takes, "memory-at-most", p.takes.memory_at_most.as_deref());
+        pairs.push(("takes", obj(takes)));
+    }
+    when(&mut pairs, "stops-within", p.stops_within.as_deref());
+    if let Some(u) = &p.updates {
+        pairs.push(("updates", obj(vec![("extra-at-most", json!(u.extra_at_most)), ("missing-at-most", json!(u.missing_at_most))])));
+    }
+    obj(pairs)
 }
 
 /// One kept store, as it is printed and signed.
@@ -667,7 +750,7 @@ fn edge_body(e: &EdgeNode) -> Value {
 
 /// The route, as it is printed and signed.
 pub fn route(r: &RouteNode) -> Value {
-    obj(vec![
+    let mut pairs = vec![
         ("id", json!(r.id)),
         ("sig", json!(r.sig)),
         ("level", json!(Level::L2.word())),
@@ -739,7 +822,9 @@ pub fn route(r: &RouteNode) -> Value {
         ("turns-at-most", opt(r.turns_at_most)),
         ("sticks-by", opt(r.sticks_by.as_deref())),
         ("provenance", provenance(&r.provenance)),
-    ])
+    ];
+    when(&mut pairs, "copies", r.copies);
+    obj(pairs)
 }
 
 /// One change, as it is printed and signed.

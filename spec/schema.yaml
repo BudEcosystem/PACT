@@ -3379,6 +3379,103 @@ groups:
         help: >
           how many times a member may be restarted in place within a length of
           time before it is replaced instead
+      takes:
+        type: group:machine-share
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: >
+          what each machine of a member sets aside for it beside its devices —
+          processor cores, memory and shared memory — and the most it may use
+      stops-within:
+        # An engine told to stop drops the requests it holds, unless something
+        # waits for them first. How to tell it holds none is the engine's own:
+        # `before-stop:` on its record.
+        type: duration
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.period
+        help: >
+          the longest a member may take to finish the calls it holds before it is
+          stopped — `10m`. Its engine's record says how to wait, under
+          `before-stop:`. Leave it out and a member is stopped at once.
+      updates:
+        type: group:pool-updates
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.quantity
+        help: >
+          how many members may be extra, and how many missing, while the pool's
+          members are replaced with new ones. Leave it out for the render target's
+          own figures.
+
+  pool-updates:
+    describe: something the replacing of a pool's members can have
+    fields:
+      extra-at-most:
+        type: integer
+        required: yes
+        at-least: 0
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.quantity
+        help: >
+          how many members may be started above the pool's count, each needing
+          devices of its own — `1`, or `0` where none are free
+      missing-at-most:
+        type: integer
+        required: yes
+        at-least: 0
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.quantity
+        help: >
+          how many members may be away at once — `0` to keep the whole count
+          serving. One of the two is above `0`, or no member could be replaced.
+
+  machine-share:
+    describe: something a member's share of a machine can have
+    fields:
+      cores:
+        type: number
+        at-least: 0
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: how many processor cores — `8`
+      memory:
+        type: text
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: how much of the machine's memory, as an amount — `64 GiB`
+      shared-memory:
+        type: text
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: >
+          how much memory its processes may share with each other, as an amount — `16
+          GiB`
+      cores-at-most:
+        type: number
+        at-least: 0
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: >
+          the most processor cores it may use — `cores:` or more. Leave it out for
+          no limit but the machine's.
+      memory-at-most:
+        type: text
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: >
+          the most of the machine's memory it may use, as an amount — `memory:` or
+          more. A process that passes it is stopped, the memory
+          its processes share counted in. Leave it out for no limit but
+          the machine's.
 
   adapters:
     describe: something a pool's adapters can have
@@ -4116,6 +4213,15 @@ groups:
           when the requests started together stop early — a request setting an
           engine lists, set on every request that follows to a value the route
           names
+      copies:
+        type: integer
+        at-least: 1
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.quantity
+        help: >
+          how many copies of the front door that takes requests and chooses their
+          members run
 
   route-edge:
     describe: something a step of a route can have
@@ -4399,6 +4505,16 @@ groups:
           which bounds are kept first when they cannot all hold, in order — the
           pools' floors, the ratio between pools, the ceiling on devices. Leave
           it out for `[floors, ratio, ceiling]`.
+      counted-by:
+        type: one-of
+        choices: [pact, outside]
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.quantity
+        help: >
+          who moves the counts while it serves — `pact`, or something `outside` it
+          that the site runs. Counted outside, a render writes no count, so applying
+          it again never undoes one. Leave it out for `pact`.
 
   replica-bounds:
     describe: something a pool's count can have
@@ -4513,6 +4629,16 @@ groups:
         help: >
           what the count does when the signal it follows stops arriving — `hold`
           where it is, or go to its `floor`. Leave it out for `hold`.
+      follows-at:
+        type: number
+        needs-also: [follows]
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.starts-when
+        help: >
+          the value of the signal it `follows` that the count is moved to hold, for
+          each member — `8` requests waiting. Leave it out for a signal a promise
+          already gives a line.
 
   kept-warm:
     describe: something a number of members kept warm can have
@@ -5085,7 +5211,8 @@ groups:
         help: >
           capabilities of its own that may not be used together, each entry two
           or more `<section>.<name>` joined by `+` —
-          `parallel-axes.pp + keeps.kv`
+          `parallel-axes.pp + keeps.kv`. A setting may say the one value that
+          clashes — `settings.<name>=<value>`.
       image:
         type: group:engine-image
         surface: S-CAP
@@ -5120,6 +5247,16 @@ groups:
         tier: expert
         kernel-op: flow.await
         help: how to ask a member whether it is ready to serve, and whether it is still alive
+      before-stop:
+        type: list of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.await
+        help: >
+          the command run inside a member before it is stopped, for a pool that says
+          `stops-within:`. It returns once the member holds no calls, or when the
+          time is up. Each argument is plain text or a reference — `port:metrics`,
+          `stop.seconds` for how long it may wait.
       unit-members:
         type: map of group:member-token
         surface: S-CAP
@@ -5243,6 +5380,15 @@ groups:
         help: >
           `yes` when the arguments must be read by a shell before the process
           starts. Leave it out for no.
+      loads-adapter:
+        type: list of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.program
+        help: >
+          the arguments that load one adapter as a member starts, written once for
+          each — `[--adapter, adapter.name, adapter.model]`. Leave it out for an engine
+          that loads adapters only while it runs.
 
   engine-probes:
     describe: something a set of health questions can have
@@ -5259,17 +5405,28 @@ groups:
         tier: expert
         kernel-op: flow.await
         help: the question that says a member is still running and should not be restarted
+      started:
+        type: group:probe
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.await
+        help: >
+          the question that says a member has finished starting. Until it answers,
+          neither of the others is asked, so a model that takes minutes to load is not
+          restarted while it loads.
 
   probe:
     describe: something a health question can have
     fields:
       path:
         type: text
-        required: yes
         surface: S-CAP
         tier: expert
         kernel-op: flow.await
-        help: the address asked, on the member — `/health`
+        help: >
+          the address asked, on the member — `/health`. Leave it out for a port
+          that speaks `grpc`, asked by gRPC's own health call, or `tcp`, asked
+          only whether it is open.
       port:
         type: text
         required: yes
@@ -5277,6 +5434,35 @@ groups:
         tier: expert
         kernel-op: flow.await
         help: which of the engine's `ports:` it is asked on, by name
+      every:
+        type: duration
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.await
+        help: >
+          how long between one asking and the next — `10s`. Leave it out for what the
+          target does.
+      times-out-after:
+        type: duration
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.await
+        help: how long an answer may take before it counts as none — `5s`
+      fails-after:
+        type: integer
+        at-least: 1
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.await
+        help: >
+          how many askings in a row go unanswered before the member has failed the
+          question
+      waits-first:
+        type: duration
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.await
+        help: how long after the process starts before the first asking — `30s`
 
 
   build:
@@ -5336,7 +5522,9 @@ groups:
         surface: S-CAP
         tier: expert
         kernel-op: check.capability
-        help: the capabilities it may not be used with, as `<section>.<name>`
+        help: >
+          the capabilities it may not be used with, as `<section>.<name>`, or
+          `settings.<name>=<value>` for one value of a setting
       costs: &token-costs
         type: map of group:figure
         surface: S-CAP
@@ -5499,6 +5687,36 @@ groups:
         tier: expert
         kernel-op: check.fit
         help: how much memory one token of this state takes, as an amount — `160 KiB`
+      tiers:
+        type: map of group:tier-token
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.tier
+        help: >
+          the places beyond the device it can keep this state, by the medium a
+          deployment writes — `host`, `nvme` — each with the arguments that turn it on
+
+  tier-token:
+    describe: something a tier an engine can keep state in can have
+    fields:
+      source: *token-source
+      arguments:
+        type: list of text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.program
+        help: >
+          the arguments a member is started with to keep state there, each plain text
+          or a reference — `tier.holds`, `tier.store`
+      holds-in:
+        type: one-of
+        choices: [bytes, MB, MiB, GB, GiB]
+        surface: S-CAP
+        tier: expert
+        help: >
+          the unit the engine reads `tier.holds` in. Leave it out for the amount as
+          the deployment writes it.
 
   precision-token:
     describe: something a number format can have
@@ -5517,6 +5735,15 @@ groups:
         tier: expert
         kernel-op: actor.precision
         help: how many bits one number takes
+      arguments:
+        type: list of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.program
+        help: >
+          for a format the engine makes of the weights as it loads them, the arguments
+          that ask for it — `[--quantization, fp8]`. Leave it out for a format the
+          engine only reads from a checkpoint already held in it.
 
   setting-token:
     describe: something an engine setting can have
@@ -5592,6 +5819,32 @@ groups:
         help: >
           the fact of the model the value may not fall below without changing
           the answer, as `model.<fact>` — `model.steps`
+      format:
+        type: one-of
+        choices: [yaml, json, toml, properties]
+        surface: S-CAP
+        tier: expert
+        help: >
+          for `file`, how the file is written. Every setting in one file says the
+          same. Leave it out for `yaml`.
+      writes:
+        type: map of list of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.program
+        help: >
+          for a setting whose values are not written after its name, the arguments
+          each value is written as — `yes: [--enable-x]` and `no: []` for a switch
+          that is there or not. Written instead of `name`, `into` and `written-as`,
+          with one entry for every value a pool may write.
+      also-writes:
+        type: list of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.program
+        help: >
+          arguments added beside this one whenever a pool writes it, each plain text
+          or a reference — a switch the engine needs on before it reads the value
 
   member-token:
     describe: something a kind of member can have
@@ -5928,17 +6181,44 @@ groups:
     describe: something an engine's readers can have
     fields:
       tool-calls:
-        type: map of group:token
+        type: map of group:parser-token
         surface: S-CAP
         tier: expert
         kernel-op: shape.parse
         help: the readers it has for tool calls, by the names it gives them
       reasoning:
-        type: map of group:token
+        type: map of group:parser-token
         surface: S-CAP
         tier: expert
         kernel-op: shape.parse
         help: the readers it has for reasoning
+      template:
+        type: list of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: shape.render
+        help: >
+          the arguments that give a member its chat template, each plain text or a
+          reference — `[--chat-template, speaks.template]`
+
+  parser-token:
+    describe: something a reader of answers can have
+    fields:
+      source: *token-source
+      versions: *token-versions
+      exposure: *token-exposure
+      requires: *token-requires
+      cannot-combine: *token-cannot-combine
+      costs: *token-costs
+      lossy: *token-lossy
+      arguments:
+        type: list of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.program
+        help: >
+          the arguments that turn it on when a member starts — `[--tool-call-parser,
+          json-calls]`
 
   engine-memory:
     describe: something an engine's use of memory can have
@@ -6108,6 +6388,23 @@ groups:
           the checks this site runs before a member starts, each by a name of
           your choosing with where it is documented — a rung of a deployment's
           `if-it-will-not-start:` names the one that failed
+      image-secrets:
+        type: list of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.program
+        help: >
+          the names of the secrets the site keeps for fetching packaged builds from
+          its registries
+      image-pull:
+        type: one-of
+        choices: [always, if-missing, never]
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.program
+        help: >
+          when a machine fetches a packaged build again. Leave it out for what the
+          target does.
 
   storage:
     describe: something a place for files can have
@@ -6256,6 +6553,98 @@ groups:
         tier: expert
         kernel-op: actor.figures
         help: what one device cost to buy, for a site that owns its machines
+      on-system:
+        type: map of group:system-needs
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: >
+          what else each system that starts engines on machines must be told for these
+          devices, one entry per system by its record name, as `requested-as:` is
+          keyed
+
+  system-needs:
+    describe: something a system's needs of a device can have
+    fields:
+      share-memory-as:
+        type: text
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: >
+          the name a share of one device's memory is asked for by, where the system
+          can give one
+      share-memory-in:
+        type: one-of
+        choices: [percent, MB, MiB, GB, GiB]
+        needs-also: [share-memory-as]
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: the unit that share is asked for in
+      share-compute-as:
+        type: text
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: the name a share of one device's computing is asked for by, in percent
+      also-asks-for:
+        type: map of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: >
+          other things a member's pod asks for beside the devices, by the system's
+          name, each with how many — a network card that hands kept state on
+      runtime-class:
+        type: text
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: the runtime the system must start these containers with
+      tolerates:
+        type: list of group:toleration
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: >
+          the marks these machines carry to keep other work off, which a member is let
+          past
+      capabilities:
+        type: list of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: the capabilities the engine's container is given beyond its own — `IPC_LOCK`
+      runs-as:
+        type: integer
+        at-least: 0
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: the number of the user the engine's process runs as
+
+  toleration:
+    describe: something a mark a member is let past can have
+    fields:
+      key:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        help: the mark's key
+      value:
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: the mark's value. Leave it out for any.
+      effect:
+        type: text
+        surface: S-CAP
+        tier: expert
+        help: >
+          what the mark does to work it is not let past, in the system's word. Leave
+          it out for any.
 
   platform-use:
     describe: something a platform in use can have
@@ -6625,6 +7014,113 @@ groups:
         tier: expert
         kernel-op: actor.remote
         help: on an artefact or a plugin, whether it fetches anything over the network when it starts
+      beside:
+        type: map of group:companion
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.program
+        help: >
+          on a render target, the process of the target's own that runs beside each
+          engine, by the engine's name — or `any` for every engine without an entry
+
+  companion:
+    describe: something a process beside an engine can have
+    fields:
+      name:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.program
+        help: the name its container is given
+      image:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.program
+        help: the packaged build it starts from
+      version:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.version
+        help: the version of the target's runtime inside it
+      restart-policy:
+        type: text
+        required: yes
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.program
+        help: how the target restarts it, in the target's word
+      command:
+        type: list of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.program
+        help: the program it starts
+      arguments:
+        type: list of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.program
+        help: >
+          the arguments it is started with, each plain text or a reference to the
+          engine it is beside — `port:api`, `model.name`
+      runs-only:
+        type: map of list of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.program
+        help: >
+          for each kind of work, the arguments added when the engine beside it runs
+          that kind and no other
+      env:
+        type: map of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.program
+        help: the variables it is started with, each plain text or a reference
+      cores:
+        type: number
+        at-least: 0
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: how many processor cores it takes
+      memory:
+        type: text
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: how much of the machine's memory it takes, as an amount
+      cores-at-most:
+        type: number
+        at-least: 0
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: >
+          the most processor cores it may use — `cores:` or more. Leave it out for
+          no limit but the machine's.
+      memory-at-most:
+        type: text
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: >
+          the most of the machine's memory it may use, as an amount — `memory:` or
+          more. A process that passes it is stopped. Leave it out for no limit but
+          the machine's.
+      mounts:
+        type: yes-no
+        surface: S-CAP
+        tier: expert
+        kernel-op: store.tier
+        help: >
+          `yes` when it reads the places the engine beside it does. Leave it out for
+          no.
 
   remote-scorer:
     describe: something a served scorer can have
@@ -6848,6 +7344,14 @@ groups:
         tier: expert
         kernel-op: actor.figures
         help: where this was read, as `read from <project> <file>:<line>` or `unverified:` and why
+      field:
+        type: text
+        surface: S-CAP
+        tier: expert
+        kernel-op: actor.location
+        help: >
+          where the target keeps it, for a variable the target sets only when asked —
+          `status.podIP`. The renderer sets the variable `as` names from it.
 
   compiled-for:
     describe: something a record of what a file was compiled for can have

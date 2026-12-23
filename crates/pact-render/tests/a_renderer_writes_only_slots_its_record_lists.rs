@@ -17,6 +17,7 @@ mod support;
 
 use std::collections::BTreeSet;
 
+use pact_loader::serving::Checked;
 use pact_render::{Body, Lock, Mode, Phase, Renderer, Slice, TargetKind, TargetRecord, Writer, kube, launch, names};
 use serde_json::json;
 use support::probe::{Probe, RECORD};
@@ -33,16 +34,37 @@ fn leaves(v: &serde_json::Value, at: String, out: &mut Vec<String>) {
 /// Everything dishonest about `renderer` on `record`, over every deployment
 /// of the worked catalogue in every mode it has.
 fn dishonesty(renderer: &dyn Renderer, record: &TargetRecord, substrate: Option<&TargetRecord>) -> Vec<String> {
+    dishonesty_over(renderer, &[(&example(), record.clone())], substrate)
+}
+
+/// The same over several catalogues, each with its reading of the one record:
+/// a slot is a dead citation when no render of any of them writes it.
+fn dishonesty_over(renderer: &dyn Renderer, over: &[(&Checked, TargetRecord)], substrate: Option<&TargetRecord>) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut used_anywhere: BTreeSet<String> = BTreeSet::new();
+    for (c, record) in over {
+        out.extend(raw_writes(renderer, c, record, substrate, &mut used_anywhere));
+    }
+    let record = &over[0].1;
+    for slot in record.slots.keys() {
+        if !used_anywhere.contains(&format!("{}:{slot}", record.name)) {
+            out.push(format!("{}: slot {slot} is cited and nothing writes it", record.file));
+        }
+    }
+    out
+}
+
+/// Every write of `renderer` over `c` that no slot, or no word of
+/// `describe()`, accounts for; the slots it used go into `used_anywhere`.
+fn raw_writes(renderer: &dyn Renderer, c: &Checked, record: &TargetRecord, substrate: Option<&TargetRecord>, used_anywhere: &mut BTreeSet<String>) -> Vec<String> {
     let mut out = Vec::new();
     let described = match renderer.describe(record) {
         Ok(d) => d,
         Err(rs) => return rs.iter().map(|r| format!("{}: describe refused: {}", record.name, r.message())).collect(),
     };
-    let c = example();
-    let mut used_anywhere: BTreeSet<String> = BTreeSet::new();
     let names: Vec<String> = c.catalogue().deployments().unwrap().keys().cloned().collect();
     for d in names {
-        let (rd, lock) = compile(&c, &d);
+        let (rd, lock) = compile(c, &d);
         for mode in renderer.modes() {
             let req = pact_render::Request {
                 target: record.name.clone(),
@@ -59,7 +81,10 @@ fn dishonesty(renderer: &dyn Renderer, record: &TargetRecord, substrate: Option<
                 if !listed {
                     out.push(format!("{d}/{}: wrote slot {used}, which no record lists", mode.word()));
                 }
-                if who == record.name && !described.slots.iter().any(|s| s == slot) {
+                // A target and its substrate may share a name; a slot the
+                // substrate lists is the substrate's.
+                let of_substrate = substrate.is_some_and(|s| who == s.name && s.slots.contains_key(slot));
+                if who == record.name && !of_substrate && !described.slots.iter().any(|s| s == slot) {
                     out.push(format!("{d}/{}: wrote slot {slot}, which describe() does not say", mode.word()));
                 }
                 used_anywhere.insert(format!("{who}:{slot}"));
@@ -77,11 +102,6 @@ fn dishonesty(renderer: &dyn Renderer, record: &TargetRecord, substrate: Option<
             }
         }
     }
-    for slot in record.slots.keys() {
-        if !used_anywhere.contains(&format!("{}:{slot}", record.name)) {
-            out.push(format!("{}: slot {slot} is cited and nothing writes it", record.file));
-        }
-    }
     out
 }
 
@@ -89,6 +109,18 @@ fn dishonesty(renderer: &dyn Renderer, record: &TargetRecord, substrate: Option<
 fn every_built_in_renderer_writes_only_what_its_record_lists() {
     let c = example();
     let cat = c.catalogue();
+    let whole = checked(&as_utf8(&every_line("every-line")));
+    assert!(!whole.diags.has_errors(), "{}", whole.diags.render());
+    // A gateway's record says one way to tell deployments apart and one place
+    // to send a request; the others it can say are records of their own.
+    let hosts = every_line("every-line-hosts");
+    let gateway = hosts.join("records/render-targets/llm-d.yaml");
+    let text = std::fs::read_to_string(&gateway).unwrap();
+    let one = "    match: {header: x-deployment}\n";
+    assert!(text.contains(one));
+    std::fs::write(&gateway, text.replace(one, "    match: {host-ends-with: models.example}\n    backend: {kind: Service, one-for: pool, port: \"8000\"}\n")).unwrap();
+    let hosts = checked(&as_utf8(&hosts));
+    assert!(!hosts.diags.has_errors(), "{}", hosts.diags.render());
     let mut found = Vec::new();
     for r in pact_render::renderers() {
         let records: Vec<TargetRecord> = cat
@@ -101,20 +133,22 @@ fn every_built_in_renderer_writes_only_what_its_record_lists() {
         assert!(!records.is_empty(), "renderer {} has a record in examples/serving", r.id());
         for rec in records {
             let substrate = rec.substrate.as_deref().and_then(|s| TargetRecord::from_catalogue(&cat, "substrates", s));
-            found.extend(dishonesty(r, &rec, substrate.as_ref()));
+            let of = |c: &Checked| TargetRecord::from_catalogue(&c.catalogue(), "render-targets", &rec.name).unwrap();
+            let over = [(&c, rec.clone()), (&whole, of(&whole)), (&hosts, of(&hosts))];
+            found.extend(dishonesty_over(r, &over, substrate.as_ref()));
         }
     }
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
-fn honest_script(s: &Slice, lock: &Lock, _: Mode, w: &mut Writer) {
+fn honest_script(s: &Slice, _: &Lock, _: Mode, w: &mut Writer) {
     for pool in &s.resolved.pools {
         let name = names::object_name(s.record, &s.resolved.deployment, Some(&pool.name), None);
         let mut d = w.draft("workload", &name);
         w.set(&mut d, "replicas", &[], json!(pool.replicas.as_ref().and_then(|r| r.at_least).unwrap_or(1)));
         w.set(&mut d, "scaler-off", &[], json!("true"));
         let a = launch::assemble(s.resolved, pool, s.record, s.substrate);
-        let labels = names::pod_labels(s.resolved, lock, &pool.name, &[]);
+        let labels = names::pod_labels(s.resolved, &pool.name, &[]);
         let pod = kube::pod_template(w, &kube::PodTemplate { rd: s.resolved, pool, launch: &a, role: kube::Role::Leader, class: None, labels: &labels });
         w.put(&mut d, "pod-template", &[], pod);
         let id = w.finish(d, "workload", &name, "w.yaml");

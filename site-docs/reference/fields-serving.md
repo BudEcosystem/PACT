@@ -1,7 +1,7 @@
 <!-- Generated from spec/schema.yaml by scripts/field-reference.py. Do not edit. -->
 # Every field: serving
 
-The 794 fields that say how a model is served. They are written in a host's catalogue, never in an agent's workspace. A complete catalogue to read beside this page is in [`examples/serving`](https://github.com/BudEcosystem/PACT/tree/master/examples/serving).
+The 860 fields that say how a model is served. They are written in a host's catalogue, never in an agent's workspace. A complete catalogue to read beside this page is in [`examples/serving`](https://github.com/BudEcosystem/PACT/tree/master/examples/serving).
 
 ## The files of a catalogue
 
@@ -129,6 +129,7 @@ Written at `deployments.<name>.route`.
 | `splits` | [quantity-counts](#quantity-counts) | the most of each quantity one call to the engine carries; a larger request is split into calls this size | `{questions: 64}` |
 | `pairs-within` | one of `revision`, `fingerprint` | which members of two pools may be paired on one hop — only members of the same revision, or any two whose handed-on state has the same fingerprint. Leave it out for `revision`. |  |
 | `stops-when` | [stop-rule](#stop-rule) | when the requests started together stop early — a request setting an engine lists, set on every request that follows to a value the route names | `{setting: stop.confidence-below, value: let:s}` |
+| `copies` | integer, at least 1 | how many copies of the front door that takes requests and chooses their members run |  |
 
 ### `replicas`
 
@@ -140,6 +141,7 @@ Written at `deployments.<name>.replicas`.
 | `ratio` | list of [ratio-bound](#ratio-bound) | how the counts of two pools must stay in proportion | `[{of: readers, to: writers, at-least: 0.25, at-most: 4}]` |
 | `devices-at-most` | integer, at least 1 | how many devices the whole deployment may use | `48` |
 | `when-bounds-conflict` | list of one of `floors`, `ratio`, `ceiling` | which bounds are kept first when they cannot all hold, in order — the pools' floors, the ratio between pools, the ceiling on devices. Leave it out for `[floors, ratio, ceiling]`. |  |
+| `counted-by` | one of `pact`, `outside` | who moves the counts while it serves — `pact`, or something `outside` it that the site runs. Counted outside, a render writes no count, so applying it again never undoes one. Leave it out for `pact`. |  |
 
 ### `change`
 
@@ -294,6 +296,9 @@ Written at `deployments.<name>.pools.<name>`.
 | `speaks` | [speaks](#speaks) | which of the engine's readers it uses for tool calls and reasoning, and which chat template | `{tool-calls: json-calls, reasoning: think-tags}` |
 | `adapters` | [adapters](#adapters) | the adapters every member loads on top of the pool's model, and whether each is applied as calls arrive or merged into the weights |  |
 | `restarts` | [restart-budget](#restart-budget) | how many times a member may be restarted in place within a length of time before it is replaced instead |  |
+| `takes` | [machine-share](#machine-share) | what each machine of a member sets aside for it beside its devices — processor cores, memory and shared memory — and the most it may use |  |
+| `stops-within` | duration | the longest a member may take to finish the calls it holds before it is stopped — `10m`. Its engine's record says how to wait, under `before-stop:`. Leave it out and a member is stopped at once. |  |
+| `updates` | [pool-updates](#pool-updates) | how many members may be extra, and how many missing, while the pool's members are replaced with new ones. Leave it out for the render target's own figures. |  |
 
 ### `kept`
 
@@ -519,6 +524,27 @@ Written at `deployments.<name>.expects.requests[].in`.
 | `sessions` | [distribution](#distribution) | how many sessions are open at once |  |
 | `session-seconds` | [distribution](#distribution) | how long a session stays open, in seconds | `{typical: 40, p95: 60}` |
 
+### `pool-updates`
+
+Written at `deployments.<name>.pools.<name>.updates`.
+
+| Field | Takes | What it is | Example |
+|---|---|---|---|
+| `extra-at-most`<br>**required** | integer, at least 0 | how many members may be started above the pool's count, each needing devices of its own — `1`, or `0` where none are free |  |
+| `missing-at-most`<br>**required** | integer, at least 0 | how many members may be away at once — `0` to keep the whole count serving. One of the two is above `0`, or no member could be replaced. |  |
+
+### `machine-share`
+
+Written at `deployments.<name>.pools.<name>.takes`.
+
+| Field | Takes | What it is | Example |
+|---|---|---|---|
+| `cores` | number, at least 0 | how many processor cores — `8` |  |
+| `memory` | text | how much of the machine's memory, as an amount — `64 GiB` |  |
+| `shared-memory` | text | how much memory its processes may share with each other, as an amount — `16 GiB` |  |
+| `cores-at-most` | number, at least 0 | the most processor cores it may use — `cores:` or more. Leave it out for no limit but the machine's. |  |
+| `memory-at-most` | text | the most of the machine's memory it may use, as an amount — `memory:` or more. A process that passes it is stopped, the memory its processes share counted in. Leave it out for no limit but the machine's. |  |
+
 ### `adapters`
 
 Written at `deployments.<name>.pools.<name>.adapters`.
@@ -651,6 +677,7 @@ Written at `deployments.<name>.replicas.pools.<name>`.
 | `resets-every` | duration | the period a spending ceiling is counted over — `1d`. Needs `spends-at-most` beside it. |  |
 | `when-it-runs-out` | one of `hold-at-floor`, `shrink-to-floor` | what happens when the spending ceiling is reached — the count is held where it is, never below its floor, or shrunk to its floor. Leave it out for `hold-at-floor`. |  |
 | `on-signal-loss` | one of `hold`, `floor` | what the count does when the signal it follows stops arriving — `hold` where it is, or go to its `floor`. Leave it out for `hold`. |  |
+| `follows-at` | number | the value of the signal it `follows` that the count is moved to hold, for each member — `8` requests waiting. Leave it out for a signal a promise already gives a line. Needs `follows` beside it. |  |
 
 ### `alternative`
 
@@ -854,12 +881,13 @@ Written in `engines/<name>.yaml`: what one engine can do, and how it is launched
 | `parsers` | [parsers](#parsers) | the readers it has for tool calls and reasoning in what the model writes |  |
 | `metrics` | map of text | the signals it reports, from a neutral name to its own name for it — `queue-depth: num_requests_waiting` | `{queue-depth: calls_waiting}` |
 | `memory` | [engine-memory](#engine-memory) | what a unit running it holds in memory, term by term |  |
-| `cannot-combine` | list of text | capabilities of its own that may not be used together, each entry two or more `<section>.<name>` joined by `+` — `parallel-axes.pp + keeps.kv` |  |
+| `cannot-combine` | list of text | capabilities of its own that may not be used together, each entry two or more `<section>.<name>` joined by `+` — `parallel-axes.pp + keeps.kv`. A setting may say the one value that clashes — `settings.<name>=<value>`. |  |
 | `image` | [engine-image](#engine-image) | the packaged build every member starts from, by reference and digest |  |
 | `ports` | map of [engine-port](#engine-port) | the ports a member listens on, one entry per port, named as you like |  |
 | `launch` | [engine-launch](#engine-launch) | how a member is started on each of its machines, as arguments that are plain text or references — `var:rank`, `model.name`, `port:api` |  |
 | `env` | map of text | the variables every process of a member is started with, each plain text or a reference — `var:leader-address` | `{ENGINE_METRICS_PORT: port:metrics}` |
 | `probes` | [engine-probes](#engine-probes) | how to ask a member whether it is ready to serve, and whether it is still alive |  |
+| `before-stop` | list of text | the command run inside a member before it is stopped, for a pool that says `stops-within:`. It returns once the member holds no calls, or when the time is up. Each argument is plain text or a reference — `port:metrics`, `stop.seconds` for how long it may wait. | `[wait-until-idle, --at, port:api, --for, stop.seconds]` |
 | `unit-members` | map of [member-token](#member-token) | the kinds of member one unit may be built from, where its devices do different work, each with how often they pass work between them |  |
 
 ### `engine-image`
@@ -885,6 +913,7 @@ Written at `engines.<name>.launch`.
 | `serves-from` | one of `leader`, `every-rank` | whether calls reach only the first machine of a member, or every one of its processes | `leader` |
 | `runs-only` | map of list of text | for each kind of work the engine lists, the arguments added to every machine's that make a member run works of that kind and no other — `<kind>: [--role, <kind>]`. Each is plain text or a reference. A pool that runs one kind of work, on an engine that lists more than one, is started with these; without them it is not. | `{embed: [--task, embed], rerank: [--task, rerank]}` |
 | `needs-shell` | yes-no | `yes` when the arguments must be read by a shell before the process starts. Leave it out for no. |  |
+| `loads-adapter` | list of text | the arguments that load one adapter as a member starts, written once for each — `[--adapter, adapter.name, adapter.model]`. Leave it out for an engine that loads adapters only while it runs. | `[--adapter, adapter.name, adapter.model]` |
 
 ### `engine-probes`
 
@@ -894,6 +923,7 @@ Written at `engines.<name>.probes`.
 |---|---|---|---|
 | `ready` | [probe](#probe) | the question that says a member may be sent calls | `{path: /ready, port: api}` |
 | `alive` | [probe](#probe) | the question that says a member is still running and should not be restarted | `{path: /alive, port: api}` |
+| `started` | [probe](#probe) | the question that says a member has finished starting. Until it answers, neither of the others is asked, so a model that takes minutes to load is not restarted while it loads. |  |
 
 ### `build`
 
@@ -910,8 +940,9 @@ Written at `engines.<name>.parsers`.
 
 | Field | Takes | What it is | Example |
 |---|---|---|---|
-| `tool-calls` | map of [token](#token) | the readers it has for tool calls, by the names it gives them |  |
-| `reasoning` | map of [token](#token) | the readers it has for reasoning |  |
+| `tool-calls` | map of [parser-token](#parser-token) | the readers it has for tool calls, by the names it gives them |  |
+| `reasoning` | map of [parser-token](#parser-token) | the readers it has for reasoning |  |
+| `template` | list of text | the arguments that give a member its chat template, each plain text or a reference — `[--chat-template, speaks.template]` | `[--chat-template, speaks.template]` |
 
 ### `engine-memory`
 
@@ -948,8 +979,12 @@ Written at `engines.<name>.probes.ready`.
 
 | Field | Takes | What it is | Example |
 |---|---|---|---|
-| `path`<br>**required** | text | the address asked, on the member — `/health` |  |
+| `path` | text | the address asked, on the member — `/health`. Leave it out for a port that speaks `grpc`, asked by gRPC's own health call, or `tcp`, asked only whether it is open. |  |
 | `port`<br>**required** | text | which of the engine's `ports:` it is asked on, by name | `api` |
+| `every` | duration | how long between one asking and the next — `10s`. Leave it out for what the target does. |  |
+| `times-out-after` | duration | how long an answer may take before it counts as none — `5s` |  |
+| `fails-after` | integer, at least 1 | how many askings in a row go unanswered before the member has failed the question |  |
+| `waits-first` | duration | how long after the process starts before the first asking — `30s` |  |
 
 ### `token`
 
@@ -961,7 +996,7 @@ Written at `engines.<name>.transports.<name>`.
 | `versions` | list of [version-range](#version-range) | the versions it holds for; outside them it is not there |  |
 | `exposure` | one of `stable`, `dev-flag`, `plugin`, `internal-hook`, `deprecated` | how far it is from a stable release. A site may refuse anything below `stable`. Leave it out for `stable`. |  |
 | `requires` | list of [token-need](#token-need) | the other capabilities it needs, each perhaps only under one condition |  |
-| `cannot-combine` | list of text | the capabilities it may not be used with, as `<section>.<name>` |  |
+| `cannot-combine` | list of text | the capabilities it may not be used with, as `<section>.<name>`, or `settings.<name>=<value>` for one value of a setting |  |
 | `costs` | map of [figure](fields.md#figure) | what using it costs, each figure with where it came from |  |
 | `lossy` | yes-no | `yes` when using it may change an answer, which makes every answer through it approximate. Leave it out for no. |  |
 
@@ -975,7 +1010,7 @@ Written at `engines.<name>.work-kinds.<name>`.
 | `versions` | list of [version-range](#version-range) | the versions it holds for; outside them it is not there |  |
 | `exposure` | one of `stable`, `dev-flag`, `plugin`, `internal-hook`, `deprecated` | how far it is from a stable release. A site may refuse anything below `stable`. Leave it out for `stable`. |  |
 | `requires` | list of [token-need](#token-need) | the other capabilities it needs, each perhaps only under one condition |  |
-| `cannot-combine` | list of text | the capabilities it may not be used with, as `<section>.<name>` |  |
+| `cannot-combine` | list of text | the capabilities it may not be used with, as `<section>.<name>`, or `settings.<name>=<value>` for one value of a setting |  |
 | `costs` | map of [figure](fields.md#figure) | what using it costs, each figure with where it came from |  |
 | `lossy` | yes-no | `yes` when using it may change an answer, which makes every answer through it approximate. Leave it out for no. |  |
 | `counted-in` | one of `tokens`, `items`, `steps`, `seconds`, `characters` | the unit the engine counts this work in | `items` |
@@ -996,7 +1031,7 @@ Written at `engines.<name>.parallel-axes.<name>`.
 | `versions` | list of [version-range](#version-range) | the versions it holds for; outside them it is not there |  |
 | `exposure` | one of `stable`, `dev-flag`, `plugin`, `internal-hook`, `deprecated` | how far it is from a stable release. A site may refuse anything below `stable`. Leave it out for `stable`. |  |
 | `requires` | list of [token-need](#token-need) | the other capabilities it needs, each perhaps only under one condition |  |
-| `cannot-combine` | list of text | the capabilities it may not be used with, as `<section>.<name>` |  |
+| `cannot-combine` | list of text | the capabilities it may not be used with, as `<section>.<name>`, or `settings.<name>=<value>` for one value of a setting |  |
 | `costs` | map of [figure](fields.md#figure) | what using it costs, each figure with where it came from |  |
 | `lossy` | yes-no | `yes` when using it may change an answer, which makes every answer through it approximate. Leave it out for no. |  |
 | `occupies` | one of `multiplies`, `within`, `same-ranks-as` | how it uses devices against the other ways of splitting — it `multiplies` them, sits `within` another, or uses the `same-ranks-as` another | `multiplies` |
@@ -1014,7 +1049,7 @@ Written at `engines.<name>.payloads.<name>`.
 | `versions` | list of [version-range](#version-range) | the versions it holds for; outside them it is not there |  |
 | `exposure` | one of `stable`, `dev-flag`, `plugin`, `internal-hook`, `deprecated` | how far it is from a stable release. A site may refuse anything below `stable`. Leave it out for `stable`. |  |
 | `requires` | list of [token-need](#token-need) | the other capabilities it needs, each perhaps only under one condition |  |
-| `cannot-combine` | list of text | the capabilities it may not be used with, as `<section>.<name>` |  |
+| `cannot-combine` | list of text | the capabilities it may not be used with, as `<section>.<name>`, or `settings.<name>=<value>` for one value of a setting |  |
 | `costs` | map of [figure](fields.md#figure) | what using it costs, each figure with where it came from |  |
 | `lossy` | yes-no | `yes` when using it may change an answer, which makes every answer through it approximate. Leave it out for no. |  |
 | `attributes` | list of text | what two ends must agree on to pass it — `[dtype, block-size]` | `[layout, number-format, block-size]` |
@@ -1030,12 +1065,13 @@ Written at `engines.<name>.keeps.<name>`.
 | `versions` | list of [version-range](#version-range) | the versions it holds for; outside them it is not there |  |
 | `exposure` | one of `stable`, `dev-flag`, `plugin`, `internal-hook`, `deprecated` | how far it is from a stable release. A site may refuse anything below `stable`. Leave it out for `stable`. |  |
 | `requires` | list of [token-need](#token-need) | the other capabilities it needs, each perhaps only under one condition |  |
-| `cannot-combine` | list of text | the capabilities it may not be used with, as `<section>.<name>` |  |
+| `cannot-combine` | list of text | the capabilities it may not be used with, as `<section>.<name>`, or `settings.<name>=<value>` for one value of a setting |  |
 | `costs` | map of [figure](fields.md#figure) | what using it costs, each figure with where it came from |  |
 | `lossy` | yes-no | `yes` when using it may change an answer, which makes every answer through it approximate. Leave it out for no. |  |
 | `grows` | yes-no | `yes` when it grows with the requests in flight, so admission needs a memory line. Leave it out for no. | `no` |
 | `in-place` | yes-no | `yes` when devices of one unit read it where it lies, with nothing handed on. Leave it out for no. | `yes` |
 | `per-token` | text | how much memory one token of this state takes, as an amount — `160 KiB` |  |
+| `tiers` | map of [tier-token](#tier-token) | the places beyond the device it can keep this state, by the medium a deployment writes — `host`, `nvme` — each with the arguments that turn it on |  |
 
 ### `precision-token`
 
@@ -1047,10 +1083,11 @@ Written at `engines.<name>.precisions.<name>`.
 | `versions` | list of [version-range](#version-range) | the versions it holds for; outside them it is not there |  |
 | `exposure` | one of `stable`, `dev-flag`, `plugin`, `internal-hook`, `deprecated` | how far it is from a stable release. A site may refuse anything below `stable`. Leave it out for `stable`. |  |
 | `requires` | list of [token-need](#token-need) | the other capabilities it needs, each perhaps only under one condition |  |
-| `cannot-combine` | list of text | the capabilities it may not be used with, as `<section>.<name>` |  |
+| `cannot-combine` | list of text | the capabilities it may not be used with, as `<section>.<name>`, or `settings.<name>=<value>` for one value of a setting |  |
 | `costs` | map of [figure](fields.md#figure) | what using it costs, each figure with where it came from |  |
 | `lossy` | yes-no | `yes` when using it may change an answer, which makes every answer through it approximate. Leave it out for no. | `yes` |
 | `bits` | integer, at least 1 | how many bits one number takes | `16` |
+| `arguments` | list of text | for a format the engine makes of the weights as it loads them, the arguments that ask for it — `[--quantization, fp8]`. Leave it out for a format the engine only reads from a checkpoint already held in it. | `[--type, q8_0]` |
 
 ### `setting-token`
 
@@ -1062,7 +1099,7 @@ Written at `engines.<name>.settings.<name>`.
 | `versions` | list of [version-range](#version-range) | the versions it holds for; outside them it is not there |  |
 | `exposure` | one of `stable`, `dev-flag`, `plugin`, `internal-hook`, `deprecated` | how far it is from a stable release. A site may refuse anything below `stable`. Leave it out for `stable`. |  |
 | `requires` | list of [token-need](#token-need) | the other capabilities it needs, each perhaps only under one condition |  |
-| `cannot-combine` | list of text | the capabilities it may not be used with, as `<section>.<name>` |  |
+| `cannot-combine` | list of text | the capabilities it may not be used with, as `<section>.<name>`, or `settings.<name>=<value>` for one value of a setting |  |
 | `costs` | map of [figure](fields.md#figure) | what using it costs, each figure with where it came from |  |
 | `lossy` | yes-no | `yes` when using it may change an answer, which makes every answer through it approximate. Leave it out for no. |  |
 | `bound-at` | one of `start`, `live`, `request`, `step` | the latest the engine lets this setting change. Leave it out for `start`. | `start` |
@@ -1075,6 +1112,9 @@ Written at `engines.<name>.settings.<name>`.
 | `unit` | text | the unit the engine reads the value in, where it differs from how it is written — `bytes` |  |
 | `written-as` | map of text | the engine's own spelling of each neutral value, where it differs — `static: fixed` | `{on: true, off: false}` |
 | `lossy-below` | text | the fact of the model the value may not fall below without changing the answer, as `model.<fact>` — `model.steps` |  |
+| `format` | one of `yaml`, `json`, `toml`, `properties` | for `file`, how the file is written. Every setting in one file says the same. Leave it out for `yaml`. |  |
+| `writes` | map of list of text | for a setting whose values are not written after its name, the arguments each value is written as — `yes: [--enable-x]` and `no: []` for a switch that is there or not. Written instead of `name`, `into` and `written-as`, with one entry for every value a pool may write. |  |
+| `also-writes` | list of text | arguments added beside this one whenever a pool writes it, each plain text or a reference — a switch the engine needs on before it reads the value |  |
 
 ### `member-token`
 
@@ -1086,7 +1126,7 @@ Written at `engines.<name>.unit-members.<name>`.
 | `versions` | list of [version-range](#version-range) | the versions it holds for; outside them it is not there |  |
 | `exposure` | one of `stable`, `dev-flag`, `plugin`, `internal-hook`, `deprecated` | how far it is from a stable release. A site may refuse anything below `stable`. Leave it out for `stable`. |  |
 | `requires` | list of [token-need](#token-need) | the other capabilities it needs, each perhaps only under one condition |  |
-| `cannot-combine` | list of text | the capabilities it may not be used with, as `<section>.<name>` |  |
+| `cannot-combine` | list of text | the capabilities it may not be used with, as `<section>.<name>`, or `settings.<name>=<value>` for one value of a setting |  |
 | `costs` | map of [figure](fields.md#figure) | what using it costs, each figure with where it came from |  |
 | `lossy` | yes-no | `yes` when using it may change an answer, which makes every answer through it approximate. Leave it out for no. |  |
 | `cadence` | one of `session`, `turn`, `request`, `phase`, `chunk`, `round`, `step`, `layer` | how often members of this kind pass work to each other, from once a `session` down to every `layer` |  |
@@ -1102,7 +1142,7 @@ Written at `engines.<name>.hand-off-protocol.<name>`.
 | `versions` | list of [version-range](#version-range) | the versions it holds for; outside them it is not there |  |
 | `exposure` | one of `stable`, `dev-flag`, `plugin`, `internal-hook`, `deprecated` | how far it is from a stable release. A site may refuse anything below `stable`. Leave it out for `stable`. |  |
 | `requires` | list of [token-need](#token-need) | the other capabilities it needs, each perhaps only under one condition |  |
-| `cannot-combine` | list of text | the capabilities it may not be used with, as `<section>.<name>` |  |
+| `cannot-combine` | list of text | the capabilities it may not be used with, as `<section>.<name>`, or `settings.<name>=<value>` for one value of a setting |  |
 | `producer-request` | [request-edit](#request-edit) | what is set in the request to the pool that hands state on, by JSON pointer |  |
 | `consumer-request` | [request-edit](#request-edit) | what is set in the request to the pool that takes the state, by JSON pointer |  |
 | `both-requests` | [request-edit](#request-edit) | what is set the same in both requests, by JSON pointer |  |
@@ -1120,7 +1160,7 @@ Written at `engines.<name>.verbs.<name>`.
 | `versions` | list of [version-range](#version-range) | the versions it holds for; outside them it is not there |  |
 | `exposure` | one of `stable`, `dev-flag`, `plugin`, `internal-hook`, `deprecated` | how far it is from a stable release. A site may refuse anything below `stable`. Leave it out for `stable`. |  |
 | `requires` | list of [token-need](#token-need) | the other capabilities it needs, each perhaps only under one condition |  |
-| `cannot-combine` | list of text | the capabilities it may not be used with, as `<section>.<name>` |  |
+| `cannot-combine` | list of text | the capabilities it may not be used with, as `<section>.<name>`, or `settings.<name>=<value>` for one value of a setting |  |
 | `costs` | map of [figure](fields.md#figure) | what using it costs, each figure with where it came from |  |
 | `lossy` | yes-no | `yes` when using it may change an answer, which makes every answer through it approximate. Leave it out for no. |  |
 | `call` | [call-shape](#call-shape) | the call that makes the change. Leave it out for a change the engine cannot make while it runs: the unit is replaced instead. | `{shape: restart}` |
@@ -1182,6 +1222,21 @@ Written at `engines.<name>.verbs.<name>.call`.
 | `reload-path` | text | for `file-replace-then-reload`, the path called to reload it |  |
 | `signal` | text | for `signal`, which signal is sent — `HUP` |  |
 
+### `parser-token`
+
+Written at `engines.<name>.parsers.tool-calls.<name>`.
+
+| Field | Takes | What it is | Example |
+|---|---|---|---|
+| `source`<br>**required** | text | where the capability is documented, one sentence somebody else could follow — or `unknown`, which is reported and never relied on | `the engine's manual, tool calls (illustrative)` |
+| `versions` | list of [version-range](#version-range) | the versions it holds for; outside them it is not there |  |
+| `exposure` | one of `stable`, `dev-flag`, `plugin`, `internal-hook`, `deprecated` | how far it is from a stable release. A site may refuse anything below `stable`. Leave it out for `stable`. |  |
+| `requires` | list of [token-need](#token-need) | the other capabilities it needs, each perhaps only under one condition |  |
+| `cannot-combine` | list of text | the capabilities it may not be used with, as `<section>.<name>`, or `settings.<name>=<value>` for one value of a setting |  |
+| `costs` | map of [figure](fields.md#figure) | what using it costs, each figure with where it came from |  |
+| `lossy` | yes-no | `yes` when using it may change an answer, which makes every answer through it approximate. Leave it out for no. |  |
+| `arguments` | list of text | the arguments that turn it on when a member starts — `[--tool-call-parser, json-calls]` | `[--tool-calls, json]` |
+
 ### `memory-term`
 
 Written at `engines.<name>.memory.terms.<name>`.
@@ -1202,6 +1257,16 @@ Written at `engines.<name>.work-kinds.<name>.requires[]`.
 | `token`<br>**required** | text | the capability needed, as `<section>.<name>` — `transports.rdma` |  |
 | `when-layout` | text | the way of splitting under which it is needed, as one way of splitting, a comparison and a whole number — `tp>1`, `pp>=2`. A way of splitting the pool does not write counts as 1. |  |
 | `when-device-class` | text | the device class on which it is needed |  |
+
+### `tier-token`
+
+Written at `engines.<name>.keeps.<name>.tiers.<name>`.
+
+| Field | Takes | What it is | Example |
+|---|---|---|---|
+| `source`<br>**required** | text | where the capability is documented, one sentence somebody else could follow — or `unknown`, which is reported and never relied on | `the engine's manual, its cache on the machine (illustrative)` |
+| `arguments`<br>**required** | list of text | the arguments a member is started with to keep state there, each plain text or a reference — `tier.holds`, `tier.store` | `[--host-cache-gib, tier.holds]` |
+| `holds-in` | one of `bytes`, `MB`, `MiB`, `GB`, `GiB` | the unit the engine reads `tier.holds` in. Leave it out for the amount as the deployment writes it. | `GiB` |
 
 ### `member-fact`
 
@@ -1243,6 +1308,8 @@ Written in `clusters/<name>/cluster.yaml`: the machines, and how they are wired.
 | `probed` | [probed](#probed) | what a probe found on the machines, written by the probe beside this file and never by hand |  |
 | `storage` | map of [storage](#storage) | the places members may read files from and write them to, one entry per place, named as you like |  |
 | `start-checks` | map of [token](#token) | the checks this site runs before a member starts, each by a name of your choosing with where it is documented — a rung of a deployment's `if-it-will-not-start:` names the one that failed |  |
+| `image-secrets` | list of text | the names of the secrets the site keeps for fetching packaged builds from its registries |  |
+| `image-pull` | one of `always`, `if-missing`, `never` | when a machine fetches a packaged build again. Leave it out for what the target does. |  |
 
 ### `storage`
 
@@ -1278,6 +1345,7 @@ Written at `clusters.<name>.devices.<name>`.
 | `power` | [figure](fields.md#figure) | how much power one device draws at most, in watts |  |
 | `price` | map of [figure](fields.md#figure) | what one device costs an hour, one figure per kind of capacity — `on-demand`, `spot`, `reserved` |  |
 | `bought-for` | [figure](fields.md#figure) | what one device cost to buy, for a site that owns its machines |  |
+| `on-system` | map of [system-needs](#system-needs) | what else each system that starts engines on machines must be told for these devices, one entry per system by its record name, as `requested-as:` is keyed |  |
 
 ### `level`
 
@@ -1305,6 +1373,31 @@ Written at `clusters.<name>.devices.<name>.platform`.
 |---|---|---|---|
 | `name`<br>**required** | text | the platform, as engine records name it under `platforms:` | `device-runtime` |
 | `version` | text | the version of it the machines run — `12.4` | `12.4` |
+
+### `system-needs`
+
+Written at `clusters.<name>.devices.<name>.on-system.<name>`.
+
+| Field | Takes | What it is | Example |
+|---|---|---|---|
+| `share-memory-as` | text | the name a share of one device's memory is asked for by, where the system can give one | `example.com/accelerator-memory` |
+| `share-memory-in` | one of `percent`, `MB`, `MiB`, `GB`, `GiB` | the unit that share is asked for in. Needs `share-memory-as` beside it. | `MiB` |
+| `share-compute-as` | text | the name a share of one device's computing is asked for by, in percent |  |
+| `also-asks-for` | map of text | other things a member's pod asks for beside the devices, by the system's name, each with how many — a network card that hands kept state on |  |
+| `runtime-class` | text | the runtime the system must start these containers with |  |
+| `tolerates` | list of [toleration](#toleration) | the marks these machines carry to keep other work off, which a member is let past |  |
+| `capabilities` | list of text | the capabilities the engine's container is given beyond its own — `IPC_LOCK` |  |
+| `runs-as` | integer, at least 0 | the number of the user the engine's process runs as |  |
+
+### `toleration`
+
+Written at `clusters.<name>.devices.<name>.on-system.<name>.tolerates[]`.
+
+| Field | Takes | What it is | Example |
+|---|---|---|---|
+| `key`<br>**required** | text | the mark's key |  |
+| `value` | text | the mark's value. Leave it out for any. |  |
+| `effect` | text | what the mark does to work it is not let past, in the system's word. Leave it out for any. |  |
 
 ## `clusters/<name>/probed.yaml`
 
@@ -1512,6 +1605,7 @@ Written at `records.engine-plugins.<name>`.
 | `artefact` | one of `image`, `plugin`, `weights`, `compile-cache`, `tokenizer`, `eval-set`, `judge-model`, `signature-root` | on an artefact, what kind of file it is |  |
 | `digest` | text | on an artefact, `sha256:` and the digest that names exactly this file |  |
 | `fetches-at-start` | one of `True`, `False`, `unknown` | on an artefact or a plugin, whether it fetches anything over the network when it starts |  |
+| `beside` | map of [companion](#companion) | on a render target, the process of the target's own that runs beside each engine, by the engine's name — or `any` for every engine without an entry |  |
 
 ### `remote-scorer`
 
@@ -1551,14 +1645,34 @@ Written at `records.engine-plugins.<name>.compiled-for`.
 | `platform` | text | the platform it was compiled for | `device-runtime` |
 | `model` | text | the model it was compiled for | `moe-model-a` |
 
+### `companion`
+
+Written at `records.engine-plugins.<name>.beside.<name>`.
+
+| Field | Takes | What it is | Example |
+|---|---|---|---|
+| `name`<br>**required** | text | the name its container is given | `runtime` |
+| `image`<br>**required** | text | the packaged build it starts from | `nvcr.io/nvidia/ai-dynamo/dynamo-runtime:1.7.0` |
+| `version`<br>**required** | text | the version of the target's runtime inside it | `1.7.0` |
+| `restart-policy`<br>**required** | text | how the target restarts it, in the target's word | `Always` |
+| `command` | list of text | the program it starts |  |
+| `arguments` | list of text | the arguments it is started with, each plain text or a reference to the engine it is beside — `port:api`, `model.name` | `[--engine-port, port:api, --model, model.name]` |
+| `runs-only` | map of list of text | for each kind of work, the arguments added when the engine beside it runs that kind and no other |  |
+| `env` | map of text | the variables it is started with, each plain text or a reference |  |
+| `cores` | number, at least 0 | how many processor cores it takes | `1` |
+| `memory` | text | how much of the machine's memory it takes, as an amount | `2 GiB` |
+| `cores-at-most` | number, at least 0 | the most processor cores it may use — `cores:` or more. Leave it out for no limit but the machine's. |  |
+| `memory-at-most` | text | the most of the machine's memory it may use, as an amount — `memory:` or more. A process that passes it is stopped. Leave it out for no limit but the machine's. |  |
+| `mounts` | yes-no | `yes` when it reads the places the engine beside it does. Leave it out for no. |  |
+
 ### `target-object`
 
 Written at `records.engine-plugins.<name>.objects.<name>`.
 
 | Field | Takes | What it is | Example |
 |---|---|---|---|
-| `api-version` | text | the version of the target's interface the object is written in | `orchestration.aibrix.ai/v1alpha1` |
-| `kind`<br>**required** | text | the target's own name for this kind of object | `StormService` |
+| `api-version` | text | the version of the target's interface the object is written in | `v1` |
+| `kind`<br>**required** | text | the target's own name for this kind of object | `ConfigMap` |
 | `read-from`<br>**required** | text | where this was read, as `read from <project> <file>:<line>`, or `unverified:` and why no source could be read | `read from kserve pkg/apis/serving/v1alpha1/v1alpha1.go:35-44` |
 
 ### `render-mode`
@@ -1609,8 +1723,9 @@ Written at `records.engine-plugins.<name>.supplies.<name>`.
 
 | Field | Takes | What it is | Example |
 |---|---|---|---|
-| `as`<br>**required** | text | how a process reads it, in the target's own words — a variable reference such as `$(RANK)` | `$(POD_GROUP_INDEX)` |
+| `as`<br>**required** | text | how a process reads it, in the target's own words — a variable reference such as `$(RANK)` | `$(PACT_OWN_ADDRESS)` |
 | `read-from`<br>**required** | text | where this was read, as `read from <project> <file>:<line>` or `unverified:` and why |  |
+| `field` | text | where the target keeps it, for a variable the target sets only when asked — `status.podIP`. The renderer sets the variable `as` names from it. | `status.podIP` |
 
 ## `rewrites/<name>.yaml`
 

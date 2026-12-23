@@ -492,7 +492,8 @@ place where an orchestrator branches on an engine name:
 **Launch variables, a closed kernel.** The substrate driver supplies `rank`,
 `node-rank`, `nodes`, `devices-per-node`, `local-rank`, `world-size`,
 `leader-address`, `leader-port(<name>)`, and the derived `dp-start-rank`,
-`dp-local` and `dp-size`. They are **named references**, like `model.layers`,
+`dp-local` and `dp-size`; and `own-address`, where the machine a process runs
+on is itself reached. They are **named references**, like `model.layers`,
 never arithmetic in the tree. The shell arithmetic of §1 Layer 2 is exactly
 what `dp-start-rank` removes. A new engine whose bootstrap needs a variable
 outside this set is kernel growth.
@@ -1908,7 +1909,7 @@ revision, never a silent change.
 |---|---|
 | 1 | **One writer per field** — statically by rule 5 and the package merge; at run time by a writer table that lists PACT components, engine-internal tuners and disabled co-writers |
 | 2 | **Layered ownership** — the revision writes bounds; C9 writes counts and tuned values inside them; the optimiser writes only through revisions |
-| 3 | **Fencing** — C5 holds a lease; one fence object per deployment holds the current generation; every rendered object carries `pact/generation`; an admission webhook shipped with the thin plane rejects lower generations; writes carry version preconditions; C7 reads the generation on every restart. Claimed for PACT-initiated operations only |
+| 3 | **Fencing** — C5 holds a lease; one fence object per deployment holds the current generation; every rendered object carries `pact/generation` in its own labels, never on its pods, which it would restart (§17.17); an admission webhook shipped with the thin plane rejects lower generations; writes carry version preconditions; C7 reads the generation on every restart. Claimed for PACT-initiated operations only |
 | 4 | **One rollout per deployment at a time**, as a DAG; `restores:` pre-empts; newer revisions supersede per `when-superseded` |
 | 5 | **Leases** per unit, taken in one global order by unit id, or all-or-nothing per op |
 | 6 | **Priority:** fault > rollback > rollout > scaling > optimisation |
@@ -1943,7 +1944,7 @@ component types and every pool runs one engine from its backend list.
 | one engine family | one graph per engine; `spec.backendFramework` is graph-wide | `deploy/operator/api/v1beta1/dynamographdeployment_types.go:77-80` |
 | a pool running only prefill, only decode, or both | component `type: prefill`, `decode`, `worker` | `deploy/operator/api/v1beta1/common.go:30-42` |
 | a unit's leader and workers | `roles[]`, leader and worker | `dynamocomponentdeployment_types.go:262`; `common.go:112-113` |
-| counts, C9 the sole writer; Dynamo's planner disabled and verified | `replicas` through the scaling adapter | `dynamocomponentdeployment_types.go:277-282` |
+| counts, C9 the sole writer; Dynamo's planner and scaling adapter off and verified. `counted-by: outside` turns the adapter on and writes no count | `replicas` | `dynamocomponentdeployment_types.go:277-282` |
 | `keep-together {level, mode: pack}` | `topologyConstraint.packDomain` | `dynamographdeployment_types.go:92` |
 | a locality scorer for picking decode | `spec.experimental.kvTransferPolicy` — it does not choose a transport; `over` maps to engine connector settings | `dynamographdeployment_types.go:102-108` |
 | scorers | Dynamo's KV router settings, per scorer `rendered-as`; anything else `unrendered` or refused | `docs/fern/pages/kubernetes/kv-aware-routing/gateway-api.mdx:52-58` |
@@ -2004,6 +2005,7 @@ C7.
 | **llm-d and GIE** | pools → InferencePools; scorers → in-process plugins by `rendered-as`, or the `remote-scorer` plugin to operator pools; the walker a trusted caller (read from llm-d inference scheduler `docs/coordinator_architecture.md:396-410`); hot reload carries R changes; `refuse` → `FailClose`, single-hop `any-member` → `FailOpen` |
 | **KServe** | pools → `LLMInferenceService` (two pools through its prefill section, read from KServe `pkg/apis/serving/v1alpha2/llm_inference_service_types.go:111-125`; more pools through several services and the walker); engine flags through its config layering; `ServingRuntime` as an image only |
 | **Ray Serve** | pools → deployments with placement groups; the walker as an ingress deployment |
+| **Kubernetes itself** (no serving operator) | a pool whose unit is one pod → a `Deployment`; a pool that answers calls → a `Service`; a unit of several pods refused; the rest carried by `pact`'s pieces |
 | **LWS** | a unit → a leader and worker template; `fails-as: unit` → `RecreateGroupOnPodRestart` (read from LWS `api/leaderworkerset/v1/leaderworkerset_types.go:454-455`); `restarts` → `maxGroupRestarts`; heterogeneous members refused |
 | **Slurm** | §6.7 |
 | **bare metal** | C6 starts engines under systemd; C5 runs its own reconcile loop; an endpoints file for discovery |
@@ -2999,26 +3001,25 @@ and suffixed with the first eight hex digits of the id's hash).
 **The lock as built** (§8.6). `pact check --lock` writes
 `deployments/<d>/lock.yaml` beside the deployment; written by hand, or as
 `lock:` inside `deployment.yaml`, it is `serving/a-lock-written-by-hand`. It
-holds the digest of the authored deployment (its packages not merged, its
-lock left out); the digest of every input the revision reads — its cluster
-with the probe's facts, the site profile, each pool's engine and the plugins
-installed into it under the pool's key, the model rows its pools load, the
-artefacts a setting names, its packages, the scorers, stores and transports
-it names, every render-target and substrate record, and the three
+holds the digest of the authored deployment (its packages not merged, its lock
+left out); the digest of every input the revision reads — its cluster with the
+probe's facts, the site profile, each pool's engine and the plugins installed
+into it under the pool's key, the model rows its pools load, the artefacts a
+setting names, its packages, the scorers, stores and transports it names, the
+render targets it covers with the substrate each names (§17.17), and the three
 specification files compiled into `pact`; and the compiler's identity. That
-identity is the render crate's version, the resolved deployment's version,
-and each built-in renderer's name and version. **The git commit is not part
-of it**: every commit would make every lock in the repository's fixtures
-stale. A renderer whose output changes says so by its version, and the
-golden files catch one that forgets. An input outside the set may change and
-the lock stays fresh. One that moved, appeared or went is
-`serving/a-stale-lock`, said at the lock, naming the input and both digests;
-the deployment's own text and the compiler are held the same way, and
-`pact compile` and `pact render` refuse a stale revision rather than compile
-it against the head records. That is how "a record edit never changes a
-running revision" holds before the planner of phase 4 exists. A deployment
-with no lock compiles and renders as `"locked": false`. No worked deployment
-is locked; the tests lock copies.
+identity is the render crate's version, the resolved deployment's version, and
+each built-in renderer's name and version. **The git commit is not part of
+it**: every commit would make every lock in the repository's fixtures stale. A
+renderer whose output changes says so by its version, and the golden files
+catch one that forgets. An input outside the set may change and the lock stays
+fresh. One that moved, appeared or went is `serving/a-stale-lock`, said at the
+lock, naming the input and both digests; the deployment's own text and the
+compiler are held the same way, and `pact compile` and `pact render` refuse a
+stale revision rather than compile it against the head records. That is how "a
+record edit never changes a running revision" holds before the planner of phase
+4 exists. A deployment with no lock compiles and renders as `"locked": false`.
+No worked deployment is locked; the tests lock copies.
 
 **The renderer contract as built** (§6.3).
 
@@ -3572,7 +3573,7 @@ on lease expiry a drained unit resumes and nothing else moves. The fault lane
 replaces a unit from its own stored revision; another device class is
 refused as a revision; a pre-emption notice drains within it. Every
 Kubernetes target's `observe` reads `pact/pool`, `pact/generation` and
-`pact/drained` from the labels it wrote, and ready replicas where the
+`pact/drained` from the labels it wrote (the generation from the object's own, §17.17), and ready replicas where the
 upstream status field was read; integration made the inference gateway write
 `pact/generation` on every object it labels. `lock::unmet` refuses a
 revision whose `needs:` the control plane does not meet. Not covered: hung
@@ -4325,3 +4326,131 @@ the machines hold, and where that comes from is a decision. (2) A chat
 arrangement that writes no `api:` matches every path, so beside one that does it takes what
 the other leaves. (3) The roles a package names are not held to the dot rule
 apart from the pools they bind.
+
+### 17.17 What a deployment writes reaches the engine (2026-12-23)
+
+A list of suspected gaps, gathered by someone about to use this from another
+program, was read against the code. This is what was real and PACT's own, fixed
+at the layer that owns it.
+
+**A line that was read is a line that was written.** A renderer names the fields
+it wrote, and only those count as read. Bare metal and Slurm
+had counted a setting `into: file` and written no file.
+
+| A deployment or a record writes | It now becomes |
+|---|---|
+| `speaks: {tool-calls, reasoning, template}` | the arguments of the engine's `parsers.<what>.<name>.arguments` and `parsers.template` |
+| `precision.weights` in a format the engine makes as it loads | `precisions.<format>.arguments`; nothing where the published weights are in it already |
+| `keeps.<k>.tiers.<t>` beyond the device | `keeps.<kind>.tiers.<medium>.arguments`, on the pools that read the state, `tier.holds` in the unit of `holds-in` |
+| `adapters.loaded` | `launch.loads-adapter`, once for each |
+| a setting whose values are switches | `writes: {<value>: [arguments]}` in place of `name`, `into` and `written-as`; `also-writes` adds beside either |
+| a setting `into: file` | that file, in its `format:`, on every target: a ConfigMap and its mount, a file of a service unit, a here-document of a job |
+| `env:` naming `secret:<secret>/<key>` | a reference to the site's secret; refused on a target that could only write the value down |
+| `pools.<p>.takes: {cores, memory, shared-memory}` | requests and a memory-backed `/dev/shm` on Kubernetes; said not to be written elsewhere |
+| `pools.<p>.takes: {cores-at-most, memory-at-most}` | limits, beside the requests; the same two under a target's `beside:` process and, on Dynamo, `spellings.frontend.component` |
+| `pools.<p>.stops-within` | the engine's `before-stop:` run in each member before it is stopped, and that long, plus the substrate's `spellings.stops.after-the-wait`, before it is ended by force |
+| `pools.<p>.updates: {extra-at-most, missing-at-most}` | the rolling update of a Deployment and of a LeaderWorkerSet; on Dynamo, two annotations of that pool's own pods |
+| a share of a device | the names a class gives under `on-system.<system>`, with its runtime, tolerations, capabilities and user |
+| `clusters.<c>.image-secrets`, `image-pull`; `image.command` | the same on every pod |
+| `probes.started`, and `every`, `times-out-after`, `fails-after`, `waits-first` | a startup probe, and each probe's timing; a probe with no `path:` asks a `grpc` or `tcp` port |
+
+An engine that says no arguments for such a line has it reported `unrendered`
+with that reason, or the render refused where the field may not be left out.
+
+**Counts something else moves.** `replicas.counted-by: outside` writes no count,
+so applying a render again never undoes one, and the count lane has no input
+from that deployment. `follows-at:` is the line a followed signal is held at,
+below one the caller hands in and above a promise of the same name.
+
+**A revision is what runs.** `description:` and `expects:` are out of a
+deployment's digest, and `description:` out of each record's, so rewording a
+sentence rolls no pod and leaves the lock fresh. The load is still checked every
+time a deployment is read. A digest printed by an earlier build is another one:
+lock again, and measurements name the new `digest`.
+
+**Targets.** `kubernetes` is new: a Deployment per pool and a Service per pool
+that answers, for a cluster with no serving operator. On Dynamo the process
+beside each engine is data (`beside:`), the scorers' weights reach the router
+as a policy file in a ConfigMap named by its content, `route.sticks-by`,
+`route.copies` and the front door's size are written, and `counted-by: outside`
+turns the graph's scaling adapter on. The gateway's route may match a header or
+a host name holding the deployment's name (`spellings.gateway.match`), or go to
+the workload target's own Service with no picker (`spellings.gateway.backend`).
+On bare metal the engine's `image.command` is started whatever the image starts
+by itself, and an engine's own variable that asks for a launch variable is
+given its value.
+
+**A frontend's fixed variables** are data too: `spellings.frontend.starts-with`
+in the Dynamo record is on every frontend. A key under `spellings.frontend`
+that nothing reads is refused, where it had been dropped in silence.
+
+**A revision covers the targets it is rendered on.** It had covered every
+render-target record of the catalogue, so editing one target's record labelled
+the pods of every other anew. `pact check --lock --target <t>` now says which
+targets a revision is for: only their records, and the substrate each names,
+are in its lock. Locked again it keeps them; with none ever named it covers all
+the catalogue has, and says so. `pact render`, `plan-change` and `ir` on a
+target outside the lock are refused (`cli/a-target-outside-the-lock`). A
+deployment with no lock is labelled by the targets it is rendered on together.
+So rendering on one more target is a new revision, locked or not.
+
+**A change to one pool restarts that pool.** The revision had been a label of
+every pod, so one worker setting restarted every other pool and the frontend,
+and cut the streams they held. `pact/revision` and `pact/generation` are now
+labels of each object, where `observe` reads them (and still reads the old place
+on an object written before). A pod carries `pact/contents` instead: a digest of
+its own template, of the `facts.fingerprint` of each model its pool loads and of
+each artefact its settings name. So it moves when what runs in that pod moves,
+when a model's files change at the same path, and not when a price does. A model
+whose row writes no fingerprint restarts nothing when its files change. The
+first apply after upgrading restarts every pod once, as the label moves.
+
+**A member is waited for before it is stopped.** An engine told to stop may drop
+the requests it holds. Its record says how to wait, `before-stop:`, a command
+that returns once the member holds no calls, with `stop.seconds` for how long it
+may take; a pool says how long that is, `stops-within:`. Kubernetes counts both
+the wait and the engine's own ending against one limit, so the time written is
+the two together. It is said not to be written where the engine gives no command,
+where a member spans machines and answers on the first alone (the others are
+stopped with it), and on bare metal and Slurm.
+
+**Whose counts an update keeps.** On Dynamo the two counts are on the pool's
+pods, since on the graph they apply to its single frontend too. Dynamo reads them
+for a component of one machine that it runs as a Deployment: not for one of
+several machines, which is said, and not where the site runs components through
+Grove, which no record tells `pact`. KServe, AIBrix, bare metal and Slurm have no
+place for them that has been read, and say so.
+
+**A site's own records need the new lines.** A target or substrate record
+written before this lists no slot for what is new (`container-command`,
+`run-program`, `spellings.probes` and the rest). A render that needs one is
+refused, naming the slot and the record; copy its line, with where it was read,
+from `examples/serving/records`.
+
+**`own-address` joined the launch variables** (§4.5): where the machine a
+process runs on is reached. It is the ninth word past the design, counted in
+`spec/kernel.yaml`.
+
+**The shape of a render** says its version, `format: 1`. It goes up when a key is
+taken away, renamed or means something else; a new key leaves it, so a reader
+skips keys it does not know. Beside `deployment` and `revision` it holds
+`targets`, each with `target`, `renderer`, `mode`, `why-not`, `loses`, `objects`
+(`id`, `kind`, `name`, `file`, `body`), `ops` (`id`, `object`, `phase`,
+`disturbs`, `condition`), `reads`, `unrendered`, `carried-by`,
+`disabled-co-writers` and `refusals`.
+
+| Rule | Refuses |
+|---|---|
+| `serving/a-setting-written-two-ways` | `writes:` beside a name of its own; a value of `values:` with no line under it; a `format:` in no file, or two for one file; a file at no whole path |
+| `serving/a-health-question-nothing-can-ask` | a probe with no `path:` on a port that speaks http |
+| `serving/a-limit-below-what-is-taken` | `cores-at-most:` or `memory-at-most:` less than the `cores:` or `memory:` beside it |
+| `serving/an-update-that-could-replace-nothing` | `updates:` with both counts at 0 |
+| `serving/a-launch-variable-outside-the-kernel` | also a `tier.`, `adapter.`, `speaks.`, `stop.` or `secret:` reference written where nothing fills it in |
+| `serving/a-name-for-nothing` | also a name under `cannot-combine:` that no record lists |
+| `serving/an-engine-that-cannot` | also two settings at values that clash (`settings.<name>=<value>`), and a value `writes:` has no line for |
+| `loader/a-unit-that-cannot-hold-its-model` | also a pool with no room for the state of one of the longest requests it expects, where the engine says what a token takes (`per-token`) and nothing else sets that memory aside |
+
+**Not built.** Nothing here runs: the walker, the engine agent, the controller,
+the picker's own gateway and the observer are still what `carried-by` names
+and no program (§14). Bare metal and Slurm do not hold a member to its `takes:`
+and say so.

@@ -1,0 +1,4 @@
+probed-at: "2026-12-01T00:00:00Z"
+facts: {devices-seen: "4", machines-seen: "1"}
+machines:
+  machine-w1: {address: "10.0.2.11", class: gpu-w, devices: 4}

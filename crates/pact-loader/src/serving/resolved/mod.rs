@@ -31,6 +31,7 @@
 //! Nothing here branches on an engine's, a target's or a vendor's name: what
 //! an engine can do is read from its record.
 
+pub mod additions;
 pub mod assign;
 pub mod build;
 pub mod check;
@@ -303,6 +304,14 @@ pub struct SettingNode {
     pub unit: Option<String>,
     /// The value in the engine's own spelling (`written-as`), when known.
     pub spelled: Option<String>,
+    /// For `into: file`, how the file is written: `yaml`, `json`, `toml` or
+    /// `properties` (`yaml` when the token says none).
+    pub format: Option<String>,
+    /// The arguments the value is written as, for a token with `writes:`
+    /// (`Some` of none for a value that writes nothing).
+    pub writes: Option<Vec<String>>,
+    /// Arguments added beside it (`also-writes`), references not yet filled in.
+    pub also_writes: Vec<String>,
     /// Whether the value may change an answer: the token says `lossy: yes`
     /// or lists the value under `lossy-values` ([`settings::lossy`]).
     pub lossy: bool,
@@ -350,11 +359,31 @@ pub struct LaunchSpec {
 /// One health question.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ProbeSpec {
-    /// `ready` or `alive`.
+    /// `ready`, `alive` or `started`.
     pub name: String,
+    /// Empty for a port asked by gRPC's health call, or only whether it is
+    /// open.
     pub path: String,
     /// The name of one of the engine's ports.
     pub port: String,
+    pub every: Option<String>,
+    pub times_out_after: Option<String>,
+    pub fails_after: Option<i64>,
+    pub waits_first: Option<String>,
+}
+
+/// Arguments a line of the deployment adds to a pool's launch: a reader of
+/// answers, a number format made as the weights load, a tier of kept state,
+/// an adapter ([`additions`]).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct LaunchAdd {
+    /// The fields of the deployment they write, as the fields table names them.
+    pub writes: Vec<String>,
+    /// As the engine's record writes them, references not yet filled in.
+    pub arguments: Vec<String>,
+    /// The references of this line's own (`tier.holds`, `adapter.name`,
+    /// `speaks.template`), with what each stands for.
+    pub given: BTreeMap<String, String>,
 }
 
 /// The engine instance template of one pool (L4).
@@ -383,6 +412,15 @@ pub struct EngineNode {
     pub env: BTreeMap<String, String>,
     /// Sorted by name.
     pub probes: Vec<ProbeSpec>,
+    /// The command that returns once a member holds no calls, references not
+    /// yet filled in; empty when the engine's record gives none.
+    pub before_stop: Vec<String>,
+    /// What the deployment's other lines add to the launch, in the order they
+    /// are written to it.
+    pub adds: Vec<LaunchAdd>,
+    /// The fields such a line writes that this engine's record gives no
+    /// arguments for, with why.
+    pub not_added: BTreeMap<String, String>,
     /// Every kind of work the engine record lists (`work-kinds:`), sorted:
     /// what a member runs when it is not told to run fewer.
     pub work_kinds: Vec<String>,
@@ -424,6 +462,26 @@ pub struct ReplicaBounds {
     pub at_least: Option<i64>,
     pub at_most: Option<i64>,
     pub follows: Option<String>,
+    pub follows_at: Option<String>,
+}
+
+/// What each machine of a member sets aside for it (`takes:`), as written.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MachineShare {
+    pub cores: Option<String>,
+    pub memory: Option<String>,
+    pub shared_memory: Option<String>,
+    /// The most it may use.
+    pub cores_at_most: Option<String>,
+    pub memory_at_most: Option<String>,
+}
+
+/// How many members of a pool may be extra, and how many missing, while they
+/// are replaced (`updates:`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UpdateBounds {
+    pub extra_at_most: i64,
+    pub missing_at_most: i64,
 }
 
 /// One term of a memory budget, as the fit read it.
@@ -478,6 +536,10 @@ pub struct PoolNode {
     pub models: Vec<String>,
     pub unit: UnitNode,
     pub replicas: Option<ReplicaBounds>,
+    pub takes: MachineShare,
+    /// The longest a member may take to finish its calls before it is stopped.
+    pub stops_within: Option<String>,
+    pub updates: Option<UpdateBounds>,
     pub outside: bool,
     /// Sorted by id.
     pub assignment: Vec<AssignmentGroup>,
@@ -717,11 +779,35 @@ pub struct RouteNode {
     pub rounds: Vec<RoundNode>,
     pub turns_at_most: Option<i64>,
     pub sticks_by: Option<String>,
+    /// How many copies of the front door run.
+    pub copies: Option<i64>,
     pub provenance: Provenance,
 }
 
 // ---------------------------------------------------------------------------
 // R: the cluster slice
+
+/// A mark on a class's machines that a member is let past.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Toleration {
+    pub key: String,
+    pub value: Option<String>,
+    pub effect: Option<String>,
+}
+
+/// What one system must be told of a device class (`on-system.<system>`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SystemNeeds {
+    pub share_memory_as: Option<String>,
+    /// `percent` when the class says none.
+    pub share_memory_in: String,
+    pub share_compute_as: Option<String>,
+    pub also_asks_for: BTreeMap<String, String>,
+    pub runtime_class: Option<String>,
+    pub tolerates: Vec<Toleration>,
+    pub capabilities: Vec<String>,
+    pub runs_as: Option<i64>,
+}
 
 /// One device class.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -738,6 +824,8 @@ pub struct ClassNode {
     pub platform: Option<PlatformUse>,
     /// substrate → the substrate's name for the device.
     pub requested_as: BTreeMap<String, String>,
+    /// system → what else it must be told (`on-system:`).
+    pub on_system: BTreeMap<String, SystemNeeds>,
     /// The labels every machine of the class carries (`node-labels:`).
     pub node_labels: BTreeMap<String, String>,
     pub cores: Option<i64>,
@@ -799,6 +887,10 @@ pub struct ClusterSlice {
     pub over: Vec<String>,
     pub storage: Vec<StorageNode>,
     pub machines: Vec<MachineNode>,
+    /// The secrets the site fetches packaged builds with.
+    pub image_secrets: Vec<String>,
+    /// `always`, `if-missing` or `never`, when the site says.
+    pub image_pull: Option<String>,
     pub profile: Option<ProfileSlice>,
 }
 

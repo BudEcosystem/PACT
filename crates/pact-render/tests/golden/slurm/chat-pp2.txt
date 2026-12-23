@@ -34,5 +34,5 @@ esac
     "labels":
       "pact/deployment": "chat-pp2"
       "pact/pool": "stages"
-      "pact/revision": "<revision>"
       "pact/unit": "88016b203707"
+      "pact/revision": "<revision>"

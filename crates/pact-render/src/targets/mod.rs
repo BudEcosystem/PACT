@@ -10,14 +10,16 @@ pub mod bare_metal;
 pub mod dynamo;
 pub mod inference_gateway;
 pub mod kserve;
+pub mod kubernetes;
 pub mod lws;
+mod pods;
 pub mod slurm;
 
 use crate::contract::Renderer;
 
 /// Every built-in renderer, sorted by id.
 pub fn renderers() -> Vec<&'static dyn Renderer> {
-    let mut all: Vec<&'static dyn Renderer> = vec![&aibrix::Aibrix, &bare_metal::BareMetal, &dynamo::Dynamo, &inference_gateway::INFERENCE_GATEWAY, &kserve::Kserve, &lws::Lws, &slurm::Slurm];
+    let mut all: Vec<&'static dyn Renderer> = vec![&aibrix::Aibrix, &bare_metal::BareMetal, &dynamo::Dynamo, &inference_gateway::INFERENCE_GATEWAY, &kserve::Kserve, &kubernetes::Kubernetes, &lws::Lws, &slurm::Slurm];
     all.sort_by_key(|r| r.id());
     all
 }

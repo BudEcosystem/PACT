@@ -90,7 +90,7 @@ fn each_way_in_is_the_engines_own() {
     assert_eq!(row("log.level"), ("ENGINE_LOG_LEVEL".into(), "env".into(), None, None, "debug".into()));
     assert_eq!(
         row("cache.size"),
-        ("cache-size".into(), "file".into(), Some("engine.conf".into()), Some("cache.bytes".into()), "2000000000".into()),
+        ("cache-size".into(), "file".into(), Some("/etc/engine/engine.conf".into()), Some("cache.bytes".into()), "2000000000".into()),
         "2 GB in the bytes the engine reads"
     );
     assert_eq!(one(&all, "cache.size")["unit"], "bytes");
@@ -130,7 +130,7 @@ fn one_flags_keys_are_one_document_in_path_order() {
         "keys in the order of their paths, numbers and yes-no as JSON"
     );
     let files = pact_loader::serving::resolved::settings::files(&all);
-    assert_eq!(files, [("engine.conf".to_string(), vec![("cache.bytes".to_string(), "2000000000".to_string())])]);
+    assert_eq!(files, [("/etc/engine/engine.conf".to_string(), vec![("cache.bytes".to_string(), "2000000000".to_string())])]);
     // The pool writing them in another order changes nothing.
     let reordered = edited(
         "serving-resolved",

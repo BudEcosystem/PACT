@@ -2,6 +2,8 @@
 "kind": "LLMInferenceService"
 "metadata":
   "name": "chat-b-pd"
+  "labels":
+    "pact/revision": "REVISION"
 "spec":
   "model":
     "name": "chat-model-b"
@@ -14,12 +16,14 @@
   "labels":
     "pact/deployment": "chat-b-pd"
     "pact/pool": "writers"
-    "pact/revision": "REVISION"
     "pact/unit": "cec85ea41e32"
+    "pact/contents": "e3534d3fd3ff"
   "template":
     "containers":
       - "name": "main"
         "image": "registry.example/token-engine-b:2.1"
+        "command":
+          - "/usr/bin/token-engine-b"
         "args":
           - "serve"
           - "chat-model-b"
@@ -63,8 +67,6 @@
             "mountPath": "/mnt/caches"
           - "name": "models"
             "mountPath": "/mnt/models"
-        "command":
-          - "/usr/bin/token-engine-b"
         "startupProbe":
           "httpGet":
             "path": "/ready"
@@ -85,12 +87,14 @@
     "labels":
       "pact/deployment": "chat-b-pd"
       "pact/pool": "readers"
-      "pact/revision": "REVISION"
       "pact/unit": "6ecdb7497613"
+      "pact/contents": "9498369a1b09"
     "template":
       "containers":
         - "name": "main"
           "image": "registry.example/token-engine-b:2.1"
+          "command":
+            - "/usr/bin/token-engine-b"
           "args":
             - "serve"
             - "chat-model-b"
@@ -106,6 +110,12 @@
             - "1"
             - "--role"
             - "prefill"
+            - "--host-cache-gib"
+            - "256"
+            - "--disk-cache-gb"
+            - "2000"
+            - "--shared-cache"
+            - "cluster-kv"
           "env":
             - "name": "ENGINE_METRICS_PORT"
               "value": "9400"
@@ -134,8 +144,6 @@
               "mountPath": "/mnt/caches"
             - "name": "models"
               "mountPath": "/mnt/models"
-          "command":
-            - "/usr/bin/token-engine-b"
           "startupProbe":
             "httpGet":
               "path": "/ready"

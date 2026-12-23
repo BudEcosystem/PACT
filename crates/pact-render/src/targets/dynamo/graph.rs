@@ -12,9 +12,11 @@
 //! between two components of the graph does.
 //!
 //! **The runtime.** Every engine pod that answers calls runs Dynamo's runtime
-//! beside the engine, as an init container named as the record says
-//! (`spellings.runtime.sidecar`), so the engine registers with Dynamo's
-//! discovery whatever its own launch is: Dynamo's sidecar mode. A worker of
+//! beside the engine, as an init container: the one the record names for that
+//! engine under `beside:` (or `any`'s), started with the arguments and
+//! variables it gives, their references filled from the engine it is beside.
+//! The engine then registers with Dynamo's discovery whatever its own launch
+//! is: Dynamo's sidecar mode. A worker of
 //! a member that serves from its leader answers nothing and carries none.
 //! Every component of a type Dynamo holds to a runtime version is written
 //! the record's version (`runtimeVersionOverride`), canonical
@@ -35,10 +37,10 @@ use super::GRAPH;
 use super::claims::{Claims, text};
 use super::plan::{Graph, Plan, plan};
 use crate::contract::{Lock, Mode, Phase, Piece, Refusal, Slice};
-use crate::kube::{PodTemplate, Role, pod_template};
-use crate::launch::{Assembled, assemble};
+use crate::kube::{PodTemplate, Role, config_map, environment, pod_template, quantity, seal, writes};
+use crate::launch::{Assembled, assemble, beside};
 use crate::names::{DEPLOYMENT, REVISION, dns, every_pod_serves, pod_labels_of};
-use crate::record::{CANNOT_CARRY, TargetRecord};
+use crate::record::{CANNOT_CARRY, Companion, TargetRecord};
 use crate::write::{Draft, Writer};
 
 /// The annotation saying which mode a graph was rendered in.
@@ -125,51 +127,76 @@ fn pack_domain(rd: &ResolvedDeployment, record: &TargetRecord, pool: &PoolNode) 
     }
 }
 
-/// The Dynamo runtime every engine pod runs beside the engine:
-/// `(container name, image, restart policy, version)`, as the record spells
-/// it; refused when it spells none, or a version that is not canonical.
-fn runtime(w: &mut Writer) -> Option<(String, String, String, String)> {
-    let file = w.record().file.clone();
-    let sp = |w: &Writer, k: &str| w.record().spelling("runtime", "sidecar", k).map(str::to_string);
-    let (Some(name), Some(image), Some(policy), Some(version)) = (sp(w, "name"), sp(w, "image"), sp(w, "restart-policy"), sp(w, "version")) else {
+/// The Dynamo runtime the record runs beside `engine`: its entry under
+/// `beside:`, or `any`'s. Refused when it names none, or one whose version is
+/// not canonical.
+fn runtime<'r>(record: &'r TargetRecord, engine: &str, w: &mut Writer) -> Option<&'r Companion> {
+    let file = record.file.clone();
+    let Some(c) = record.beside.get(engine).or_else(|| record.beside.get("any")) else {
         w.refuse(
             Refusal::new(
                 CANNOT_CARRY,
-                format!("{file} names no Dynamo runtime to run beside the engines, so no worker would register with Dynamo's discovery and the frontend's router would reach none"),
-                "`spellings.runtime.sidecar` with `name`, `image`, `restart-policy` and `version`".to_string(),
-                format!("{file} spells none"),
-                format!("Name the runtime image and its Dynamo version under `spellings.runtime.sidecar` in {file}."),
+                format!("{file} names no Dynamo runtime to run beside engine '{engine}', so no worker would register with Dynamo's discovery and the frontend's router would reach none"),
+                format!("`beside.{engine}` (or `beside.any`) with `name`, `image`, `restart-policy` and `version`"),
+                format!("{file} names {}", if record.beside.is_empty() { "none".to_string() } else { record.beside.keys().cloned().collect::<Vec<_>>().join(", ") }),
+                format!("Name the runtime image and its Dynamo version under `beside.{engine}` in {file}."),
             )
             .at(file),
         );
         return None;
     };
-    let canonical = {
-        let parts: Vec<&str> = version.split('.').collect();
-        parts.len() == 3 && parts.iter().all(|p| !p.is_empty() && p.len() <= 4 && p.chars().all(|c| c.is_ascii_digit()) && (p.len() == 1 || !p.starts_with('0')))
-    };
+    let parts: Vec<&str> = c.version.split('.').collect();
+    let canonical = parts.len() == 3
+        && parts.iter().all(|p| !p.is_empty() && p.len() <= 4 && p.chars().all(|c| c.is_ascii_digit()) && (p.len() == 1 || !p.starts_with('0')));
     if !canonical {
+        let version = &c.version;
         w.refuse(
             Refusal::new(
                 CANNOT_CARRY,
                 format!("the Dynamo runtime version '{version}' in {file} is not MAJOR.MINOR.PATCH, and Dynamo admits no other override"),
                 "a version such as `1.7.0`: three whole numbers, no leading zeros, no prefix or suffix".to_string(),
-                format!("{file} spells '{version}'"),
-                format!("Write the runtime's version as MAJOR.MINOR.PATCH under `spellings.runtime.sidecar.version` in {file}."),
+                format!("{file} says '{version}'"),
+                format!("Write the runtime's version as MAJOR.MINOR.PATCH under `beside:` in {file}."),
             )
             .at(file),
         );
         return None;
     }
-    Some((name, image, policy, version))
+    Some(c)
 }
 
 /// Put the runtime beside the engine in `pod`.
-fn with_runtime(w: &mut Writer, pod: &mut Draft, (name, image, policy, _): &(String, String, String, String)) {
+fn with_runtime(s: &Slice, w: &mut Writer, pod: &mut Draft, pool: &PoolNode, c: &Companion, as_its_kind: bool) {
+    let a = beside(s.resolved, pool, s.record, s.substrate, c, as_its_kind);
+    for r in &a.refusals {
+        w.refuse(r.clone());
+    }
     w.push(pod, "pod-init-containers", &[], json!({}));
-    w.set(pod, "init-container-name", &["0"], json!(name));
-    w.set(pod, "init-container-image", &["0"], json!(image));
-    w.set(pod, "init-container-restart-policy", &["0"], json!(policy));
+    w.set(pod, "init-container-name", &["0"], json!(c.name));
+    w.set(pod, "init-container-image", &["0"], json!(c.image));
+    w.set(pod, "init-container-restart-policy", &["0"], json!(c.restart_policy));
+    if !c.command.is_empty() {
+        w.set(pod, "init-container-command", &["0"], json!(c.command));
+    }
+    if !a.leader.is_empty() {
+        w.set(pod, "init-container-args", &["0"], json!(a.leader));
+    }
+    environment(w, pod, "init-container-env", "init-env", "0", &a);
+    resources(w, pod, "init-container-request", c.cores.as_deref(), c.memory.as_deref());
+    resources(w, pod, "init-container-limit", c.cores_at_most.as_deref(), c.memory_at_most.as_deref());
+    if c.mounts && let Some(mounts) = w.path_of("container-mounts", &["0"]).and_then(|p| pod.at(&p)) {
+        w.set(pod, "init-container-mounts", &["0"], mounts);
+    }
+}
+
+/// The processor and memory a container of the target's own asks for, or may
+/// use, as `slot` says.
+fn resources(w: &mut Writer, pod: &mut Draft, slot: &str, cores: Option<&str>, memory: Option<&str>) {
+    for (what, value) in [("cores", cores.map(str::to_string)), ("memory", memory.and_then(quantity))] {
+        if let (Some(value), Some(name)) = (value, w.spelling("takes", what, "resource")) {
+            w.set(pod, slot, &["0", &name], json!(value));
+        }
+    }
 }
 
 /// Render `s` in `mode`.
@@ -184,8 +211,11 @@ pub fn render(s: &Slice, lock: &Lock, mode: Mode, w: &mut Writer) {
     for p in &plan.unplaced {
         claims.refused(&format!("pools.{p}"));
     }
+    // Counted outside `pact`, the graph's own scaling adapter owns the counts.
     for c in super::CO_WRITERS {
-        w.disabled(c);
+        if !(s.counted_outside() && c == super::ADAPTER) {
+            w.disabled(c);
+        }
     }
     let components: usize = 1 + plan
         .graphs
@@ -209,9 +239,8 @@ pub fn render(s: &Slice, lock: &Lock, mode: Mode, w: &mut Writer) {
     }
 
     let frontend = frontend_env(s, &plan, &mut claims, w);
-    let runtime = if plan.graphs.is_empty() { None } else { runtime(w) };
     for g in &plan.graphs {
-        write_graph(s, lock, mode, g, &plan, &frontend, runtime.as_ref(), &mut claims, w);
+        write_graph(s, lock, mode, g, &plan, &frontend, &mut claims, w);
     }
     claim_route(s, &plan, &mut claims, w);
     claim_hand_offs(s, &plan, &mut claims, w);
@@ -219,25 +248,100 @@ pub fn render(s: &Slice, lock: &Lock, mode: Mode, w: &mut Writer) {
         claims.hold(w, &format!("keeps.{}.stale-at-most", k.name), "keeps.*.stale-at-most");
     }
     claims.read(w, "work");
+    if s.counted_outside() {
+        w.left_counts_out();
+    }
+    w.wrote(writes(s));
     claims.finish(w, "a Dynamo graph has no place for it");
 }
 
-/// The frontend's environment: the router's mode, admission, and what a
-/// failed hand-off between two components does.
-fn frontend_env(s: &Slice, plan: &Plan, claims: &mut Claims, w: &mut Writer) -> BTreeMap<String, String> {
+/// What the deployment says of the frontend: its variables, and the file its
+/// router's own cost model is set in, when a chooser's weight sets it.
+struct Frontend {
+    env: BTreeMap<String, String>,
+    /// `(whole path, text)`.
+    policy: Option<(String, String)>,
+}
+
+/// The weights of the choosers as the router's own cost model takes them. A
+/// scorer the record gives a `parameter` counts `against` another: its weight
+/// over that one's is the parameter's value, since only the proportion
+/// between two terms of a sum chooses. A lone chooser's weight changes
+/// nothing, and is read as it is.
+fn weights(s: &Slice, claims: &mut Claims, w: &mut Writer) -> Option<(String, String)> {
+    let record = s.record;
+    let scored: Vec<(&str, f64)> = s.resolved.route.choosers.iter().filter(|c| record.spelling("scorers", &c.scorer, "router-mode").is_some()).map(|c| (c.scorer.as_str(), c.weight.unwrap_or(1.0))).collect();
+    let mut parameters: BTreeMap<String, f64> = BTreeMap::new();
+    let mut written: BTreeSet<&str> = BTreeSet::new();
+    if let [(only, _)] = scored.as_slice() {
+        written.insert(only);
+    }
+    for (scorer, weight) in &scored {
+        let (Some(parameter), Some(against)) = (record.spelling("scorers", scorer, "parameter"), record.spelling("scorers", scorer, "against")) else {
+            continue;
+        };
+        if let Some((base, over)) = scored.iter().find(|(n, over)| *n == against && *over > 0.0) {
+            parameters.insert(parameter.to_string(), weight / over);
+            written.extend([*scorer, *base]);
+        }
+    }
+    let sp = |k: &str| record.spelling("frontend", "policy", k).map(str::to_string);
+    let policy = match (parameters.is_empty(), sp("type"), sp("path")) {
+        (true, _, _) => None,
+        (false, Some(kind), Some(path)) => {
+            let roles: BTreeSet<&String> = record.spellings.get("work-kinds").into_iter().flat_map(|k| k.values()).filter_map(|k| k.get("selects-as")).collect();
+            let each = json!({"type": kind, "parameters": parameters});
+            let selection: serde_json::Map<String, serde_json::Value> = roles.into_iter().map(|r| (r.clone(), each.clone())).collect();
+            Some((path, crate::yaml::emit(&json!({"worker_selection": selection}))))
+        }
+        (false, _, _) => {
+            refuse_unspelled(w, "file for the router's cost model", "`frontend: {policy: {type: …, path: …, env: …}}`");
+            None
+        }
+    };
+    for (scorer, _) in &scored {
+        let field = format!("route.chooses-by.{scorer}.weight");
+        if written.contains(scorer) {
+            claims.read(w, &field);
+        } else {
+            claims.unrendered(w, &field, &format!("{} gives no parameter of Dynamo's cost model it is weighed by", record.file));
+        }
+    }
+    policy
+}
+
+/// The frontend's environment: the router's mode and its cost model,
+/// admission, whether a session stays with its member, and what a failed
+/// hand-off between two components does.
+fn frontend_env(s: &Slice, plan: &Plan, claims: &mut Claims, w: &mut Writer) -> Frontend {
     let rd = s.resolved;
     let record = s.record;
     let mut env: BTreeMap<String, String> = BTreeMap::new();
     let mut modes: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let policy = weights(s, claims, w);
+    if let Some((path, _)) = &policy {
+        match record.spelling("frontend", "policy", "env") {
+            Some(name) => {
+                env.insert(name.to_string(), path.clone());
+            }
+            None => refuse_unspelled(w, "variable naming the router's file", "`frontend: {policy: {env: …}}`"),
+        }
+    }
+    if let Some(by) = &rd.route.sticks_by
+        && let (Some(name), Some(value)) = (record.spelling("sticks-by", by, "env"), record.spelling("sticks-by", by, "value"))
+        && claims.at("route.sticks-by").is_some()
+    {
+        env.insert(name.to_string(), value.to_string());
+        if let Some(m) = record.spelling("sticks-by", by, "router-mode") {
+            modes.entry(m.to_string()).or_default().push(format!("keeping each {by} with its member"));
+        }
+        claims.read(w, "route.sticks-by");
+    }
     for c in &rd.route.choosers {
         if let Some(m) = record.spelling("scorers", &c.scorer, "router-mode") {
             modes.entry(m.to_string()).or_default().push(format!("chooser '{}'", c.scorer));
             for f in claims.open(&format!("route.chooses-by.{}", c.scorer)) {
-                if f.path.ends_with(".weight") {
-                    claims.unrendered(w, &f.path, "Dynamo's router weighs its terms by its own cost model; a chooser's weight is not one of them");
-                } else {
-                    claims.read(w, &f.path);
-                }
+                claims.read(w, &f.path);
             }
         }
     }
@@ -307,7 +411,58 @@ fn frontend_env(s: &Slice, plan: &Plan, claims: &mut Claims, w: &mut Writer) -> 
             _ => claims.settle(w, f, &format!("{} spells no way for a hand-off to {value}", record.file)),
         }
     }
-    env
+    fixed_env(record, &mut env, w);
+    Frontend { env, policy }
+}
+
+/// What `spellings.frontend` may hold, each with the keys read from it;
+/// `None` for the site's own variables, whose names are the target's.
+const FRONTEND: [(&str, Option<&[&str]>); 4] = [
+    ("component", Some(&["name", "component-type", "replicas", "image", "cores", "memory", "cores-at-most", "memory-at-most"])),
+    ("policy", Some(&["env", "path", "type"])),
+    ("env", Some(&["router-mode"])),
+    ("starts-with", None),
+];
+
+/// The variables the site starts every frontend with
+/// (`spellings.frontend.starts-with`), beside the ones the deployment decides.
+/// Refused: one the deployment's own lines already set, and any key under
+/// `spellings.frontend` nothing reads, which would be dropped in silence.
+fn fixed_env(record: &TargetRecord, env: &mut BTreeMap<String, String>, w: &mut Writer) {
+    let refuse = |w: &mut Writer, fact: String, wanted: String, action: String| {
+        w.refuse(Refusal::new(CANNOT_CARRY, fact, wanted, String::new(), action).at(record.file.clone()));
+    };
+    let spelled = record.spellings.get("frontend").into_iter().flatten();
+    for (what, keys) in spelled {
+        let known = FRONTEND.iter().find(|(k, _)| k == what);
+        let unread: Vec<String> = match known {
+            None => vec![what.clone()],
+            Some((_, None)) => Vec::new(),
+            Some((_, Some(read))) => keys.keys().filter(|k| !read.contains(&k.as_str())).map(|k| format!("{what}.{k}")).collect(),
+        };
+        for key in unread {
+            refuse(
+                w,
+                format!("{} writes `spellings.frontend.{key}`, which nothing reads, so no frontend would have it", record.file),
+                "`component`, `policy`, `env: {router-mode: …}` or `starts-with: {<variable>: <value>}`".to_string(),
+                format!("Write a variable every frontend starts with under `spellings.frontend.starts-with` in {}, or take the line out.", record.file),
+            );
+        }
+        if what == "starts-with" {
+            for (name, value) in keys {
+                if let Some(was) = env.get(name) {
+                    refuse(
+                        w,
+                        format!("{} starts every frontend with '{name}', which this deployment already sets to '{was}'", record.file),
+                        "one writer of each variable".to_string(),
+                        format!("Take '{name}' out of `spellings.frontend.starts-with` in {}.", record.file),
+                    );
+                    continue;
+                }
+                env.insert(name.clone(), value.clone());
+            }
+        }
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -317,8 +472,7 @@ fn write_graph(
     mode: Mode,
     g: &Graph,
     plan: &Plan,
-    frontend: &BTreeMap<String, String>,
-    runtime: Option<&(String, String, String, String)>,
+    frontend: &Frontend,
     claims: &mut Claims,
     w: &mut Writer,
 ) {
@@ -349,12 +503,32 @@ fn write_graph(
         }
         None => refuse_unspelled(w, "frontend component type", "`frontend: {component: {component-type: …}}`"),
     }
-    let replicas = record
-        .spelling("frontend", "component", "replicas")
-        .and_then(|r| r.parse::<i64>().ok())
+    let replicas = rd
+        .route
+        .copies
+        .or_else(|| record.spelling("frontend", "component", "replicas").and_then(|r| r.parse::<i64>().ok()))
         .unwrap_or(1);
     w.set(&mut d, "component-replicas", &[&i], json!(replicas));
-    if let Some((_, _, _, version)) = runtime {
+    claims.read(w, "route.copies");
+    // The frontend is of the version of the runtimes it routes to.
+    let runtimes: BTreeMap<&str, Option<&Companion>> = {
+        let engines: BTreeSet<&str> = g.pools.iter().filter_map(|p| rd.pool(p)).map(|p| p.engine.name.as_str()).collect();
+        engines.into_iter().map(|e| (e, runtime(record, e, w))).collect()
+    };
+    let versions: BTreeSet<&str> = runtimes.values().flatten().map(|c| c.version.as_str()).collect();
+    if versions.len() > 1 {
+        w.refuse(
+            Refusal::new(
+                CANNOT_CARRY,
+                format!("graph '{}' would run Dynamo runtimes of versions {} behind one frontend", g.name, versions.iter().copied().collect::<Vec<_>>().join(" and ")),
+                "one `version:` for the runtimes beside the engines of one graph".to_string(),
+                String::new(),
+                format!("Give the engines' entries under `beside:` in {} one `version:`.", record.file),
+            )
+            .at(record.file.clone()),
+        );
+    }
+    if let Some(version) = versions.iter().next() {
         w.set(&mut d, "component-runtime-version", &[&i], json!(version));
     }
     let pod = frontend_pod(s, lock, frontend, w);
@@ -376,26 +550,9 @@ fn write_graph(
         for r in &a.refusals {
             w.refuse(r.clone());
         }
-        if !a.files.is_empty() {
-            w.refuse(
-                Refusal::new(
-                    CANNOT_CARRY,
-                    format!(
-                        "engine '{}' of pool '{}' is started with files ({}), and {} lists no place for them",
-                        pool.engine.name,
-                        pool.name,
-                        a.files.iter().map(|(f, _)| f.as_str()).collect::<Vec<_>>().join(", "),
-                        record.file
-                    ),
-                    "an object the files are kept in, mounted into the pod".to_string(),
-                    String::new(),
-                    "Write the settings as flags or variables, or render pool on another target.".to_string(),
-                )
-                .on(format!("pools.{}.settings", pool.name)),
-            );
-        }
-        let labels = pod_labels_of(rd, lock, &pool.name, &s.wanted_pod_labels, true);
-        let worker_labels = pod_labels_of(rd, lock, &pool.name, &s.wanted_pod_labels, every_pod_serves(pool));
+        let runtime = runtimes.get(pool.engine.name.as_str()).copied().flatten();
+        let labels = pod_labels_of(rd, &pool.name, &s.wanted_pod_labels, true);
+        let worker_labels = pod_labels_of(rd, &pool.name, &s.wanted_pod_labels, every_pod_serves(pool));
         let pack = pack_domain(rd, record, pool);
         for c in components_of(pool) {
             if c.name.eq_ignore_ascii_case(&front_name) {
@@ -416,9 +573,16 @@ fn write_graph(
             if let Some(t) = plan.types.get(&pool.name) {
                 w.set(&mut d, "component-type", &[&i], json!(t));
             }
-            w.set(&mut d, "component-replicas", &[&i], json!(c.replicas));
-            if let Some((_, _, _, version)) = runtime {
-                w.set(&mut d, "component-runtime-version", &[&i], json!(version));
+            if s.counted_outside() {
+                w.set(&mut d, "component-scaling-adapter", &[&i], json!({}));
+            } else {
+                w.set(&mut d, "component-replicas", &[&i], json!(c.replicas));
+            }
+            if let Some(size) = pool.takes.shared_memory.as_deref().and_then(quantity) {
+                w.set(&mut d, "component-shared-memory", &[&i], json!(size));
+            }
+            if let Some(c) = runtime {
+                w.set(&mut d, "component-runtime-version", &[&i], json!(c.version));
             }
             let template = |role: Role, w: &mut Writer| {
                 let mut pod = pod_template(
@@ -439,8 +603,14 @@ fn write_graph(
                 if let Some(rt) = runtime
                     && (role == Role::Leader || every_pod_serves(pool))
                 {
-                    with_runtime(w, &mut pod, rt);
+                    // A pool that answers whole requests inside its graph is
+                    // registered as that, whatever kind of work it runs.
+                    let whole = s.record.spelling("work-kinds", super::plan::AGGREGATE, "component-type");
+                    let as_its_kind = plan.types.get(&pool.name).map(|t| t.as_str()) != whole;
+                    with_runtime(s, w, &mut pod, pool, rt, as_its_kind);
                 }
+                updates(w, &mut pod, pool);
+                seal(w, &mut pod, rd, lock, Some(pool));
                 pod
             };
             if pool.unit.pods > 1 {
@@ -484,14 +654,29 @@ fn write_graph(
     }
 }
 
-/// The frontend's pod template: the deployment's and revision's labels, one
+/// How many members of `pool` may be extra, and how many missing, while they
+/// are replaced: annotations of the pool's own pods, since on the graph they
+/// would take the frontend down with it. They are read for a component of one
+/// machine alone.
+fn updates(w: &mut Writer, pod: &mut Draft, pool: &PoolNode) {
+    let Some(u) = pool.updates.as_ref().filter(|_| pool.unit.pods <= 1) else { return };
+    for (leaf, n) in [("extra-at-most", u.extra_at_most), ("missing-at-most", u.missing_at_most)] {
+        match w.spelling("updates", leaf, "annotation") {
+            Some(key) => {
+                w.set(pod, "pod-annotation", &[&key], json!(n.to_string()));
+            }
+            None => refuse_unspelled(w, "count of members in an update", &format!("`updates: {{{leaf}: {{annotation: …}}}}`")),
+        }
+    }
+}
+
+/// The frontend's pod template: the deployment's label, one
 /// container of the record's image and name, and the frontend's environment.
-fn frontend_pod(s: &Slice, lock: &Lock, env: &BTreeMap<String, String>, w: &mut Writer) -> Draft {
+fn frontend_pod(s: &Slice, lock: &Lock, frontend: &Frontend, w: &mut Writer) -> Draft {
     let rd = s.resolved;
     let record = s.record;
     let mut pod = Draft::new();
     w.set(&mut pod, "pod-label", &[DEPLOYMENT], json!(dns(&rd.deployment, &rd.deployment, 63)));
-    w.set(&mut pod, "pod-label", &[REVISION], json!(lock.short()));
     w.push(&mut pod, "pod-containers", &[], json!({}));
     match record.spelling("containers", "engine", "name") {
         Some(n) => {
@@ -505,12 +690,22 @@ fn frontend_pod(s: &Slice, lock: &Lock, env: &BTreeMap<String, String>, w: &mut 
         }
         None => refuse_unspelled(w, "frontend image", "`frontend: {component: {image: …}}`"),
     }
-    for (i, (name, value)) in env.iter().enumerate() {
-        let i = i.to_string();
-        w.push(&mut pod, "container-env", &["0"], json!({}));
-        w.set(&mut pod, "env-name", &["0", &i], json!(name));
-        w.set(&mut pod, "env-value", &["0", &i], json!(value));
+    environment(w, &mut pod, "container-env", "env", "0", &Assembled { env: frontend.env.clone(), ..Assembled::default() });
+    let said = |key: &str| record.spelling("frontend", "component", key);
+    resources(w, &mut pod, "container-request", said("cores"), said("memory"));
+    resources(w, &mut pod, "container-limit", said("cores-at-most"), said("memory-at-most"));
+    if let Some((path, text)) = &frontend.policy {
+        let (folder, file) = path.rsplit_once('/').unwrap_or(("", path));
+        let labels = [(DEPLOYMENT.to_string(), dns(&rd.deployment, &rd.deployment, 63))];
+        let map = config_map(w, rd, None, "router", &labels, &BTreeMap::from([(file.to_string(), text.clone())]));
+        w.push(&mut pod, "pod-volumes", &[], json!({}));
+        w.set(&mut pod, "volume-name", &["0"], json!("pact-router"));
+        w.set(&mut pod, "volume-config-map", &["0"], json!(map));
+        w.push(&mut pod, "container-mounts", &["0"], json!({}));
+        w.set(&mut pod, "mount-name", &["0", "0"], json!("pact-router"));
+        w.set(&mut pod, "mount-path", &["0", "0"], json!(folder));
     }
+    seal(w, &mut pod, rd, lock, None);
     pod
 }
 
@@ -560,6 +755,11 @@ fn claim_pool(pool: &PoolNode, a: &Assembled, pack: &Result<Option<String>, Stri
         } else {
             claims.read(w, &path);
         }
+    }
+    if pool.unit.pods > 1 {
+        claims.unrendered(w, &format!("pools.{p}.updates"), "a component of several machines is replaced whole, by the operator's own counts");
+    } else {
+        claims.read(w, &format!("pools.{p}.updates"));
     }
     match pack {
         Ok(Some(_)) => claims.read(w, &format!("pools.{p}.runs-on.keep-together")),

@@ -15,6 +15,11 @@
 //! | `port:<name>` | a port the engine declares under `ports:` |
 //! | `storage:<name>` | a place the cluster of every deployment that runs the engine declares under `storage:` |
 //! | `parallel.<axis>` | an axis the engine lists under `parallel-axes:` |
+//! | `secret:<secret>/<key>` | a value the site keeps, for a variable under `env:` alone |
+//! | `tier.<fact>` | `holds` or `store` of the tier being turned on, in the `arguments:` of a tier alone |
+//! | `adapter.<fact>` | `name`, `model` or a fact of the adapter's row, in `launch.loads-adapter` alone |
+//! | `speaks.template` | the chat template a pool names, in `parsers.template` alone |
+//! | `stop.seconds` | how long a pool gives a member to finish its calls, in `before-stop` alone |
 //!
 //! Both lists are read from `spec/serving-fit.yaml`, never typed here. A value
 //! is a reference when it is written whole (`var:rank`, not
@@ -26,7 +31,7 @@
 //!
 //! | Rule | Fires when |
 //! |---|---|
-//! | `serving/a-launch-variable-outside-the-kernel` | a `var:` naming no launch variable of the kernel; a value written as a reference whose root is not one of `references:`; a `supplies:` entry of a record keyed by no launch variable |
+//! | `serving/a-launch-variable-outside-the-kernel` | a reference written where nothing fills it in (`tier.holds` outside a tier's `arguments:`, a `secret:` outside `env:`); a `var:` naming no launch variable of the kernel; a value written as a reference whose root is not one of `references:`; a `supplies:` entry of a record keyed by no launch variable |
 //! | `serving/a-name-for-nothing` | a `settings.`, `port:` or `parallel.` reference the engine does not declare; a `launch.runs-only` entry keyed by no kind of work the engine lists; a `model.<fact>` that a row of a model a pool of the engine loads does not record; a `storage:` place the cluster of a deployment that runs the engine does not declare |
 //! | `serving/launch-arithmetic-in-a-record` | `$((` anywhere in an engine record or a record under `records/`: a launch is references, never arithmetic — what the layout fixes the compiler computes (`var:world-size`), and the rest the target supplies |
 //!
@@ -39,7 +44,7 @@ use pact_diag::{Diagnostic, Diagnostics, Span};
 use pact_doc::{Node, Value};
 
 use super::lock::serving_fit;
-use super::{Basis, Catalogue, Merged, decide_on, text_of, words};
+use super::{Basis, Catalogue, Merged, at, decide_on, text_of, words};
 
 const OUTSIDE: &str = "serving/a-launch-variable-outside-the-kernel";
 const NOTHING: &str = "serving/a-name-for-nothing";
@@ -167,6 +172,7 @@ pub fn check(cat: &Catalogue, merged: &[Merged], diags: &mut Diagnostics) {
             let what = format!("the record '{name}' under `records/{subject}/`");
             arithmetic(record, &what, Basis::of_record(record), &mut push);
             supplied(&kernel, record, &what, &mut push);
+            beside(&kernel, record, &what, &mut push);
         }
     }
     for deployment in merged {
@@ -176,7 +182,7 @@ pub fn check(cat: &Catalogue, merged: &[Merged], diags: &mut Diagnostics) {
 
 /// Every value of an engine's launch: `(where, value)`, with `where` the
 /// field as an author would find it (`launch.leader`, `env.PORT`).
-fn launch_values(record: &Node) -> Vec<(String, &Node)> {
+fn launch_values<'a>(record: &'a Node) -> Vec<(String, &'a Node)> {
     let mut out = Vec::new();
     for role in ["leader", "workers"] {
         for item in record
@@ -207,7 +213,54 @@ fn launch_values(record: &Node) -> Vec<(String, &Node)> {
             out.push((format!("launch.runs-only.{kind}"), item));
         }
     }
+    let mut list = |place: String, node: Option<&'a Node>| {
+        for item in node.and_then(Node::as_list).unwrap_or_default() {
+            out.push((place.clone(), item));
+        }
+    };
+    list("launch.loads-adapter".to_string(), at(record, "launch.loads-adapter"));
+    list("parsers.template".to_string(), at(record, "parsers.template"));
+    list("before-stop".to_string(), record.get("before-stop"));
+    for (setting, token) in entries(record.get("settings")) {
+        list(format!("settings.{setting}.also-writes"), token.get("also-writes"));
+        for (value, arguments) in entries(token.get("writes")) {
+            list(format!("settings.{setting}.writes.{value}"), Some(arguments));
+        }
+    }
+    for section in ["parsers.tool-calls", "parsers.reasoning", "precisions"] {
+        for (name, token) in entries(at(record, section)) {
+            list(format!("{section}.{name}.arguments"), token.get("arguments"));
+        }
+    }
+    for (kind, token) in entries(record.get("keeps")) {
+        for (medium, way) in entries(token.get("tiers")) {
+            list(format!("keeps.{kind}.tiers.{medium}.arguments"), way.get("arguments"));
+        }
+    }
     out
+}
+
+fn entries(node: Option<&Node>) -> impl Iterator<Item = (&String, &Node)> {
+    node.and_then(Node::as_map).into_iter().flatten().map(|(k, e)| (k, &e.node))
+}
+
+/// Where each reference of one place alone is filled in, and the names it may
+/// have there; `None` for a root filled in everywhere.
+fn only_in(root: &str, name: &str, place: &str) -> Option<(bool, &'static str)> {
+    Some(match root {
+        "secret:" => (
+            place.starts_with("env.") && name.split_once('/').is_some_and(|(s, k)| !s.is_empty() && !k.is_empty()),
+            "a variable under `env:`, as `secret:<secret>/<key>`",
+        ),
+        "tier." => (
+            place.starts_with("keeps.") && ["holds", "store"].contains(&name),
+            "the `arguments:` of a tier (`keeps.<kind>.tiers.<medium>`), as `tier.holds` or `tier.store`",
+        ),
+        "adapter." => (place == "launch.loads-adapter" && !name.is_empty(), "`launch.loads-adapter`, as `adapter.name`, `adapter.model` or a fact of the adapter's row"),
+        "speaks." => (place == "parsers.template" && name == "template", "`parsers.template`, as `speaks.template`"),
+        "stop." => (place == "before-stop" && name == "seconds", "`before-stop`, as `stop.seconds`"),
+        _ => return None,
+    })
 }
 
 /// A `launch.runs-only` entry keyed by a kind of work the engine does not
@@ -271,6 +324,23 @@ fn engine_value(
         }
         return;
     };
+    if let Some((filled, belongs)) = only_in(root, name, place) {
+        if !filled {
+            push(decide_on(
+                basis,
+                Diagnostic::error(
+                    OUTSIDE,
+                    value.span.clone(),
+                    format!(
+                        "'{written}' in `{place}` of {what} is a reference nothing fills in \
+                         there, so the engine would read the words as they stand."
+                    ),
+                    format!("A `{root}` reference belongs in {belongs}: write it there, or write the value as plain text here."),
+                ),
+            ));
+        }
+        return;
+    }
     let declared = |field: &str| -> Vec<String> {
         record
             .get(field)
@@ -464,6 +534,44 @@ fn supplied(kernel: &Kernel, record: &Node, what: &str, push: &mut impl FnMut(Di
     }
 }
 
+/// The arguments and variables of a render target's processes beside an engine
+/// (`beside:`): references of the same roots, filled in from the engine each
+/// is beside, which this record does not name — so a name is held to the
+/// kernel alone here, and to the engine when a deployment is rendered.
+fn beside(kernel: &Kernel, record: &Node, what: &str, push: &mut impl FnMut(Diagnostic)) {
+    let basis = Basis::of_record(record);
+    for (engine, companion) in entries(record.get("beside")) {
+        let mut values: Vec<(String, &Node)> = Vec::new();
+        for item in companion.get("arguments").and_then(Node::as_list).unwrap_or_default() {
+            values.push((format!("beside.{engine}.arguments"), item));
+        }
+        for (kind, arguments) in entries(companion.get("runs-only")) {
+            for item in arguments.as_list().unwrap_or_default() {
+                values.push((format!("beside.{engine}.runs-only.{kind}"), item));
+            }
+        }
+        for (name, value) in entries(companion.get("env")) {
+            values.push((format!("env.{name}"), value));
+        }
+        for (place, value) in values {
+            let Some(written) = text_of(value) else {
+                continue;
+            };
+            let outside = match kernel.root_of(&written) {
+                None => kernel.looks_like_a_reference(&written),
+                Some(("var:", name)) if !kernel.variables.iter().any(|v| v == name) => {
+                    push(decide_on(basis, outside_the_kernel(kernel, &written, name, what, &place, value.span.clone())));
+                    None
+                }
+                Some((root, name)) => only_in(root, name, &place).filter(|(filled, _)| !filled).map(|_| root.to_string()),
+            };
+            if let Some(root) = outside {
+                push(decide_on(basis, unknown_root(kernel, &written, &root, what, &place, value.span.clone())));
+            }
+        }
+    }
+}
+
 /// The references whose names a deployment decides: `model.<fact>` against
 /// the rows the pools of the engine load, `storage:<name>` against the
 /// deployment's cluster.
@@ -610,7 +718,7 @@ mod tests {
         assert!(k.variables.iter().any(|v| v == "world-size"));
         assert_eq!(
             k.roots,
-            ["var:", "model.", "settings.", "port:", "storage:", "parallel."]
+            ["var:", "model.", "settings.", "port:", "storage:", "parallel.", "secret:", "tier.", "adapter.", "speaks.", "stop."]
         );
     }
 

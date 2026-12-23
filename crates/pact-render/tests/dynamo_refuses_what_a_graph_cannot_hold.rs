@@ -39,7 +39,7 @@ use dynamo_support::*;
 use pact_loader::serving::resolved::ids::unit;
 use pact_loader::serving::resolved::{AssignmentGroup, MemberNode, ResolvedDeployment};
 use pact_render::record::CANNOT_CARRY;
-use pact_render::{Mode, RenderSet, TargetRecord};
+use pact_render::{Body, Mode, RenderSet, TargetRecord};
 use support::*;
 
 fn render_rd(rd: &ResolvedDeployment, lock: &pact_render::Lock, record: TargetRecord, mode: Option<Mode>) -> RenderSet {
@@ -86,14 +86,16 @@ fn a_unit_of_differing_members_is_refused() {
 }
 
 #[test]
-fn a_setting_read_from_a_file_is_refused() {
+fn a_setting_read_from_a_file_is_written_in_a_config_map() {
     let c = example();
     let (mut rd, lock) = compile(&c, "chat-a");
     let s = &mut rd.pools[0].engine.settings[0];
     s.into = Some("file".into());
-    s.inside = Some("engine.conf".into());
+    s.inside = Some("/etc/engine/engine.conf".into());
     let set = render_rd(&rd, &lock, record_of(&c), Some(Mode::Native));
-    assert!(facts(&set).iter().any(|f| f.contains("is started with files (engine.conf)")), "{:#?}", facts(&set));
+    assert!(facts(&set).is_empty(), "{:#?}", facts(&set));
+    let written = target(&set).objects.iter().any(|o| matches!(&o.body, Body::Manifest(v) if v["kind"] == "ConfigMap" && v["data"].as_object().is_some_and(|d| d.keys().any(|k| k.ends_with("engine.conf")))));
+    assert!(written, "the file is an object beside the graph");
 }
 
 #[test]
@@ -171,4 +173,28 @@ fn a_pool_on_two_device_classes_is_one_component_per_class() {
     assert_eq!(seen.units.len(), 1, "one unit, on two classes");
     assert_eq!(seen.units[0].unit, unit("chat-a", "together"));
     assert_eq!(seen.units[0].replicas, Some(3));
+}
+
+/// A variable the site starts every frontend with is on it; one the render
+/// decides, and a key nothing reads, are refused by name.
+///
+/// Mutation, measured: `fixed_env` not called fails it.
+#[test]
+fn what_a_site_starts_its_frontends_with_is_written_or_refused() {
+    let line = "    env: {router-mode: DYN_ROUTER_MODE}\n";
+    let on = |text: &str| {
+        let dir = overlay("dynamo-frontend");
+        edit(&dir, "records/render-targets/dynamo.yaml", line, text);
+        render_on(&checked_clean(&dir), "chat-b-pd", None).0
+    };
+    let set = on(&format!("{line}    starts-with: {{SITE_SWITCH: \"1\"}}\n"));
+    assert!(facts(&set).is_empty(), "{:#?}", facts(&set));
+    let env = &component(target(&set), 0, "frontend")["podTemplate"]["spec"]["containers"][0]["env"];
+    assert!(env.as_array().unwrap().iter().any(|e| e["name"] == "SITE_SWITCH" && e["value"] == "1"), "{env}");
+
+    let set = on(&format!("{line}    starts-with: {{DYN_ROUTER_MODE: random}}\n"));
+    assert!(facts(&set).iter().any(|f| f.contains("'DYN_ROUTER_MODE'") && f.contains("already sets to 'kv'")), "{:#?}", facts(&set));
+
+    let set = on("    env: {router-mode: DYN_ROUTER_MODE, no-switch: SITE_SWITCH}\n");
+    assert!(facts(&set).iter().any(|f| f.contains("`spellings.frontend.env.no-switch`, which nothing reads")), "{:#?}", facts(&set));
 }

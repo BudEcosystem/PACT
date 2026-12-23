@@ -127,8 +127,9 @@ fn the_planner_and_scaling_adapter_are_off_and_seen_on_when_turned_on() {
     let seen = dynamo.observe(&t.objects, &record);
     assert_eq!(seen.co_writers, [("planner".to_string(), CoWriterState::Disabled), ("scaling-adapter".to_string(), CoWriterState::Disabled)]);
 
+    let graph = t.objects.iter().position(|o| matches!(&o.body, Body::Manifest(v) if v["spec"]["components"].is_array())).unwrap();
     let mut planner = t.objects.clone();
-    if let Body::Manifest(v) = &mut planner[0].body {
+    if let Body::Manifest(v) = &mut planner[graph].body {
         v["spec"]["components"].as_array_mut().unwrap().push(json!({"name": "planner", "type": "planner", "replicas": 1}));
     }
     let seen = dynamo.observe(&planner, &record);
@@ -136,7 +137,7 @@ fn the_planner_and_scaling_adapter_are_off_and_seen_on_when_turned_on() {
     assert_eq!(seen.co_writers[1].1, CoWriterState::Disabled);
 
     let mut adapter = t.objects.clone();
-    if let Body::Manifest(v) = &mut adapter[0].body {
+    if let Body::Manifest(v) = &mut adapter[graph].body {
         v["spec"]["components"][2]["scalingAdapter"] = json!({});
     }
     let seen = dynamo.observe(&adapter, &record);
@@ -187,8 +188,9 @@ fn describe_names_every_slot_written_and_every_listed_slot_is_written() {
     let listed: BTreeSet<String> = record.slots.keys().cloned().collect();
     assert_eq!(described, listed, "describe() says every slot the record lists, and no other");
 
-    // Every render of every example (and the multi-node one), in each mode.
-    let dir = overlay("dynamo-describe");
+    // Every render of every example (and the multi-node one, and one that
+    // uses every way a line reaches a process), in each mode.
+    let dir = every_line("dynamo-describe");
     pp2_tree(&dir);
     let c = checked_clean(&dir);
     let mut used: BTreeSet<String> = BTreeSet::new();

@@ -1,0 +1,83 @@
+"apiVersion": "apps/v1"
+"kind": "Deployment"
+"metadata":
+  "name": "picture-painters"
+  "labels":
+    "pact/revision": "REVISION"
+"spec":
+  "replicas": 1
+  "selector":
+    "matchLabels":
+      "pact/deployment": "picture"
+      "pact/pool": "painters"
+  "template":
+    "metadata":
+      "labels":
+        "pact/deployment": "picture"
+        "pact/pool": "painters"
+        "pact/unit": "879e7fab59c2"
+        "pact/contents": "8db7cea275e9"
+    "spec":
+      "containers":
+        - "name": "engine"
+          "image": "registry.example/image-engine:0.6"
+          "command":
+            - "/usr/bin/image-engine"
+          "args":
+            - "serve"
+            - "picture-model-a"
+            - "--port"
+            - "8000"
+            - "--devices"
+            - "1"
+            - "--type"
+            - "q8_0"
+          "env":
+            - "name": "ENGINE_METRICS_PORT"
+              "value": "9400"
+          "ports":
+            - "name": "api"
+              "containerPort": 8000
+            - "name": "metrics"
+              "containerPort": 9400
+          "resources":
+            "limits":
+              "example.com/accelerator-memory": "38146"
+              "example.com/accelerator": "1"
+          "livenessProbe":
+            "httpGet":
+              "path": "/alive"
+              "port": "api"
+          "readinessProbe":
+            "httpGet":
+              "path": "/ready"
+              "port": "api"
+          "volumeMounts":
+            - "name": "caches"
+              "mountPath": "/mnt/caches"
+            - "name": "models"
+              "mountPath": "/mnt/models"
+      "nodeSelector":
+        "example.com/device-class": "gpu-80g"
+      "volumes":
+        - "name": "caches"
+          "persistentVolumeClaim":
+            "claimName": "compile-caches"
+        - "name": "models"
+          "hostPath":
+            "path": "/mnt/models"
+---
+"apiVersion": "v1"
+"kind": "Service"
+"metadata":
+  "name": "picture-painters"
+  "labels":
+    "pact/revision": "REVISION"
+"spec":
+  "selector":
+    "pact/deployment": "picture"
+    "pact/pool": "painters"
+  "ports":
+    - "name": "api"
+      "port": 8000
+      "targetPort": "api"

@@ -79,6 +79,9 @@ beside a workload target, which starts the engines.
 digest of every file the revision reads and of the compiler. Once a lock is
 written, `pact check`, `pact compile` and `pact render` refuse the
 deployment when anything it names has changed, until it is locked again.
+Name the targets you render on, `pact check --lock <deployment> --target
+dynamo`, and editing the record of any other target changes nothing. With none
+named the lock covers every target of the catalogue.
 No deployment here is locked; a deployment with no lock compiles and renders
 as `"locked": false`.
 
@@ -191,6 +194,7 @@ own:
 | `records/render-targets/bare-metal.yaml` | Machines the site runs itself: one service unit and one environment file per process placed on the probed machines, the ranks of a unit bound together, an endpoints file with the probed addresses, and every line with where it was read (the service manager's lines cite its manual as unverified). |
 | `records/render-targets/dynamo.yaml` | Dynamo's graph deployment: its object, native and staged modes and what each loses, its planner and scaling adapter left off, its limits, every field path with the line of Dynamo's documentation it was read from, and how Dynamo spells this catalogue's engines, kinds of work, scorers and levels. |
 | `records/render-targets/kserve.yaml` | KServe's LLMInferenceService: its object in two API versions chosen by the site's KServe release, its autoscaler left off, every field path with the line of KServe's source it was read from for each version, and how KServe spells this catalogue's container, work kinds, parallel axes, apis and models. |
+| `records/render-targets/kubernetes.yaml` | Kubernetes with no serving operator on it: a Deployment per pool and a Service per pool that answers calls, every field path with where it was read. |
 | `records/render-targets/llm-d.yaml` | The inference gateway at site A: an InferencePool per pool a request starts at, the endpoint picker's configuration in a ConfigMap, and an HTTPRoute from the site's gateway, every field path with the line of the Gateway API Inference Extension or llm-d documentation it was read from, and how the picker spells this catalogue's scorers, kinds of work, calls and admission. |
 | `records/render-targets/lws.yaml` | LeaderWorkerSet: one group of pods per unit, from a leader and a worker template, recreated together; the launch variables it gives a group's pods; every field path with where it was read. |
 | `records/render-targets/slurm.yaml` | A batch scheduler: one job script per unit with its directives, one rank script with one launch line per machine, the variables the scheduler gives each process, an endpoints file, and every line with where it was read (the scheduler's directives cite its manual as unverified). |

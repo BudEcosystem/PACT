@@ -91,7 +91,9 @@ OPTIONS:
     --target <name>       For `pact render`, `ir`: a render target of
                           the catalogue, by its record's name under
                           `records/render-targets/`. Give it once for each
-                          target of the set.
+                          target of the set. For `pact check --lock`: the
+                          targets the revision is for, so that editing the
+                          record of another changes nothing.
     --mode <mode>         For `pact render`: native, staged or sidecar. Without
                           it each target tries its record's modes in order.
     --lock                For `pact check` of a host's catalogue or one of its
@@ -566,10 +568,18 @@ fn run() -> Result<i32> {
         [c, p, ..] => (c.as_str(), Utf8PathBuf::from(p.as_str())),
     };
 
+    // Every `--target`, in the order given.
+    let targets: Vec<String> = args
+        .iter()
+        .enumerate()
+        .filter(|(_, a)| *a == "--target")
+        .filter_map(|(i, _)| args.get(i + 1).cloned())
+        .collect();
+
     match cmd {
         "about" => about(),
         "check" if args.iter().any(|a| a == "--lock") => match serving::place_of(&path) {
-            Some(place) => serving::lock::write_locks(&path, &place, &find_spec(unsafe_spec).text()?, BUILTIN_CATALOGUE),
+            Some(place) => serving::lock::write_locks(&path, &place, &find_spec(unsafe_spec).text()?, BUILTIN_CATALOGUE, &targets),
             None => Ok(not_a_catalogue("check --lock", &path)),
         },
         "check" => match serving::deployment_folder(&path) {
@@ -588,12 +598,6 @@ fn run() -> Result<i32> {
             None => Ok(not_a_catalogue("compile", &path)),
         },
         "render" => {
-            let targets: Vec<String> = args
-                .iter()
-                .enumerate()
-                .filter(|(_, a)| *a == "--target")
-                .filter_map(|(i, _)| args.get(i + 1).cloned())
-                .collect();
             let value_of = |flag: &str| {
                 args.iter()
                     .position(|a| a == flag)

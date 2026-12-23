@@ -39,7 +39,7 @@ objects:
   service-v1alpha2: {api-version: "serving.kserve.io/v1alpha2", kind: LLMInferenceService, read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/managed_dra_test.go:62-63"}
 modes:
   native:
-    carries: ["pools.*", "work.*", "replicas.pools.*.at-least", "keeps.*.stale-at-most"]
+    carries: ["pools.*", "work.*", "replicas.pools.*.at-least", "replicas.counted-by", "keeps.*.stale-at-most", "keeps.*.tiers"]
     loses: []
 co-writers:
   # `scaling` makes the controller create an HPA or KEDA object that writes
@@ -164,7 +164,65 @@ slots:
     - {path: hostPath.path, within: "volumes[]", read-from: "read from dynamo docs/fern/pages/kubernetes/installation/rdma-setup/infiniband-on-azure.mdx:260-261"}
   volume-claim:
     - {path: persistentVolumeClaim.claimName, within: "volumes[]", read-from: "unverified: core/v1 Volume.persistentVolumeClaim.claimName, as the substrate record cites it; no clone shows it in a pod's volumes"}
+  container-image-pull:
+    - {path: imagePullPolicy, within: "containers[]", read-from: "read from dynamo docs/fern/pages/kubernetes/disaggregated-serving/overview.md:127"}
+  pod-image-secrets:
+    - {path: imagePullSecrets, read-from: "read from dynamo docs/fern/pages/recipes/model-recipes/cosmos3-nano-reasoner.mdx:130-132"}
+  image-secret-name:
+    - {path: name, within: "imagePullSecrets[]", read-from: "read from dynamo docs/fern/pages/recipes/model-recipes/cosmos3-nano-reasoner.mdx:130-132"}
+  env-field:
+    - {path: valueFrom.fieldRef.fieldPath, within: "containers[].env[]", read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/pool-relay.md:282-285"}
+  env-secret:
+    - {path: valueFrom.secretKeyRef.name, within: "containers[].env[]", read-from: "read from dynamo docs/fern/pages/cli/operations/lora-adapters.md:186-189"}
+  env-secret-key:
+    - {path: valueFrom.secretKeyRef.key, within: "containers[].env[]", read-from: "read from dynamo docs/fern/pages/cli/operations/lora-adapters.md:186-190"}
+  container-probe-grpc-port:
+    - {path: "*.grpc.port", within: "containers[]", read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/pool-relay.md:227-229"}
+  container-probe-tcp-port:
+    - {path: "*.tcpSocket.port", within: "containers[]", read-from: "unverified: core/v1 Probe.tcpSocket.port; no clone shows a pod probed by opening a port"}
+  container-probe-every:
+    - {path: "*.periodSeconds", within: "containers[]", read-from: "read from dynamo docs/fern/pages/kubernetes/operations/observability.mdx:446"}
+  container-probe-timeout:
+    - {path: "*.timeoutSeconds", within: "containers[]", read-from: "read from dynamo docs/fern/pages/kubernetes/operations/observability.mdx:489"}
+  container-probe-failures:
+    - {path: "*.failureThreshold", within: "containers[]", read-from: "read from dynamo docs/fern/pages/kubernetes/operations/observability.mdx:447"}
+  container-probe-delay:
+    - {path: "*.initialDelaySeconds", within: "containers[]", read-from: "read from dynamo docs/fern/pages/recipes/feature-benchmarks/kv-router-a-b-testing.md:178"}
+  container-limit:
+    - {path: "*", within: "containers[].resources.limits", read-from: "read from dynamo docs/fern/pages/kubernetes/kv-cache-offloading/overview.mdx:79-81"}
+  container-before-stop:
+    - {path: lifecycle.preStop.exec.command, within: "containers[]", read-from: "read from dynamo deploy/operator/config/crd/bases/nvidia.com_dynamographdeployments.yaml:2746-2762"}
+  pod-stop-seconds:
+    - {path: terminationGracePeriodSeconds, read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/pool-relay.md:189"}
+  container-request:
+    - {path: "*", within: "containers[].resources.requests", read-from: "read from dynamo docs/fern/pages/kubernetes/model-deployment/deploy-with-dgd.md:580"}
+  container-capabilities:
+    - {path: securityContext.capabilities.add, within: "containers[]", read-from: "read from dynamo docs/fern/pages/kubernetes/installation/rdma-setup/efa-on-aws.mdx:196-199"}
+  container-user:
+    - {path: securityContext.runAsUser, within: "containers[]", read-from: "read from dynamo docs/fern/pages/recipes/feature-benchmarks/kv-router-a-b-testing.md:448-449"}
+  pod-runtime-class:
+    - {path: runtimeClassName, read-from: "read from dynamo docs/fern/pages/kubernetes/model-deployment/model-loading/snapshot.mdx:30"}
+  pod-tolerations:
+    - {path: tolerations, read-from: "read from dynamo docs/fern/pages/kubernetes/installation/managed-kubernetes/eks/eks-setup.mdx:517"}
+  toleration-key:
+    - {path: key, within: "tolerations[]", read-from: "read from dynamo docs/fern/pages/kubernetes/installation/managed-kubernetes/eks/eks-setup.mdx:518"}
+  toleration-operator:
+    - {path: operator, within: "tolerations[]", read-from: "read from dynamo docs/fern/pages/kubernetes/installation/managed-kubernetes/eks/eks-setup.mdx:519"}
+  toleration-value:
+    - {path: value, within: "tolerations[]", read-from: "read from dynamo docs/fern/pages/kubernetes/installation/managed-kubernetes/azure/spot-vms.mdx:75-79"}
+  toleration-effect:
+    - {path: effect, within: "tolerations[]", read-from: "read from dynamo docs/fern/pages/kubernetes/installation/managed-kubernetes/eks/eks-setup.mdx:520"}
+  mount-sub-path:
+    - {path: subPath, within: "containers[].volumeMounts[]", read-from: "read from dynamo examples/backends/trtllm/deploy/agg-with-config.yaml:66"}
+  volume-memory-medium:
+    - {path: emptyDir.medium, within: "volumes[]", read-from: "read from dynamo docs/fern/pages/kubernetes/installation/rdma-setup/efa-on-aws.mdx:208"}
+  volume-memory-size:
+    - {path: emptyDir.sizeLimit, within: "volumes[]", read-from: "read from dynamo docs/fern/pages/kubernetes/installation/rdma-setup/efa-on-aws.mdx:208"}
+  volume-config-map:
+    - {path: configMap.name, within: "volumes[]", read-from: "read from llm-d-inference-scheduler docs/metrics.md:1763-1765"}
 supplies:
+  # Set only when an engine's arguments or variables name it.
+  own-address: {as: "$(PACT_OWN_ADDRESS)", field: status.podIP, read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/pool-relay.md:282-285"}
   # KServe starts a multi-node unit as a LeaderWorkerSet (workload_multi_node.go:226-234),
   # whose pods are given these, written as Kubernetes expands a variable in a
   # container's arguments.

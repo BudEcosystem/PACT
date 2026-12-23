@@ -49,7 +49,7 @@ use pact_diag::{Diagnostic, Diagnostics, Span};
 use pact_render::{Piece, Request, TargetRecord};
 use serde_json::json;
 
-use super::{Invocation, compile_one, deployment_folder, load};
+use super::{Invocation, compile_one, deployment_folder, load, on_targets};
 
 fn on_the_command_line(rule: &'static str, message: String, fix: String) -> Diagnostic {
     Diagnostic::error(rule, Span::new("the command line", 1, 1, 0, 0), message, fix)
@@ -133,7 +133,7 @@ pub fn run(inv: &Invocation) -> Result<i32> {
         return Ok(2);
     }
 
-    let compiled = match compile_one(&checked, &name) {
+    let compiled = match compile_one(&checked, &name).and_then(|c| on_targets(&checked, &name, c, &targets)) {
         Ok(c) => c,
         Err(ds) => {
             eprint!("{}", ds.render());

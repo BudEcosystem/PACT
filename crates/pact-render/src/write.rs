@@ -66,6 +66,12 @@ impl Draft {
         &self.value
     }
 
+    /// The value written at the concrete dotted path `path`, when there is one
+    /// ([`Writer::path_of`] gives a slot's).
+    pub fn at(&self, path: &str) -> Option<Value> {
+        path.split('.').try_fold(&self.value, |v, k| v.get(k).or_else(|| v.get(k.parse::<usize>().ok()?))).cloned()
+    }
+
     /// The concrete dotted paths written, list entries by index.
     pub fn written(&self) -> &BTreeSet<String> {
         &self.written
@@ -157,6 +163,16 @@ pub struct Writer<'a> {
     pub(crate) written: BTreeMap<String, BTreeSet<String>>,
     pub(crate) ops: Vec<Op>,
     pub(crate) wanted_pod_labels: Vec<PodLabel>,
+    /// Pool → whether every place that starts it asks for its share.
+    pub(crate) shares: BTreeMap<String, bool>,
+    /// Fields the shared launch and pod template write, whatever the renderer
+    /// says of them ([`Writer::wrote`]).
+    pub(crate) wrote: BTreeSet<String>,
+    /// Whether every count was left out of what it writes
+    /// ([`Writer::left_counts_out`]).
+    pub(crate) counts_left: bool,
+    /// What every object carries of its revision ([`crate::names::stamp`]).
+    pub(crate) stamp: Vec<(&'static str, String)>,
 }
 
 impl<'a> Writer<'a> {
@@ -173,6 +189,10 @@ impl<'a> Writer<'a> {
             carried: Vec::new(),
             refusals: Vec::new(),
             disabled: Vec::new(),
+            shares: BTreeMap::new(),
+            wrote: BTreeSet::new(),
+            counts_left: false,
+            stamp: Vec::new(),
             objects: Vec::new(),
             written: BTreeMap::new(),
             ops: Vec::new(),
@@ -301,7 +321,7 @@ impl<'a> Writer<'a> {
     /// substrate's).
     pub fn draft(&mut self, object: &str, name: &str) -> Draft {
         let mut d = Draft::new();
-        let Some(kind) = self.record.objects.get(object).cloned() else {
+        let Some(kind) = self.object_kind(object).cloned() else {
             self.refuse(
                 Refusal::new(
                     CANNOT_CARRY,
@@ -322,8 +342,51 @@ impl<'a> Writer<'a> {
         d
     }
 
+    /// The object `object`: the target's record's, else its substrate's (what
+    /// every target on it may write beside its own).
+    fn object_kind(&self, object: &str) -> Option<&crate::record::ObjectKind> {
+        self.record.objects.get(object).or_else(|| self.substrate.and_then(|s| s.objects.get(object)))
+    }
+
+    /// Whether this render has already written an object of kind `object`
+    /// called `name`.
+    pub fn has_object(&self, object: &str, name: &str) -> bool {
+        let id = self.object_id(object, name).0;
+        self.objects.iter().any(|o| o.id == id)
+    }
+
+    /// How the target spells `name` as `key` under `what`: its own record's
+    /// word, else its substrate's.
+    pub fn spelling(&self, what: &str, name: &str, key: &str) -> Option<String> {
+        self.record
+            .spelling(what, name, key)
+            .or_else(|| self.substrate.and_then(|s| s.spelling(what, name, key)))
+            .map(str::to_string)
+    }
+
+    /// Say that what every target shares — the launch and the pod template —
+    /// wrote `fields`. The harness counts each as read, over what the
+    /// renderer said of it, when the mode carries it.
+    pub fn wrote(&mut self, fields: BTreeSet<String>) {
+        self.wrote.extend(fields);
+    }
+
+    /// Say that no count was written, because something outside `pact` moves
+    /// them (`replicas.counted-by: outside`).
+    pub fn left_counts_out(&mut self) {
+        self.counts_left = true;
+    }
+
+    /// Say whether the share of a device pool `pool` asks for was asked for
+    /// in what this render writes. One place that could not is enough for the
+    /// pool to be left without it.
+    pub fn share(&mut self, pool: &str, asked: bool) {
+        let e = self.shares.entry(pool.to_string()).or_insert(true);
+        *e = *e && asked;
+    }
+
     fn object_id(&self, object: &str, name: &str) -> (String, String) {
-        let kind = self.record.objects.get(object).map_or_else(|| object.to_string(), |k| k.kind.clone());
+        let kind = self.object_kind(object).map_or_else(|| object.to_string(), |k| k.kind.clone());
         (format!("{}#{}/{kind}/{name}", self.deployment, self.target), kind)
     }
 
@@ -361,11 +424,17 @@ impl<'a> Writer<'a> {
     }
 
     /// Finish `draft` as the object of kind `object` called `name`, written
-    /// to `file` by `pact render --to`. Returns its id.
-    pub fn finish(&mut self, draft: Draft, object: &str, name: &str, file: &str) -> String {
+    /// to `file` by `pact render --to`, with the revision it is for in its own
+    /// labels where it is an object of a substrate. Returns its id.
+    pub fn finish(&mut self, mut draft: Draft, object: &str, name: &str, file: &str) -> String {
         let (id, kind) = self.object_id(object, name);
         if self.outside(&id, file) || self.twice(&id, file) {
             return id;
+        }
+        if self.substrate.is_some() {
+            for (k, v) in self.stamp.clone() {
+                self.set(&mut draft, "object-label", &[k], Value::String(v));
+            }
         }
         self.written.insert(id.clone(), draft.written);
         self.objects.push(Object {

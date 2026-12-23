@@ -3,7 +3,7 @@
 "why-not": []
 "loses":
   - "A multi-node component is replaced, never rolled; Dynamo rolls only single-node components outside Grove."
-  - "Dynamo's KV router weighs prefix overlap, load and decode blocks by its own cost model; the weights a deployment gives its choosers are not passed to it."
+  - "Dynamo's KV router chooses by its own cost model; a deployment's weights set the proportion between its terms, and no chooser is asked anything else."
 "refusals": []
 "carried-by":
   - "path": "promises.first-reply-within"
@@ -46,6 +46,8 @@
     "pact/mode": "native"
     "pact/revision": "<revision>"
     "nvidia.com/grove-update-strategy": "RollingRecreate"
+  "labels":
+    "pact/revision": "<revision>"
 "spec":
   "backendFramework": "sglang"
   "components":
@@ -57,7 +59,7 @@
         "metadata":
           "labels":
             "pact/deployment": "chat-pp2"
-            "pact/revision": "<revision>"
+            "pact/contents": "ea797cfc4087"
         "spec":
           "containers":
             - "name": "main"
@@ -67,6 +69,10 @@
                   "value": "0.9"
                 - "name": "DYN_ROUTER_MODE"
                   "value": "kv"
+              "resources":
+                "requests":
+                  "cpu": "4"
+                  "memory": "8Gi"
     - "name": "stages"
       "type": "worker"
       "replicas": 1
@@ -81,12 +87,14 @@
               "labels":
                 "pact/deployment": "chat-pp2"
                 "pact/pool": "stages"
-                "pact/revision": "<revision>"
                 "pact/unit": "88016b203707"
+                "pact/contents": "a8fba4c92f3a"
             "spec":
               "containers":
                 - "name": "main"
                   "image": "registry.example/token-engine-a:1.4"
+                  "command":
+                    - "/usr/bin/token-engine-a"
                   "args":
                     - "serve"
                     - "chat-model-c"
@@ -132,6 +140,15 @@
                 - "name": "runtime"
                   "image": "nvcr.io/nvidia/ai-dynamo/dynamo-runtime:1.7.0"
                   "restartPolicy": "Always"
+                  "args":
+                    - "--engine-port"
+                    - "8000"
+                    - "--model"
+                    - "chat-model-c"
+                  "resources":
+                    "requests":
+                      "cpu": "1"
+                      "memory": "2Gi"
         - "name": "worker"
           "replicas": 1
           "podTemplate":
@@ -139,12 +156,14 @@
               "labels":
                 "pact/deployment": "chat-pp2"
                 "pact/pool": "stages"
-                "pact/revision": "<revision>"
                 "pact/unit": "88016b203707"
+                "pact/contents": "b7d19f20900e"
             "spec":
               "containers":
                 - "name": "main"
                   "image": "registry.example/token-engine-a:1.4"
+                  "command":
+                    - "/usr/bin/token-engine-a"
                   "args":
                     - "serve"
                     - "chat-model-c"

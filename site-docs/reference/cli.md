@@ -8,7 +8,7 @@ The ones that write a file do so only when an option names where:
 | Verb | Writes when given |
 |---|---|
 | `pact build` | `--to <folder>` (required; a folder that is not there yet, or empty) |
-| `pact check` | `--lock`: `lock.yaml` beside each deployment of a host's catalogue |
+| `pact check` | `--lock`: `lock.yaml` beside each deployment of a host's catalogue, for the render targets each `--target` names |
 | `pact render` | `--to <folder>`: the objects a target reads |
 | `pact demand` | `--into <deployment>`: that deployment's `expects.yaml` |
 | `pact bundle` | `--to <folder>`: the bundle |

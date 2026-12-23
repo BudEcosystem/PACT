@@ -48,6 +48,10 @@
 //! | `serving/a-cost-without-provenance` | a token's `costs` figure with no `provenance:` (a `value: unknown` needs none) |
 //! | `serving/a-level-that-contains-itself` | a cluster level that contains itself, directly or through the levels it contains |
 //! | `serving/a-port-nothing-can-listen-on` | an engine record's `ports.<p>.number` above 65535, or equal to the number of another of its ports: every process of a member listens on them all at once |
+//! | `serving/a-setting-written-two-ways` | a setting with both `writes:` and a name of its own (`name:`, `into:`, `in:`, `path:`, `written-as:`, `unit:`, `format:`); a value under `values:` with no line under its `writes:`; a `format:` for a setting in no file; two formats for one file; a file named by no whole path |
+//! | `serving/a-health-question-nothing-can-ask` | a line under an engine's `probes:` with no `path:` on a port that speaks http |
+//! | `serving/a-limit-below-what-is-taken` | a pool's `takes:`, or a process a render target runs beside an engine, whose `cores-at-most:` or `memory-at-most:` is less than the `cores:` or `memory:` it sets aside |
+//! | `serving/an-update-that-could-replace-nothing` | a pool's `updates:` with both counts at 0 |
 //! | `serving/a-name-the-host-cannot-hold` | a machine under `clusters/<c>/probed.yaml` whose name is no host name (letters, digits, `-` and `.`, each part starting and ending with a letter or digit) — it is written into file names and commands; a variable under an engine's `env:` or named by a setting `into: env` that is no variable name (a letter or `_`, then letters, digits and `_`) |
 //! | `serving/a-setting-named-like-a-flag` | a record's `settings:` key spelt like a flag (a leading `-`), or equal to the `name:` some setting of any record gives as the engine's own spelling |
 //! | `serving/a-probed-fact-typed-by-hand` | a cluster's `probed:` written anywhere but `clusters/<c>/probed.yaml`; a device class's `facts:` naming a fact the probe writes — one its `probed.yaml` holds, or one whose name ends in `-version` or `-seen` |
@@ -72,6 +76,10 @@ const NOTHING: &str = "serving/a-name-for-nothing";
 const BY_HAND: &str = "serving/a-probed-fact-typed-by-hand";
 const FLAG_KEY: &str = "serving/a-setting-named-like-a-flag";
 const PORT: &str = "serving/a-port-nothing-can-listen-on";
+const TWO_WAYS: &str = "serving/a-setting-written-two-ways";
+const UNASKABLE: &str = "serving/a-health-question-nothing-can-ask";
+const LIMIT: &str = "serving/a-limit-below-what-is-taken";
+const NO_ROOM: &str = "serving/an-update-that-could-replace-nothing";
 const HOST_NAME: &str = "serving/a-name-the-host-cannot-hold";
 const CYCLE: &str = "serving/a-level-that-contains-itself";
 
@@ -111,6 +119,10 @@ pub fn check(cat: &Catalogue, resolved: &[Merged], diags: &mut Diagnostics) {
     check_levels(cat, &mut out);
     check_setting_keys(&records, &mut out);
     check_ports(cat, &mut out);
+    check_written(&records, &mut out);
+    check_probes(cat, &mut out);
+    check_beside_limits(cat, &mut out);
+    check_combined_names(cat, &records, &mut out);
     check_host_names(cat, &records, &mut out);
     for deployment in resolved {
         check_deployment(cat, deployment, &mut out);
@@ -1129,7 +1141,8 @@ fn check_deployment(cat: &Catalogue, d: &Merged, out: &mut Out) {
     refuse_unlisted(cat, d.is_fixture, &uses, out);
     report_unsourced(&uses, out);
     refuse_exposure(cat, d, &uses, out);
-    refuse_combinations(cat, &uses, out);
+    refuse_combinations(cat, d, &uses, out);
+    check_pools(d, out);
     refuse_needs(cat, &uses, out);
     refuse_setting_values(d, &uses, out);
     refuse_cluster_over(cat, d, out);
@@ -1700,16 +1713,205 @@ fn refuse_exposure(cat: &Catalogue, d: &Merged, uses: &[Use], out: &mut Out) {
     }
 }
 
-fn refuse_combinations(cat: &Catalogue, uses: &[Use], out: &mut Out) {
+/// A reference that names one value of a setting, `settings.<name>=<value>`,
+/// in two: the reference and the value.
+fn valued(r: &(String, String)) -> ((String, String), Option<&str>) {
+    match r.1.split_once('=') {
+        Some((name, value)) if r.0 == "settings" => ((r.0.clone(), name.trim().to_string()), Some(value.trim())),
+        _ => (r.clone(), None),
+    }
+}
+
+/// The value pool `pool` of `d` gives setting `name`.
+fn set_to(d: &Merged, pool: &str, name: &str) -> Option<String> {
+    d.node.get("pools")?.get(pool)?.get("settings")?.get(name).and_then(text_of)
+}
+
+/// Every name under `cannot-combine:` is one some record lists: a name
+/// spelt wrong would never clash with anything, and say nothing.
+fn check_combined_names(cat: &Catalogue, records: &[Record], out: &mut Out) {
+    let listed: Vec<String> = records.iter().flat_map(|r| tokens_of(cat, r)).map(|(reference, _, _)| reference).collect();
+    let known = |r: &(String, String)| {
+        listed.iter().filter_map(|l| capability::reference(cat.schema, l)).any(|l| capability::names_entry(r, &l.0, &l.1))
+    };
+    for record in records {
+        let own = if record.is_engine { list_items(record.node.get("cannot-combine")) } else { Vec::new() };
+        let mut held: Vec<(&Node, Vec<(String, String)>)> =
+            own.into_iter().filter_map(|n| Some((n, capability::read_pair(cat.schema, &text_of(n)?)?))).collect();
+        for (_, _, token) in tokens_of(cat, record) {
+            held.extend(list_items(token.get("cannot-combine")).into_iter().filter_map(|n| Some((n, vec![capability::reference(cat.schema, &text_of(n)?)?]))));
+        }
+        for (node, names) in held {
+            for r in names.iter().map(|r| valued(r).0).filter(|r| !known(r)) {
+                let written = if r.1.is_empty() { r.0.clone() } else { format!("{}.{}", r.0, r.1) };
+                out.push(Diagnostic::error(
+                    NOTHING,
+                    node.span.clone(),
+                    format!(
+                        "{} says '{written}' may not be combined with something, and no engine or \
+                         plugin record lists '{written}', so the line would never refuse anything.",
+                        capitalised(&record.path)
+                    ),
+                    format!("Write the name as a record lists it under `{}:`, or take the line out.", r.0),
+                ));
+            }
+        }
+    }
+}
+
+/// How a setting reaches the engine is said one way: by its name (`name:`,
+/// with `into:` and the rest), or by the arguments each value is written as
+/// (`writes:`). A file is written in one format, at a whole path.
+fn check_written(records: &[Record], out: &mut Out) {
+    for record in records {
+        let mut formats: BTreeMap<String, (String, String)> = BTreeMap::new();
+        for (setting, entry) in record.tokens.and_then(|t| t.get("settings")).and_then(Node::as_map).into_iter().flatten() {
+            let token = &entry.node;
+            let mut refuse = |at: &Node, says: String, fix: String| {
+                out.push(Diagnostic::error(TWO_WAYS, at.span.clone(), format!("{} {says}", capitalised(&record.path)), fix));
+            };
+            if let Some(writes) = token.get("writes") {
+                if let Some(both) = ["name", "into", "in", "path", "written-as", "unit", "format"].into_iter().find(|k| token.get(k).is_some()) {
+                    refuse(
+                        writes,
+                        format!("says the arguments each value of '{setting}' is written as, and `{both}:` as well: the value would be written twice, or one of them never read."),
+                        format!("Keep `writes:` and take `{both}:` out, or the other way round."),
+                    );
+                }
+                for value in words(token.get("values")) {
+                    if writes.get(&value).is_none() {
+                        refuse(
+                            writes,
+                            format!("lets '{setting}' be '{value}' and gives no arguments for it under `writes:`, so choosing it would change nothing in the launch."),
+                            format!("Add `{value}:` under `writes:` — `[]` for a value the engine takes by being told nothing — or take it out of `values:`."),
+                        );
+                    }
+                }
+            }
+            let file = token.get("into").and_then(text_of).as_deref() == Some("file");
+            if let Some(format) = token.get("format")
+                && !file
+            {
+                refuse(format, format!("gives '{setting}' a file format, and it is written into no file."), "Write `into: file` with `in:` naming the file, or take `format:` out.".to_string());
+            }
+            if !file {
+                continue;
+            }
+            let path = token.get("in").and_then(text_of).unwrap_or_default();
+            let plain = |c: char| c.is_ascii_alphanumeric() || "._-/".contains(c);
+            if !path.starts_with('/') || path.ends_with('/') || !path.chars().all(plain) || path.split('/').any(|p| p == "..") {
+                refuse(
+                    token.get("in").unwrap_or(token),
+                    format!("writes '{setting}' into the file '{path}', which is no whole path, so no target could put it where the engine reads it."),
+                    "Write `in:` as the whole path the engine reads — `/etc/engine/config.yaml` — and give the engine that path in its `launch:`.".to_string(),
+                );
+            }
+            let format = token.get("format").and_then(text_of).unwrap_or_else(|| "yaml".to_string());
+            match formats.get(&path) {
+                Some((first, by)) if *first != format => refuse(
+                    token.get("format").unwrap_or(token),
+                    format!("writes '{by}' into '{path}' as {first} and '{setting}' as {format}: one file has one format."),
+                    format!("Give both `format: {first}`."),
+                ),
+                Some(_) => {}
+                None => {
+                    formats.insert(path, (format, setting.clone()));
+                }
+            }
+        }
+    }
+}
+
+/// A health question is asked at an address, or of a port that answers one
+/// without: gRPC's own health call, or a port that is only opened.
+fn check_probes(cat: &Catalogue, out: &mut Out) {
+    for (engine, entry) in cat.engines().into_iter().flatten() {
+        for (probe, asked) in entry.node.get("probes").and_then(Node::as_map).into_iter().flatten() {
+            if asked.node.as_map().is_none() || asked.node.get("path").is_some() {
+                continue;
+            }
+            let port = asked.node.get("port").and_then(text_of).unwrap_or_default();
+            let Some(declared) = at(&entry.node, &format!("ports.{port}")) else {
+                continue;
+            };
+            let speaks = declared.get("protocol").and_then(text_of).unwrap_or_else(|| "http".to_string());
+            if speaks != "http" {
+                continue;
+            }
+            out.push(Diagnostic::error(
+                UNASKABLE,
+                asked.key_span.clone(),
+                format!("The engine record '{engine}' asks '{probe}' on its port '{port}', which speaks http, and names no address to ask."),
+                format!("Add `path:` to `probes.{probe}` — `/health` — or, for a port that speaks `grpc` or `tcp`, say so under `ports.{port}`."),
+            ));
+        }
+    }
+}
+
+/// A limit under `share` (`cores-at-most:`, `memory-at-most:`) is at least
+/// what is set aside there: nothing starts a process that may not use what it
+/// was given.
+fn check_limits(share: &Node, whose: &str, out: &mut Out) {
+    let read = |what: &str, t: &str| match what {
+        "cores" => t.trim().parse::<f64>().ok(),
+        _ => crate::hardware::bytes(t).map(|b| b as f64),
+    };
+    for (what, most) in [("cores", "cores-at-most"), ("memory", "memory-at-most")] {
+        let (Some(taken), Some(limit)) = (share.get(what), share.get(most)) else { continue };
+        let (Some(t), Some(l)) = (text_of(taken), text_of(limit)) else { continue };
+        if let (Some(a), Some(b)) = (read(what, &t), read(what, &l))
+            && b < a
+        {
+            out.push(Diagnostic::error(
+                LIMIT,
+                limit.span.clone(),
+                format!("{whose} sets aside {t} (`{what}:`) and may use at most {l} (`{most}:`), which is less, so nothing would start it."),
+                format!("Write `{most}: {t}` or more, or lower `{what}:`."),
+            ));
+        }
+    }
+}
+
+/// [`check_limits`] over the processes render targets run beside an engine.
+fn check_beside_limits(cat: &Catalogue, out: &mut Out) {
+    for (target, entry) in cat.subject("render-targets").into_iter().flatten() {
+        for (engine, process) in entry.node.get("beside").and_then(Node::as_map).into_iter().flatten() {
+            check_limits(&process.node, &format!("The process beside '{engine}' in records/render-targets/{target}.yaml"), out);
+        }
+    }
+}
+
+/// What a pool says of its members' limits and of replacing them can be done.
+fn check_pools(d: &Merged, out: &mut Out) {
+    for (pool, entry) in d.node.get("pools").and_then(Node::as_map).into_iter().flatten() {
+        if let Some(takes) = entry.node.get("takes") {
+            check_limits(takes, &format!("Pool '{pool}' of deployment '{}'", d.name), out);
+        }
+        let Some(updates) = entry.node.get("updates") else { continue };
+        let none = |k: &str| updates.get(k).and_then(text_of).as_deref() == Some("0");
+        if none("extra-at-most") && none("missing-at-most") {
+            out.push(Diagnostic::error(
+                NO_ROOM,
+                updates.span.clone(),
+                format!("Pool '{pool}' of deployment '{}' lets no member be extra and none be missing while they are replaced, so none could ever be replaced.", d.name),
+                "Write `extra-at-most: 1` where devices are free for one more member, or `missing-at-most: 1` where they are not.".to_string(),
+            ));
+        }
+    }
+}
+
+fn refuse_combinations(cat: &Catalogue, d: &Merged, uses: &[Use], out: &mut Out) {
     let mut by_pool: BTreeMap<&str, Vec<&Use>> = BTreeMap::new();
     for u in uses.iter().filter(|u| u.found.is_some()) {
         by_pool.entry(u.pool.as_str()).or_default().push(u);
     }
     for (pool, in_use) in by_pool {
         let matches = |r: &(String, String)| -> Option<&Use> {
+            let (name, value) = valued(r);
             in_use.iter().copied().find(|v| {
                 v.found
-                    .is_some_and(|f| capability::names_entry(r, v.section, f.name))
+                    .is_some_and(|f| capability::names_entry(&name, v.section, f.name))
+                    && value.is_none_or(|x| set_to(d, pool, &v.name).as_deref() == Some(x))
             })
         };
         let mut said: BTreeSet<(String, String)> = BTreeSet::new();
@@ -1828,7 +2030,14 @@ fn refuse_setting_values(d: &Merged, uses: &[Use], out: &mut Out) {
     let pools: Option<&Map> = d.node.get("pools").and_then(Node::as_map);
     for u in uses.iter().filter(|u| u.section == "settings") {
         let Some(found) = u.found else { continue };
-        let values = words(found.token.node.get("values"));
+        let mut values = words(found.token.node.get("values"));
+        // A value with no arguments of its own would start the engine as if
+        // the setting were not there.
+        if values.is_empty()
+            && let Some(writes) = found.token.node.get("writes").and_then(Node::as_map)
+        {
+            values = writes.keys().cloned().collect();
+        }
         if values.is_empty() {
             continue;
         }

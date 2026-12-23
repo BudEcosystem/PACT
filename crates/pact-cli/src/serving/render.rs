@@ -19,7 +19,7 @@ use pact_render::contract::Renderer;
 use pact_render::targets::inference_gateway;
 use pact_render::{Body, Mode, Piece, Request, TargetRecord};
 
-use super::{Place, compile_one, load};
+use super::{Place, compile_one, load, no_such_target, on_targets};
 
 fn refused(rule: &'static str, message: String, fix: String) -> Diagnostic {
     Diagnostic::error(rule, Span::new("the command line", 1, 1, 0, 0), message, fix)
@@ -27,9 +27,14 @@ fn refused(rule: &'static str, message: String, fix: String) -> Diagnostic {
 
 /// The deployments of the catalogue on the same cluster whose route `request`
 /// would write to match the same calls on the same gateway as this one's, in
-/// words; `None` when there is none, or the target is no gateway.
+/// words; `None` when there is none, the record says what tells them apart, or
+/// the target is no gateway.
 fn same_route(cat: &Catalogue, rd: &ResolvedDeployment, request: &Request) -> Option<String> {
     if request.renderer.id() != inference_gateway::INFERENCE_GATEWAY.id() {
+        return None;
+    }
+    // A route that takes only the calls naming its deployment meets no other's.
+    if ["header", "host-ends-with"].iter().any(|k| request.record.spelling("gateway", "match", k).is_some()) {
         return None;
     }
     let mine = inference_gateway::route_match(&request.record, rd.route.api.as_deref());
@@ -45,7 +50,7 @@ fn same_route(cat: &Catalogue, rd: &ResolvedDeployment, request: &Request) -> Op
     let (_, kind, path) = &mine;
     (!others.is_empty()).then(|| {
         format!(
-            "the route '{}' writes takes every call at {kind} {path} on its gateway, and so would the route of {} on the same cluster: rendered together, one of them gets the calls of all; apply one of them, or hang each from a gateway of its own",
+            "the route '{}' writes takes every call at {kind} {path} on its gateway, and so would the route of {} on the same cluster: rendered together, one of them gets the calls of all; apply one of them, or say in `spellings.gateway.match` how a caller names the deployment it wants",
             rd.deployment,
             others.join(", ")
         )
@@ -92,17 +97,7 @@ pub fn run(path: &Utf8Path, place: &Place, spec_text: &str, builtin_models: &str
     let mut requests: Vec<Request> = Vec::new();
     for t in targets {
         let Some(record) = TargetRecord::from_catalogue(&cat, "render-targets", t) else {
-            let mut have: Vec<String> = cat.subject("render-targets").map(|m| m.keys().cloned().collect()).unwrap_or_default();
-            have.sort();
-            said.push(refused(
-                "cli/no-such-target",
-                format!("The catalogue at '{}' has no render target called '{t}'.", place.root),
-                if have.is_empty() {
-                    format!("Add `records/render-targets/{t}.yaml` to the catalogue.")
-                } else {
-                    format!("Name one of its render targets: {}.", have.join(", "))
-                },
-            ));
+            said.push(no_such_target(&cat, &place.root, t));
             continue;
         };
         let wanted = record.renderer.clone().unwrap_or_default();
@@ -137,7 +132,7 @@ pub fn run(path: &Utf8Path, place: &Place, spec_text: &str, builtin_models: &str
         eprint!("{}", said.render());
         return Ok(2);
     }
-    let compiled = match compile_one(&checked, &name) {
+    let compiled = match compile_one(&checked, &name).and_then(|c| on_targets(&checked, &name, c, targets)) {
         Ok(c) => c,
         Err(ds) => {
             eprint!("{}", ds.render());

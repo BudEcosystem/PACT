@@ -33,15 +33,9 @@
   - "keeps.conversations.shared-as"
   - "keeps.conversations.tiers.device.medium"
   - "keeps.conversations.tiers.device.scope"
-  - "keeps.conversations.tiers.host.holds"
-  - "keeps.conversations.tiers.host.medium"
   - "keeps.conversations.tiers.host.scope"
-  - "keeps.conversations.tiers.nvme.holds"
-  - "keeps.conversations.tiers.nvme.medium"
   - "keeps.conversations.tiers.nvme.scope"
-  - "keeps.conversations.tiers.remote.medium"
   - "keeps.conversations.tiers.remote.scope"
-  - "keeps.conversations.tiers.remote.store"
   - "route.chooses-by.kv-transfer-cost"
   - "route.chooses-by.load"
   - "route.chooses-by.prefix-hit"
@@ -55,6 +49,8 @@
 "kind": "StormService"
 "metadata":
   "name": "chat-b-pd"
+  "labels":
+    "pact/revision": "<revision>"
 "spec":
   "mode": "Pooled"
   "replicas": 1
@@ -71,17 +67,19 @@
               "labels":
                 "pact/deployment": "chat-b-pd"
                 "pact/pool": "readers"
-                "pact/revision": "<revision>"
                 "pact/unit": "6ecdb7497613"
                 "role-name": "prefill"
                 "model.aibrix.ai/name": "chat-model-b"
                 "model.aibrix.ai/port": "8000"
                 "model.aibrix.ai/metric-port": "9400"
                 "model.aibrix.ai/engine": "vllm"
+                "pact/contents": "665517542918"
             "spec":
               "containers":
                 - "name": "engine"
                   "image": "registry.example/token-engine-b:2.1"
+                  "command":
+                    - "/usr/bin/token-engine-b"
                   "args":
                     - "serve"
                     - "chat-model-b"
@@ -97,6 +95,12 @@
                     - "1"
                     - "--role"
                     - "prefill"
+                    - "--host-cache-gib"
+                    - "256"
+                    - "--disk-cache-gb"
+                    - "2000"
+                    - "--shared-cache"
+                    - "cluster-kv"
                   "env":
                     - "name": "ENGINE_METRICS_PORT"
                       "value": "9400"
@@ -142,17 +146,19 @@
               "labels":
                 "pact/deployment": "chat-b-pd"
                 "pact/pool": "writers"
-                "pact/revision": "<revision>"
                 "pact/unit": "cec85ea41e32"
                 "role-name": "decode"
                 "model.aibrix.ai/name": "chat-model-b"
                 "model.aibrix.ai/port": "8000"
                 "model.aibrix.ai/metric-port": "9400"
                 "model.aibrix.ai/engine": "vllm"
+                "pact/contents": "a68bb216dc40"
             "spec":
               "containers":
                 - "name": "engine"
                   "image": "registry.example/token-engine-b:2.1"
+                  "command":
+                    - "/usr/bin/token-engine-b"
                   "args":
                     - "serve"
                     - "chat-model-b"

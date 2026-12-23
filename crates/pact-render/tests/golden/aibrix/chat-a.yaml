@@ -14,8 +14,6 @@
   - "route.admits by the gateway"
   - "route.when-the-picker-is-down by the gateway"
 "unrendered":
-  - "pools.together.speaks.reasoning"
-  - "pools.together.speaks.tool-calls"
   - "route.api"
   - "route.chooses-by.load"
 "disabled-co-writers":
@@ -28,6 +26,8 @@
 "kind": "StormService"
 "metadata":
   "name": "chat-a"
+  "labels":
+    "pact/revision": "<revision>"
 "spec":
   "mode": "Replica"
   "replicas": 1
@@ -44,16 +44,18 @@
               "labels":
                 "pact/deployment": "chat-a"
                 "pact/pool": "together"
-                "pact/revision": "<revision>"
                 "pact/unit": "b376eb06ee42"
                 "model.aibrix.ai/name": "chat-model-a"
                 "model.aibrix.ai/port": "8000"
                 "model.aibrix.ai/metric-port": "9400"
                 "model.aibrix.ai/engine": "sglang"
+                "pact/contents": "48322879b292"
             "spec":
               "containers":
                 - "name": "engine"
                   "image": "registry.example/token-engine-a:1.4"
+                  "command":
+                    - "/usr/bin/token-engine-a"
                   "args":
                     - "serve"
                     - "chat-model-a"
@@ -67,6 +69,10 @@
                     - "1"
                     - "--max-running-requests"
                     - "128"
+                    - "--tool-calls"
+                    - "json"
+                    - "--reasoning"
+                    - "think-tags"
                   "env":
                     - "name": "ENGINE_METRICS_PORT"
                       "value": "9400"

@@ -53,7 +53,8 @@ fn every_input_is_in_the_key_and_each_ir_is_cached_under_its_own() {
     let d = example().join("deployments/moe-pd");
     let plain = json(&d, &[]);
     let rendered = json(&d, &["--target", "dynamo"]);
-    assert_eq!((&plain["key"]["spec"], &plain["key"]["lock"]), (&rendered["key"]["spec"], &rendered["key"]["lock"]), "one revision");
+    assert_eq!(plain["key"]["spec"], rendered["key"]["spec"], "one deployment");
+    assert_ne!(plain["key"]["lock"], rendered["key"]["lock"], "with no lock, rendered on one target it is that target's revision");
     assert_ne!(plain["key"], rendered["key"], "rendered on a target, another IR: another key");
     let dir = fresh("obs");
     let (a, b) = (observed(&dir, "a.yaml", &LEADER.replace("RESTARTS", "0")), observed(&dir, "b.yaml", &LEADER.replace("RESTARTS", "5")));

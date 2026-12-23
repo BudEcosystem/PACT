@@ -10,7 +10,7 @@
   - "A hand-off between graphs goes through the walker, once per request, outside Dynamo's own transfer between prefill and decode."
   - "A multi-node component is replaced, never rolled; Dynamo rolls only single-node components outside Grove."
   - "A pool whose route steps leave its graph runs as an aggregated worker there, answering whole requests for the walker."
-  - "Dynamo's KV router weighs prefix overlap, load and decode blocks by its own cost model; the weights a deployment gives its choosers are not passed to it."
+  - "Dynamo's KV router chooses by its own cost model; a deployment's weights set the proportion between its terms, and no chooser is asked anything else."
   - "Each engine family is its own graph with its own frontend and router; only pact's walker sends a request from one graph to the next."
   - "hand-offs.kv.carries: carried by walker"
   - "hand-offs.kv.every: carried by walker"
@@ -101,22 +101,19 @@
   - "keeps.conversations.shared-as"
   - "keeps.conversations.tiers.device.medium"
   - "keeps.conversations.tiers.device.scope"
-  - "keeps.conversations.tiers.host.holds"
-  - "keeps.conversations.tiers.host.medium"
   - "keeps.conversations.tiers.host.scope"
-  - "keeps.conversations.tiers.nvme.holds"
-  - "keeps.conversations.tiers.nvme.medium"
   - "keeps.conversations.tiers.nvme.scope"
-  - "keeps.conversations.tiers.remote.medium"
   - "keeps.conversations.tiers.remote.scope"
-  - "keeps.conversations.tiers.remote.store"
-  - "route.chooses-by.prefix-hit.weight"
 "disabled-co-writers":
   - "name": "planner"
     "how": "omitted"
   - "name": "scaling-adapter"
     "how": "omitted"
 "ops":
+  - "id": "chat-two#dynamo/ConfigMap/chat-two-router-b10d5358@build"
+    "phase": "build"
+    "disturbs": []
+    "condition": null
   - "id": "chat-two#dynamo/DynamoGraphDeployment/chat-two-readers@build"
     "phase": "build"
     "disturbs":
@@ -140,6 +137,16 @@
       "path": "status.state"
       "value": "successful"
 ---
+"apiVersion": "v1"
+"kind": "ConfigMap"
+"metadata":
+  "name": "chat-two-router-b10d5358"
+  "labels":
+    "pact/deployment": "chat-two"
+    "pact/revision": "<revision>"
+"data":
+  "worker-selection.yaml": "\"worker_selection\":\n  \"aggregated\":\n    \"type\": \"dynamo-default-cost-fn\"\n    \"parameters\":\n      \"prefill_load_scale\": 4.0\n  \"decode\":\n    \"type\": \"dynamo-default-cost-fn\"\n    \"parameters\":\n      \"prefill_load_scale\": 4.0\n  \"prefill\":\n    \"type\": \"dynamo-default-cost-fn\"\n    \"parameters\":\n      \"prefill_load_scale\": 4.0\n"
+---
 "apiVersion": "nvidia.com/v1beta1"
 "kind": "DynamoGraphDeployment"
 "metadata":
@@ -148,6 +155,8 @@
     "pact/mode": "staged"
     "pact/revision": "<revision>"
     "nvidia.com/grove-update-strategy": "RollingRecreate"
+  "labels":
+    "pact/revision": "<revision>"
 "spec":
   "backendFramework": "vllm"
   "components":
@@ -159,7 +168,7 @@
         "metadata":
           "labels":
             "pact/deployment": "chat-two"
-            "pact/revision": "<revision>"
+            "pact/contents": "5c42acf6d63a"
         "spec":
           "containers":
             - "name": "main"
@@ -169,6 +178,19 @@
                   "value": "0.9"
                 - "name": "DYN_ROUTER_MODE"
                   "value": "kv"
+                - "name": "DYN_ROUTER_POLICY_CONFIG"
+                  "value": "/etc/pact/router/worker-selection.yaml"
+              "resources":
+                "requests":
+                  "cpu": "4"
+                  "memory": "8Gi"
+              "volumeMounts":
+                - "name": "pact-router"
+                  "mountPath": "/etc/pact/router"
+          "volumes":
+            - "name": "pact-router"
+              "configMap":
+                "name": "chat-two-router-b10d5358"
     - "name": "readers"
       "type": "worker"
       "replicas": 1
@@ -178,12 +200,14 @@
           "labels":
             "pact/deployment": "chat-two"
             "pact/pool": "readers"
-            "pact/revision": "<revision>"
             "pact/unit": "4d2ec4ae5468"
+            "pact/contents": "21435e45191a"
         "spec":
           "containers":
             - "name": "main"
               "image": "registry.example/token-engine-b:2.1"
+              "command":
+                - "/usr/bin/token-engine-b"
               "args":
                 - "serve"
                 - "chat-model-b"
@@ -203,6 +227,12 @@
                 - "16"
                 - "--cache-layout"
                 - "paged"
+                - "--host-cache-gib"
+                - "256"
+                - "--disk-cache-gb"
+                - "2000"
+                - "--shared-cache"
+                - "cluster-kv"
               "env":
                 - "name": "ENGINE_METRICS_PORT"
                   "value": "9400"
@@ -244,6 +274,15 @@
             - "name": "runtime"
               "image": "nvcr.io/nvidia/ai-dynamo/dynamo-runtime:1.7.0"
               "restartPolicy": "Always"
+              "args":
+                - "--engine-port"
+                - "8000"
+                - "--model"
+                - "chat-model-b"
+              "resources":
+                "requests":
+                  "cpu": "1"
+                  "memory": "2Gi"
 ---
 "apiVersion": "nvidia.com/v1beta1"
 "kind": "DynamoGraphDeployment"
@@ -253,6 +292,8 @@
     "pact/mode": "staged"
     "pact/revision": "<revision>"
     "nvidia.com/grove-update-strategy": "RollingRecreate"
+  "labels":
+    "pact/revision": "<revision>"
 "spec":
   "backendFramework": "sglang"
   "components":
@@ -264,7 +305,7 @@
         "metadata":
           "labels":
             "pact/deployment": "chat-two"
-            "pact/revision": "<revision>"
+            "pact/contents": "5c42acf6d63a"
         "spec":
           "containers":
             - "name": "main"
@@ -274,6 +315,19 @@
                   "value": "0.9"
                 - "name": "DYN_ROUTER_MODE"
                   "value": "kv"
+                - "name": "DYN_ROUTER_POLICY_CONFIG"
+                  "value": "/etc/pact/router/worker-selection.yaml"
+              "resources":
+                "requests":
+                  "cpu": "4"
+                  "memory": "8Gi"
+              "volumeMounts":
+                - "name": "pact-router"
+                  "mountPath": "/etc/pact/router"
+          "volumes":
+            - "name": "pact-router"
+              "configMap":
+                "name": "chat-two-router-b10d5358"
     - "name": "writers"
       "type": "worker"
       "replicas": 1
@@ -283,12 +337,14 @@
           "labels":
             "pact/deployment": "chat-two"
             "pact/pool": "writers"
-            "pact/revision": "<revision>"
             "pact/unit": "e7ba07659428"
+            "pact/contents": "7960b20ef457"
         "spec":
           "containers":
             - "name": "main"
               "image": "registry.example/token-engine-b:2.1"
+              "command":
+                - "/usr/bin/token-engine-b"
               "args":
                 - "serve"
                 - "chat-model-b"
@@ -349,3 +405,12 @@
             - "name": "runtime"
               "image": "nvcr.io/nvidia/ai-dynamo/dynamo-runtime:1.7.0"
               "restartPolicy": "Always"
+              "args":
+                - "--engine-port"
+                - "8000"
+                - "--model"
+                - "chat-model-b"
+              "resources":
+                "requests":
+                  "cpu": "1"
+                  "memory": "2Gi"

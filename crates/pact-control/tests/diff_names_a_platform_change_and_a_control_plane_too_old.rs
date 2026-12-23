@@ -32,7 +32,7 @@ fn compiled(edits: &[(&str, &str, &str)]) -> (pact_loader::serving::resolved::Re
 #[test]
 fn an_engine_edited_under_a_revision_is_a_platform_change() {
     let (rd, lock) = compiled(&[]);
-    let (target, target_lock) = compiled(&[(ENGINE, "description: A token engine", "description: A token engine, rebuilt,")]);
+    let (target, target_lock) = compiled(&[(ENGINE, "token-engine-b:2.1", "token-engine-b:2.1.1")]);
     assert_ne!(lock.inputs.get("engines/token-engine-b"), target_lock.inputs.get("engines/token-engine-b"));
 
     let mut o = running(&rd, &lock, &[("gpu-80g", 8, 32)]);

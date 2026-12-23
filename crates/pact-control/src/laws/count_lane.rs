@@ -1041,6 +1041,12 @@ pub struct Read {
     pub order: Vec<String>,
 }
 
+/// The figure a `follows-at:` line is held at: a time in seconds, a share, or
+/// a plain count.
+fn line_of(written: &str) -> Option<f64> {
+    written.trim().parse::<f64>().ok().or_else(|| crate::duration(written).map(|d| d.as_secs_f64()))
+}
+
 /// Read the count lane's inputs.
 pub fn read(
     cat: &Catalogue,
@@ -1084,7 +1090,10 @@ pub fn read(
         .and_then(Law::from_word);
     let mut inputs = Vec::new();
     let mut extras = BTreeMap::new();
-    for pool in &rd.pools {
+    // Counts something else sets are no lane of ours: a second writer would
+    // undo each of its changes (docs/102 §9.1).
+    let outside = text(rd, "replicas.counted-by").as_deref() == Some("outside");
+    for pool in rd.pools.iter().filter(|_| !outside) {
         let Some(bounds) = &pool.replicas else { continue };
         let name = &pool.name;
         let at = |leaf: &str| format!("replicas.pools.{name}.{leaf}");
@@ -1120,7 +1129,7 @@ pub fn read(
             .cloned()
             .collect();
         let line = follows.as_ref().and_then(|f| {
-            lines.get(f).copied().or_else(|| {
+            lines.get(f).copied().or_else(|| bounds.follows_at.as_deref().and_then(line_of)).or_else(|| {
                 text(rd, &format!("promises.{f}"))
                     .and_then(|t| crate::duration(&t))
                     .map(|d| d.as_secs_f64())

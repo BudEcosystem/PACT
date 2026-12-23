@@ -2,6 +2,8 @@
 "kind": "LeaderWorkerSet"
 "metadata":
   "name": "chat-pp2-stages"
+  "labels":
+    "pact/revision": "REVISION"
 "spec":
   "replicas": 1
   "leaderWorkerTemplate":
@@ -11,12 +13,14 @@
         "labels":
           "pact/deployment": "chat-pp2"
           "pact/pool": "stages"
-          "pact/revision": "REVISION"
           "pact/unit": "88016b203707"
+          "pact/contents": "ccfb86ca732c"
       "spec":
         "containers":
           - "name": "engine"
             "image": "registry.example/token-engine-a:1.4"
+            "command":
+              - "/usr/bin/token-engine-a"
             "args":
               - "serve"
               - "chat-model-c"
@@ -63,12 +67,14 @@
         "labels":
           "pact/deployment": "chat-pp2"
           "pact/pool": "stages"
-          "pact/revision": "REVISION"
           "pact/unit": "88016b203707"
+          "pact/contents": "d3d2a993c1e6"
       "spec":
         "containers":
           - "name": "engine"
             "image": "registry.example/token-engine-a:1.4"
+            "command":
+              - "/usr/bin/token-engine-a"
             "args":
               - "serve"
               - "chat-model-c"

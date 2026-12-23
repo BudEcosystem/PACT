@@ -15,6 +15,7 @@
 //! | `port:<name>` | the number of one of the engine's `ports:` |
 //! | `storage:<name>` | where one of the cluster's `storage:` places is |
 //! | `parallel.<axis>` | how many ways the pool's unit splits on that axis, 1 where it does not |
+//! | `secret:<name>/<key>` | nothing: the target points its own secret at it |
 //!
 //! A pool that runs one kind of work, on an engine that lists more than one,
 //! is started with the engine's `launch.runs-only.<kind>` arguments too.
@@ -29,19 +30,34 @@
 //!
 //! Settings reach the engine as their token says (`into:`): a flag and its
 //! value appended to the arguments, a variable, a line of a file, or a key
-//! inside a flag that takes a document. A setting whose engine spelling is
+//! inside a flag that takes a document — or, for a token with `writes:`, as
+//! the arguments it gives for that value. A setting whose engine spelling is
 //! not known is returned in `unspelled`, for the renderer to carry or refuse.
+//!
+//! A pool that says `stops-within:` is given its engine's `before-stop:`, with
+//! `stop.seconds` filled in ([`Assembled::before_stop`]).
+//!
+//! What the deployment's other lines add (a reader of answers, a number
+//! format made as the weights load, a tier of kept state, an adapter:
+//! `EngineNode.adds`) follows the settings, its own references
+//! (`tier.holds`, `adapter.name`) filled from what it gives.
+//!
+//! An environment value `secret:<name>/<key>` is never filled in: it is in
+//! [`Assembled::secrets`], for a target to point its own secrets at. A
+//! variable the target sets only when asked (`supplies.<v>.field`) is in
+//! [`Assembled::asked`], to be set before anything reads it.
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use pact_doc::Node;
 use pact_loader::serving::lock::serving_fit;
-use pact_loader::serving::resolved::{PoolNode, ResolvedDeployment};
+use pact_loader::serving::resolved::settings::in_unit;
+use pact_loader::serving::resolved::{LaunchSpec, PoolNode, ResolvedDeployment};
 use pact_loader::serving::text_of;
 use serde_json::Value;
 
 use crate::contract::Refusal;
-use crate::record::TargetRecord;
+use crate::record::{CANNOT_CARRY, Companion, TargetRecord};
 
 /// The rule a launch variable a target does not supply is refused under.
 pub const NOT_SUPPLIED: &str = "serving/a-launch-variable-the-target-does-not-supply";
@@ -91,6 +107,16 @@ pub struct Assembled {
     /// Every other machine's arguments.
     pub workers: Vec<String>,
     pub env: BTreeMap<String, String>,
+    /// Variables whose value the site keeps as a secret, by name: the secret
+    /// and the key in it.
+    pub secrets: BTreeMap<String, (String, String)>,
+    /// Variables the target sets only when asked, by name, with where it
+    /// keeps each: to be set before `env`, whose values may read them.
+    pub asked: BTreeMap<String, String>,
+    /// The command that returns once a member holds no calls, and the longest
+    /// it may take, in seconds: run in each member before it is stopped, for a
+    /// pool that says `stops-within:` on an engine that says how to wait.
+    pub before_stop: Option<(Vec<String>, i64)>,
     /// `(file, content)`, sorted.
     pub files: Vec<(String, String)>,
     /// Settings whose engine spelling is not known, by neutral name.
@@ -125,6 +151,29 @@ pub fn is_launch_field(rest: &str) -> bool {
     matches!(rest, "models" | "runs" | "can-run") || rest.starts_with("unit.parallel.")
 }
 
+/// Whether `pool`'s members can be waited for before they are stopped, as its
+/// `stops-within:` asks: `None` when it does not ask, else the most seconds, or
+/// why not.
+pub fn stop_wait(pool: &PoolNode) -> Option<Result<i64, String>> {
+    let within = pool.stops_within.as_deref()?;
+    let engine = &pool.engine.name;
+    if pool.engine.before_stop.is_empty() {
+        return Some(Err(format!("engines/{engine}.yaml gives no `before-stop:`, so nothing can tell when a member of engine '{engine}' holds no calls, and it is stopped at once")));
+    }
+    if !crate::names::every_pod_serves(pool) {
+        return Some(Err(format!(
+            "a member of pool '{}' spans {} machines and answers calls on the first alone: the others, which hold no calls to ask about, are stopped at once with it",
+            pool.name, pool.unit.pods
+        )));
+    }
+    Some(Ok(seconds(within)))
+}
+
+/// A length of time in whole seconds, never none.
+pub fn seconds(text: &str) -> i64 {
+    in_unit(text, "s").parse::<f64>().map_or(1, |s| (s.ceil() as i64).max(1))
+}
+
 /// The static launch variables of `pool`, from its unit's layout.
 pub fn statics(pool: &PoolNode) -> BTreeMap<String, String> {
     let nodes = pool.unit.pods.max(1);
@@ -148,6 +197,19 @@ struct Filler<'a> {
     statics: BTreeMap<String, String>,
     refusals: Vec<Refusal>,
     wrote: BTreeSet<String>,
+    asked: BTreeMap<String, String>,
+}
+
+/// The variable `reads_as` names: `$(NAME)`, `${NAME}` or `$NAME`.
+fn variable_in(reads_as: &str) -> Option<String> {
+    let t = reads_as.trim().strip_prefix('$')?;
+    let t = t.strip_prefix('(').and_then(|x| x.strip_suffix(')')).or_else(|| t.strip_prefix('{').and_then(|x| x.strip_suffix('}'))).unwrap_or(t);
+    (!t.is_empty() && t.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')).then(|| t.to_string())
+}
+
+/// Fill the references of `args`, those `given` stands for first.
+fn fill_all(f: &mut Filler, args: &[String], given: &BTreeMap<String, String>) -> Vec<String> {
+    args.iter().map(|a| given.get(a.trim()).cloned().unwrap_or_else(|| f.fill(a))).collect()
 }
 
 impl Filler<'_> {
@@ -246,7 +308,14 @@ impl Filler<'_> {
             .get(name)
             .or_else(|| self.substrate.and_then(|s| s.supplies.get(name)));
         match supplied {
-            Some(s) => s.reads_as.clone(),
+            Some(s) => {
+                if let Some(field) = &s.field
+                    && let Some(name) = variable_in(&s.reads_as)
+                {
+                    self.asked.insert(name, field.clone());
+                }
+                s.reads_as.clone()
+            }
             None => {
                 self.refusals.push(
                     Refusal::new(
@@ -291,6 +360,117 @@ fn set_json(doc: &mut Value, path: &str, value: &str) {
     *here = pact_loader::serving::resolved::settings::json_value(value);
 }
 
+/// One table of a TOML file: its own values first, then the tables inside it.
+fn toml(out: &mut String, table: &serde_json::Map<String, Value>, at: &str) {
+    let bare = |k: &str| {
+        if !k.is_empty() && k.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+            k.to_string()
+        } else {
+            Value::String(k.to_string()).to_string()
+        }
+    };
+    for (k, v) in table.iter().filter(|(_, v)| !v.is_object()) {
+        out.push_str(&format!("{} = {v}\n", bare(k)));
+    }
+    for (k, v) in table {
+        if let Some(inner) = v.as_object() {
+            let at = if at.is_empty() { bare(k) } else { format!("{at}.{}", bare(k)) };
+            if inner.values().any(|v| !v.is_object()) {
+                out.push_str(&format!("[{at}]\n"));
+            }
+            toml(out, inner, &at);
+        }
+    }
+}
+
+/// A configuration file of `entries` (dotted path and value), as `format` is
+/// written: a file of `properties` holds each path as it stands; every other
+/// holds a key inside a key.
+fn content(format: &str, mut entries: Vec<(String, String)>) -> String {
+    entries.sort();
+    if format == "properties" {
+        return entries.iter().map(|(k, v)| format!("{k}={v}\n")).collect();
+    }
+    let mut doc = Value::Object(serde_json::Map::new());
+    for (path, value) in &entries {
+        set_json(&mut doc, path, value);
+    }
+    match (format, &doc) {
+        ("json", _) => format!("{}\n", pact_loader::serving::resolved::json::canonical(&doc)),
+        ("toml", Value::Object(table)) => {
+            let mut out = String::new();
+            toml(&mut out, table, "");
+            out
+        }
+        _ => crate::yaml::emit(&doc),
+    }
+}
+
+/// The files a launch writes, each with a plain name of its own to be kept
+/// under: `(name, whole path, text)`. `Err` names a file whose path is not
+/// one from `/` of plain parts, which no target could put where the engine
+/// reads it.
+pub fn named_files(a: &Assembled) -> Result<Vec<(String, String, String)>, String> {
+    let mut out: Vec<(String, String, String)> = Vec::new();
+    for (i, (file, text)) in a.files.iter().enumerate() {
+        let plain = |c: char| c.is_ascii_alphanumeric() || "._-/".contains(c);
+        if !file.starts_with('/') || file.ends_with('/') || !file.chars().all(plain) || file.split('/').any(|p| p == "..") {
+            return Err(file.clone());
+        }
+        let name = file.trim_start_matches('/').replace('/', "-");
+        let name = if out.iter().any(|(n, _, _)| *n == name) { format!("{i}-{name}") } else { name };
+        out.push((name, file.clone(), text.clone()));
+    }
+    Ok(out)
+}
+
+/// The refusal of a file [`named_files`] cannot name.
+pub fn misplaced_file(pool: &PoolNode, file: &str) -> Refusal {
+    Refusal::new(
+        CANNOT_CARRY,
+        format!("engine '{}' of pool '{}' reads its settings from the file '{file}', which is no whole path", pool.engine.name, pool.name),
+        "the file's whole path, from `/`, of letters, digits, `.`, `_` and `-`".to_string(),
+        String::new(),
+        format!("Write `in:` as the whole path the engine reads in engines/{}.yaml.", pool.engine.name),
+    )
+    .on(format!("pools.{}.settings", pool.name))
+}
+
+/// The fields of the deployment that what the pools a target starts are
+/// started with holds, beyond the launch itself: what each pool's `adds`
+/// write, less any that another of those pools cannot.
+pub fn added(rd: &ResolvedDeployment, started: &dyn Fn(&PoolNode) -> bool) -> BTreeSet<String> {
+    let pools: Vec<&PoolNode> = rd.pools.iter().filter(|p| started(p)).collect();
+    let not: BTreeSet<&String> = pools.iter().flat_map(|p| p.engine.not_added.keys()).collect();
+    pools.iter().flat_map(|p| &p.engine.adds).flat_map(|a| &a.writes).filter(|f| !not.contains(f)).cloned().collect()
+}
+
+/// Why a field [`added`] would hold and does not, where a started pool says.
+pub fn not_added<'a>(rd: &'a ResolvedDeployment, field: &str) -> Option<&'a str> {
+    rd.pools.iter().find_map(|p| p.engine.not_added.get(field)).map(String::as_str)
+}
+
+/// What a process of the target's own beside `pool`'s engine is started with
+/// ([`Companion`]): its arguments, variables, secrets and asked-for variables,
+/// references filled from the engine it is beside. What it adds for one kind
+/// of work is added only where the target runs the pool as that kind
+/// (`as_its_kind`), not as one that answers whole requests.
+pub fn beside(rd: &ResolvedDeployment, pool: &PoolNode, record: &TargetRecord, substrate: Option<&TargetRecord>, c: &Companion, as_its_kind: bool) -> Assembled {
+    let mut like = pool.clone();
+    like.engine.env = c.env.clone();
+    like.engine.settings.clear();
+    like.engine.adds.clear();
+    like.engine.before_stop.clear();
+    like.stops_within = None;
+    let kinds: BTreeSet<&str> = pool.runs.iter().filter_map(|w| rd.work(w)?.kind.as_deref()).collect();
+    let only = match kinds.iter().next() {
+        Some(kind) if as_its_kind && kinds.len() == 1 => c.runs_only.get(*kind).cloned().unwrap_or_default(),
+        _ => Vec::new(),
+    };
+    like.engine.launch = Some(LaunchSpec { leader: c.arguments.iter().cloned().chain(only).collect(), ..LaunchSpec::default() });
+    assemble(rd, &like, record, substrate)
+}
+
 /// The launch of `pool` on the target `record` (whose substrate is
 /// `substrate`), every reference filled in.
 pub fn assemble(rd: &ResolvedDeployment, pool: &PoolNode, record: &TargetRecord, substrate: Option<&TargetRecord>) -> Assembled {
@@ -303,6 +483,7 @@ pub fn assemble(rd: &ResolvedDeployment, pool: &PoolNode, record: &TargetRecord,
         statics: statics(pool),
         refusals: Vec::new(),
         wrote: BTreeSet::new(),
+        asked: BTreeMap::new(),
     };
     let launch = pool.engine.launch.clone().unwrap_or_default();
     let mut leader: Vec<String> = launch.leader.iter().map(|a| f.fill(a)).collect();
@@ -347,11 +528,37 @@ pub fn assemble(rd: &ResolvedDeployment, pool: &PoolNode, record: &TargetRecord,
     } else if let Some(why) = unwritten.get("runs").cloned() {
         unwritten.insert("can-run".to_string(), why);
     }
-    let mut env: BTreeMap<String, String> = pool.engine.env.iter().map(|(k, v)| (k.clone(), f.fill(v))).collect();
-    let mut files: BTreeMap<String, String> = BTreeMap::new();
+    let mut env: BTreeMap<String, String> = BTreeMap::new();
+    let mut secrets: BTreeMap<String, (String, String)> = BTreeMap::new();
+    for (k, v) in &pool.engine.env {
+        match v.trim().strip_prefix("secret:").map(|s| s.split_once('/').unwrap_or((s, ""))) {
+            Some((name, key)) => {
+                secrets.insert(k.clone(), (name.to_string(), key.to_string()));
+            }
+            None => {
+                let filled = f.fill(v);
+                env.insert(k.clone(), filled);
+            }
+        }
+    }
+    let mut files: BTreeMap<String, (String, Vec<(String, String)>)> = BTreeMap::new();
     let mut documents: BTreeMap<String, Value> = BTreeMap::new();
     let mut unspelled = Vec::new();
+    let none = BTreeMap::new();
     for s in &pool.engine.settings {
+        if let Some(arguments) = &s.writes {
+            let arguments = fill_all(&mut f, arguments, &none);
+            leader.extend(arguments.iter().cloned());
+            workers.extend(arguments);
+        }
+        let also = fill_all(&mut f, &s.also_writes, &none);
+        if s.writes.is_some() || s.name.is_some() {
+            leader.extend(also.iter().cloned());
+            workers.extend(also);
+        }
+        if s.writes.is_some() {
+            continue;
+        }
         let value = s.spelled.clone().unwrap_or_else(|| s.value.clone());
         let value = f.fill(&value);
         let Some(name) = &s.name else {
@@ -364,8 +571,9 @@ pub fn assemble(rd: &ResolvedDeployment, pool: &PoolNode, record: &TargetRecord,
             }
             "file" => {
                 let file = s.inside.clone().unwrap_or_else(|| name.clone());
-                let line = format!("{}: {value}\n", s.path.clone().unwrap_or_else(|| name.clone()));
-                files.entry(file).or_default().push_str(&line);
+                let format = s.format.clone().unwrap_or_else(|| "yaml".to_string());
+                let path = s.path.clone().unwrap_or_else(|| name.clone());
+                files.entry(file).or_insert_with(|| (format, Vec::new())).1.push((path, value));
             }
             "json-path-in" => {
                 let flag = s.inside.clone().unwrap_or_else(|| name.clone());
@@ -387,6 +595,24 @@ pub fn assemble(rd: &ResolvedDeployment, pool: &PoolNode, record: &TargetRecord,
             args.push(text.clone());
         }
     }
+
+    for add in &pool.engine.adds {
+        let arguments = fill_all(&mut f, &add.arguments, &add.given);
+        leader.extend(arguments.iter().cloned());
+        workers.extend(arguments);
+    }
+
+    let before_stop = match stop_wait(pool) {
+        Some(Ok(n)) => {
+            let given = BTreeMap::from([("stop.seconds".to_string(), n.to_string())]);
+            Some((fill_all(&mut f, &pool.engine.before_stop, &given), n))
+        }
+        Some(Err(why)) => {
+            unwritten.insert("stops-within".to_string(), why);
+            None
+        }
+        None => None,
+    };
 
     // The model: one, named by `model.name`.
     if !f.wrote.contains("models") {
@@ -424,7 +650,10 @@ pub fn assemble(rd: &ResolvedDeployment, pool: &PoolNode, record: &TargetRecord,
         leader,
         workers,
         env,
-        files: files.into_iter().collect(),
+        secrets,
+        asked: f.asked,
+        before_stop,
+        files: files.into_iter().map(|(file, (format, entries))| (file, content(&format, entries))).collect(),
         unspelled,
         refusals: {
             let mut r = f.refusals;

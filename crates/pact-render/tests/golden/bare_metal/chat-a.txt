@@ -20,7 +20,7 @@ StartLimitBurst=5
 StartLimitIntervalSec=10s
 [Service]
 EnvironmentFile=/etc/pact/chat-a-together.env
-ExecStart=/usr/bin/podman run --rm --network=host --env=ACCELERATOR_VISIBLE_DEVICES --env=ENGINE_METRICS_PORT "--health-cmd=curl -fsS http://127.0.0.1:8000/alive" --health-interval=30s --health-on-failure=kill registry.example/token-engine-a:1.4 serve chat-model-a --port 8000 --devices 1 --tp 1 --pp 1 --max-running-requests 128
+ExecStart=/usr/bin/podman run --rm --network=host --env=ACCELERATOR_VISIBLE_DEVICES --env=ENGINE_METRICS_PORT "--health-cmd=curl -fsS http://127.0.0.1:8000/alive" --health-interval=30s --health-on-failure=kill --entrypoint=/usr/bin/token-engine-a registry.example/token-engine-a:1.4 serve chat-model-a --port 8000 --devices 1 --tp 1 --pp 1 --max-running-requests 128 --tool-calls json --reasoning think-tags
 Restart=on-failure
 === chat-a-endpoints.yaml
 "endpoints":
@@ -30,5 +30,5 @@ Restart=on-failure
     "labels":
       "pact/deployment": "chat-a"
       "pact/pool": "together"
-      "pact/revision": "<revision>"
       "pact/unit": "b376eb06ee42"
+      "pact/revision": "<revision>"

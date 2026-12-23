@@ -3,7 +3,7 @@
 # The revision it was measured at (`pact compile`'s `digest`): the optimiser
 # IR attaches these figures to that revision only, never to the deployment by
 # its name (docs/102 §7.2). Changing the deployment leaves it unmeasured.
-revision: "sha256:179aa24fac36f4a7e3c1e7040ec9944685e4ce805791c36345fa496f8de0e01b"
+revision: "sha256:30ca57cf79fe47949ef33c6d31d5b27f50abf3b5bdec9d3d83aa66abdb8d27e3"
 provenance:
   source: a load run against tries-a on site A (illustrative)
   harness: a replay of recorded questions at a fixed concurrency (illustrative)

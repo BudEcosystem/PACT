@@ -97,7 +97,29 @@ impl SlotPath {
 pub struct Supplied {
     /// How a process reads it, in the target's words.
     pub reads_as: String,
+    /// Where the target keeps it, for a variable set only when asked.
+    pub field: Option<String>,
     pub read_from: String,
+}
+
+/// A process of the target's own beside an engine (`beside:`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Companion {
+    pub name: String,
+    pub image: String,
+    pub version: String,
+    pub restart_policy: String,
+    pub command: Vec<String>,
+    /// References to the engine it is beside, not yet filled in.
+    pub arguments: Vec<String>,
+    /// Kind of work → the arguments added when the engine runs only it.
+    pub runs_only: BTreeMap<String, Vec<String>>,
+    pub env: BTreeMap<String, String>,
+    pub cores: Option<String>,
+    pub memory: Option<String>,
+    pub cores_at_most: Option<String>,
+    pub memory_at_most: Option<String>,
+    pub mounts: bool,
 }
 
 /// A render-target (or substrate) record, read.
@@ -121,6 +143,8 @@ pub struct TargetRecord {
     pub limits: BTreeMap<String, LimitSpec>,
     pub slots: BTreeMap<String, Vec<SlotAlt>>,
     pub supplies: BTreeMap<String, Supplied>,
+    /// Engine name, or `any` → the process beside it.
+    pub beside: BTreeMap<String, Companion>,
     /// what → catalogue name → key → the target's spelling.
     pub spellings: BTreeMap<String, BTreeMap<String, BTreeMap<String, String>>>,
 }
@@ -216,9 +240,31 @@ impl TargetRecord {
                         k.clone(),
                         Supplied {
                             reads_as: t(n, "as").unwrap_or_default(),
+                            field: t(n, "field"),
                             read_from: read_from(n),
                         },
                     )
+                })
+                .collect(),
+            beside: entries(node.get("beside"))
+                .into_iter()
+                .map(|(k, n)| {
+                    let companion = Companion {
+                        name: t(n, "name").unwrap_or_default(),
+                        image: t(n, "image").unwrap_or_default(),
+                        version: t(n, "version").unwrap_or_default(),
+                        restart_policy: t(n, "restart-policy").unwrap_or_default(),
+                        command: words(n.get("command")),
+                        arguments: words(n.get("arguments")),
+                        runs_only: entries(n.get("runs-only")).into_iter().map(|(k, a)| (k.clone(), words(Some(a)))).collect(),
+                        env: entries(n.get("env")).into_iter().filter_map(|(k, v)| Some((k.clone(), text_of(v)?))).collect(),
+                        cores: t(n, "cores"),
+                        memory: t(n, "memory"),
+                        cores_at_most: t(n, "cores-at-most"),
+                        memory_at_most: t(n, "memory-at-most"),
+                        mounts: t(n, "mounts").as_deref() == Some("yes"),
+                    };
+                    (k.clone(), companion)
                 })
                 .collect(),
             spellings: entries(node.get("spellings"))

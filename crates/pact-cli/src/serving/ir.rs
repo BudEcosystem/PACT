@@ -40,7 +40,7 @@ use pact_ir::{Refusal, profile};
 use pact_render::{Piece, Request, TargetRecord};
 use serde_json::Value;
 
-use super::{Invocation, compile_one, deployment_folder, load};
+use super::{Invocation, compile_one, deployment_folder, load, on_targets};
 
 fn command_line(rule: &'static str, message: String, fix: String) -> Diagnostic {
     Diagnostic::error(rule, Span::new("the command line", 1, 1, 0, 0), message, fix)
@@ -135,7 +135,7 @@ pub fn run(inv: &Invocation) -> Result<i32> {
         return Ok(say(misuse, 2));
     }
 
-    let compiled = match compile_one(&checked, &name) {
+    let compiled = match compile_one(&checked, &name).and_then(|c| on_targets(&checked, &name, c, &inv.values_of("--target"))) {
         Ok(c) => c,
         Err(ds) => {
             eprint!("{}", ds.render());

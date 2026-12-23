@@ -79,7 +79,7 @@ settings:
     source: the engine's manual, the configuration file
     name: cache-size
     into: file
-    in: engine.conf
+    in: /etc/engine/engine.conf
     path: cache.bytes
     unit: bytes
   cache.block-size:

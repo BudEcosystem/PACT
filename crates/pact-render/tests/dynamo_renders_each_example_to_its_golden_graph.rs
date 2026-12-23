@@ -141,6 +141,8 @@ fn chat_b_pd_is_a_prefill_and_a_decode_component_of_one_graph() {
         "keeps.conversations.stale-at-most",
         "route.when-the-picker-is-down",
         "route.chooses-by.prefix-hit.keeps",
+        "route.chooses-by.prefix-hit.weight",
+        "keeps.conversations.tiers.host.holds",
     ] {
         assert!(t.reads.iter().any(|r| r == read), "{read} is read");
     }
@@ -155,9 +157,7 @@ fn chat_b_pd_is_a_prefill_and_a_decode_component_of_one_graph() {
         assert!(t.carried.iter().any(|c| c.path == path && c.by == by), "{path} carried by {}", by.word());
     }
     // Left out, by name.
-    for path in ["route.chooses-by.prefix-hit.weight", "hand-offs.kv.over", "keeps.conversations.tiers.host.holds"] {
-        assert!(t.unrendered.iter().any(|u| u.path == path), "{path} is unrendered");
-    }
+    assert!(t.unrendered.iter().any(|u| u.path == "hand-offs.kv.over"), "hand-offs.kv.over is unrendered");
     assert!(t.refusals.iter().all(|r| r.rule != CO_WRITER));
     golden("chat-b-pd", &reviewed(&set));
 }
@@ -170,7 +170,7 @@ fn chat_two_renders_one_staged_graph_per_engine_family() {
     let t = target(&set);
     assert!(t.refusals.is_empty(), "{:#?}", t.refusals);
     assert_eq!(t.mode, Mode::Staged);
-    let graphs: Vec<(&str, &str)> = (0..t.objects.len())
+    let graphs: Vec<(&str, &str)> = (0..2)
         .map(|i| (manifest(t, i)["metadata"]["name"].as_str().unwrap(), manifest(t, i)["spec"]["backendFramework"].as_str().unwrap()))
         .collect();
     assert_eq!(graphs, [("chat-two-readers", "vllm"), ("chat-two-writers", "sglang")]);
@@ -178,6 +178,8 @@ fn chat_two_renders_one_staged_graph_per_engine_family() {
         let names: Vec<&str> = components(t, i).iter().map(|c| c["type"].as_str().unwrap()).collect();
         assert_eq!(names, ["frontend", "worker"], "each graph its own frontend; a pool whose step leaves its graph is aggregated");
         assert_eq!(manifest(t, i)["metadata"]["annotations"]["pact/mode"], "staged");
+        let runtime = &components(t, i)[1]["podTemplate"]["spec"]["initContainers"][0]["args"];
+        assert!(!runtime.to_string().contains("--disaggregation-mode"), "registered as the aggregated worker its component is: {runtime}");
     }
     golden("chat-two", &reviewed(&set));
 }
