@@ -30,5 +30,5 @@ Restart=on-failure
     "labels":
       "pact/deployment": "chat-a"
       "pact/pool": "together"
-      "pact/revision": "<revision>"
       "pact/unit": "b376eb06ee42"
+      "pact/revision": "<revision>"

@@ -3386,7 +3386,52 @@ groups:
         kernel-op: allowance.devices
         help: >
           what each machine of a member sets aside for it beside its devices —
-          processor cores, memory and shared memory
+          processor cores, memory and shared memory — and the most it may use
+      stops-within:
+        # An engine told to stop drops the requests it holds, unless something
+        # waits for them first. How to tell it holds none is the engine's own:
+        # `before-stop:` on its record.
+        type: duration
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.period
+        help: >
+          the longest a member may take to finish the calls it holds before it is
+          stopped — `10m`. Its engine's record says how to wait, under
+          `before-stop:`. Leave it out and a member is stopped at once.
+      updates:
+        type: group:pool-updates
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.quantity
+        help: >
+          how many members may be extra, and how many missing, while the pool's
+          members are replaced with new ones. Leave it out for the render target's
+          own figures.
+
+  pool-updates:
+    describe: something the replacing of a pool's members can have
+    fields:
+      extra-at-most:
+        type: integer
+        required: yes
+        at-least: 0
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.quantity
+        help: >
+          how many members may be started above the pool's count, each needing
+          devices of its own — `1`, or `0` where none are free
+      missing-at-most:
+        type: integer
+        required: yes
+        at-least: 0
+        surface: S-CTRL
+        tier: expert
+        kernel-op: allowance.quantity
+        help: >
+          how many members may be away at once — `0` to keep the whole count
+          serving. One of the two is above `0`, or no member could be replaced.
 
   machine-share:
     describe: something a member's share of a machine can have
@@ -3412,6 +3457,25 @@ groups:
         help: >
           how much memory its processes may share with each other, as an amount — `16
           GiB`
+      cores-at-most:
+        type: number
+        at-least: 0
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: >
+          the most processor cores it may use — `cores:` or more. Leave it out for
+          no limit but the machine's.
+      memory-at-most:
+        type: text
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: >
+          the most of the machine's memory it may use, as an amount — `memory:` or
+          more. A process that passes it is stopped, the memory
+          its processes share counted in. Leave it out for no limit but
+          the machine's.
 
   adapters:
     describe: something a pool's adapters can have
@@ -5183,6 +5247,16 @@ groups:
         tier: expert
         kernel-op: flow.await
         help: how to ask a member whether it is ready to serve, and whether it is still alive
+      before-stop:
+        type: list of text
+        surface: S-CAP
+        tier: expert
+        kernel-op: flow.await
+        help: >
+          the command run inside a member before it is stopped, for a pool that says
+          `stops-within:`. It returns once the member holds no calls, or when the
+          time is up. Each argument is plain text or a reference — `port:metrics`,
+          `stop.seconds` for how long it may wait.
       unit-members:
         type: map of group:member-token
         surface: S-CAP
@@ -7021,6 +7095,24 @@ groups:
         tier: expert
         kernel-op: allowance.devices
         help: how much of the machine's memory it takes, as an amount
+      cores-at-most:
+        type: number
+        at-least: 0
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: >
+          the most processor cores it may use — `cores:` or more. Leave it out for
+          no limit but the machine's.
+      memory-at-most:
+        type: text
+        surface: S-CAP
+        tier: expert
+        kernel-op: allowance.devices
+        help: >
+          the most of the machine's memory it may use, as an amount — `memory:` or
+          more. A process that passes it is stopped. Leave it out for no limit but
+          the machine's.
       mounts:
         type: yes-no
         surface: S-CAP

@@ -141,14 +141,14 @@ fn every_built_in_renderer_writes_only_what_its_record_lists() {
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
-fn honest_script(s: &Slice, lock: &Lock, _: Mode, w: &mut Writer) {
+fn honest_script(s: &Slice, _: &Lock, _: Mode, w: &mut Writer) {
     for pool in &s.resolved.pools {
         let name = names::object_name(s.record, &s.resolved.deployment, Some(&pool.name), None);
         let mut d = w.draft("workload", &name);
         w.set(&mut d, "replicas", &[], json!(pool.replicas.as_ref().and_then(|r| r.at_least).unwrap_or(1)));
         w.set(&mut d, "scaler-off", &[], json!("true"));
         let a = launch::assemble(s.resolved, pool, s.record, s.substrate);
-        let labels = names::pod_labels(s.resolved, lock, &pool.name, &[]);
+        let labels = names::pod_labels(s.resolved, &pool.name, &[]);
         let pod = kube::pod_template(w, &kube::PodTemplate { rd: s.resolved, pool, launch: &a, role: kube::Role::Leader, class: None, labels: &labels });
         w.put(&mut d, "pod-template", &[], pod);
         let id = w.finish(d, "workload", &name, "w.yaml");

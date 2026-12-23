@@ -1,4 +1,4 @@
-# The 214 kinds
+# The 215 kinds
 
 Generated from `spec/schema.yaml`. Every kind, what it is for, and how
 many fields it has. You do not need to learn these — `pact check` names the
@@ -8,7 +8,7 @@ right one when you need it.
 Every field of every kind is on two pages: [agents and models](fields.md) and
 [serving](fields-serving.md).
 
-**214 kinds.** A kind is a *shape a document can take*, not a file you must
+**215 kinds.** A kind is a *shape a document can take*, not a file you must
 write: most workspaces use a dozen.
 
 
@@ -147,8 +147,9 @@ These kinds are written only in a host's catalogue — the folder with `catalog.
 | `deployment` | 18 | — |
 | `package-use` | 4 | — |
 | `work` | 6 | — |
-| `pool` | 14 | — |
-| `machine-share` | 3 | — |
+| `pool` | 16 | — |
+| `pool-updates` | 2 | — |
+| `machine-share` | 5 | — |
 | `unit` | 8 | — |
 | `unit-mode` | 1 | — |
 | `placement` | 6 | — |
@@ -178,7 +179,7 @@ These kinds are written only in a host's catalogue — the folder with `catalog.
 | `arrivals` | 4 | — |
 | `request-shape` | 4 | — |
 | `turns` | 2 | — |
-| `engine` | 26 | — |
+| `engine` | 27 | — |
 | `build` | 2 | — |
 | `token` | 7 | — |
 | `work-kind-token` | 14 | — |
@@ -235,7 +236,7 @@ These kinds are written only in a host's catalogue — the folder with `catalog.
 | `render-mode` | 2 | — |
 | `co-writer` | 5 | — |
 | `render-limit` | 3 | — |
-| `companion` | 11 | — |
+| `companion` | 13 | — |
 | `target-slot` | 4 | — |
 | `supplied-variable` | 3 | — |
 | `adapters` | 2 | — |
@@ -282,7 +283,7 @@ These kinds are written only in a host's catalogue — the folder with `catalog.
 
 ## How to read a kind
 
-Every kind follows the same shape, so 214 is not 214 things to learn:
+Every kind follows the same shape, so 215 is not 215 things to learn:
 
 ```yaml
 description: what this is, in one line     # every kind has this

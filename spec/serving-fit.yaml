@@ -594,6 +594,7 @@ references:
   - {root: "tier.", names: "`holds` and `store`, in a keep's `tiers:` alone", says: what the deployment writes for that tier}
   - {root: "adapter.", names: "`name`, `model` or a fact of the adapter's row, in `launch.loads-adapter` alone", says: the adapter being loaded}
   - {root: "speaks.", names: "`template`, in `parsers.template` alone", says: the chat template the pool writes}
+  - {root: "stop.", names: "`seconds`, in `before-stop` alone", says: "how long the pool gives a member to finish its calls, `stops-within`, in whole seconds"}
 
 # How a promise's single word `feel:` reads (docs/101 §5.1): the lengths of time
 # it stands for, the first reply and the whole answer. The same values the

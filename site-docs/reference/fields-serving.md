@@ -1,7 +1,7 @@
 <!-- Generated from spec/schema.yaml by scripts/field-reference.py. Do not edit. -->
 # Every field: serving
 
-The 851 fields that say how a model is served. They are written in a host's catalogue, never in an agent's workspace. A complete catalogue to read beside this page is in [`examples/serving`](https://github.com/BudEcosystem/PACT/tree/master/examples/serving).
+The 860 fields that say how a model is served. They are written in a host's catalogue, never in an agent's workspace. A complete catalogue to read beside this page is in [`examples/serving`](https://github.com/BudEcosystem/PACT/tree/master/examples/serving).
 
 ## The files of a catalogue
 
@@ -296,7 +296,9 @@ Written at `deployments.<name>.pools.<name>`.
 | `speaks` | [speaks](#speaks) | which of the engine's readers it uses for tool calls and reasoning, and which chat template | `{tool-calls: json-calls, reasoning: think-tags}` |
 | `adapters` | [adapters](#adapters) | the adapters every member loads on top of the pool's model, and whether each is applied as calls arrive or merged into the weights |  |
 | `restarts` | [restart-budget](#restart-budget) | how many times a member may be restarted in place within a length of time before it is replaced instead |  |
-| `takes` | [machine-share](#machine-share) | what each machine of a member sets aside for it beside its devices — processor cores, memory and shared memory |  |
+| `takes` | [machine-share](#machine-share) | what each machine of a member sets aside for it beside its devices — processor cores, memory and shared memory — and the most it may use |  |
+| `stops-within` | duration | the longest a member may take to finish the calls it holds before it is stopped — `10m`. Its engine's record says how to wait, under `before-stop:`. Leave it out and a member is stopped at once. |  |
+| `updates` | [pool-updates](#pool-updates) | how many members may be extra, and how many missing, while the pool's members are replaced with new ones. Leave it out for the render target's own figures. |  |
 
 ### `kept`
 
@@ -522,6 +524,15 @@ Written at `deployments.<name>.expects.requests[].in`.
 | `sessions` | [distribution](#distribution) | how many sessions are open at once |  |
 | `session-seconds` | [distribution](#distribution) | how long a session stays open, in seconds | `{typical: 40, p95: 60}` |
 
+### `pool-updates`
+
+Written at `deployments.<name>.pools.<name>.updates`.
+
+| Field | Takes | What it is | Example |
+|---|---|---|---|
+| `extra-at-most`<br>**required** | integer, at least 0 | how many members may be started above the pool's count, each needing devices of its own — `1`, or `0` where none are free |  |
+| `missing-at-most`<br>**required** | integer, at least 0 | how many members may be away at once — `0` to keep the whole count serving. One of the two is above `0`, or no member could be replaced. |  |
+
 ### `machine-share`
 
 Written at `deployments.<name>.pools.<name>.takes`.
@@ -531,6 +542,8 @@ Written at `deployments.<name>.pools.<name>.takes`.
 | `cores` | number, at least 0 | how many processor cores — `8` |  |
 | `memory` | text | how much of the machine's memory, as an amount — `64 GiB` |  |
 | `shared-memory` | text | how much memory its processes may share with each other, as an amount — `16 GiB` |  |
+| `cores-at-most` | number, at least 0 | the most processor cores it may use — `cores:` or more. Leave it out for no limit but the machine's. |  |
+| `memory-at-most` | text | the most of the machine's memory it may use, as an amount — `memory:` or more. A process that passes it is stopped, the memory its processes share counted in. Leave it out for no limit but the machine's. |  |
 
 ### `adapters`
 
@@ -874,6 +887,7 @@ Written in `engines/<name>.yaml`: what one engine can do, and how it is launched
 | `launch` | [engine-launch](#engine-launch) | how a member is started on each of its machines, as arguments that are plain text or references — `var:rank`, `model.name`, `port:api` |  |
 | `env` | map of text | the variables every process of a member is started with, each plain text or a reference — `var:leader-address` | `{ENGINE_METRICS_PORT: port:metrics}` |
 | `probes` | [engine-probes](#engine-probes) | how to ask a member whether it is ready to serve, and whether it is still alive |  |
+| `before-stop` | list of text | the command run inside a member before it is stopped, for a pool that says `stops-within:`. It returns once the member holds no calls, or when the time is up. Each argument is plain text or a reference — `port:metrics`, `stop.seconds` for how long it may wait. | `[wait-until-idle, --at, port:api, --for, stop.seconds]` |
 | `unit-members` | map of [member-token](#member-token) | the kinds of member one unit may be built from, where its devices do different work, each with how often they pass work between them |  |
 
 ### `engine-image`
@@ -1647,6 +1661,8 @@ Written at `records.engine-plugins.<name>.beside.<name>`.
 | `env` | map of text | the variables it is started with, each plain text or a reference |  |
 | `cores` | number, at least 0 | how many processor cores it takes | `1` |
 | `memory` | text | how much of the machine's memory it takes, as an amount | `2 GiB` |
+| `cores-at-most` | number, at least 0 | the most processor cores it may use — `cores:` or more. Leave it out for no limit but the machine's. |  |
+| `memory-at-most` | text | the most of the machine's memory it may use, as an amount — `memory:` or more. A process that passes it is stopped. Leave it out for no limit but the machine's. |  |
 | `mounts` | yes-no | `yes` when it reads the places the engine beside it does. Leave it out for no. |  |
 
 ### `target-object`

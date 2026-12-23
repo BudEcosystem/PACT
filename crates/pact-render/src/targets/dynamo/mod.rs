@@ -36,7 +36,9 @@ use crate::write::Writer;
 pub struct Dynamo;
 
 /// The record's own slots this renderer writes through.
-pub const SLOTS: [&str; 32] = [
+pub const SLOTS: [&str; 34] = [
+    "pod-annotation",
+    "init-container-limit",
     "component-runtime-version",
     "pod-init-containers",
     "init-container-name",

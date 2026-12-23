@@ -183,6 +183,7 @@ pub fn render(resolved: &ResolvedDeployment, lock: &Lock, set: &[Request], profi
                 profile: profile.to_vec(),
             };
             let mut w = Writer::new(&resolved.deployment, &req.target, mode, &req.record, req.substrate.as_ref());
+            w.stamp = crate::names::stamp(resolved, lock);
             match &research {
                 Some(r) => w.refuse(r.clone()),
                 None => req.renderer.render(&slice, lock, mode, &mut w),

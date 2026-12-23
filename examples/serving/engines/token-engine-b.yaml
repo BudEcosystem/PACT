@@ -229,6 +229,8 @@ launch:
   serves-from: leader
 env:
   ENGINE_METRICS_PORT: "port:metrics"
+# Waits until the member holds no calls, for a pool that says `stops-within:`.
+before-stop: [wait-until-idle, --at, "port:api", --for, stop.seconds]
 probes:
   ready: {path: /ready, port: api}
   alive: {path: /alive, port: api}

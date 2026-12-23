@@ -190,8 +190,8 @@ impl Renderer for InferenceGateway {
         })
     }
 
-    fn render(&self, slice: &Slice, lock: &Lock, _mode: Mode, w: &mut Writer) {
-        Render::new(slice, lock).run(w);
+    fn render(&self, slice: &Slice, _lock: &Lock, _mode: Mode, w: &mut Writer) {
+        Render::new(slice).run(w);
     }
 
     fn observe(&self, objects: &[Object], record: &TargetRecord) -> ObservedSlice {
@@ -274,7 +274,6 @@ struct Render<'s, 'a> {
     s: &'s Slice<'a>,
     rd: &'a ResolvedDeployment,
     rec: &'a TargetRecord,
-    lock: &'s Lock,
 }
 
 /// A JSON number, whole when it is one.
@@ -307,12 +306,11 @@ fn text(v: &Value) -> String {
 }
 
 impl<'s, 'a> Render<'s, 'a> {
-    fn new(s: &'s Slice<'a>, lock: &'s Lock) -> Self {
+    fn new(s: &'s Slice<'a>) -> Self {
         Render {
             s,
             rd: s.resolved,
             rec: s.record,
-            lock,
         }
     }
 
@@ -764,7 +762,7 @@ impl<'s, 'a> Render<'s, 'a> {
     fn one(&self, w: &mut Writer, g: &Group, shared: &Shared, failure: Option<&str>) {
         let d = &self.rd.deployment;
         let start = &g.start.name;
-        let labels = names::pod_labels(self.rd, self.lock, start, &[]);
+        let labels = names::pod_labels(self.rd, start, &[]);
         let label = |k: &str| labels.iter().find(|(key, _)| key == k).map(|(_, v)| v.clone()).unwrap_or_default();
 
         // Profiles: one per pool, the role filter first when there are several.
@@ -885,7 +883,7 @@ impl<'s, 'a> Render<'s, 'a> {
             [one] => one.clone(),
             _ => names::object_name(self.rec, d, None, None),
         };
-        let labels = names::pod_labels(self.rd, self.lock, &groups[0].start.name, &[]);
+        let labels = names::pod_labels(self.rd, &groups[0].start.name, &[]);
         let deployment = labels.iter().find(|(key, _)| key == names::DEPLOYMENT).map(|(_, v)| v.clone()).unwrap_or_default();
         let mut route = w.draft("route", &name);
         self.object_labels(w, &mut route, &deployment);
@@ -1034,15 +1032,10 @@ impl<'s, 'a> Render<'s, 'a> {
         w.op(&svc_id, Phase::Build, Vec::new());
     }
 
-    /// The labels every object of this target carries: the deployment, the
-    /// revision it was rendered from, and the fence generation it was written
-    /// under when the render has one (docs/102 §8.7 rule 3).
+    /// The label every object of this target carries beside its revision
+    /// ([`names::stamp`]): the deployment.
     fn object_labels(&self, w: &mut Writer, d: &mut Draft, deployment: &str) {
         w.set(d, "object-label", &[names::DEPLOYMENT], json!(deployment));
-        w.set(d, "object-label", &[names::REVISION], json!(self.lock.short()));
-        if let Some(g) = self.rd.revision.generation {
-            w.set(d, "object-label", &[names::GENERATION], json!(g.to_string()));
-        }
     }
 
     /// Refuse a group whose role filters would also pick the members of a

@@ -117,6 +117,8 @@ pub struct Companion {
     pub env: BTreeMap<String, String>,
     pub cores: Option<String>,
     pub memory: Option<String>,
+    pub cores_at_most: Option<String>,
+    pub memory_at_most: Option<String>,
     pub mounts: bool,
 }
 
@@ -258,6 +260,8 @@ impl TargetRecord {
                         env: entries(n.get("env")).into_iter().filter_map(|(k, v)| Some((k.clone(), text_of(v)?))).collect(),
                         cores: t(n, "cores"),
                         memory: t(n, "memory"),
+                        cores_at_most: t(n, "cores-at-most"),
+                        memory_at_most: t(n, "memory-at-most"),
                         mounts: t(n, "mounts").as_deref() == Some("yes"),
                     };
                     (k.clone(), companion)

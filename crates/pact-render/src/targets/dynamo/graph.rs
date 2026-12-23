@@ -37,7 +37,7 @@ use super::GRAPH;
 use super::claims::{Claims, text};
 use super::plan::{Graph, Plan, plan};
 use crate::contract::{Lock, Mode, Phase, Piece, Refusal, Slice};
-use crate::kube::{PodTemplate, Role, config_map, environment, pod_template, quantity, writes};
+use crate::kube::{PodTemplate, Role, config_map, environment, pod_template, quantity, seal, writes};
 use crate::launch::{Assembled, assemble, beside};
 use crate::names::{DEPLOYMENT, REVISION, dns, every_pod_serves, pod_labels_of};
 use crate::record::{CANNOT_CARRY, Companion, TargetRecord};
@@ -182,14 +182,16 @@ fn with_runtime(s: &Slice, w: &mut Writer, pod: &mut Draft, pool: &PoolNode, c: 
         w.set(pod, "init-container-args", &["0"], json!(a.leader));
     }
     environment(w, pod, "init-container-env", "init-env", "0", &a);
-    requests(w, pod, "init-container-request", c.cores.as_deref(), c.memory.as_deref());
+    resources(w, pod, "init-container-request", c.cores.as_deref(), c.memory.as_deref());
+    resources(w, pod, "init-container-limit", c.cores_at_most.as_deref(), c.memory_at_most.as_deref());
     if c.mounts && let Some(mounts) = w.path_of("container-mounts", &["0"]).and_then(|p| pod.at(&p)) {
         w.set(pod, "init-container-mounts", &["0"], mounts);
     }
 }
 
-/// The processor and memory a container of the target's own asks for.
-fn requests(w: &mut Writer, pod: &mut Draft, slot: &str, cores: Option<&str>, memory: Option<&str>) {
+/// The processor and memory a container of the target's own asks for, or may
+/// use, as `slot` says.
+fn resources(w: &mut Writer, pod: &mut Draft, slot: &str, cores: Option<&str>, memory: Option<&str>) {
     for (what, value) in [("cores", cores.map(str::to_string)), ("memory", memory.and_then(quantity))] {
         if let (Some(value), Some(name)) = (value, w.spelling("takes", what, "resource")) {
             w.set(pod, slot, &["0", &name], json!(value));
@@ -416,7 +418,7 @@ fn frontend_env(s: &Slice, plan: &Plan, claims: &mut Claims, w: &mut Writer) -> 
 /// What `spellings.frontend` may hold, each with the keys read from it;
 /// `None` for the site's own variables, whose names are the target's.
 const FRONTEND: [(&str, Option<&[&str]>); 4] = [
-    ("component", Some(&["name", "component-type", "replicas", "image", "cores", "memory"])),
+    ("component", Some(&["name", "component-type", "replicas", "image", "cores", "memory", "cores-at-most", "memory-at-most"])),
     ("policy", Some(&["env", "path", "type"])),
     ("env", Some(&["router-mode"])),
     ("starts-with", None),
@@ -549,8 +551,8 @@ fn write_graph(
             w.refuse(r.clone());
         }
         let runtime = runtimes.get(pool.engine.name.as_str()).copied().flatten();
-        let labels = pod_labels_of(rd, lock, &pool.name, &s.wanted_pod_labels, true);
-        let worker_labels = pod_labels_of(rd, lock, &pool.name, &s.wanted_pod_labels, every_pod_serves(pool));
+        let labels = pod_labels_of(rd, &pool.name, &s.wanted_pod_labels, true);
+        let worker_labels = pod_labels_of(rd, &pool.name, &s.wanted_pod_labels, every_pod_serves(pool));
         let pack = pack_domain(rd, record, pool);
         for c in components_of(pool) {
             if c.name.eq_ignore_ascii_case(&front_name) {
@@ -607,6 +609,8 @@ fn write_graph(
                     let as_its_kind = plan.types.get(&pool.name).map(|t| t.as_str()) != whole;
                     with_runtime(s, w, &mut pod, pool, rt, as_its_kind);
                 }
+                updates(w, &mut pod, pool);
+                seal(w, &mut pod, rd, lock, Some(pool));
                 pod
             };
             if pool.unit.pods > 1 {
@@ -650,14 +654,29 @@ fn write_graph(
     }
 }
 
-/// The frontend's pod template: the deployment's and revision's labels, one
+/// How many members of `pool` may be extra, and how many missing, while they
+/// are replaced: annotations of the pool's own pods, since on the graph they
+/// would take the frontend down with it. They are read for a component of one
+/// machine alone.
+fn updates(w: &mut Writer, pod: &mut Draft, pool: &PoolNode) {
+    let Some(u) = pool.updates.as_ref().filter(|_| pool.unit.pods <= 1) else { return };
+    for (leaf, n) in [("extra-at-most", u.extra_at_most), ("missing-at-most", u.missing_at_most)] {
+        match w.spelling("updates", leaf, "annotation") {
+            Some(key) => {
+                w.set(pod, "pod-annotation", &[&key], json!(n.to_string()));
+            }
+            None => refuse_unspelled(w, "count of members in an update", &format!("`updates: {{{leaf}: {{annotation: …}}}}`")),
+        }
+    }
+}
+
+/// The frontend's pod template: the deployment's label, one
 /// container of the record's image and name, and the frontend's environment.
 fn frontend_pod(s: &Slice, lock: &Lock, frontend: &Frontend, w: &mut Writer) -> Draft {
     let rd = s.resolved;
     let record = s.record;
     let mut pod = Draft::new();
     w.set(&mut pod, "pod-label", &[DEPLOYMENT], json!(dns(&rd.deployment, &rd.deployment, 63)));
-    w.set(&mut pod, "pod-label", &[REVISION], json!(lock.short()));
     w.push(&mut pod, "pod-containers", &[], json!({}));
     match record.spelling("containers", "engine", "name") {
         Some(n) => {
@@ -672,10 +691,12 @@ fn frontend_pod(s: &Slice, lock: &Lock, frontend: &Frontend, w: &mut Writer) -> 
         None => refuse_unspelled(w, "frontend image", "`frontend: {component: {image: …}}`"),
     }
     environment(w, &mut pod, "container-env", "env", "0", &Assembled { env: frontend.env.clone(), ..Assembled::default() });
-    requests(w, &mut pod, "container-request", record.spelling("frontend", "component", "cores"), record.spelling("frontend", "component", "memory"));
+    let said = |key: &str| record.spelling("frontend", "component", key);
+    resources(w, &mut pod, "container-request", said("cores"), said("memory"));
+    resources(w, &mut pod, "container-limit", said("cores-at-most"), said("memory-at-most"));
     if let Some((path, text)) = &frontend.policy {
         let (folder, file) = path.rsplit_once('/').unwrap_or(("", path));
-        let labels = [(DEPLOYMENT.to_string(), dns(&rd.deployment, &rd.deployment, 63)), (REVISION.to_string(), lock.short())];
+        let labels = [(DEPLOYMENT.to_string(), dns(&rd.deployment, &rd.deployment, 63))];
         let map = config_map(w, rd, None, "router", &labels, &BTreeMap::from([(file.to_string(), text.clone())]));
         w.push(&mut pod, "pod-volumes", &[], json!({}));
         w.set(&mut pod, "volume-name", &["0"], json!("pact-router"));
@@ -684,6 +705,7 @@ fn frontend_pod(s: &Slice, lock: &Lock, frontend: &Frontend, w: &mut Writer) -> 
         w.set(&mut pod, "mount-name", &["0", "0"], json!("pact-router"));
         w.set(&mut pod, "mount-path", &["0", "0"], json!(folder));
     }
+    seal(w, &mut pod, rd, lock, None);
     pod
 }
 
@@ -733,6 +755,11 @@ fn claim_pool(pool: &PoolNode, a: &Assembled, pack: &Result<Option<String>, Stri
         } else {
             claims.read(w, &path);
         }
+    }
+    if pool.unit.pods > 1 {
+        claims.unrendered(w, &format!("pools.{p}.updates"), "a component of several machines is replaced whole, by the operator's own counts");
+    } else {
+        claims.read(w, &format!("pools.{p}.updates"));
     }
     match pack {
         Ok(Some(_)) => claims.read(w, &format!("pools.{p}.runs-on.keep-together")),

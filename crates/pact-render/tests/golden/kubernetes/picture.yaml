@@ -2,6 +2,8 @@
 "kind": "Deployment"
 "metadata":
   "name": "picture-painters"
+  "labels":
+    "pact/revision": "REVISION"
 "spec":
   "replicas": 1
   "selector":
@@ -13,8 +15,8 @@
       "labels":
         "pact/deployment": "picture"
         "pact/pool": "painters"
-        "pact/revision": "REVISION"
         "pact/unit": "879e7fab59c2"
+        "pact/contents": "8db7cea275e9"
     "spec":
       "containers":
         - "name": "engine"
@@ -69,6 +71,8 @@
 "kind": "Service"
 "metadata":
   "name": "picture-painters"
+  "labels":
+    "pact/revision": "REVISION"
 "spec":
   "selector":
     "pact/deployment": "picture"

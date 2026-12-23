@@ -71,7 +71,7 @@ fn every_unit_is_read_back_at_the_locked_revision() {
         let (o, rd, lock) = round_trip(&c, d);
         assert_eq!(o.units.len(), rd.pools.len(), "{d}: one template per one-pod unit");
         for pool in &rd.pools {
-            let unit = pod_labels(&rd, &lock, &pool.name, &[]).into_iter().find(|(k, _)| k == UNIT).unwrap().1;
+            let unit = pod_labels(&rd, &pool.name, &[]).into_iter().find(|(k, _)| k == UNIT).unwrap().1;
             let u = o.units.iter().find(|u| u.unit == unit).unwrap_or_else(|| panic!("{d}: unit of '{}' read back", pool.name));
             assert_eq!(u.revision.as_deref(), Some(lock.short().as_str()), "{d}");
             assert_eq!(u.replicas, Some(1), "{d}");

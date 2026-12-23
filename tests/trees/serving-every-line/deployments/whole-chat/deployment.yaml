@@ -9,7 +9,9 @@ pools:
     unit: {devices-per-pod: 1, parallel: {tp: 1}}
     runs-on: {devices: [{class: gpu-w, share: 0.5}], sharing: fraction}
     settings: {batch.max-running: "128", cache.reuse: "yes"}
-    takes: {cores: 8, memory: 64 GiB, shared-memory: 16 GiB}
+    takes: {cores: 8, memory: 64 GiB, shared-memory: 16 GiB, cores-at-most: 16, memory-at-most: 96 GiB}
+    stops-within: 10m
+    updates: {extra-at-most: 0, missing-at-most: 1}
 route:
   copies: 2
   admits: {memory-under: 0.9}

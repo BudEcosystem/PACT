@@ -605,7 +605,7 @@ impl<'s, 'a> Render<'s, 'a> {
                 .on(format!("pools.{}.unit.pods", pool.name)),
             );
         }
-        let labels = names::pod_labels(self.rd, self.lock, &pool.name, &self.s.wanted_pod_labels);
+        let labels = names::pod_labels(self.rd, &pool.name, &self.s.wanted_pod_labels);
         let mut pod = kube::pod_template(
             w,
             &PodTemplate {
@@ -674,6 +674,7 @@ impl<'s, 'a> Render<'s, 'a> {
                 );
             }
         }
+        kube::seal(w, &mut pod, self.rd, self.lock, Some(&pool));
         (pod, launch.unspelled, launch.unwritten)
     }
 

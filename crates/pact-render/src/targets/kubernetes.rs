@@ -18,7 +18,7 @@
 
 use serde_json::{Value, json};
 
-use super::pods::{Said, class_groups, get, lacks, pool_fields, the_rest};
+use super::pods::{Said, class_groups, get, lacks, pool_fields, the_rest, updates};
 use crate::contract::*;
 use crate::kube::{self, PodTemplate, Role};
 use crate::launch;
@@ -33,7 +33,7 @@ const WORKLOAD: &str = "deployment";
 const SERVICE: &str = "service";
 
 /// Every slot of its own record this renderer writes through.
-const SLOTS: [&str; 8] = ["replicas", "selector-label", "template", "service-label", "service-port-name", "service-port", "service-target-port", "available"];
+const SLOTS: [&str; 10] = ["update-extra", "update-missing", "replicas", "selector-label", "template", "service-label", "service-port-name", "service-port", "service-target-port", "available"];
 
 impl Renderer for Kubernetes {
     fn id(&self) -> &'static str {
@@ -88,7 +88,7 @@ impl Renderer for Kubernetes {
                 w.refuse(r.clone());
             }
             pool_fields(s, w, pool, &a, "a Deployment", &mut said);
-            let labels = names::pod_labels(rd, lock, p, &s.wanted_pod_labels);
+            let labels = names::pod_labels(rd, p, &s.wanted_pod_labels);
             let chosen: Vec<(String, String)> = labels.iter().filter(|(k, _)| k == DEPLOYMENT || k == POOL).cloned().collect();
             let groups = class_groups(pool);
             let several = groups.len() > 1;
@@ -104,6 +104,7 @@ impl Renderer for Kubernetes {
                 for (k, v) in &chosen {
                     w.set(&mut d, "selector-label", &[k], json!(v));
                 }
+                updates(w, &mut d, pool, &mut said);
                 // Two Deployments of one pool each count their own pods: a
                 // pod is told apart by its class.
                 let mut own = labels.clone();
@@ -113,7 +114,8 @@ impl Renderer for Kubernetes {
                     own.push((CLASS.to_string(), value.as_str().unwrap_or_default().to_string()));
                     own.sort();
                 }
-                let pod = kube::pod_template(w, &PodTemplate { rd, pool, launch: &a, role: Role::Leader, class: class.as_deref(), labels: &own });
+                let mut pod = kube::pod_template(w, &PodTemplate { rd, pool, launch: &a, role: Role::Leader, class: class.as_deref(), labels: &own });
+                kube::seal(w, &mut pod, rd, lock, Some(pool));
                 w.put(&mut d, "template", &[], pod);
                 let id = w.finish(d, WORKLOAD, &name, &format!("{name}.yaml"));
                 w.op(&id, Phase::Build, vec![pool.unit.id.clone()]);
@@ -160,13 +162,13 @@ impl Renderer for Kubernetes {
             let label = |k: &str| labels.get(k).and_then(Value::as_str).map(str::to_string);
             o.units.push(ObservedUnit {
                 unit: label(UNIT).unwrap_or_default(),
-                revision: label(REVISION),
+                revision: names::stamped(v, Some(labels), REVISION),
                 role: None,
                 mode: Some(Mode::Native.word().to_string()),
                 drained: label(names::DRAINED).as_deref() == Some("yes"),
                 replicas: full("replicas").and_then(|p| get(v, &p)).and_then(Value::as_i64),
                 pool: label(names::POOL),
-                generation: label(names::GENERATION).and_then(|g| g.parse().ok()),
+                generation: names::stamped(v, Some(labels), names::GENERATION).and_then(|g| g.parse().ok()),
                 ready: get(v, "status.readyReplicas").and_then(Value::as_i64),
                 restarts: None,
                 started_at: None,

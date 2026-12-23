@@ -6,13 +6,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use pact_loader::serving::resolved::{FieldFact, PoolNode};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::contract::*;
 use crate::harness::{CarrierRow, carriers, matches, piece_carries};
 use crate::launch;
 use crate::record::{CANNOT_CARRY, TargetRecord};
-use crate::write::Writer;
+use crate::write::{Draft, Writer};
 
 /// The pieces of `pact` tried, in order, for a field the objects do not hold.
 const PIECES: [Piece; 5] = [Piece::Walker, Piece::Gateway, Piece::EngineAgent, Piece::Controller, Piece::Observer];
@@ -80,6 +80,16 @@ pub(super) fn pool_fields(s: &Slice, w: &Writer, pool: &PoolNode, a: &launch::As
                 }
             }
         }
+    }
+}
+
+/// How many members of `pool` may be extra, and how many missing, while they
+/// are replaced, written through `update-extra` and `update-missing`.
+pub(super) fn updates(w: &mut Writer, d: &mut Draft, pool: &PoolNode, said: &mut Said) {
+    let Some(u) = &pool.updates else { return };
+    for (slot, leaf, n) in [("update-extra", "extra-at-most", u.extra_at_most), ("update-missing", "missing-at-most", u.missing_at_most)] {
+        w.set(d, slot, &[], json!(n));
+        said.written.insert(format!("pools.{}.updates.{leaf}", pool.name));
     }
 }
 

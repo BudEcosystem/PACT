@@ -42,6 +42,7 @@ launch:
 env:
   ENGINE_ADDRESS: "var:own-address"
   ENGINE_TOKEN: "secret:engine-token/value"
+before-stop: [/usr/bin/whole-engine, wait-until-idle, "port:api", stop.seconds]
 probes:
   started: {path: /started, port: api, every: 10s, times-out-after: 5s, fails-after: 60, waits-first: 30s}
   ready: {port: open, every: 5s}

@@ -2,6 +2,8 @@
 "kind": "LeaderWorkerSet"
 "metadata":
   "name": "chat-a-together"
+  "labels":
+    "pact/revision": "REVISION"
 "spec":
   "replicas": 1
   "leaderWorkerTemplate":
@@ -11,8 +13,8 @@
         "labels":
           "pact/deployment": "chat-a"
           "pact/pool": "together"
-          "pact/revision": "REVISION"
           "pact/unit": "b376eb06ee42"
+          "pact/contents": "17de243c4ea0"
       "spec":
         "containers":
           - "name": "engine"

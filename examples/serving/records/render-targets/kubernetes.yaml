@@ -18,6 +18,11 @@ co-writers: {}
 slots:
   replicas:
     - {path: replicas, within: spec, read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/vanilla-vllm-onramp.mdx:344"}
+  # The pool's `updates:`: members above the count, and members away.
+  update-extra:
+    - {path: rollingUpdate.maxSurge, within: spec.strategy, read-from: "read from dynamo deploy/helm/charts/platform/components/operator/templates/deployment.yaml:54-56"}
+  update-missing:
+    - {path: rollingUpdate.maxUnavailable, within: spec.strategy, read-from: "read from dynamo deploy/helm/charts/platform/components/operator/templates/deployment.yaml:54-56"}
   selector-label:
     - {path: "*", within: spec.selector.matchLabels, read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/vanilla-vllm-onramp.mdx:345-347"}
   template:

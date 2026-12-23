@@ -90,6 +90,5 @@ fn a_deployment_is_read_back_as_its_pools_units() {
 
 /// The unit label the pods of the one pool of `rd` carry.
 fn labels_unit(rd: &ResolvedDeployment) -> String {
-    let lock = compile(&example(), &rd.deployment).1;
-    pact_render::names::pod_labels(rd, &lock, &rd.pools[0].name, &[]).into_iter().find(|(k, _)| k == "pact/unit").unwrap().1
+    pact_render::names::pod_labels(rd, &rd.pools[0].name, &[]).into_iter().find(|(k, _)| k == "pact/unit").unwrap().1
 }

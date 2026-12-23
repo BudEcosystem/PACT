@@ -2,6 +2,8 @@
 "kind": "LLMInferenceService"
 "metadata":
   "name": "chat-b-pd"
+  "labels":
+    "pact/revision": "REVISION"
 "spec":
   "model":
     "name": "chat-model-b"
@@ -14,8 +16,8 @@
   "labels":
     "pact/deployment": "chat-b-pd"
     "pact/pool": "writers"
-    "pact/revision": "REVISION"
     "pact/unit": "cec85ea41e32"
+    "pact/contents": "e3534d3fd3ff"
   "template":
     "containers":
       - "name": "main"
@@ -85,8 +87,8 @@
     "labels":
       "pact/deployment": "chat-b-pd"
       "pact/pool": "readers"
-      "pact/revision": "REVISION"
       "pact/unit": "6ecdb7497613"
+      "pact/contents": "9498369a1b09"
     "template":
       "containers":
         - "name": "main"

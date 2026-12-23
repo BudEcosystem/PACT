@@ -1,5 +1,5 @@
 //! **A sentence restarts nothing** (docs/102 §8.1): a revision is written on
-//! every pod, so an edit that changes nothing of what runs — a `description:`,
+//! every object, so an edit that changes nothing of what runs — a `description:`,
 //! the load a deployment `expects:` — leaves the revision, the lock and every
 //! rendered object as they were. An edit of what runs moves all three.
 

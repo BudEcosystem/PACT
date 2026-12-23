@@ -42,6 +42,11 @@ slots:
     - {path: workerTemplate, within: spec.leaderWorkerTemplate, read-from: "read from lws api/leaderworkerset/v1/zz_generated.deepcopy.go:323"}
   restart-policy:
     - {path: restartPolicy, within: spec.leaderWorkerTemplate, read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/workload_multi_node.go:234"}
+  # The pool's `updates:`: groups above the count, and groups away.
+  update-extra:
+    - {path: rollingUpdateConfiguration.maxSurge, within: spec.rolloutStrategy, read-from: "read from lws docs/examples/leaderworkerset/basic/sglang.yaml:8-12"}
+  update-missing:
+    - {path: rollingUpdateConfiguration.maxUnavailable, within: spec.rolloutStrategy, read-from: "read from lws docs/examples/leaderworkerset/basic/sglang.yaml:8-12"}
   # A template's pod labels (the substrate's own slot, re-cited for LWS's
   # templates, which are pod templates with their own metadata).
   pod-label:

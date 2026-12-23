@@ -412,6 +412,9 @@ pub struct EngineNode {
     pub env: BTreeMap<String, String>,
     /// Sorted by name.
     pub probes: Vec<ProbeSpec>,
+    /// The command that returns once a member holds no calls, references not
+    /// yet filled in; empty when the engine's record gives none.
+    pub before_stop: Vec<String>,
     /// What the deployment's other lines add to the launch, in the order they
     /// are written to it.
     pub adds: Vec<LaunchAdd>,
@@ -468,6 +471,17 @@ pub struct MachineShare {
     pub cores: Option<String>,
     pub memory: Option<String>,
     pub shared_memory: Option<String>,
+    /// The most it may use.
+    pub cores_at_most: Option<String>,
+    pub memory_at_most: Option<String>,
+}
+
+/// How many members of a pool may be extra, and how many missing, while they
+/// are replaced (`updates:`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UpdateBounds {
+    pub extra_at_most: i64,
+    pub missing_at_most: i64,
 }
 
 /// One term of a memory budget, as the fit read it.
@@ -523,6 +537,9 @@ pub struct PoolNode {
     pub unit: UnitNode,
     pub replicas: Option<ReplicaBounds>,
     pub takes: MachineShare,
+    /// The longest a member may take to finish its calls before it is stopped.
+    pub stops_within: Option<String>,
+    pub updates: Option<UpdateBounds>,
     pub outside: bool,
     /// Sorted by id.
     pub assignment: Vec<AssignmentGroup>,

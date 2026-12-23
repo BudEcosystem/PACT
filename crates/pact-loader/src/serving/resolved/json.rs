@@ -495,6 +495,9 @@ fn engine(e: &EngineNode) -> Value {
             ),
         ),
     ];
+    if !e.before_stop.is_empty() {
+        pairs.push(("before-stop", strs(&e.before_stop)));
+    }
     if !e.adds.is_empty() {
         pairs.push((
             "adds",
@@ -615,7 +618,13 @@ pub fn pool(p: &PoolNode) -> Value {
         when(&mut takes, "cores", p.takes.cores.as_deref());
         when(&mut takes, "memory", p.takes.memory.as_deref());
         when(&mut takes, "shared-memory", p.takes.shared_memory.as_deref());
+        when(&mut takes, "cores-at-most", p.takes.cores_at_most.as_deref());
+        when(&mut takes, "memory-at-most", p.takes.memory_at_most.as_deref());
         pairs.push(("takes", obj(takes)));
+    }
+    when(&mut pairs, "stops-within", p.stops_within.as_deref());
+    if let Some(u) = &p.updates {
+        pairs.push(("updates", obj(vec![("extra-at-most", json!(u.extra_at_most)), ("missing-at-most", json!(u.missing_at_most))])));
     }
     obj(pairs)
 }

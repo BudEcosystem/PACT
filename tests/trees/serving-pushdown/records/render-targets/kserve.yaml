@@ -190,6 +190,12 @@ slots:
     - {path: "*.failureThreshold", within: "containers[]", read-from: "read from dynamo docs/fern/pages/kubernetes/operations/observability.mdx:447"}
   container-probe-delay:
     - {path: "*.initialDelaySeconds", within: "containers[]", read-from: "read from dynamo docs/fern/pages/recipes/feature-benchmarks/kv-router-a-b-testing.md:178"}
+  container-limit:
+    - {path: "*", within: "containers[].resources.limits", read-from: "read from dynamo docs/fern/pages/kubernetes/kv-cache-offloading/overview.mdx:79-81"}
+  container-before-stop:
+    - {path: lifecycle.preStop.exec.command, within: "containers[]", read-from: "read from dynamo deploy/operator/config/crd/bases/nvidia.com_dynamographdeployments.yaml:2746-2762"}
+  pod-stop-seconds:
+    - {path: terminationGracePeriodSeconds, read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/pool-relay.md:189"}
   container-request:
     - {path: "*", within: "containers[].resources.requests", read-from: "read from dynamo docs/fern/pages/kubernetes/model-deployment/deploy-with-dgd.md:580"}
   container-capabilities:

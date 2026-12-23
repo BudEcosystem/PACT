@@ -49,6 +49,8 @@
 "kind": "StormService"
 "metadata":
   "name": "chat-b-pd"
+  "labels":
+    "pact/revision": "<revision>"
 "spec":
   "mode": "Pooled"
   "replicas": 1
@@ -65,13 +67,13 @@
               "labels":
                 "pact/deployment": "chat-b-pd"
                 "pact/pool": "readers"
-                "pact/revision": "<revision>"
                 "pact/unit": "6ecdb7497613"
                 "role-name": "prefill"
                 "model.aibrix.ai/name": "chat-model-b"
                 "model.aibrix.ai/port": "8000"
                 "model.aibrix.ai/metric-port": "9400"
                 "model.aibrix.ai/engine": "vllm"
+                "pact/contents": "665517542918"
             "spec":
               "containers":
                 - "name": "engine"
@@ -144,13 +146,13 @@
               "labels":
                 "pact/deployment": "chat-b-pd"
                 "pact/pool": "writers"
-                "pact/revision": "<revision>"
                 "pact/unit": "cec85ea41e32"
                 "role-name": "decode"
                 "model.aibrix.ai/name": "chat-model-b"
                 "model.aibrix.ai/port": "8000"
                 "model.aibrix.ai/metric-port": "9400"
                 "model.aibrix.ai/engine": "vllm"
+                "pact/contents": "a68bb216dc40"
             "spec":
               "containers":
                 - "name": "engine"

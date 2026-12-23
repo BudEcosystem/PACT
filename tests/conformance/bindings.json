@@ -76,12 +76,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -222,12 +222,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -306,8 +306,8 @@
      },
      {
       "file": "measurements/chat-b-pd.yaml",
-      "find": "revision: \"sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4\"\n",
-      "replace": "revision: \"sha256:adc3be251f26bbb7ca9bfe000e627f1e42df51cf934dc14e7fd94c0029b9b2aa\"\n"
+      "find": "revision: \"sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b\"\n",
+      "replace": "revision: \"sha256:beea9bd6c4955f80c6bdb86e9a2ec067c149f6af0358d9e53c9780454e61aea5\"\n"
      }
     ],
     "demand": {
@@ -378,12 +378,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "opportunistic",
       "because": "'conversations' keeps the engine's 'kv', and it forgets an entry after 30s, sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:adc3be251f26bbb7ca9bfe000e627f1e42df51cf934dc14e7fd94c0029b9b2aa"
+      "revision": "sha256:beea9bd6c4955f80c6bdb86e9a2ec067c149f6af0358d9e53c9780454e61aea5"
      }
     }
    },
@@ -537,12 +537,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -701,12 +701,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -820,12 +820,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -978,12 +978,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -1137,12 +1137,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -1308,12 +1308,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -1452,12 +1452,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -1575,12 +1575,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -1725,12 +1725,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -1875,12 +1875,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -1997,12 +1997,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -2116,12 +2116,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -2235,12 +2235,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -2363,12 +2363,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -2515,12 +2515,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -2642,12 +2642,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -2716,7 +2716,7 @@
     "edits": [
      {
       "file": "measurements/chat-a.yaml",
-      "find": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc",
+      "find": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2",
       "replace": "sha256:0000000000000000000000000000000000000000000000000000000000000000"
      }
     ],
@@ -2767,12 +2767,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -2927,12 +2927,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -3095,12 +3095,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -3247,12 +3247,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -3408,12 +3408,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -3487,8 +3487,8 @@
      },
      {
       "file": "measurements/chat-a.yaml",
-      "find": "revision: \"sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc\"\n",
-      "replace": "revision: \"sha256:24e15506cd56cd1fa3ffdf9b9205010affc16e77fee8855d8d53fa3c01ef5ebb\"\n"
+      "find": "revision: \"sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2\"\n",
+      "replace": "revision: \"sha256:aafa8e2e4fa46bd70108c108b64a4fa84517aaa7594c3dc7048a603bc6a5a5c1\"\n"
      }
     ],
     "demand": {
@@ -3538,12 +3538,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:24e15506cd56cd1fa3ffdf9b9205010affc16e77fee8855d8d53fa3c01ef5ebb"
+      "revision": "sha256:aafa8e2e4fa46bd70108c108b64a4fa84517aaa7594c3dc7048a603bc6a5a5c1"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -3642,8 +3642,8 @@
      },
      {
       "file": "measurements/chat-a.yaml",
-      "find": "revision: \"sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc\"\n",
-      "replace": "revision: \"sha256:24e15506cd56cd1fa3ffdf9b9205010affc16e77fee8855d8d53fa3c01ef5ebb\"\n"
+      "find": "revision: \"sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2\"\n",
+      "replace": "revision: \"sha256:aafa8e2e4fa46bd70108c108b64a4fa84517aaa7594c3dc7048a603bc6a5a5c1\"\n"
      }
     ],
     "demand": {
@@ -3694,12 +3694,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:24e15506cd56cd1fa3ffdf9b9205010affc16e77fee8855d8d53fa3c01ef5ebb"
+      "revision": "sha256:aafa8e2e4fa46bd70108c108b64a4fa84517aaa7594c3dc7048a603bc6a5a5c1"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -4545,12 +4545,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -4620,7 +4620,7 @@
      {
       "file": "measurements/chat-pp2.yaml",
       "find": "",
-      "replace": "revision: \"sha256:04c54197c3a7de127f61caaf13a3ee0dd1d699bbde486b71ef21bf495105b3e7\"\nprovenance:\n  source: a load run (illustrative)\n  harness: a replay of recorded prompts (illustrative)\n  sample-size: 100\nstatistic: p95\ninput-seconds: {\"1000\": 0.1, \"4000\": 0.3}\noutput-per-second: {\"1000\": 60, \"4000\": 50}\n"
+      "replace": "revision: \"sha256:bcfef354f2736bfd8b6bfa3f9568bb5f577d6c25e6e7fd8e6f9f474fa99e4f8d\"\nprovenance:\n  source: a load run (illustrative)\n  harness: a replay of recorded prompts (illustrative)\n  sample-size: 100\nstatistic: p95\ninput-seconds: {\"1000\": 0.1, \"4000\": 0.3}\noutput-per-second: {\"1000\": 60, \"4000\": 50}\n"
      }
     ],
     "demand": {
@@ -4669,17 +4669,17 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      },
      "chat-pp2": {
       "reuse": "none",
       "because": "'chat-pp2' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:04c54197c3a7de127f61caaf13a3ee0dd1d699bbde486b71ef21bf495105b3e7"
+      "revision": "sha256:bcfef354f2736bfd8b6bfa3f9568bb5f577d6c25e6e7fd8e6f9f474fa99e4f8d"
      }
     }
    },
@@ -4749,7 +4749,7 @@
      {
       "file": "measurements/chat-pp2.yaml",
       "find": "",
-      "replace": "revision: \"sha256:04c54197c3a7de127f61caaf13a3ee0dd1d699bbde486b71ef21bf495105b3e7\"\nprovenance:\n  source: a load run (illustrative)\n  harness: a replay of recorded prompts (illustrative)\n  sample-size: 100\nstatistic: p95\ninput-seconds: {\"1000\": 0.1, \"4000\": 0.3}\noutput-per-second: {\"1000\": 60, \"4000\": 50}\n"
+      "replace": "revision: \"sha256:bcfef354f2736bfd8b6bfa3f9568bb5f577d6c25e6e7fd8e6f9f474fa99e4f8d\"\nprovenance:\n  source: a load run (illustrative)\n  harness: a replay of recorded prompts (illustrative)\n  sample-size: 100\nstatistic: p95\ninput-seconds: {\"1000\": 0.1, \"4000\": 0.3}\noutput-per-second: {\"1000\": 60, \"4000\": 50}\n"
      },
      {
       "file": "measurements/chat-b-pd.yaml",
@@ -4803,17 +4803,17 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      },
      "chat-pp2": {
       "reuse": "none",
       "because": "'chat-pp2' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:04c54197c3a7de127f61caaf13a3ee0dd1d699bbde486b71ef21bf495105b3e7"
+      "revision": "sha256:bcfef354f2736bfd8b6bfa3f9568bb5f577d6c25e6e7fd8e6f9f474fa99e4f8d"
      }
     }
    },
@@ -4926,12 +4926,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -5198,12 +5198,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },
@@ -5350,12 +5350,12 @@
      "chat-a": {
       "reuse": "none",
       "because": "'chat-a' keeps none of its engines' state between requests, so every request reads its whole input",
-      "revision": "sha256:d64a5b0a6612620d68faf760960516ad60d1349f6dc8cc6600bba850c10c8acc"
+      "revision": "sha256:f475d16b08fb9f0feff06185bf9181c6d8193b629cf3708b549b2a20baf41cd2"
      },
      "chat-b-pd": {
       "reuse": "guaranteed",
       "because": "'conversations' keeps the engine's 'kv' found by the request's start, the scorer 'prefix-hit' chooses the member that holds it, and it forgets an entry after 60s, no sooner than the p95 gap between turns (41s); only within one tenant (`kept-apart-by: tenant`): requests of two tenants never share a start",
-      "revision": "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
+      "revision": "sha256:218ff3dc237701ca8f9450290808e49a540689e3ed1eaabd52fc10914e72ad6b"
      }
     }
    },

@@ -15,6 +15,10 @@ slots:
     - {path: kind, read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:24"}
   object-name:
     - {path: name, within: metadata, read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:25-26"}
+  # The revision an object was written for, and its fence generation: on the
+  # object, never on its pods, which it would restart.
+  object-label:
+    - {path: "*", within: metadata.labels, read-from: "read from gateway-api-inference-extension site-src/reference/spec.md:147"}
   pod-label:
     - {path: "*", within: metadata.labels, read-from: "read from dynamo docs/fern/pages/kubernetes/installation/rdma-setup/infiniband-on-azure.mdx:235-237"}
   pod-node-selector:
@@ -99,6 +103,12 @@ slots:
     - {path: "*.initialDelaySeconds", within: "spec.containers[]", read-from: "read from dynamo docs/fern/pages/recipes/feature-benchmarks/kv-router-a-b-testing.md:178"}
   container-request:
     - {path: "*", within: "spec.containers[].resources.requests", read-from: "read from dynamo docs/fern/pages/kubernetes/model-deployment/deploy-with-dgd.md:580"}
+  container-limit:
+    - {path: "*", within: "spec.containers[].resources.limits", read-from: "read from dynamo docs/fern/pages/kubernetes/kv-cache-offloading/overview.mdx:79-81"}
+  container-before-stop:
+    - {path: lifecycle.preStop.exec.command, within: "spec.containers[]", read-from: "read from dynamo deploy/operator/config/crd/bases/nvidia.com_dynamographdeployments.yaml:2746-2762"}
+  pod-stop-seconds:
+    - {path: terminationGracePeriodSeconds, within: spec, read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/pool-relay.md:189"}
   container-capabilities:
     - {path: securityContext.capabilities.add, within: "spec.containers[]", read-from: "read from dynamo docs/fern/pages/kubernetes/installation/rdma-setup/efa-on-aws.mdx:196-199"}
   container-user:
@@ -142,6 +152,11 @@ spellings:
     cores: {resource: cpu}
     memory: {resource: memory}
     shared-memory: {path: /dev/shm, medium: Memory}
+  # What a process is given to end by itself once its calls are done, beside
+  # the time the pool gives those calls (`stops-within:`): both count against
+  # one limit, terminationGracePeriodSeconds, whose own default is this long.
+  stops:
+    after-the-wait: {seconds: "30"}
   # A mark on a machine let past: of one value, or of any.
   tolerations:
     one: {operator: Equal}

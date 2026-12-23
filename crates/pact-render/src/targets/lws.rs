@@ -19,7 +19,7 @@
 use pact_loader::serving::resolved::{FieldFact, PoolNode};
 use serde_json::{Value, json};
 
-use super::pods::{Said, class_groups, get, lacks, pool_fields, the_rest};
+use super::pods::{Said, class_groups, get, lacks, pool_fields, the_rest, updates};
 use crate::contract::*;
 use crate::harness::matches;
 use crate::kube::{self, PodTemplate, Role};
@@ -35,7 +35,7 @@ pub struct Lws;
 const OBJECT: &str = "leader-worker-set";
 
 /// Every slot of its own record this renderer writes through.
-const SLOTS: [&str; 7] = ["replicas", "group-size", "leader-template", "worker-template", "restart-policy", "pod-label", "available"];
+const SLOTS: [&str; 9] = ["update-extra", "update-missing", "replicas", "group-size", "leader-template", "worker-template", "restart-policy", "pod-label", "available"];
 
 
 impl Renderer for Lws {
@@ -121,13 +121,13 @@ impl Renderer for Lws {
                 let label = |k: &str| labels.and_then(|l| l.get(k)).and_then(Value::as_str).map(str::to_string);
                 o.units.push(ObservedUnit {
                     unit: label(UNIT).unwrap_or_default(),
-                    revision: label(REVISION),
+                    revision: names::stamped(v, labels, REVISION),
                     role: Some(role.to_string()),
                     mode: Some(Mode::Native.word().to_string()),
                     drained: label(names::DRAINED).as_deref() == Some("yes"),
                     replicas,
                     pool: label(names::POOL),
-                    generation: label(names::GENERATION).and_then(|g| g.parse().ok()),
+                    generation: names::stamped(v, labels, names::GENERATION).and_then(|g| g.parse().ok()),
                     ready,
                     restarts: None,
                     started_at: None,
@@ -179,8 +179,8 @@ fn group_sets(s: &Slice, lock: &Lock, w: &mut Writer, pool: &PoolNode, said: &mu
     let several = groups.len() > 1;
     // A label asked for the serving pods only goes on the leader's template
     // alone when the workers answer no calls.
-    let labels = names::pod_labels_of(rd, lock, p, &s.wanted_pod_labels, true);
-    let worker_labels = names::pod_labels_of(rd, lock, p, &s.wanted_pod_labels, names::every_pod_serves(pool));
+    let labels = names::pod_labels_of(rd, p, &s.wanted_pod_labels, true);
+    let worker_labels = names::pod_labels_of(rd, p, &s.wanted_pod_labels, names::every_pod_serves(pool));
     let pods = pool.unit.pods.max(1);
     for (class, replicas) in &groups {
         let suffix = if several { class.as_deref() } else { None };
@@ -194,12 +194,13 @@ fn group_sets(s: &Slice, lock: &Lock, w: &mut Writer, pool: &PoolNode, said: &mu
                 said.written.insert(f.path.clone());
             }
         }
+        updates(w, &mut d, pool, said);
         w.set(&mut d, "group-size", &[], json!(pods));
         // A worker of a unit that serves from its leader answers no probe:
         // probed, it would never be ready, and the group never available.
         let unprobed = unprobed_worker(pool);
         let template = |role: Role, w: &mut Writer| {
-            kube::pod_template(
+            let mut pod = kube::pod_template(
                 w,
                 &PodTemplate {
                     rd,
@@ -209,7 +210,9 @@ fn group_sets(s: &Slice, lock: &Lock, w: &mut Writer, pool: &PoolNode, said: &mu
                     class: class.as_deref(),
                     labels: if role == Role::Worker { &worker_labels } else { &labels },
                 },
-            )
+            );
+            kube::seal(w, &mut pod, rd, lock, Some(pool));
+            pod
         };
         if pods > 1 {
             let leader = template(Role::Leader, w);

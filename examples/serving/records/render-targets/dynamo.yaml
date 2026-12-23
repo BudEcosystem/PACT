@@ -100,6 +100,8 @@ slots:
     - {path: valueFrom.secretKeyRef.key, within: "spec.initContainers[].env[]", read-from: "unverified: core/v1 EnvVar.valueFrom, as `env-secret-key`"}
   init-container-request:
     - {path: "*", within: "spec.initContainers[].resources.requests", read-from: "unverified: core/v1 Container.resources, as `container-request`"}
+  init-container-limit:
+    - {path: "*", within: "spec.initContainers[].resources.limits", read-from: "unverified: core/v1 Container.resources, as `container-limit`"}
   init-container-mounts:
     - {path: volumeMounts, within: "spec.initContainers[]", read-from: "unverified: core/v1 Container.volumeMounts, as `container-mounts`"}
   component-scaling-adapter:
@@ -109,6 +111,10 @@ slots:
     - {path: sharedMemorySize, within: "spec.components[]", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:196"}
   component-replicas:
     - {path: replicas, within: "spec.components[]", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:200-201"}
+  # An annotation of one component's pods, which the operator reads as the
+  # component's own.
+  pod-annotation:
+    - {path: "*", within: metadata.annotations, read-from: "read from dynamo deploy/operator/internal/controller/deployment_strategy.go:10-14"}
   component-pod-template:
     - {path: podTemplate, within: "spec.components[]", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:216-217"}
   component-node-count:
@@ -236,6 +242,12 @@ spellings:
   # strategy written as Grove's own default, so none is left to it.
   annotations:
     update-strategy: {key: nvidia.com/grove-update-strategy, value: RollingRecreate}
+  # How many of a pool's members may be extra, or missing, while they are
+  # replaced (deploy/operator/internal/controller/deployment_strategy.go:12-13):
+  # read where the operator runs a component as a Deployment, not through Grove.
+  updates:
+    extra-at-most: {annotation: nvidia.com/deployment-rolling-update-max-surge}
+    missing-at-most: {annotation: nvidia.com/deployment-rolling-update-max-unavailable}
   # The value of status.state a graph that serves holds
   # (full-api-reference.mdx:2882-2895).
   status:

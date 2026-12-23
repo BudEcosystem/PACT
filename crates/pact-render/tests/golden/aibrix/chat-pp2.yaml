@@ -37,6 +37,8 @@
 "kind": "StormService"
 "metadata":
   "name": "chat-pp2"
+  "labels":
+    "pact/revision": "<revision>"
 "spec":
   "mode": "Replica"
   "replicas": 1
@@ -53,12 +55,12 @@
               "labels":
                 "pact/deployment": "chat-pp2"
                 "pact/pool": "stages"
-                "pact/revision": "<revision>"
                 "pact/unit": "88016b203707"
                 "model.aibrix.ai/name": "chat-model-c"
                 "model.aibrix.ai/port": "8000"
                 "model.aibrix.ai/metric-port": "9400"
                 "model.aibrix.ai/engine": "sglang"
+                "pact/contents": "166ca85ee2ed"
             "spec":
               "containers":
                 - "name": "engine"

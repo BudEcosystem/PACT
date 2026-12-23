@@ -30,7 +30,7 @@ use serde_json::Value;
 use super::GRAPH;
 use super::graph::MODE_ANNOTATION;
 use crate::contract::{Body, CoWriterState, Object, ObservedSlice, ObservedUnit};
-use crate::names::{DEPLOYMENT, DRAINED, GENERATION, POOL, REVISION};
+use crate::names::{DEPLOYMENT, DRAINED, GENERATION, POOL, REVISION, stamped};
 use crate::record::TargetRecord;
 
 fn segments(path: &str) -> Vec<String> {
@@ -104,13 +104,13 @@ pub fn observe(objects: &[Object], record: &TargetRecord) -> ObservedSlice {
                 .and_then(Value::as_i64);
             o.units.push(ObservedUnit {
                 unit: unit_id(&d, &p),
-                revision: label(REVISION),
+                revision: stamped(v, labels, REVISION),
                 role: ty,
                 mode: mode.clone(),
                 drained: replicas == Some(0) || label(DRAINED).as_deref() == Some("yes"),
                 replicas,
                 pool: Some(p),
-                generation: label(GENERATION).and_then(|g| g.parse().ok()),
+                generation: stamped(v, labels, GENERATION).and_then(|g| g.parse().ok()),
                 ready,
                 restarts: None,
                 started_at: None,

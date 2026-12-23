@@ -85,7 +85,10 @@ const SLOTS: [&str; 40] = [
 /// The substrate's pod slots written where the record re-places them and a
 /// deployment, its engine or its cluster asks for what they hold; the
 /// harness refuses, by name, one that is asked for and not listed.
-const OPTIONAL: [&str; 25] = [
+const OPTIONAL: [&str; 28] = [
+    "container-limit",
+    "container-before-stop",
+    "pod-stop-seconds",
     "container-image-pull",
     "pod-image-secrets",
     "image-secret-name",
@@ -330,13 +333,13 @@ impl Renderer for Kserve {
                 let replicas = full(section.replicas).and_then(|p| get(v, &p)).and_then(Value::as_i64);
                 o.units.push(ObservedUnit {
                     unit: label(UNIT).unwrap_or_default(),
-                    revision: label(REVISION),
+                    revision: names::stamped(v, Some(labels), REVISION),
                     role: Some(section.role.to_string()),
                     mode: Some(Mode::Native.word().to_string()),
                     drained: label(names::DRAINED).as_deref() == Some("yes"),
                     replicas,
                     pool: label(names::POOL),
-                    generation: label(names::GENERATION).and_then(|g| g.parse().ok()),
+                    generation: names::stamped(v, Some(labels), names::GENERATION).and_then(|g| g.parse().ok()),
                     ready: None,
                     restarts: None,
                     started_at: None,
@@ -509,13 +512,17 @@ fn workload(s: &Slice, lock: &Lock, w: &mut Writer, d: &mut Draft, unit: &Unit, 
             .on(format!("pools.{p}.unit.pods")),
         );
     }
-    for (k, v) in names::pod_labels(rd, lock, p, &s.wanted_pod_labels) {
+    for (k, v) in names::pod_labels(rd, p, &s.wanted_pod_labels) {
         w.set(d, section.label, &[&k], json!(v));
     }
     let leader = pod(s, w, unit, &a, Role::Leader);
+    let worker = (pods > 1).then(|| pod(s, w, unit, &a, Role::Worker));
+    // One set of labels for the pods of both.
+    let templates: Vec<&Value> = std::iter::once(&leader).chain(&worker).map(Draft::value).collect();
+    let contents = names::contents(rd, lock, Some(pool), &templates);
+    w.set(d, section.label, &[names::CONTENTS], json!(contents));
     w.put(d, section.template, &[], leader);
-    if pods > 1 {
-        let worker = pod(s, w, unit, &a, Role::Worker);
+    if let Some(worker) = worker {
         w.put(d, section.worker, &[], worker);
     }
 

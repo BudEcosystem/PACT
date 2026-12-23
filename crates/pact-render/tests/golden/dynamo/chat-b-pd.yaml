@@ -100,6 +100,8 @@
     "pact/mode": "native"
     "pact/revision": "<revision>"
     "nvidia.com/grove-update-strategy": "RollingRecreate"
+  "labels":
+    "pact/revision": "<revision>"
 "spec":
   "backendFramework": "vllm"
   "components":
@@ -111,7 +113,7 @@
         "metadata":
           "labels":
             "pact/deployment": "chat-b-pd"
-            "pact/revision": "<revision>"
+            "pact/contents": "f812144d72dc"
         "spec":
           "containers":
             - "name": "main"
@@ -145,8 +147,8 @@
           "labels":
             "pact/deployment": "chat-b-pd"
             "pact/pool": "readers"
-            "pact/revision": "<revision>"
             "pact/unit": "6ecdb7497613"
+            "pact/contents": "1d85354b908d"
         "spec":
           "containers":
             - "name": "main"
@@ -235,8 +237,8 @@
           "labels":
             "pact/deployment": "chat-b-pd"
             "pact/pool": "writers"
-            "pact/revision": "<revision>"
             "pact/unit": "cec85ea41e32"
+            "pact/contents": "18f9a4c8a5e3"
         "spec":
           "containers":
             - "name": "main"

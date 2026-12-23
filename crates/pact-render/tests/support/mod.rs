@@ -125,8 +125,10 @@ pub fn every_line(label: &str) -> PathBuf {
     copy_tree(&repo().join("tests/trees/serving-every-line"), &dir);
     let records = dir.join("records/render-targets");
     for e in std::fs::read_dir(records).unwrap().flatten() {
+        let frontend = "cores: \"4\", memory: 8 GiB}";
+        let limited = "cores: \"4\", memory: 8 GiB, cores-at-most: \"6\", memory-at-most: 12 GiB}";
         let mut text = String::new();
-        for line in std::fs::read_to_string(e.path()).unwrap().lines() {
+        for line in std::fs::read_to_string(e.path()).unwrap().replace(frontend, limited).lines() {
             text.push_str(line);
             text.push('\n');
             if line.trim_start().starts_with("token-engine-a: {") {
@@ -134,7 +136,7 @@ pub fn every_line(label: &str) -> PathBuf {
                 text.push('\n');
             }
             if line == "    restart-policy: Always" {
-                text.push_str("    command: [runtime]\n    env: {AT: \"var:own-address\", TOKEN: \"secret:engine-token/value\", LEVEL: info}\n    mounts: yes\n");
+                text.push_str("    command: [runtime]\n    env: {AT: \"var:own-address\", TOKEN: \"secret:engine-token/value\", LEVEL: info}\n    mounts: yes\n    cores-at-most: 2\n    memory-at-most: 4 GiB\n");
             }
         }
         std::fs::write(e.path(), text).unwrap();

@@ -42,6 +42,7 @@ modes:
       - pools.*.runs-on.devices
       - pools.*.runs-on.sharing
       - pools.*.takes
+      - pools.*.stops-within
       - pools.*.speaks
       - pools.*.adapters
       - work.*
@@ -80,6 +81,7 @@ modes:
       - pools.*.runs-on.devices
       - pools.*.runs-on.sharing
       - pools.*.takes
+      - pools.*.stops-within
       - pools.*.speaks
       - pools.*.adapters
       - work.*

@@ -338,11 +338,8 @@ pub(crate) fn header(w: &mut Writer, out: &mut String, rd: &ResolvedDeployment, 
         (names::DEPLOYMENT, rd.deployment.clone()),
         (names::POOL, pool.name.clone()),
         (names::UNIT, pool.unit.id.clone()),
-        (names::REVISION, lock.short()),
     ];
-    if let Some(g) = rd.revision.generation {
-        labels.push((names::GENERATION, g.to_string()));
-    }
+    labels.extend(names::stamp(rd, lock));
     labels.extend(extra.iter().cloned());
     for (k, v) in labels {
         put(w, out, "label", &[k], &v);
@@ -557,7 +554,8 @@ pub(crate) fn write_endpoints(w: &mut Writer, rd: &ResolvedDeployment, lock: &Lo
         w.set(&mut d, "endpoint-name", &[&i], json!(e.name));
         w.set(&mut d, "endpoint-address", &[&i], json!(address));
         w.set(&mut d, "endpoint-port", &[&i], json!(e.port.to_string()));
-        for (k, v) in names::pod_labels(rd, lock, &e.pool, &[]) {
+        let stamp = names::stamp(rd, lock).into_iter().map(|(k, v)| (k.to_string(), v));
+        for (k, v) in names::pod_labels(rd, &e.pool, &[]).into_iter().chain(stamp) {
             w.set(&mut d, "endpoint-label", &[&i, &k], json!(v));
         }
     }

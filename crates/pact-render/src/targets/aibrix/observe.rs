@@ -58,13 +58,13 @@ pub fn observe(objects: &[Object], record: &TargetRecord) -> ObservedSlice {
             };
             out.units.push(ObservedUnit {
                 unit,
-                revision: label(names::REVISION),
+                revision: names::stamped(v, labels, names::REVISION),
                 role: text(&name_at),
                 mode: mode.clone(),
                 drained: label(names::DRAINED).as_deref() == Some("yes"),
                 replicas: replicas_at.as_deref().and_then(|p| at(role, p)).and_then(Value::as_i64),
                 pool: label(names::POOL),
-                generation: label(names::GENERATION).and_then(|g| g.parse().ok()),
+                generation: names::stamped(v, labels, names::GENERATION).and_then(|g| g.parse().ok()),
                 ready: None,
                 restarts: None,
                 started_at: None,

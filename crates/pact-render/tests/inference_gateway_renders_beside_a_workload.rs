@@ -68,14 +68,14 @@ fn gateway() -> &'static dyn pact_render::Renderer {
 
 /// A workload target that writes one pod template per pool, with the
 /// standard labels and every label a gateway asked for.
-fn pods(s: &Slice, lock: &Lock, _: Mode, w: &mut Writer) {
+fn pods(s: &Slice, _: &Lock, _: Mode, w: &mut Writer) {
     for pool in &s.resolved.pools {
         let name = names::object_name(s.record, &s.resolved.deployment, Some(&pool.name), None);
         let mut d = w.draft("workload", &name);
         w.set(&mut d, "replicas", &[], json!(1));
         w.set(&mut d, "scaler-off", &[], json!("true"));
         let a = launch::assemble(s.resolved, pool, s.record, s.substrate);
-        let labels = names::pod_labels(s.resolved, lock, &pool.name, &s.wanted_pod_labels);
+        let labels = names::pod_labels(s.resolved, &pool.name, &s.wanted_pod_labels);
         let pod = kube::pod_template(w, &kube::PodTemplate { rd: s.resolved, pool, launch: &a, role: kube::Role::Leader, class: None, labels: &labels });
         w.put(&mut d, "pod-template", &[], pod);
         let id = w.finish(d, "workload", &name, &format!("{name}.yaml"));

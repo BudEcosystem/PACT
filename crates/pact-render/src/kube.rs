@@ -22,7 +22,9 @@
 //! - what the class says this system must be told (`on-system:`): the names a
 //!   share of a device is asked for by, other devices, the runtime, the marks
 //!   it is let past, capabilities and the user;
-//! - what the member takes of its machine (`takes:`);
+//! - what the member takes of its machine (`takes:`), and the most it may use;
+//! - the engine's own command that waits for its calls to finish, and the time
+//!   it is given (`stops-within:`);
 //! - how the site fetches builds (`image-secrets:`, `image-pull:`).
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -31,11 +33,10 @@ use serde_json::{Value, json};
 
 use pact_loader::hardware::bytes;
 use pact_loader::serving::resolved::ids::hex;
-use pact_loader::serving::resolved::settings::in_unit;
 use pact_loader::serving::resolved::{ClassNode, PoolNode, ProbeSpec, ResolvedDeployment, SystemNeeds};
 
-use crate::contract::{Phase, Refusal, Slice};
-use crate::launch::{Assembled, added, misplaced_file, named_files};
+use crate::contract::{Lock, Phase, Refusal, Slice};
+use crate::launch::{Assembled, added, misplaced_file, named_files, seconds, stop_wait};
 use crate::record::CANNOT_CARRY;
 use crate::write::{Draft, Writer};
 
@@ -123,6 +124,7 @@ pub fn pod_template(w: &mut Writer, t: &PodTemplate) -> Draft {
     }
     devices(w, &mut d, t);
     takes(w, &mut d, t);
+    before_stop(w, &mut d, t);
     for p in &t.pool.engine.probes {
         probe(w, &mut d, t.pool, p);
     }
@@ -130,6 +132,13 @@ pub fn pod_template(w: &mut Writer, t: &PodTemplate) -> Draft {
     v = files(w, &mut d, t, v);
     shared_memory(w, &mut d, t, v);
     d
+}
+
+/// Label `pod`, finished, with what it holds ([`crate::names::CONTENTS`]):
+/// nothing may be written into it after.
+pub fn seal(w: &mut Writer, pod: &mut Draft, rd: &ResolvedDeployment, lock: &Lock, pool: Option<&PoolNode>) {
+    let contents = crate::names::contents(rd, lock, pool, &[pod.value()]);
+    w.set(pod, "pod-label", &[crate::names::CONTENTS], json!(contents));
 }
 
 /// The fields of the pools this target starts that a pod holds beyond the
@@ -141,7 +150,11 @@ pub fn writes(s: &Slice) -> BTreeSet<String> {
     let mut out = added(rd, &|p| s.starts(p));
     let system = s.substrate.map(|x| x.name.clone()).unwrap_or_default();
     for p in rd.pools.iter().filter(|p| s.starts(p)) {
-        let takes = [("cores", &p.takes.cores), ("memory", &p.takes.memory), ("shared-memory", &p.takes.shared_memory)];
+        let t = &p.takes;
+        let takes = [("cores", &t.cores), ("memory", &t.memory), ("shared-memory", &t.shared_memory), ("cores-at-most", &t.cores_at_most), ("memory-at-most", &t.memory_at_most)];
+        if let Some(Ok(_)) = stop_wait(p) {
+            out.insert(format!("pools.{}.stops-within", p.name));
+        }
         out.extend(takes.iter().filter(|(_, v)| v.is_some()).map(|(leaf, _)| format!("pools.{}.takes.{leaf}", p.name)));
         let shares: Vec<bool> = p
             .assignment
@@ -196,11 +209,6 @@ pub(crate) fn environment(w: &mut Writer, d: &mut Draft, list: &str, slots: &str
         w.set(d, &format!("{slots}-secret"), &[c, &at], json!(secret));
         w.set(d, &format!("{slots}-secret-key"), &[c, &at], json!(key));
     }
-}
-
-/// A length of time in whole seconds, never none.
-fn seconds(text: &str) -> i64 {
-    in_unit(text, "s").parse::<f64>().map_or(1, |s| (s.ceil() as i64).max(1))
 }
 
 /// One health question: asked at its address over HTTP, or — with no address
@@ -261,17 +269,41 @@ pub fn quantity(amount: &str) -> Option<String> {
     })
 }
 
-/// What the member sets aside of its machine, by the substrate's names.
+/// The command that waits for the engine's calls, and the time the pod is
+/// given to stop: the most that command may take, and what the engine itself
+/// then takes to end (the substrate's `spellings.stops.after-the-wait`).
+fn before_stop(w: &mut Writer, d: &mut Draft, t: &PodTemplate) {
+    let Some((command, longest)) = &t.launch.before_stop else {
+        return;
+    };
+    let Some(after) = w.spelling("stops", "after-the-wait", "seconds").and_then(|s| s.parse::<i64>().ok()) else {
+        unspelled(w, "how long a process takes to end once its calls are done", "stops.after-the-wait.seconds");
+        return;
+    };
+    w.set(d, "container-before-stop", &["0"], json!(command));
+    w.set(d, "pod-stop-seconds", &[], json!(longest + after));
+}
+
+/// What the member sets aside of its machine, and the most it may use, by the
+/// substrate's names.
 fn takes(w: &mut Writer, d: &mut Draft, t: &PodTemplate) {
-    for (what, value) in [("cores", t.pool.takes.cores.clone()), ("memory", t.pool.takes.memory.as_deref().and_then(quantity))] {
+    let share = &t.pool.takes;
+    let memory = |m: &Option<String>| m.as_deref().and_then(quantity);
+    for (what, slot, value) in [
+        ("cores", "container-request", share.cores.clone()),
+        ("memory", "container-request", memory(&share.memory)),
+        ("cores", "container-limit", share.cores_at_most.clone()),
+        ("memory", "container-limit", memory(&share.memory_at_most)),
+    ] {
         let Some(value) = value else { continue };
-        // A processor class's cores are its devices: asked for with them.
-        if what == "cores" && class_of(t).is_some_and(|c| c.kind.as_deref() == Some("cpu")) {
+        // A processor class's cores are its devices: asked for with them,
+        // which is also the most it may use unless the pool says more.
+        if what == "cores" && share.cores_at_most.is_none() && class_of(t).is_some_and(|c| c.kind.as_deref() == Some("cpu")) {
             continue;
         }
         match w.spelling("takes", what, "resource") {
             Some(name) => {
-                w.set(d, "container-request", &["0", &name], json!(value));
+                w.set(d, slot, &["0", &name], json!(value));
             }
             None => unspelled(w, &format!("the {what} a member takes"), &format!("takes.{what}.resource")),
         }

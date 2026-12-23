@@ -34,6 +34,9 @@
 //! the arguments it gives for that value. A setting whose engine spelling is
 //! not known is returned in `unspelled`, for the renderer to carry or refuse.
 //!
+//! A pool that says `stops-within:` is given its engine's `before-stop:`, with
+//! `stop.seconds` filled in ([`Assembled::before_stop`]).
+//!
 //! What the deployment's other lines add (a reader of answers, a number
 //! format made as the weights load, a tier of kept state, an adapter:
 //! `EngineNode.adds`) follows the settings, its own references
@@ -48,6 +51,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use pact_doc::Node;
 use pact_loader::serving::lock::serving_fit;
+use pact_loader::serving::resolved::settings::in_unit;
 use pact_loader::serving::resolved::{LaunchSpec, PoolNode, ResolvedDeployment};
 use pact_loader::serving::text_of;
 use serde_json::Value;
@@ -109,6 +113,10 @@ pub struct Assembled {
     /// Variables the target sets only when asked, by name, with where it
     /// keeps each: to be set before `env`, whose values may read them.
     pub asked: BTreeMap<String, String>,
+    /// The command that returns once a member holds no calls, and the longest
+    /// it may take, in seconds: run in each member before it is stopped, for a
+    /// pool that says `stops-within:` on an engine that says how to wait.
+    pub before_stop: Option<(Vec<String>, i64)>,
     /// `(file, content)`, sorted.
     pub files: Vec<(String, String)>,
     /// Settings whose engine spelling is not known, by neutral name.
@@ -141,6 +149,29 @@ impl Assembled {
 /// what is started, with which model, doing which works, laid out how.
 pub fn is_launch_field(rest: &str) -> bool {
     matches!(rest, "models" | "runs" | "can-run") || rest.starts_with("unit.parallel.")
+}
+
+/// Whether `pool`'s members can be waited for before they are stopped, as its
+/// `stops-within:` asks: `None` when it does not ask, else the most seconds, or
+/// why not.
+pub fn stop_wait(pool: &PoolNode) -> Option<Result<i64, String>> {
+    let within = pool.stops_within.as_deref()?;
+    let engine = &pool.engine.name;
+    if pool.engine.before_stop.is_empty() {
+        return Some(Err(format!("engines/{engine}.yaml gives no `before-stop:`, so nothing can tell when a member of engine '{engine}' holds no calls, and it is stopped at once")));
+    }
+    if !crate::names::every_pod_serves(pool) {
+        return Some(Err(format!(
+            "a member of pool '{}' spans {} machines and answers calls on the first alone: the others, which hold no calls to ask about, are stopped at once with it",
+            pool.name, pool.unit.pods
+        )));
+    }
+    Some(Ok(seconds(within)))
+}
+
+/// A length of time in whole seconds, never none.
+pub fn seconds(text: &str) -> i64 {
+    in_unit(text, "s").parse::<f64>().map_or(1, |s| (s.ceil() as i64).max(1))
 }
 
 /// The static launch variables of `pool`, from its unit's layout.
@@ -429,6 +460,8 @@ pub fn beside(rd: &ResolvedDeployment, pool: &PoolNode, record: &TargetRecord, s
     like.engine.env = c.env.clone();
     like.engine.settings.clear();
     like.engine.adds.clear();
+    like.engine.before_stop.clear();
+    like.stops_within = None;
     let kinds: BTreeSet<&str> = pool.runs.iter().filter_map(|w| rd.work(w)?.kind.as_deref()).collect();
     let only = match kinds.iter().next() {
         Some(kind) if as_its_kind && kinds.len() == 1 => c.runs_only.get(*kind).cloned().unwrap_or_default(),
@@ -569,6 +602,18 @@ pub fn assemble(rd: &ResolvedDeployment, pool: &PoolNode, record: &TargetRecord,
         workers.extend(arguments);
     }
 
+    let before_stop = match stop_wait(pool) {
+        Some(Ok(n)) => {
+            let given = BTreeMap::from([("stop.seconds".to_string(), n.to_string())]);
+            Some((fill_all(&mut f, &pool.engine.before_stop, &given), n))
+        }
+        Some(Err(why)) => {
+            unwritten.insert("stops-within".to_string(), why);
+            None
+        }
+        None => None,
+    };
+
     // The model: one, named by `model.name`.
     if !f.wrote.contains("models") {
         let why = if pool.models.len() > 1 {
@@ -607,6 +652,7 @@ pub fn assemble(rd: &ResolvedDeployment, pool: &PoolNode, record: &TargetRecord,
         env,
         secrets,
         asked: f.asked,
+        before_stop,
         files: files.into_iter().map(|(file, (format, entries))| (file, content(&format, entries))).collect(),
         unspelled,
         refusals: {

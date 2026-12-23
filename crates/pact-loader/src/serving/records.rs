@@ -50,6 +50,8 @@
 //! | `serving/a-port-nothing-can-listen-on` | an engine record's `ports.<p>.number` above 65535, or equal to the number of another of its ports: every process of a member listens on them all at once |
 //! | `serving/a-setting-written-two-ways` | a setting with both `writes:` and a name of its own (`name:`, `into:`, `in:`, `path:`, `written-as:`, `unit:`, `format:`); a value under `values:` with no line under its `writes:`; a `format:` for a setting in no file; two formats for one file; a file named by no whole path |
 //! | `serving/a-health-question-nothing-can-ask` | a line under an engine's `probes:` with no `path:` on a port that speaks http |
+//! | `serving/a-limit-below-what-is-taken` | a pool's `takes:`, or a process a render target runs beside an engine, whose `cores-at-most:` or `memory-at-most:` is less than the `cores:` or `memory:` it sets aside |
+//! | `serving/an-update-that-could-replace-nothing` | a pool's `updates:` with both counts at 0 |
 //! | `serving/a-name-the-host-cannot-hold` | a machine under `clusters/<c>/probed.yaml` whose name is no host name (letters, digits, `-` and `.`, each part starting and ending with a letter or digit) — it is written into file names and commands; a variable under an engine's `env:` or named by a setting `into: env` that is no variable name (a letter or `_`, then letters, digits and `_`) |
 //! | `serving/a-setting-named-like-a-flag` | a record's `settings:` key spelt like a flag (a leading `-`), or equal to the `name:` some setting of any record gives as the engine's own spelling |
 //! | `serving/a-probed-fact-typed-by-hand` | a cluster's `probed:` written anywhere but `clusters/<c>/probed.yaml`; a device class's `facts:` naming a fact the probe writes — one its `probed.yaml` holds, or one whose name ends in `-version` or `-seen` |
@@ -76,6 +78,8 @@ const FLAG_KEY: &str = "serving/a-setting-named-like-a-flag";
 const PORT: &str = "serving/a-port-nothing-can-listen-on";
 const TWO_WAYS: &str = "serving/a-setting-written-two-ways";
 const UNASKABLE: &str = "serving/a-health-question-nothing-can-ask";
+const LIMIT: &str = "serving/a-limit-below-what-is-taken";
+const NO_ROOM: &str = "serving/an-update-that-could-replace-nothing";
 const HOST_NAME: &str = "serving/a-name-the-host-cannot-hold";
 const CYCLE: &str = "serving/a-level-that-contains-itself";
 
@@ -117,6 +121,7 @@ pub fn check(cat: &Catalogue, resolved: &[Merged], diags: &mut Diagnostics) {
     check_ports(cat, &mut out);
     check_written(&records, &mut out);
     check_probes(cat, &mut out);
+    check_beside_limits(cat, &mut out);
     check_combined_names(cat, &records, &mut out);
     check_host_names(cat, &records, &mut out);
     for deployment in resolved {
@@ -1137,6 +1142,7 @@ fn check_deployment(cat: &Catalogue, d: &Merged, out: &mut Out) {
     report_unsourced(&uses, out);
     refuse_exposure(cat, d, &uses, out);
     refuse_combinations(cat, d, &uses, out);
+    check_pools(d, out);
     refuse_needs(cat, &uses, out);
     refuse_setting_values(d, &uses, out);
     refuse_cluster_over(cat, d, out);
@@ -1837,6 +1843,58 @@ fn check_probes(cat: &Catalogue, out: &mut Out) {
                 asked.key_span.clone(),
                 format!("The engine record '{engine}' asks '{probe}' on its port '{port}', which speaks http, and names no address to ask."),
                 format!("Add `path:` to `probes.{probe}` — `/health` — or, for a port that speaks `grpc` or `tcp`, say so under `ports.{port}`."),
+            ));
+        }
+    }
+}
+
+/// A limit under `share` (`cores-at-most:`, `memory-at-most:`) is at least
+/// what is set aside there: nothing starts a process that may not use what it
+/// was given.
+fn check_limits(share: &Node, whose: &str, out: &mut Out) {
+    let read = |what: &str, t: &str| match what {
+        "cores" => t.trim().parse::<f64>().ok(),
+        _ => crate::hardware::bytes(t).map(|b| b as f64),
+    };
+    for (what, most) in [("cores", "cores-at-most"), ("memory", "memory-at-most")] {
+        let (Some(taken), Some(limit)) = (share.get(what), share.get(most)) else { continue };
+        let (Some(t), Some(l)) = (text_of(taken), text_of(limit)) else { continue };
+        if let (Some(a), Some(b)) = (read(what, &t), read(what, &l))
+            && b < a
+        {
+            out.push(Diagnostic::error(
+                LIMIT,
+                limit.span.clone(),
+                format!("{whose} sets aside {t} (`{what}:`) and may use at most {l} (`{most}:`), which is less, so nothing would start it."),
+                format!("Write `{most}: {t}` or more, or lower `{what}:`."),
+            ));
+        }
+    }
+}
+
+/// [`check_limits`] over the processes render targets run beside an engine.
+fn check_beside_limits(cat: &Catalogue, out: &mut Out) {
+    for (target, entry) in cat.subject("render-targets").into_iter().flatten() {
+        for (engine, process) in entry.node.get("beside").and_then(Node::as_map).into_iter().flatten() {
+            check_limits(&process.node, &format!("The process beside '{engine}' in records/render-targets/{target}.yaml"), out);
+        }
+    }
+}
+
+/// What a pool says of its members' limits and of replacing them can be done.
+fn check_pools(d: &Merged, out: &mut Out) {
+    for (pool, entry) in d.node.get("pools").and_then(Node::as_map).into_iter().flatten() {
+        if let Some(takes) = entry.node.get("takes") {
+            check_limits(takes, &format!("Pool '{pool}' of deployment '{}'", d.name), out);
+        }
+        let Some(updates) = entry.node.get("updates") else { continue };
+        let none = |k: &str| updates.get(k).and_then(text_of).as_deref() == Some("0");
+        if none("extra-at-most") && none("missing-at-most") {
+            out.push(Diagnostic::error(
+                NO_ROOM,
+                updates.span.clone(),
+                format!("Pool '{pool}' of deployment '{}' lets no member be extra and none be missing while they are replaced, so none could ever be replaced.", d.name),
+                "Write `extra-at-most: 1` where devices are free for one more member, or `missing-at-most: 1` where they are not.".to_string(),
             ));
         }
     }

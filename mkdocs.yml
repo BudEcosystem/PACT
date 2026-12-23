@@ -54,7 +54,7 @@ nav:
   - Reference:
       - Every field, agents and models: reference/fields.md
       - Every field, serving: reference/fields-serving.md
-      - The 214 kinds: reference/kinds.md
+      - The 215 kinds: reference/kinds.md
       - The PACT language: reference/language.md
       - Topics, events and reactions: reference/reactions.md
       - Command line: reference/cli.md

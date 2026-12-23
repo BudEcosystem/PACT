@@ -527,6 +527,7 @@ fn engine_node(cat: &Catalogue, merged: &Merged, pool: &str, node: &Node, fields
         launch,
         env: texts(record.and_then(|r| r.get("env"))),
         probes,
+        before_stop: words(record.and_then(|r| r.get("before-stop"))),
         adds,
         not_added,
         work_kinds: sorted(entries(record.and_then(|r| r.get("work-kinds"))).into_iter().map(|(k, _)| k.clone()).collect()),
@@ -579,6 +580,12 @@ fn pools(cat: &Catalogue, merged: &Merged, places: &Places, fields: &[FieldFact]
                     cores: text(t, "cores"),
                     memory: text(t, "memory"),
                     shared_memory: text(t, "shared-memory"),
+                    cores_at_most: text(t, "cores-at-most"),
+                    memory_at_most: text(t, "memory-at-most"),
+                }),
+                stops_within: text(n, "stops-within"),
+                updates: n.get("updates").and_then(|u| {
+                    Some(UpdateBounds { extra_at_most: int(u, "extra-at-most")?, missing_at_most: int(u, "missing-at-most")? })
                 }),
                 outside: edges::is_outside(n),
                 assignment,

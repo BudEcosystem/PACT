@@ -1909,7 +1909,7 @@ revision, never a silent change.
 |---|---|
 | 1 | **One writer per field** — statically by rule 5 and the package merge; at run time by a writer table that lists PACT components, engine-internal tuners and disabled co-writers |
 | 2 | **Layered ownership** — the revision writes bounds; C9 writes counts and tuned values inside them; the optimiser writes only through revisions |
-| 3 | **Fencing** — C5 holds a lease; one fence object per deployment holds the current generation; every rendered object carries `pact/generation`; an admission webhook shipped with the thin plane rejects lower generations; writes carry version preconditions; C7 reads the generation on every restart. Claimed for PACT-initiated operations only |
+| 3 | **Fencing** — C5 holds a lease; one fence object per deployment holds the current generation; every rendered object carries `pact/generation` in its own labels, never on its pods, which it would restart (§17.17); an admission webhook shipped with the thin plane rejects lower generations; writes carry version preconditions; C7 reads the generation on every restart. Claimed for PACT-initiated operations only |
 | 4 | **One rollout per deployment at a time**, as a DAG; `restores:` pre-empts; newer revisions supersede per `when-superseded` |
 | 5 | **Leases** per unit, taken in one global order by unit id, or all-or-nothing per op |
 | 6 | **Priority:** fault > rollback > rollout > scaling > optimisation |
@@ -3573,7 +3573,7 @@ on lease expiry a drained unit resumes and nothing else moves. The fault lane
 replaces a unit from its own stored revision; another device class is
 refused as a revision; a pre-emption notice drains within it. Every
 Kubernetes target's `observe` reads `pact/pool`, `pact/generation` and
-`pact/drained` from the labels it wrote, and ready replicas where the
+`pact/drained` from the labels it wrote (the generation from the object's own, §17.17), and ready replicas where the
 upstream status field was read; integration made the inference gateway write
 `pact/generation` on every object it labels. `lock::unmet` refuses a
 revision whose `needs:` the control plane does not meet. Not covered: hung
@@ -4346,7 +4346,10 @@ had counted a setting `into: file` and written no file.
 | a setting whose values are switches | `writes: {<value>: [arguments]}` in place of `name`, `into` and `written-as`; `also-writes` adds beside either |
 | a setting `into: file` | that file, in its `format:`, on every target: a ConfigMap and its mount, a file of a service unit, a here-document of a job |
 | `env:` naming `secret:<secret>/<key>` | a reference to the site's secret; refused on a target that could only write the value down |
-| `pools.<p>.takes: {cores, memory, shared-memory}` | requests, limits and a memory-backed `/dev/shm` on Kubernetes; said not to be written elsewhere |
+| `pools.<p>.takes: {cores, memory, shared-memory}` | requests and a memory-backed `/dev/shm` on Kubernetes; said not to be written elsewhere |
+| `pools.<p>.takes: {cores-at-most, memory-at-most}` | limits, beside the requests; the same two under a target's `beside:` process and, on Dynamo, `spellings.frontend.component` |
+| `pools.<p>.stops-within` | the engine's `before-stop:` run in each member before it is stopped, and that long, plus the substrate's `spellings.stops.after-the-wait`, before it is ended by force |
+| `pools.<p>.updates: {extra-at-most, missing-at-most}` | the rolling update of a Deployment and of a LeaderWorkerSet; on Dynamo, two annotations of that pool's own pods |
 | a share of a device | the names a class gives under `on-system.<system>`, with its runtime, tolerations, capabilities and user |
 | `clusters.<c>.image-secrets`, `image-pull`; `image.command` | the same on every pod |
 | `probes.started`, and `every`, `times-out-after`, `fails-after`, `waits-first` | a startup probe, and each probe's timing; a probe with no `path:` asks a `grpc` or `tcp` port |
@@ -4391,6 +4394,33 @@ target outside the lock are refused (`cli/a-target-outside-the-lock`). A
 deployment with no lock is labelled by the targets it is rendered on together.
 So rendering on one more target is a new revision, locked or not.
 
+**A change to one pool restarts that pool.** The revision had been a label of
+every pod, so one worker setting restarted every other pool and the frontend,
+and cut the streams they held. `pact/revision` and `pact/generation` are now
+labels of each object, where `observe` reads them (and still reads the old place
+on an object written before). A pod carries `pact/contents` instead: a digest of
+its own template, of the `facts.fingerprint` of each model its pool loads and of
+each artefact its settings name. So it moves when what runs in that pod moves,
+when a model's files change at the same path, and not when a price does. A model
+whose row writes no fingerprint restarts nothing when its files change. The
+first apply after upgrading restarts every pod once, as the label moves.
+
+**A member is waited for before it is stopped.** An engine told to stop may drop
+the requests it holds. Its record says how to wait, `before-stop:`, a command
+that returns once the member holds no calls, with `stop.seconds` for how long it
+may take; a pool says how long that is, `stops-within:`. Kubernetes counts both
+the wait and the engine's own ending against one limit, so the time written is
+the two together. It is said not to be written where the engine gives no command,
+where a member spans machines and answers on the first alone (the others are
+stopped with it), and on bare metal and Slurm.
+
+**Whose counts an update keeps.** On Dynamo the two counts are on the pool's
+pods, since on the graph they apply to its single frontend too. Dynamo reads them
+for a component of one machine that it runs as a Deployment: not for one of
+several machines, which is said, and not where the site runs components through
+Grove, which no record tells `pact`. KServe, AIBrix, bare metal and Slurm have no
+place for them that has been read, and say so.
+
 **A site's own records need the new lines.** A target or substrate record
 written before this lists no slot for what is new (`container-command`,
 `run-program`, `spellings.probes` and the rest). A render that needs one is
@@ -4413,7 +4443,9 @@ skips keys it does not know. Beside `deployment` and `revision` it holds
 |---|---|
 | `serving/a-setting-written-two-ways` | `writes:` beside a name of its own; a value of `values:` with no line under it; a `format:` in no file, or two for one file; a file at no whole path |
 | `serving/a-health-question-nothing-can-ask` | a probe with no `path:` on a port that speaks http |
-| `serving/a-launch-variable-outside-the-kernel` | also a `tier.`, `adapter.`, `speaks.` or `secret:` reference written where nothing fills it in |
+| `serving/a-limit-below-what-is-taken` | `cores-at-most:` or `memory-at-most:` less than the `cores:` or `memory:` beside it |
+| `serving/an-update-that-could-replace-nothing` | `updates:` with both counts at 0 |
+| `serving/a-launch-variable-outside-the-kernel` | also a `tier.`, `adapter.`, `speaks.`, `stop.` or `secret:` reference written where nothing fills it in |
 | `serving/a-name-for-nothing` | also a name under `cannot-combine:` that no record lists |
 | `serving/an-engine-that-cannot` | also two settings at values that clash (`settings.<name>=<value>`), and a value `writes:` has no line for |
 | `loader/a-unit-that-cannot-hold-its-model` | also a pool with no room for the state of one of the longest requests it expects, where the engine says what a token takes (`per-token`) and nothing else sets that memory aside |

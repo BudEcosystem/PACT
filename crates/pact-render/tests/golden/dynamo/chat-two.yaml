@@ -155,6 +155,8 @@
     "pact/mode": "staged"
     "pact/revision": "<revision>"
     "nvidia.com/grove-update-strategy": "RollingRecreate"
+  "labels":
+    "pact/revision": "<revision>"
 "spec":
   "backendFramework": "vllm"
   "components":
@@ -166,7 +168,7 @@
         "metadata":
           "labels":
             "pact/deployment": "chat-two"
-            "pact/revision": "<revision>"
+            "pact/contents": "5c42acf6d63a"
         "spec":
           "containers":
             - "name": "main"
@@ -198,8 +200,8 @@
           "labels":
             "pact/deployment": "chat-two"
             "pact/pool": "readers"
-            "pact/revision": "<revision>"
             "pact/unit": "4d2ec4ae5468"
+            "pact/contents": "21435e45191a"
         "spec":
           "containers":
             - "name": "main"
@@ -290,6 +292,8 @@
     "pact/mode": "staged"
     "pact/revision": "<revision>"
     "nvidia.com/grove-update-strategy": "RollingRecreate"
+  "labels":
+    "pact/revision": "<revision>"
 "spec":
   "backendFramework": "sglang"
   "components":
@@ -301,7 +305,7 @@
         "metadata":
           "labels":
             "pact/deployment": "chat-two"
-            "pact/revision": "<revision>"
+            "pact/contents": "5c42acf6d63a"
         "spec":
           "containers":
             - "name": "main"
@@ -333,8 +337,8 @@
           "labels":
             "pact/deployment": "chat-two"
             "pact/pool": "writers"
-            "pact/revision": "<revision>"
             "pact/unit": "e7ba07659428"
+            "pact/contents": "7960b20ef457"
         "spec":
           "containers":
             - "name": "main"

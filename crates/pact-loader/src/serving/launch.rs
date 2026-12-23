@@ -19,6 +19,7 @@
 //! | `tier.<fact>` | `holds` or `store` of the tier being turned on, in the `arguments:` of a tier alone |
 //! | `adapter.<fact>` | `name`, `model` or a fact of the adapter's row, in `launch.loads-adapter` alone |
 //! | `speaks.template` | the chat template a pool names, in `parsers.template` alone |
+//! | `stop.seconds` | how long a pool gives a member to finish its calls, in `before-stop` alone |
 //!
 //! Both lists are read from `spec/serving-fit.yaml`, never typed here. A value
 //! is a reference when it is written whole (`var:rank`, not
@@ -219,6 +220,7 @@ fn launch_values<'a>(record: &'a Node) -> Vec<(String, &'a Node)> {
     };
     list("launch.loads-adapter".to_string(), at(record, "launch.loads-adapter"));
     list("parsers.template".to_string(), at(record, "parsers.template"));
+    list("before-stop".to_string(), record.get("before-stop"));
     for (setting, token) in entries(record.get("settings")) {
         list(format!("settings.{setting}.also-writes"), token.get("also-writes"));
         for (value, arguments) in entries(token.get("writes")) {
@@ -256,6 +258,7 @@ fn only_in(root: &str, name: &str, place: &str) -> Option<(bool, &'static str)> 
         ),
         "adapter." => (place == "launch.loads-adapter" && !name.is_empty(), "`launch.loads-adapter`, as `adapter.name`, `adapter.model` or a fact of the adapter's row"),
         "speaks." => (place == "parsers.template" && name == "template", "`parsers.template`, as `speaks.template`"),
+        "stop." => (place == "before-stop" && name == "seconds", "`before-stop`, as `stop.seconds`"),
         _ => return None,
     })
 }
@@ -715,7 +718,7 @@ mod tests {
         assert!(k.variables.iter().any(|v| v == "world-size"));
         assert_eq!(
             k.roots,
-            ["var:", "model.", "settings.", "port:", "storage:", "parallel.", "secret:", "tier.", "adapter.", "speaks."]
+            ["var:", "model.", "settings.", "port:", "storage:", "parallel.", "secret:", "tier.", "adapter.", "speaks.", "stop."]
         );
     }
 

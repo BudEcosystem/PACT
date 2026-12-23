@@ -171,6 +171,8 @@ pub struct Writer<'a> {
     /// Whether every count was left out of what it writes
     /// ([`Writer::left_counts_out`]).
     pub(crate) counts_left: bool,
+    /// What every object carries of its revision ([`crate::names::stamp`]).
+    pub(crate) stamp: Vec<(&'static str, String)>,
 }
 
 impl<'a> Writer<'a> {
@@ -190,6 +192,7 @@ impl<'a> Writer<'a> {
             shares: BTreeMap::new(),
             wrote: BTreeSet::new(),
             counts_left: false,
+            stamp: Vec::new(),
             objects: Vec::new(),
             written: BTreeMap::new(),
             ops: Vec::new(),
@@ -421,11 +424,17 @@ impl<'a> Writer<'a> {
     }
 
     /// Finish `draft` as the object of kind `object` called `name`, written
-    /// to `file` by `pact render --to`. Returns its id.
-    pub fn finish(&mut self, draft: Draft, object: &str, name: &str, file: &str) -> String {
+    /// to `file` by `pact render --to`, with the revision it is for in its own
+    /// labels where it is an object of a substrate. Returns its id.
+    pub fn finish(&mut self, mut draft: Draft, object: &str, name: &str, file: &str) -> String {
         let (id, kind) = self.object_id(object, name);
         if self.outside(&id, file) || self.twice(&id, file) {
             return id;
+        }
+        if self.substrate.is_some() {
+            for (k, v) in self.stamp.clone() {
+                self.set(&mut draft, "object-label", &[k], Value::String(v));
+            }
         }
         self.written.insert(id.clone(), draft.written);
         self.objects.push(Object {

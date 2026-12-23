@@ -34,7 +34,7 @@ fn probe(script: support::probe::Script) -> Probe {
     }
 }
 
-fn workloads(s: &Slice, lock: &Lock, _: Mode, w: &mut Writer) {
+fn workloads(s: &Slice, _: &Lock, _: Mode, w: &mut Writer) {
     for pool in &s.resolved.pools {
         let name = names::object_name(s.record, &s.resolved.deployment, Some(&pool.name), None);
         let mut d = w.draft("workload", &name);
@@ -42,7 +42,7 @@ fn workloads(s: &Slice, lock: &Lock, _: Mode, w: &mut Writer) {
             w.set(&mut d, "replicas", &[], json!(n));
         }
         let assembled = launch::assemble(s.resolved, pool, s.record, s.substrate);
-        let labels = names::pod_labels(s.resolved, lock, &pool.name, &s.wanted_pod_labels);
+        let labels = names::pod_labels(s.resolved, &pool.name, &s.wanted_pod_labels);
         let pod = kube::pod_template(
             w,
             &kube::PodTemplate {
@@ -160,7 +160,8 @@ fn the_pod_template_asks_for_the_devices_of_one_machine() {
     assert_eq!(c["readinessProbe"]["httpGet"]["path"], json!("/ready"));
     assert_eq!(pod["metadata"]["labels"]["pact/pool"], json!("readers"));
     assert_eq!(pod["metadata"]["labels"]["pact/deployment"], json!("chat-b-pd"));
-    assert_eq!(pod["metadata"]["labels"]["pact/revision"].as_str().unwrap().len(), 12);
+    assert!(pod["metadata"]["labels"].get("pact/revision").is_none(), "a revision restarts no pod");
+    assert_eq!(v["metadata"]["labels"]["pact/revision"].as_str().unwrap().len(), 12);
     let mounts = c["volumeMounts"].as_array().unwrap();
     assert!(mounts.iter().any(|m| m["mountPath"] == json!("/mnt/models")));
     assert_eq!(v["apiVersion"], json!("example.test/v1"));

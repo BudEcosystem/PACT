@@ -28,7 +28,7 @@ fn the_kernel_and_the_roots_are_read_from_the_fit_table() {
     for v in ["rank", "node-rank", "nodes", "devices-per-node", "local-rank", "world-size", "leader-address", "leader-port", "dp-start-rank", "dp-local", "dp-size", "own-address"] {
         assert!(names.contains(&v.to_string()), "{v}");
     }
-    assert_eq!(roots(), ["var:", "model.", "settings.", "port:", "storage:", "parallel.", "secret:", "tier.", "adapter.", "speaks."]);
+    assert_eq!(roots(), ["var:", "model.", "settings.", "port:", "storage:", "parallel.", "secret:", "tier.", "adapter.", "speaks.", "stop."]);
 }
 
 #[test]
