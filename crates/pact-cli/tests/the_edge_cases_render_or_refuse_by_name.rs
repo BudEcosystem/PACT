@@ -64,7 +64,6 @@ enum Expect {
 use Expect::{Refused, Renders};
 
 const CANNOT: &str = "serving/a-target-that-cannot-carry-it";
-const UNRENDERABLE: &str = "serving/an-unrenderable-required-field";
 
 const MEMBERS: &[&str] = &["attend", "feed-forward"];
 const MEMBERS_REFUSED: &[&str] = &["'split'", "'attend'", "'feed-forward'"];
@@ -108,10 +107,10 @@ const MATRIX: &[(&str, On, &str, &[&str], Expect)] = &[
     // The image family: three kinds of work on one pool, weights at eight bits.
     ("image", On::Edges, "picture", &["dynamo"], Refused(CANNOT, &["'denoise'"])),
     ("image", On::Edges, "picture", &["kserve"], Refused(CANNOT, &["'images'"])),
-    ("image", On::Edges, "picture", &["aibrix"], Refused(CANNOT, &["precision.weights"])),
-    ("image", On::Edges, "picture", &["lws"], Refused(UNRENDERABLE, &["precision.weights"])),
-    ("image", On::Edges, "picture", &["slurm"], Refused(UNRENDERABLE, &["precision.weights"])),
-    ("image", On::Edges, "picture", &["bare-metal"], Refused(UNRENDERABLE, &["precision.weights"])),
+    ("image", On::Edges, "picture", &["aibrix"], Renders(None, &["q8_0"])),
+    ("image", On::Edges, "picture", &["lws"], Renders(None, &["q8_0"])),
+    ("image", On::Edges, "picture", &["slurm"], Renders(None, &["q8_0"])),
+    ("image", On::Edges, "picture", &["bare-metal"], Renders(None, &["q8_0"])),
     // The speech families.
     ("speech to text", On::Edges, "listen", &["dynamo"], Refused(CANNOT, &["'transcribe'"])),
     ("speech to text", On::Edges, "listen", &["kserve"], Refused(CANNOT, &["'realtime'"])),

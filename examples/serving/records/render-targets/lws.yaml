@@ -18,7 +18,7 @@ objects:
   leader-worker-set: {api-version: "leaderworkerset.x-k8s.io/v1", kind: LeaderWorkerSet, read-from: "read from lws api/leaderworkerset/v1/groupversion_info.go:29"}
 modes:
   native:
-    carries: ["pools.*", "work.*", "replicas.pools.*.at-least", "keeps.*.stale-at-most"]
+    carries: ["pools.*", "work.*", "replicas.pools.*.at-least", "replicas.counted-by", "keeps.*.stale-at-most", "keeps.*.tiers"]
     loses: []
 co-writers: {}
 rollout-coupling: all-workers
@@ -50,6 +50,8 @@ slots:
   available:
     - {path: "conditions[?(@.type=='Available')].status", within: status, read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/workload_multi_node.go:123-125"}
 supplies:
+  # Set only when an engine's arguments or variables name it.
+  own-address: {as: "$(PACT_OWN_ADDRESS)", field: status.podIP, read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/pool-relay.md:282-285"}
   # Written as Kubernetes expands a variable in a container's arguments.
   leader-address: {as: "$(LWS_LEADER_ADDRESS)", read-from: "read from dynamo docs/fern/pages/reference/general/releases/dynamo-v1-2-0.mdx:200"}
   node-rank: {as: "$(LWS_WORKER_INDEX)", read-from: "read from llm-d-inference-scheduler docs/disaggregation.md:765"}

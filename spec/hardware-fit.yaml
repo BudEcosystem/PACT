@@ -91,6 +91,9 @@ budget:
     - term: kept
       from: "the `holds` of each `medium: device` or `medium: host` tier of a keep the pool holds — the keep's `home`, or any pool whose engine keeps its kind"
       counted: once per unit; a `host` tier on the machine
+    - term: one-request
+      from: "the engine's `keeps.<kind>.per-token`, for a kind no term above sets memory aside for"
+      counted: "times the text tokens, in and out, of the longest request the deployment expects (`expects.requests`); on the device"
   sides:
     - {side: device, sums: every term not on the machine, holds: "devices × memory × device-fraction × share"}
     - {side: host, sums: "every term that `lives-on: host`", holds: "pods × host-memory"}

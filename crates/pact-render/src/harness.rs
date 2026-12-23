@@ -39,7 +39,8 @@ use pact_loader::serving::resolved::FieldFact;
 use pact_loader::serving::{text_of, words};
 
 use crate::contract::*;
-use crate::record::CANNOT_CARRY;
+use crate::launch;
+use crate::record::{CANNOT_CARRY, TargetRecord};
 use crate::write::Writer;
 
 pub const UNRENDERABLE: &str = "serving/an-unrenderable-required-field";
@@ -235,13 +236,23 @@ fn field_at(resolved: &ResolvedDeployment, path: &str) -> Option<String> {
 }
 
 /// Why a device request that asks for part of a device is not read.
-pub const SHARE_NOT_ASKED: &str = "a share of a device is not asked for: each process asks for whole devices by the class's name";
+pub const SHARE_NOT_ASKED: &str = "a share of a device is not asked for: each process asks for whole devices by the class's name, and the class names none to ask for a share by (`on-system:`)";
+
+/// Why no bound on a count is written where something else moves it.
+pub const COUNTED_OUTSIDE: &str = "something outside `pact` moves the counts (`replicas.counted-by: outside`), so none is written and no bound is held";
+
+/// The share of a device each member of `pool` asks for, where it asks for one.
+fn pool_share(pool: &pact_loader::serving::resolved::PoolNode) -> Option<f64> {
+    pool.assignment.iter().filter_map(|g| g.share).reduce(f64::max)
+}
 
 /// The device requests of the pools this target read (`runs-on.devices`)
-/// that ask for a `share:` of a device: no target has a place for one, so
-/// each such field is left unrendered, said so, whatever the renderer said
-/// of it. Whole devices are asked for instead; where that is more of them
-/// than `replicas.devices-at-most`, the target is refused.
+/// that ask for a `share:` of a device. Where the class names what a share is
+/// asked for by on this system (`on-system:`) and the render wrote it
+/// ([`Writer::share`]), the field is read; everywhere else it is left
+/// unrendered, said so, whatever the renderer said of it, and whole devices
+/// are asked for instead. Where that is more of them than
+/// `replicas.devices-at-most`, the target is refused.
 fn shares(resolved: &ResolvedDeployment, target: &str, w: &mut Writer) {
     let mut shared: Vec<&str> = Vec::new();
     for pool in resolved.pools.iter().filter(|p| !p.outside) {
@@ -251,7 +262,7 @@ fn shares(resolved: &ResolvedDeployment, target: &str, w: &mut Writer) {
             .and_then(|f| f.value.as_array())
             .is_some_and(|d| d.iter().any(|x| x.get("share").is_some()));
         let spoken = w.reads.iter().any(|r| matches(r, &path)) || w.unrendered.iter().any(|u| matches(&u.path, &path));
-        if asks && spoken {
+        if asks && spoken && w.shares.get(&pool.name) != Some(&true) {
             w.unrendered.retain(|u| u.path != path);
             w.unrendered(&path, SHARE_NOT_ASKED);
             shared.push(&pool.name);
@@ -275,9 +286,13 @@ fn shares(resolved: &ResolvedDeployment, target: &str, w: &mut Writer) {
             } else {
                 p.unit.members.iter().map(|m| m.pods.max(1) * m.devices_per_pod).sum()
             };
-            floor.saturating_mul(member)
+            let members = floor.saturating_mul(member);
+            // A pool whose share is asked for takes no more than that share.
+            let share = pool_share(p).filter(|_| w.shares.get(&p.name) == Some(&true));
+            share.map_or(members as f64, |s| members as f64 * s)
         })
-        .sum();
+        .sum::<f64>()
+        .ceil() as u64;
     if whole > bound {
         let named = shared.iter().map(|p| format!("'{p}'")).collect::<Vec<_>>().join(", ");
         w.refuse(
@@ -293,10 +308,60 @@ fn shares(resolved: &ResolvedDeployment, target: &str, w: &mut Writer) {
     }
 }
 
+/// The fields the shared launch and pod template wrote ([`Writer::wrote`]) are
+/// read, whatever the renderer said of them: it decides only what is its own.
+/// A field the engine's record has no arguments for keeps what was said of
+/// it, with that as why.
+fn written_for_all(resolved: &ResolvedDeployment, record: &TargetRecord, mode: Mode, w: &mut Writer) {
+    let carries = record.mode(mode).map(|m| m.carries.clone()).unwrap_or_default();
+    let wrote: BTreeSet<String> = std::mem::take(&mut w.wrote).into_iter().filter(|p| resolved.field(p).is_some() && carries.iter().any(|c| matches(c, p))).collect();
+    if w.counts_left {
+        let spoken: BTreeSet<String> = {
+            let said: Vec<&String> = w.reads.iter().chain(w.unrendered.iter().map(|u| &u.path)).chain(w.carried.iter().map(|c| &c.path)).filter(|p| p.starts_with("replicas")).collect();
+            resolved.fields.iter().filter(|f| f.path.starts_with("replicas.") && said.iter().any(|p| matches(p, &f.path))).map(|f| f.path.clone()).collect()
+        };
+        w.reads.retain(|p| !p.starts_with("replicas"));
+        w.unrendered.retain(|u| !u.path.starts_with("replicas"));
+        w.carried.retain(|c| !c.path.starts_with("replicas"));
+        for path in spoken {
+            if path == "replicas.counted-by" {
+                w.read(&path);
+            } else {
+                w.unrendered(&path, COUNTED_OUTSIDE);
+            }
+        }
+    }
+    // A pattern said of several fields is said of each left.
+    let left = |path: &str| -> Option<Vec<String>> {
+        let held: Vec<String> = resolved.fields.iter().filter(|f| matches(path, &f.path)).map(|f| f.path.clone()).collect();
+        held.iter().any(|p| wrote.contains(p)).then(|| held.into_iter().filter(|p| !wrote.contains(p)).collect())
+    };
+    let unrendered = std::mem::take(&mut w.unrendered);
+    for u in unrendered {
+        match left(&u.path) {
+            Some(rest) => w.unrendered.extend(rest.into_iter().map(|path| Unrendered { path, why: u.why.clone() })),
+            None => {
+                let why = launch::not_added(resolved, &u.path).map_or(u.why, str::to_string);
+                w.unrendered.push(Unrendered { path: u.path, why });
+            }
+        }
+    }
+    let carried = std::mem::take(&mut w.carried);
+    for c in carried {
+        match left(&c.path) {
+            Some(rest) => w.carried.extend(rest.into_iter().map(|path| Carried { path, by: c.by, why: c.why.clone() })),
+            None => w.carried.push(c),
+        }
+    }
+    w.refusals.retain(|r| r.rule != CANNOT_CARRY || !r.path.as_ref().is_some_and(|p| wrote.contains(p)));
+    w.reads.extend(wrote);
+}
+
 /// One target's render, held to the per-target rules (2, 3, 5).
 fn finish(resolved: &ResolvedDeployment, req: &Request, mode: Mode, mut w: Writer, profile: &[Piece], rows: &[CarrierRow]) -> Rendered {
     let record = &req.record;
     shares(resolved, &req.target, &mut w);
+    written_for_all(resolved, record, mode, &mut w);
     let mut refusals = w.refusals;
     let carries: Vec<String> = record.mode(mode).map(|m| m.carries.clone()).unwrap_or_default();
 

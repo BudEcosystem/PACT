@@ -112,7 +112,7 @@ fn one_refusal_for_each_input_that_moved() {
     let copy = locked();
     edit(&copy, "engines/token-engine-b.yaml", "queue-depth: requests_waiting", "queue-depth: requests_queued");
     edit(&copy, "clusters/site-a/probed.yaml", "machine-08: {address: \"10.0.0.18\"", "machine-08: {address: \"10.0.0.28\"");
-    edit(&copy, "catalog.yaml", "A chat model whose prompts and answers are served on separate pools.", "A chat model served on two pools.");
+    edit(&copy, "catalog.yaml", "chat-model-b weights r1, tokenizer r1", "chat-model-b weights r2, tokenizer r1");
     let out = check(&copy);
     let said = blocks(&out.stdout, STALE);
     assert_eq!(said.len(), 3, "{}", out.stdout);
@@ -131,11 +131,14 @@ fn an_input_it_now_reads_and_one_that_is_gone_are_named() {
     let copy = locked();
     let substrate = text(&copy, "records/substrates/kubernetes.yaml");
     std::fs::write(format!("{copy}/records/substrates/second.yaml"), &substrate).unwrap();
+    // A substrate no target it is locked for names is not read.
+    assert_clean(&check_with(&["--deny-warnings"], &copy));
+    edit(&copy, "records/render-targets/lws.yaml", "substrate: kubernetes", "substrate: second");
     let out = check(&copy);
     let said = blocks(&out.stdout, STALE);
-    assert_eq!(said.len(), 1, "{}", out.stdout);
-    assert!(said[0].contains("now reads 'records/substrates/second' (sha256:"), "{}", said[0]);
-    assert!(said[0].contains("which its lock does not name"), "{}", said[0]);
+    assert_eq!(said.len(), 2, "the target's record and the substrate it now names:\n{}", out.stdout);
+    let b = said.iter().find(|b| b.contains("now reads 'records/substrates/second' (sha256:")).unwrap_or_else(|| panic!("{}", out.stdout));
+    assert!(b.contains("which its lock does not name"), "{b}");
 
     // Locked with it, then it goes.
     let r = run_in(None, &["check", "--lock", &format!("{copy}/deployments/chat-b-pd")]);
@@ -210,7 +213,7 @@ fn locking_again_makes_a_new_revision() {
     edit(&copy, "engines/token-engine-b.yaml", "queue-depth: requests_waiting", "queue-depth: requests_queued");
     let r = run_in(None, &["check", "--lock", &format!("{copy}/deployments/chat-b-pd")]);
     assert!(r.ok(), "the stale lock it mends refused it:\n{}", r.stderr);
-    let new = r.stdout.trim().strip_prefix("locked deployments/chat-b-pd (").and_then(|s| s.strip_suffix(')')).unwrap_or_else(|| panic!("{}", r.stdout)).to_string();
+    let new = r.stdout.trim().strip_prefix("locked deployments/chat-b-pd (").and_then(|s| s.split_once(')')).unwrap_or_else(|| panic!("{}", r.stdout)).0.to_string();
     assert_ne!(serde_json::Value::String(new.clone()), old);
     assert_clean(&check_with(&["--deny-warnings"], &copy));
     let c = compile(format!("{copy}/deployments/chat-b-pd"));

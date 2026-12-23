@@ -150,7 +150,13 @@ fn the_pod_template_asks_for_the_devices_of_one_machine() {
     assert_eq!(c["name"], json!(kube::CONTAINER));
     assert_eq!(c["image"], json!("registry.example/token-engine-b:2.1"));
     assert_eq!(c["resources"]["limits"]["example.com/accelerator"], json!("2"), "two devices on one machine");
-    assert_eq!(c["args"], json!(["serve", "chat-model-b", "--port", "8000", "--devices", "2", "--tp", "2", "--dp", "1", "--ep", "1", "--role", "prefill"]));
+    assert_eq!(
+        c["args"],
+        json!([
+            "serve", "chat-model-b", "--port", "8000", "--devices", "2", "--tp", "2", "--dp", "1", "--ep", "1", "--role", "prefill", "--host-cache-gib", "256", "--disk-cache-gb", "2000",
+            "--shared-cache", "cluster-kv"
+        ])
+    );
     assert_eq!(c["readinessProbe"]["httpGet"]["path"], json!("/ready"));
     assert_eq!(pod["metadata"]["labels"]["pact/pool"], json!("readers"));
     assert_eq!(pod["metadata"]["labels"]["pact/deployment"], json!("chat-b-pd"));

@@ -40,7 +40,7 @@
 use pact_loader::serving::resolved::{PoolNode, ResolvedDeployment};
 
 use super::bare_metal::{
-    Group, MEMBER, Part, Placed, REPLICA, Reading, account, arithmetic_in_record, describe_text, emit, endpoints, groups, header, image, instance_name, parts, place, placed_at, pods,
+    Group, MEMBER, Part, Placed, REPLICA, Reading, account, arithmetic_in_record, describe_text, emit, endpoints, groups, header, image, instance_name, launch_files, parts, place, placed_at, pods,
     put, supplied_used, write_endpoints,
 };
 use crate::contract::{Description, Lock, Mode, Object, ObservedSlice, Phase, Refusal, Renderer, Slice};
@@ -51,7 +51,7 @@ use crate::write::Writer;
 /// The renderer `slurm` records name.
 pub struct Slurm;
 
-const REQUIRED: [&str; 18] = [
+const REQUIRED: [&str; 23] = [
     "interpreter",
     "label",
     "job-name",
@@ -64,6 +64,11 @@ const REQUIRED: [&str; 18] = [
     "rank-script-name",
     "export",
     "run-image",
+    "run-image-with",
+    "files-folder",
+    "file-begin",
+    "file-end",
+    "run-file",
     "rank-switch",
     "rank-line",
     "rank-switch-end",
@@ -155,10 +160,26 @@ impl Slurm {
             );
             return None;
         };
-        put(w, &mut text, "rank-switch", &[], &rank);
+        // The files the engine reads its settings from are written by each
+        // process into a folder of its own on its machine, and given to the
+        // container at their own paths.
         // The runner takes the image, then the program to start in it: with
         // the program left out it would run the first argument as one.
-        let mut runner = image(w, pool).and_then(|i| w.line("run-image", &[&i], ""));
+        let files = launch_files(w, pool, a);
+        let mut options: Vec<String> = Vec::new();
+        if !files.is_empty() {
+            put(w, &mut text, "files-folder", &[], "");
+        }
+        for (key, path, held) in &files {
+            put(w, &mut text, "file-begin", &[key], "");
+            text.push_str(held);
+            put(w, &mut text, "file-end", &[], "");
+            options.extend(w.line("run-file", &[key, path], ""));
+        }
+        put(w, &mut text, "rank-switch", &[], &rank);
+        let mut runner = image(w, pool).and_then(|i| {
+            if options.is_empty() { w.line("run-image", &[&i], "") } else { w.line("run-image-with", &[&i], &options.join(" ")) }
+        });
         match pool.engine.image.as_ref().map(|i| &i.command) {
             Some(program) if program.is_empty() => w.refuse(
                 Refusal::new(
@@ -277,7 +298,7 @@ impl Renderer for Slurm {
     }
 
     fn version(&self) -> u32 {
-        1
+        2
     }
 
     fn modes(&self) -> &'static [Mode] {

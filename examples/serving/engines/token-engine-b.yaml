@@ -50,6 +50,10 @@ keeps:
     source: the engine's manual, its own paged cache, which grows with the requests in flight (illustrative)
     grows: yes
     in-place: yes
+    tiers:
+      host: {source: "the engine's manual, its cache on the machine (illustrative)", arguments: [--host-cache-gib, tier.holds], holds-in: GiB}
+      nvme: {source: "the engine's manual, its cache on disk (illustrative)", arguments: [--disk-cache-gb, tier.holds], holds-in: GB}
+      remote-pool: {source: "the engine's manual, its cache in a shared store (illustrative)", arguments: [--shared-cache, tier.store]}
 precisions:
   bf16:
     source: the engine's manual, number formats (illustrative)
@@ -183,7 +187,7 @@ hand-off-protocol:
     source: the engine's manual, connector B (illustrative)
 parsers:
   tool-calls:
-    json-calls: {source: "the engine's manual, tool calls (illustrative)"}
+    json-calls: {source: "the engine's manual, tool calls (illustrative)", arguments: [--tool-calls, json]}
 metrics:
   running-requests: requests_running
   queue-depth: requests_waiting

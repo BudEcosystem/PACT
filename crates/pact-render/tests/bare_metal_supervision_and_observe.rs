@@ -125,7 +125,7 @@ fn the_watchdog_asks_the_engines_alive_probe() {
     let (mut rd, lock) = compile(&c, "chat-a");
     let unit = text_of(&run(&rd, &lock, record_of(&c)), UNIT);
     let exec = lines(&unit, "ExecStart=").remove(0);
-    let watch = "\"--health-cmd=curl -fsS http://127.0.0.1:8000/alive\" --health-interval=30s --health-on-failure=kill registry.example/token-engine-a:1.4 ";
+    let watch = "\"--health-cmd=curl -fsS http://127.0.0.1:8000/alive\" --health-interval=30s --health-on-failure=kill --entrypoint=/usr/bin/token-engine-a registry.example/token-engine-a:1.4 ";
     assert!(exec.contains(watch), "the watchdog before the image:\n{exec}");
 
     rd.pools[0].engine.probes.retain(|p| p.name != "alive");

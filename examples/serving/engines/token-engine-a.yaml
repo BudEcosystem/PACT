@@ -88,9 +88,10 @@ hand-off-protocol:
     source: the engine's manual, connector A (illustrative)
 parsers:
   tool-calls:
-    json-calls: {source: "the engine's manual, tool calls (illustrative)"}
+    json-calls: {source: "the engine's manual, tool calls (illustrative)", arguments: [--tool-calls, json]}
   reasoning:
-    think-tags: {source: "the engine's manual, reasoning output (illustrative)"}
+    think-tags: {source: "the engine's manual, reasoning output (illustrative)", arguments: [--reasoning, think-tags]}
+  template: [--chat-template, speaks.template]
 metrics:
   running-requests: requests_running
   queue-depth: requests_waiting
@@ -122,6 +123,7 @@ launch:
   workers: [serve, model.name, --headless, --node-rank, "var:node-rank", --nodes, "var:nodes", --leader, "var:leader-address", --leader-port, "port:coordination", --tp, parallel.tp, --pp, parallel.pp]
   start-order: leader-first
   serves-from: leader
+  loads-adapter: [--adapter, adapter.name, adapter.model]
 env:
   ENGINE_METRICS_PORT: "port:metrics"
 probes:

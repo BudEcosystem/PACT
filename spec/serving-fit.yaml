@@ -578,6 +578,7 @@ launch-variables:
   - {name: dp-start-rank, static: no, says: the first data-parallel rank this machine holds}
   - {name: dp-local, static: yes, says: how many data-parallel ranks one machine holds}
   - {name: dp-size, static: yes, says: how many data-parallel ranks one member has}
+  - {name: own-address, static: no, says: where this machine of the member is itself reached}
 
 # The roots a value in an engine's `launch:`, `env:` or a setting may refer
 # to (docs/102 §4.5): a closed set. Anything else written as a reference is
@@ -589,6 +590,10 @@ references:
   - {root: "port:", names: the engine's `ports:`, says: the number of that port}
   - {root: "storage:", names: the cluster's `storage:` places, says: where that place is, as the cluster names it}
   - {root: "parallel.", names: the engine's `parallel-axes:`, says: how many ways the pool's unit splits on that axis (1 where it does not split on it)}
+  - {root: "secret:", names: "a secret the site keeps, as `<secret>/<key>`; in `env:` alone", says: the value the site keeps under that key, which no render ever holds}
+  - {root: "tier.", names: "`holds` and `store`, in a keep's `tiers:` alone", says: what the deployment writes for that tier}
+  - {root: "adapter.", names: "`name`, `model` or a fact of the adapter's row, in `launch.loads-adapter` alone", says: the adapter being loaded}
+  - {root: "speaks.", names: "`template`, in `parsers.template` alone", says: the chat template the pool writes}
 
 # How a promise's single word `feel:` reads (docs/101 §5.1): the lengths of time
 # it stands for, the first reply and the whole answer. The same values the

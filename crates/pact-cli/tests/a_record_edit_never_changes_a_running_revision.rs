@@ -98,7 +98,7 @@ fn every_kind_of_input_is_held_the_same_way() {
     for (input, file, from, to) in [
         ("catalog.yaml#models/chat-model-b", "catalog.yaml", "fingerprint: \"chat-model-b weights r1, tokenizer r1\"", "fingerprint: \"chat-model-b weights r2, tokenizer r1\""),
         ("packages/pd-split/2", "packages/pd-split/2/package.yaml", "- {scorer: load}", "- {scorer: load, weight: 2}"),
-        ("records/scorers/kv-transfer-cost", "records/scorers/kv-transfer-cost.yaml", "Picks the member the cache can be handed to most cheaply.", "Picks the cheapest member to hand the cache to."),
+        ("records/scorers/kv-transfer-cost", "records/scorers/kv-transfer-cost.yaml", "build: {version: \"1.0\"}", "build: {version: \"1.1\"}"),
         ("clusters/site-a", "clusters/site-a/probed.yaml", "devices-seen: \"64\"", "devices-seen: \"63\""),
     ] {
         let (copy, _) = running();

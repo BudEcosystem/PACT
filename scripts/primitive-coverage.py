@@ -12,7 +12,7 @@ script rather than going uncounted.
     python3 scripts/primitive-coverage.py --table    # one row per keyword
     python3 scripts/primitive-coverage.py --choices  # one row per closed choice
 
-The schema also closes 204 of its fields over a fixed list of words (840 words in
+The schema also closes 210 of its fields over a fixed list of words (864 words in
 all: the twelve things a stage can do, the eight things a limit may do when it
 runs out, and so on). Each word is a feature of its own, so each is mapped too.
 A word inherits its field's primitives unless CH below says otherwise.
@@ -232,6 +232,8 @@ G = {
  "call-shape": ([A], {"status-pointer":[F],"until-value":[F,C]}),
  "boot-failure": ([C], {"source":[ST]}),
  "parsers": ([S], {}),
+ "parser-token": ([C], {"source":[ST],"exposure":[AL],"costs":[ST],"lossy":[L],"arguments":[A]}),
+ "tier-token": ([C], {"source":[ST],"arguments":[A],"holds-in":[S]}),
  "engine-memory": ([C], {}),
  "memory-term": ([C], {"source":[ST]}),
  "token-need": ([C], {}),
@@ -240,6 +242,9 @@ G = {
     "profile":[AL],"probed":[ST],"storage":[ST],"start-checks":[F]}),
  "storage": ([ST], {"at":[A]}),
  "device-class": ([ST], {"platform":[C],"requested-as":[AL],"node-labels":[AL],"instructions":[C]}),
+ "system-needs": ([AL], {"runtime-class":[A],"runs-as":[A],"share-memory-in":[S]}),
+ "toleration": ([AL], {}),
+ "machine-share": ([AL], {}),
  "platform-use": ([C], {}),
  "level": ([A], {}),
  "link-class": ([ST], {}),
@@ -257,6 +262,7 @@ G = {
  "target-object": ([S], {"api-version":[ST],"read-from":[ST]}),
  "render-mode": ([C], {}),
  "co-writer": ([A], {"read-from":[ST]}),
+ "companion": ([A], {"version":[C],"restart-policy":[F],"cores":[AL],"memory":[AL],"mounts":[ST]}),
  "render-limit": ([AL], {"says":[N],"read-from":[ST]}),
  "target-slot": ([A], {"versions":[C],"read-from":[ST]}),
  "supplied-variable": ([A], {"read-from":[ST]}),

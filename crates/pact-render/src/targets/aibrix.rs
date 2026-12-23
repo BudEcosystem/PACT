@@ -82,7 +82,7 @@ impl Renderer for Aibrix {
     }
 
     fn version(&self) -> u32 {
-        1
+        2
     }
 
     fn modes(&self) -> &'static [Mode] {
@@ -521,7 +521,12 @@ impl<'s, 'a> Render<'s, 'a> {
         if let Some(mode) = self.needed(w, "scaling", scaling, "mode") {
             w.set(&mut d, "mode", &[], json!(mode));
         }
-        w.set(&mut d, "replicas", &[], json!(shape.sets));
+        let counted_outside = self.s.counted_outside();
+        if counted_outside {
+            w.left_counts_out();
+        } else {
+            w.set(&mut d, "replicas", &[], json!(shape.sets));
+        }
         if let Some(update) = self.needed(w, "scaling", scaling, "update-strategy") {
             w.set(&mut d, "update-strategy", &[], json!(update));
         }
@@ -532,7 +537,9 @@ impl<'s, 'a> Render<'s, 'a> {
             let i = i.to_string();
             w.push(&mut d, "roles", &[], json!({}));
             w.set(&mut d, "role-name", &[&i], json!(role.name));
-            w.set(&mut d, "role-replicas", &[&i], json!(role.replicas));
+            if !counted_outside {
+                w.set(&mut d, "role-replicas", &[&i], json!(role.replicas));
+            }
             w.set(&mut d, "role-pod-group-size", &[&i], json!(role.pods));
             if let Some(seconds) = drain.as_ref().map(|(s, _)| *s) {
                 w.set(&mut d, "role-drain-timeout", &[&i], json!(seconds));
@@ -553,6 +560,7 @@ impl<'s, 'a> Render<'s, 'a> {
         self.count_fields(w, shape.pinned);
         self.route_fields(w);
         self.state_fields(w, drain.as_ref());
+        w.wrote(kube::writes(self.s));
     }
 
     /// The pod template of one role.
@@ -580,18 +588,6 @@ impl<'s, 'a> Render<'s, 'a> {
                     format!("Write `launch.workers` the same as `launch.leader` in engines/{}.yaml, using `var:` references for what differs, or render this pool on a target with a template for each.", pool.engine.name),
                 )
                 .on(format!("pools.{}.unit.pods", pool.name)),
-            );
-        }
-        if !launch.files.is_empty() {
-            w.refuse(
-                Refusal::new(
-                    CANNOT_CARRY,
-                    format!("engine '{}' of pool '{}' reads its settings from files ({})", pool.engine.name, pool.name, launch.files.iter().map(|(f, _)| f.as_str()).collect::<Vec<_>>().join(", ")),
-                    "a place in the pod template for configuration files".to_string(),
-                    format!("{} lists none", self.record.file),
-                    "Render this pool on a target that places configuration files.".to_string(),
-                )
-                .on(format!("pools.{}.settings", pool.name)),
             );
         }
         if !names::every_pod_serves(&pool) && names::wants_serving_only(&pool.name, &self.s.wanted_pod_labels) {

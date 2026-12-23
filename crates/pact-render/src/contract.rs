@@ -427,6 +427,13 @@ impl Slice<'_> {
     /// Whether this target starts `pool`: the pool runs inside the
     /// deployment's cluster and its engine was given to this target, so two
     /// workload targets of one set never start one pool twice.
+    /// Whether something outside `pact` moves the counts (`replicas.counted-by:
+    /// outside`): then no count is written, so that applying the render again
+    /// never undoes one.
+    pub fn counted_outside(&self) -> bool {
+        self.resolved.field("replicas.counted-by").is_some_and(|f| f.value.as_str() == Some("outside"))
+    }
+
     pub fn starts(&self, pool: &pact_loader::serving::resolved::PoolNode) -> bool {
         !pool.outside && self.assigned.contains(&format!("pools.{}.engine", pool.name))
     }
@@ -476,6 +483,11 @@ pub struct RenderSet {
     pub targets: Vec<Rendered>,
 }
 
+/// The version of the shape [`RenderSet::to_json`] writes (docs/102 §17.17).
+/// It goes up when a key is taken away, renamed or means something else; a new
+/// key leaves it as it is, so a reader skips the keys it does not know.
+pub const RENDER_FORMAT: u32 = 1;
+
 impl RenderSet {
     /// Whether any target refused.
     pub fn refused(&self) -> bool {
@@ -492,6 +504,7 @@ impl RenderSet {
 
     pub fn to_json(&self) -> Value {
         let mut o = Map::new();
+        o.insert("format".into(), json!(RENDER_FORMAT));
         o.insert("deployment".into(), json!(self.deployment));
         o.insert("revision".into(), json!(self.revision));
         o.insert("targets".into(), Value::Array(self.targets.iter().map(Rendered::to_json).collect()));

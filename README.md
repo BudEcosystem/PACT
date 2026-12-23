@@ -651,8 +651,8 @@ never runs a line of yours.
 
 ## What you can express
 
-**208 kinds, 1416 fields.** 358 are `core` — what a non-technical author writes.
-1058 are `expert`, and none of them is required for any core capability. Most of the
+**214 kinds, 1473 fields.** 358 are `core` — what a non-technical author writes.
+1115 are `expert`, and none of them is required for any core capability. Most of the
 expert ones say how a model is served, and are never written in a workspace.
 
 Every field, with what it takes, what it means and an example value where one of the
@@ -873,7 +873,7 @@ for things a framework would have let you do. Declaring `spends-money: yes`
 obliges you to say what makes two calls the same call. That is the point, and it
 is still friction.
 
-**There is a vocabulary to learn.** Not code, but 208 kinds and 1416 fields. The
+**There is a vocabulary to learn.** Not code, but 214 kinds and 1473 fields. The
 core is 358 of them and the diagnostics name the exact line to type, but "no
 code" is not "nothing to learn".
 
@@ -1023,11 +1023,11 @@ applies nothing to a cluster.
 |---|---|
 | **Design** | Thesis, 29 binding decisions, FRD (120 requirements), 60-row refusal ledger — complete |
 | **Research** | 14 source-grounded studies, ~15,750 lines, over 140 repos (~15 GB) + 57 papers |
-| **Code** | Loader, diagnostics, schema engine, CLI, harness, resolver, evals, SLO — **8313 tests (3627 Rust + 4686 adapter), clippy clean, TypeScript type-checked** |
+| **Code** | Loader, diagnostics, schema engine, CLI, harness, resolver, evals, SLO — **8341 tests (3655 Rust + 4686 adapter), clippy clean, TypeScript type-checked** |
 | **Adapters** | **All 7 named targets**, proven against one shared conformance suite |
 
 ```bash
-./scripts/test-all.sh          # 8313 tests, Rust + 7 adapters, fully offline
+./scripts/test-all.sh          # 8341 tests, Rust + 7 adapters, fully offline
 ```
 
 **What is still owed** is not hidden — it lives in
@@ -1075,7 +1075,7 @@ crates/              Rust core
 pyproject.toml       the `pact-loader` wheel: `pact-cli`'s binary, built by maturin
 adapters/python/     reference harness, six transports, resolver, evals, learning
 adapters/typescript/ the second port — Node, smaller on purpose, and says so
-spec/schema.yaml     the specification, written in PACT (14,418 lines)
+spec/schema.yaml     the specification, written in PACT (14,830 lines)
 spec/loops/          six loop shapes, authored the way anybody's are
 examples/            the worked example, plus eight orchestration patterns
 tests/trees/         twenty fixtures, one idea each

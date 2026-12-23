@@ -300,3 +300,39 @@ fn several_start_works_render_only_on_the_same_pools() {
     let set = alone(&rd, &lock, &record_text(), &every_piece());
     assert_eq!(about(&set.targets[0], "route.also-starts-at").len(), 1, "{:#?}", set.targets[0].refusals);
 }
+
+/// Two deployments on one gateway are told apart by the name a caller gives:
+/// in the header the record names, in the host name, or both.
+#[test]
+fn the_route_takes_only_the_calls_that_name_its_deployment() {
+    let (rd, lock) = compile(&example(), "chat-a");
+    let set = alone(&rd, &lock, &record_text(), &every_piece());
+    let route = object(&set.targets[0], "HTTPRoute");
+    assert_eq!(route["spec"]["rules"][0]["matches"][0]["headers"], json!([{"name": "x-deployment", "value": "chat-a"}]));
+    assert!(route["spec"].get("hostnames").is_none());
+    let hosts = record_text().replace("match: {header: x-deployment}", "match: {host-ends-with: models.example}");
+    let set = alone(&rd, &lock, &hosts, &every_piece());
+    let route = object(&set.targets[0], "HTTPRoute");
+    assert_eq!(route["spec"]["hostnames"], json!(["chat-a.models.example"]));
+    assert!(route["spec"]["rules"][0]["matches"][0].get("headers").is_none());
+}
+
+/// A workload target that chooses the member itself has the route go to its
+/// own Service, with no pool and no picker to choose a second time.
+#[test]
+fn a_route_to_a_service_brings_no_picker() {
+    let (rd, lock) = compile(&example(), "chat-a");
+    let to = |backend: &str| record_text().replace("    match: {header: x-deployment}\n", &format!("    match: {{header: x-deployment}}\n    backend: {backend}\n"));
+    for (one_for, ends_with, name) in [("deployment", "-frontend", "chat-a-frontend"), ("pool", "", "chat-a-together")] {
+        let text = to(&format!("{{kind: Service, one-for: {one_for}, ends-with: \"{ends_with}\", port: \"8000\"}}"));
+        let set = alone(&rd, &lock, &text, &every_piece());
+        let t = &set.targets[0];
+        assert_eq!(t.objects.iter().map(|o| o.kind.as_str()).collect::<Vec<_>>(), ["HTTPRoute"], "{:#?}", t.refusals);
+        let route = object(t, "HTTPRoute");
+        assert_eq!(route["spec"]["rules"][0]["backendRefs"], json!([{"kind": "Service", "name": name, "port": 8000}]));
+        // What only a picker would do is not said to be done.
+        assert!(!t.reads.iter().any(|r| r.starts_with("route.chooses-by") || r.starts_with("route.admits")), "{:?}", t.reads);
+    }
+    let set = alone(&rd, &lock, &to("{kind: Service}"), &every_piece());
+    assert!(!about(&set.targets[0], "route.starts-at").is_empty(), "a Service with no port is refused");
+}

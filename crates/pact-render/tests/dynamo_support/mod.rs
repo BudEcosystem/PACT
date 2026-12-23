@@ -41,10 +41,12 @@ pub fn target(set: &RenderSet) -> &Rendered {
     &set.targets[0]
 }
 
+/// Graph `i` of the render, past the objects written beside it (a ConfigMap).
 pub fn manifest(t: &Rendered, i: usize) -> &Value {
-    match &t.objects[i].body {
-        Body::Manifest(v) => v,
-        Body::Text { .. } => panic!("a graph is a manifest"),
+    let graph = |o: &'_ pact_render::Object| matches!(&o.body, Body::Manifest(v) if v["spec"]["components"].is_array());
+    match t.objects.iter().filter(|o| graph(o)).nth(i).map(|o| &o.body) {
+        Some(Body::Manifest(v)) => v,
+        _ => panic!("the render holds a graph {i}"),
     }
 }
 
@@ -146,8 +148,11 @@ pub fn reviewed(set: &RenderSet) -> String {
         "ops": t.ops.iter().map(|o| json!({"id": o.id, "phase": o.phase.word(), "disturbs": o.disturbs, "condition": o.condition.as_ref().map(|c| json!({"path": c.path, "value": c.value}))})).collect::<Vec<_>>(),
     });
     let mut docs = vec![summary];
-    for i in 0..t.objects.len() {
-        docs.push(manifest(t, i).clone());
+    for o in &t.objects {
+        match &o.body {
+            Body::Manifest(v) => docs.push(v.clone()),
+            Body::Text { .. } => panic!("this target writes manifests alone"),
+        }
     }
     yaml::emit_all(&docs).replace(&set.revision, "<revision>")
 }

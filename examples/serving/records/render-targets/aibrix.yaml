@@ -40,9 +40,14 @@ modes:
       - pools.*.unit.parallel
       - pools.*.unit.members
       - pools.*.runs-on.devices
+      - pools.*.runs-on.sharing
+      - pools.*.takes
+      - pools.*.speaks
+      - pools.*.adapters
       - work.*
       - replicas.pools.*.at-least
       - replicas.ratio
+      - replicas.counted-by
       - route.then
       - route.starts-at
       - route.answers-from
@@ -53,6 +58,7 @@ modes:
       - hand-offs.*.within
       - hand-offs.*.carries
       - keeps.*.stale-at-most
+      - keeps.*.tiers
       - changes.*.in-flight
       - changes.*.drain-within
     loses:
@@ -72,9 +78,14 @@ modes:
       - pools.*.unit.parallel
       - pools.*.unit.members
       - pools.*.runs-on.devices
+      - pools.*.runs-on.sharing
+      - pools.*.takes
+      - pools.*.speaks
+      - pools.*.adapters
       - work.*
       - replicas.pools.*.at-least
       - replicas.ratio
+      - replicas.counted-by
       - route.then
       - route.starts-at
       - route.answers-from
@@ -85,6 +96,7 @@ modes:
       - hand-offs.*.within
       - hand-offs.*.carries
       - keeps.*.stale-at-most
+      - keeps.*.tiers
       - changes.*.in-flight
       - changes.*.drain-within
     loses:
@@ -157,6 +169,8 @@ slots:
     # The values it takes, and that none is read as vLLM: multi-engine.po:85-91.
     - {path: "*", within: metadata.labels, read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/features/model-serving/multi-engine.po:26-31"}
 supplies:
+  # Set only when an engine's arguments or variables name it.
+  own-address: {as: "$(PACT_OWN_ADDRESS)", field: status.podIP, read-from: "read from aibrix development/app/config/mock/vllm-pd-config.yaml:106-109"}
   node-rank: {as: "$(POD_GROUP_INDEX)", read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/features/model-serving/multi-node-inference.po:659-662"}
   leader-address: {as: "$(PODSET_NAME)-0.$(STORM_SERVICE_NAME)", read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/features/model-serving/multi-node-inference.po:689-691"}
 spellings:

@@ -12,6 +12,9 @@
 //! | `into` | `flag` (when it says none), `env`, `file` or `json-path-in` |
 //! | `in` | the file, or the flag that takes a document, it is written inside |
 //! | `path` | where inside that file or document, as dotted keys |
+//! | `format` | how that file is written: `yaml`, `json`, `toml` or `properties` |
+//! | `writes` | the arguments the value is written as, for a setting whose values are not written after its name (`yes: [--enable-x]`) |
+//! | `also-writes` | arguments added beside it |
 //! | `written-as` | the engine's word for the neutral value (`static: fixed`) |
 //! | `unit` | the unit the engine reads it in: an amount of memory or a length of time is written in that unit |
 //! | `lossy`, `lossy-values` | whether the value may change an answer ([`lossy`]) |
@@ -142,6 +145,11 @@ pub fn settings(cat: &Catalogue, merged: &Merged, pool: &str) -> Vec<SettingNode
                 into: t.map(|t| text(t, "into").unwrap_or_else(|| "flag".to_string())),
                 inside: t.and_then(|t| text(t, "in")),
                 path: t.and_then(|t| text(t, "path")),
+                format: t
+                    .filter(|t| text(t, "into").as_deref() == Some("file"))
+                    .map(|t| text(t, "format").unwrap_or_else(|| "yaml".to_string())),
+                writes: t.and_then(|t| t.get("writes")?.get(&value)).map(|n| words(Some(n))),
+                also_writes: t.map(|t| words(t.get("also-writes"))).unwrap_or_default(),
                 unit,
                 spelled,
                 lossy: lossy(cat, merged, pool, neutral),

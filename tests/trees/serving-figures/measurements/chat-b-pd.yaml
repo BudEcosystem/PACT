@@ -3,7 +3,7 @@
 # input lengths, at a stated concurrency, with the harness and the sample
 # the figures came from. Every figure is illustrative: no run produced them.
 # The revision it was measured at (`pact compile`'s `digest`).
-revision: "sha256:51587531234bc474173e0deb96268e6db64d0c137439413b8cc9b7cd8dee8bcd"
+revision: "sha256:66f03cf4128e101aaa54140ed4239c2e9af009200b23d42768f304e6e9dd0fc4"
 provenance:
   source: a load run against chat-b-pd on site A (illustrative)
   harness: a closed-loop replay of recorded prompts, sixteen in flight (illustrative)

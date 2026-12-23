@@ -20,6 +20,8 @@
     "containers":
       - "name": "main"
         "image": "registry.example/token-engine-a:1.4"
+        "command":
+          - "/usr/bin/token-engine-a"
         "args":
           - "serve"
           - "chat-model-a"
@@ -33,6 +35,10 @@
           - "1"
           - "--max-running-requests"
           - "128"
+          - "--tool-calls"
+          - "json"
+          - "--reasoning"
+          - "think-tags"
         "env":
           - "name": "ENGINE_METRICS_PORT"
             "value": "9400"
@@ -59,8 +65,6 @@
             "mountPath": "/mnt/caches"
           - "name": "models"
             "mountPath": "/mnt/models"
-        "command":
-          - "/usr/bin/token-engine-a"
         "startupProbe":
           "httpGet":
             "path": "/ready"

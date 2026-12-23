@@ -95,11 +95,13 @@ fn a_value_stays_on_its_own_line() {
 #[test]
 fn a_share_nobody_asks_for_is_said() {
     const D: &str = "deployments/rerank-items/deployment.yaml";
+    const SHARE: (&str, &str, &str) = ("clusters/site-a/cluster.yaml", "    on-system:\n      kubernetes: {share-memory-as: example.com/accelerator-memory, share-memory-in: MiB}\n", "");
+    let whole = edited_example(&[SHARE]);
     for target in ["lws", "kserve", "slurm", "bare-metal"] {
-        let r = run_in(None, &["render", &format!("{}/{}", example().display(), "deployments/rerank-items"), "--target", target]);
+        let r = run_in(None, &["render", &format!("{whole}/deployments/rerank-items"), "--target", target]);
         assert!(r.stdout.contains("a share of a device is not asked for"), "{target}: {}\n{}", r.stdout, r.stderr);
     }
-    let four = edited_example(&[(D, "rankers: {at-least: 1, at-most: 4, follows: queue-depth}", "rankers: {at-least: 4, at-most: 4, follows: queue-depth}\n  devices-at-most: 1")]);
+    let four = edited_example(&[SHARE, (D, "rankers: {at-least: 1, at-most: 4, follows: queue-depth}", "rankers: {at-least: 4, at-most: 4, follows: queue-depth}\n  devices-at-most: 1")]);
     let (r, _) = files(&four, "rerank-items", &["lws"]);
     assert_eq!(r.code, 1, "{}", r.stdout);
     assert!(r.stderr.contains("take 4 devices"), "{}", r.stderr);
@@ -111,8 +113,11 @@ fn a_share_nobody_asks_for_is_said() {
 /// Mutation, measured: `same_route` answering `None` says neither.
 #[test]
 fn two_routes_that_take_the_same_calls_are_said() {
-    let dep = format!("{}/deployments/chat-b-pd", example().display());
-    let r = run_in(None, &["render", &dep, "--target", "lws", "--target", "llm-d"]);
+    let route = |root: &str| run_in(None, &["render", &format!("{root}/deployments/chat-b-pd"), "--target", "lws", "--target", "llm-d"]);
+    // The example's record says how a caller names the one it wants.
+    let apart = route(&example().to_string_lossy());
+    assert!(apart.code == 0 && !apart.stderr.contains("note:"), "{}", apart.stderr);
+    let r = route(&edited_example(&[("records/render-targets/llm-d.yaml", "    match: {header: x-deployment}\n", "")]));
     assert_eq!(r.code, 0, "{}", r.stderr);
     assert!(r.stderr.contains("note: the route 'chat-b-pd' writes takes every call"), "{}", r.stderr);
     assert!(r.stderr.contains("'moe-pd'"), "{}", r.stderr);

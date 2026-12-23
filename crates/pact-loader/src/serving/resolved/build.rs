@@ -183,15 +183,11 @@ pub fn resolve(cat: &Catalogue, merged: &Merged, lock: Option<&Lock>) -> Result<
     route.sig = ids::sig(&json::route(&route));
 
     // Locking a deployment changes nothing of what it is: its `spec` is the
-    // merged deployment's own digest, with its `lock:` left out, locked or not,
+    // digest of what the merged deployment runs, locked or not,
     // so a verdict, a measurement and a proposal keep the revision they name.
     // The authored digest the lock holds only says whether the lock is stale.
-    let mut bare = super::super::resolve::keyed_lists_in_order(cat.schema, d);
-    if let Some(m) = bare.as_map_mut() {
-        m.shift_remove("lock");
-    }
     let revision = Revision {
-        spec: pact_doc::digest(&bare),
+        spec: super::super::lock::deployment_digest(cat.schema, d),
         lock: lock.map(|l| l.digest.clone()),
         locked: lock.is_some(),
         generation: None,
@@ -307,6 +303,32 @@ fn cluster_slice(cat: &Catalogue, d: &str, name: &str, c: &Node) -> ClusterSlice
                 version: text(p, "version"),
             }),
             requested_as: texts(n.get("requested-as")),
+            on_system: entries(n.get("on-system"))
+                .into_iter()
+                .map(|(system, s)| {
+                    let needs = SystemNeeds {
+                        share_memory_as: text(s, "share-memory-as"),
+                        share_memory_in: text(s, "share-memory-in").unwrap_or_else(|| "percent".to_string()),
+                        share_compute_as: text(s, "share-compute-as"),
+                        also_asks_for: texts(s.get("also-asks-for")),
+                        runtime_class: text(s, "runtime-class"),
+                        tolerates: s
+                            .get("tolerates")
+                            .and_then(Node::as_list)
+                            .unwrap_or(&[])
+                            .iter()
+                            .map(|t| Toleration {
+                                key: text(t, "key").unwrap_or_default(),
+                                value: text(t, "value"),
+                                effect: text(t, "effect"),
+                            })
+                            .collect(),
+                        capabilities: words(s.get("capabilities")),
+                        runs_as: int(s, "runs-as"),
+                    };
+                    (system.clone(), needs)
+                })
+                .collect(),
             node_labels: texts(n.get("node-labels")),
             cores: int(n, "cores"),
             sockets: int(n, "sockets"),
@@ -364,6 +386,8 @@ fn cluster_slice(cat: &Catalogue, d: &str, name: &str, c: &Node) -> ClusterSlice
         over: words(c.get("over")),
         storage,
         machines,
+        image_secrets: words(c.get("image-secrets")),
+        image_pull: text(c, "image-pull"),
         profile,
     }
 }
@@ -480,9 +504,14 @@ fn engine_node(cat: &Catalogue, merged: &Merged, pool: &str, node: &Node, fields
             name: n.clone(),
             path: text(p, "path").unwrap_or_default(),
             port: text(p, "port").unwrap_or_default(),
+            every: text(p, "every"),
+            times_out_after: text(p, "times-out-after"),
+            fails_after: int(p, "fails-after"),
+            waits_first: text(p, "waits-first"),
         })
         .collect();
     probes.sort_by(|a, b| a.name.cmp(&b.name));
+    let (adds, not_added) = super::additions::additions(cat, merged, pool);
     EngineNode {
         id: ids::engine(d, pool),
         name: engine,
@@ -498,6 +527,8 @@ fn engine_node(cat: &Catalogue, merged: &Merged, pool: &str, node: &Node, fields
         launch,
         env: texts(record.and_then(|r| r.get("env"))),
         probes,
+        adds,
+        not_added,
         work_kinds: sorted(entries(record.and_then(|r| r.get("work-kinds"))).into_iter().map(|(k, _)| k.clone()).collect()),
     }
 }
@@ -542,6 +573,12 @@ fn pools(cat: &Catalogue, merged: &Merged, places: &Places, fields: &[FieldFact]
                     at_least: int(r, "at-least"),
                     at_most: int(r, "at-most"),
                     follows: text(r, "follows"),
+                    follows_at: text(r, "follows-at"),
+                }),
+                takes: n.get("takes").map_or_else(MachineShare::default, |t| MachineShare {
+                    cores: text(t, "cores"),
+                    memory: text(t, "memory"),
+                    shared_memory: text(t, "shared-memory"),
                 }),
                 outside: edges::is_outside(n),
                 assignment,
@@ -819,6 +856,7 @@ fn route(cat: &Catalogue, merged: &Merged, places: &Places) -> RouteNode {
         rounds,
         turns_at_most: int(r, "turns-at-most"),
         sticks_by: text(r, "sticks-by"),
+        copies: int(r, "copies"),
         provenance: places.of("route"),
     }
 }

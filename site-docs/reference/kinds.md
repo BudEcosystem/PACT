@@ -1,4 +1,4 @@
-# The 208 kinds
+# The 214 kinds
 
 Generated from `spec/schema.yaml`. Every kind, what it is for, and how
 many fields it has. You do not need to learn these — `pact check` names the
@@ -8,7 +8,7 @@ right one when you need it.
 Every field of every kind is on two pages: [agents and models](fields.md) and
 [serving](fields-serving.md).
 
-**208 kinds.** A kind is a *shape a document can take*, not a file you must
+**214 kinds.** A kind is a *shape a document can take*, not a file you must
 write: most workspaces use a dozen.
 
 
@@ -147,7 +147,8 @@ These kinds are written only in a host's catalogue — the folder with `catalog.
 | `deployment` | 18 | — |
 | `package-use` | 4 | — |
 | `work` | 6 | — |
-| `pool` | 13 | — |
+| `pool` | 14 | — |
+| `machine-share` | 3 | — |
 | `unit` | 8 | — |
 | `unit-mode` | 1 | — |
 | `placement` | 6 | — |
@@ -160,15 +161,15 @@ These kinds are written only in a host's catalogue — the folder with `catalog.
 | `tier` | 6 | — |
 | `forgetting` | 2 | — |
 | `hand-off` | 12 | — |
-| `route` | 14 | — |
+| `route` | 15 | — |
 | `route-edge` | 8 | — |
 | `fork` | 4 | — |
 | `join` | 1 | — |
 | `chooser` | 5 | — |
 | `admission` | 5 | — |
 | `round` | 3 | — |
-| `replicas` | 4 | — |
-| `replica-bounds` | 14 | — |
+| `replicas` | 5 | — |
+| `replica-bounds` | 15 | — |
 | `ratio-bound` | 4 | — |
 | `change` | 6 | — |
 | `decision` | 12 | — |
@@ -183,22 +184,26 @@ These kinds are written only in a host's catalogue — the folder with `catalog.
 | `work-kind-token` | 14 | — |
 | `axis-token` | 11 | — |
 | `payload-token` | 9 | — |
-| `keep-token` | 10 | — |
-| `precision-token` | 8 | — |
-| `setting-token` | 17 | — |
+| `keep-token` | 11 | — |
+| `tier-token` | 3 | — |
+| `precision-token` | 9 | — |
+| `setting-token` | 20 | — |
 | `protocol-entry` | 12 | — |
-| `parsers` | 2 | — |
+| `parsers` | 3 | — |
+| `parser-token` | 8 | — |
 | `engine-memory` | 1 | — |
 | `memory-term` | 4 | — |
 | `token-need` | 3 | — |
 | `version-range` | 4 | — |
-| `cluster` | 11 | — |
-| `device-class` | 18 | — |
+| `cluster` | 13 | — |
+| `device-class` | 19 | — |
+| `system-needs` | 8 | — |
+| `toleration` | 3 | — |
 | `level` | 1 | — |
 | `link-class` | 3 | — |
 | `probed` | 3 | — |
 | `records` | 9 | — |
-| `record` | 33 | — |
+| `record` | 34 | — |
 | `record-tokens` | 11 | — |
 | `compiled-for` | 4 | — |
 | `package` | 10 | — |
@@ -219,9 +224,9 @@ These kinds are written only in a host's catalogue — the folder with `catalog.
 | `unit-member` | 4 | — |
 | `engine-image` | 4 | — |
 | `engine-port` | 3 | — |
-| `engine-launch` | 6 | — |
-| `engine-probes` | 2 | — |
-| `probe` | 2 | — |
+| `engine-launch` | 7 | — |
+| `engine-probes` | 3 | — |
+| `probe` | 6 | — |
 | `member-token` | 8 | — |
 | `storage` | 3 | — |
 | `platform-use` | 2 | — |
@@ -230,8 +235,9 @@ These kinds are written only in a host's catalogue — the folder with `catalog.
 | `render-mode` | 2 | — |
 | `co-writer` | 5 | — |
 | `render-limit` | 3 | — |
+| `companion` | 11 | — |
 | `target-slot` | 4 | — |
-| `supplied-variable` | 2 | — |
+| `supplied-variable` | 3 | — |
 | `adapters` | 2 | — |
 | `adapter-load` | 1 | — |
 | `restart-budget` | 2 | — |
@@ -276,7 +282,7 @@ These kinds are written only in a host's catalogue — the folder with `catalog.
 
 ## How to read a kind
 
-Every kind follows the same shape, so 208 is not 208 things to learn:
+Every kind follows the same shape, so 214 is not 214 things to learn:
 
 ```yaml
 description: what this is, in one line     # every kind has this

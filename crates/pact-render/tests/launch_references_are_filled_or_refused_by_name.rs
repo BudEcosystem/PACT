@@ -25,10 +25,10 @@ use support::*;
 #[test]
 fn the_kernel_and_the_roots_are_read_from_the_fit_table() {
     let names: Vec<String> = kernel().into_iter().map(|v| v.name).collect();
-    for v in ["rank", "node-rank", "nodes", "devices-per-node", "local-rank", "world-size", "leader-address", "leader-port", "dp-start-rank", "dp-local", "dp-size"] {
+    for v in ["rank", "node-rank", "nodes", "devices-per-node", "local-rank", "world-size", "leader-address", "leader-port", "dp-start-rank", "dp-local", "dp-size", "own-address"] {
         assert!(names.contains(&v.to_string()), "{v}");
     }
-    assert_eq!(roots(), ["var:", "model.", "settings.", "port:", "storage:", "parallel."]);
+    assert_eq!(roots(), ["var:", "model.", "settings.", "port:", "storage:", "parallel.", "secret:", "tier.", "adapter.", "speaks."]);
 }
 
 #[test]
@@ -72,7 +72,7 @@ fn a_unit_of_one_machine_needs_no_worker_variables() {
     let bare = RECORD.split("supplies:").next().unwrap().to_string();
     let a = assemble(&rd, &rd.pools[0], &record("probe", &bare), Some(&kubernetes()));
     assert!(a.refusals.is_empty(), "{:#?}", a.refusals);
-    assert_eq!(a.leader, ["serve", "chat-model-b", "--port", "8000", "--devices", "2", "--tp", "2", "--dp", "1", "--ep", "1", "--role", "prefill"]);
+    assert_eq!(a.leader, ["serve", "chat-model-b", "--port", "8000", "--devices", "2", "--tp", "2", "--dp", "1", "--ep", "1", "--role", "prefill", "--host-cache-gib", "256", "--disk-cache-gb", "2000", "--shared-cache", "cluster-kv"]);
 }
 
 /// An axis is filled from the unit's layout, 1 where the unit does not split

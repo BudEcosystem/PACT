@@ -83,6 +83,9 @@ SOMEBODY_ELSE_ACTS_ON_THE_WORD: dict[str, str] = {
     "program.engine": "the host runs the program; PACT records which kind it is",
     "program.determinism": "the host decides whether an answer may be replayed",
     "resource.engines": "the locked room is the host's; PACT records what it says it can run",
+    # docs/102 §9.3 — the platform's own word for each is data, in the
+    # substrate record's `spellings.image-pull`; a render writes that word.
+    "cluster.image-pull": "the platform that starts a pod fetches its image; the substrate record spells each word for it",
     # §4 — the host makes the call and schedules the work.
     "tool.method": "the host makes the HTTP call; PACT records which verb it is",
     "port.if-still-running": "the scheduler decides what to do with an overlapping run",

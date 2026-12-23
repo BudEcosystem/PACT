@@ -7,6 +7,9 @@
 //! the catalogue cannot see: the deployment as its author wrote it, and the
 //! compiler that will read it.
 //!
+//! `--target <t>` says which render targets the revision is for: the records of
+//! the others are then no part of it, and editing one changes nothing here.
+//!
 //! A deployment's own lock being stale or changed by hand is not an error in
 //! what it reads: re-locking is the fix those refusals name, so it never
 //! stands in the way of `pact check --lock`. A `lock:` written inside
@@ -16,10 +19,10 @@
 use anyhow::Result;
 use camino::Utf8Path;
 use pact_diag::{Diagnostic, Diagnostics, Severity};
-use pact_loader::serving::lock::{BY_HAND, FILE, STALE, compute, is_the_lock_file, print, read, stale, stale_diagnostic, stale_span};
+use pact_loader::serving::lock::{BY_HAND, FILE, STALE, compute, compute_on, covered, covers, is_the_lock_file, print, read, stale, stale_diagnostic, stale_span};
 use pact_loader::serving::{Checked, Merged};
 
-use super::{Place, deployments_of, input_files, lies_in, load, merged_of};
+use super::{Place, deployments_of, input_files, lies_in, load, merged_of, no_such_target};
 
 /// Whether `d` is the deployment's own lock found stale or changed by hand,
 /// in its own `lock.yaml`: what writing the lock again mends.
@@ -27,16 +30,25 @@ fn mended_by_locking(d: &Diagnostic, merged: &Merged) -> bool {
     (d.rule == STALE || d.rule == BY_HAND) && is_the_lock_file(d.span.file.as_str(), &merged.name)
 }
 
-/// Write the locks of every deployment `place` covers. Nothing is written
+/// Write the locks of every deployment `place` covers, for the render targets
+/// `targets`; with none named, for those its lock already covers, or every one
+/// the catalogue has. Nothing is written
 /// for a deployment with an error in what it reads (or for a name the
 /// catalogue has no deployment of); exit 1 then, after the others are
 /// written.
-pub fn write_locks(path: &Utf8Path, place: &Place, spec_text: &str, builtin_models: &str) -> Result<i32> {
+pub fn write_locks(path: &Utf8Path, place: &Place, spec_text: &str, builtin_models: &str, targets: &[String]) -> Result<i32> {
     let checked = load(&place.root, spec_text, builtin_models)?;
     let cat = checked.catalogue();
     let compiler = pact_render::compiler_id();
     let mut refused = Diagnostics::new();
     refused.borrow_sources_from(&checked.diags);
+    for t in targets.iter().filter(|t| cat.records("render-targets", t).is_none()) {
+        refused.push(no_such_target(&cat, &checked.root, t));
+    }
+    if refused.has_errors() {
+        eprint!("{}", refused.render());
+        return Ok(2);
+    }
     for name in deployments_of(&checked, place) {
         let Some(merged) = merged_of(&checked, &name) else {
             refused.push(Diagnostic::error(
@@ -59,13 +71,15 @@ pub fn write_locks(path: &Utf8Path, place: &Place, spec_text: &str, builtin_mode
             refused.extend(errors);
             continue;
         }
-        let lock = compute(&cat, &checked.authored, &merged, &compiler);
+        let on = if targets.is_empty() { covers(&cat, &merged) } else { targets.iter().cloned().collect() };
+        let lock = compute_on(&cat, &checked.authored, &merged, &compiler, &on);
         let text = print(&lock);
         let file = place.root.join("deployments").join(&name).join(FILE);
         if std::fs::read_to_string(&file).ok().as_deref() != Some(text.as_str()) {
             std::fs::write(&file, text)?;
         }
-        out!("locked deployments/{name} ({})", lock.digest);
+        let on: Vec<String> = covered(&lock).into_iter().collect();
+        out!("locked deployments/{name} ({}){}", lock.digest, if on.is_empty() { String::new() } else { format!(" for {}", on.join(", ")) });
     }
     if refused.has_errors() {
         refused.sort();

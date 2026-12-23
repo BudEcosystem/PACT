@@ -34,7 +34,7 @@
 //! | each scorer | `records/scorers/<s>` | `route.chooses-by[].scorer` |
 //! | each store | `records/stores/<s>` | `keeps.<k>.tiers.<t>.store` |
 //! | each transport | `records/transports/<t>` | `hand-offs.<h>.over` |
-//! | every render-target and substrate record | `records/render-targets/<t>`, `records/substrates/<s>` | what a render reads |
+//! | each render target it covers ([`covers`]), and the substrate each names | `records/render-targets/<t>`, `records/substrates/<s>` | what a render on those targets reads |
 //! | on a site whose profile says `egress: none` | `records/artefacts/<root>` of each `signature-roots:` entry, `bindings/<b>` of every workspace bound to the deployment (directly or through a fallback) and `records/artefacts/<judge>` of each of its judges | what its air-gap bundle holds |
 //! | the specification compiled into `pact` | `spec/schema.yaml`, `spec/serving-fit.yaml`, `spec/hardware-fit.yaml`, `spec/serving-change.yaml`, `spec/serving-gate.yaml` | what the checks, the fit, the diff, the planner and the gate read |
 //!
@@ -47,6 +47,12 @@
 //! revision needs ([`version_meets`]), and [`inputs_moved`] names the inputs
 //! two locks disagree on (the platform's among them are a P-class change).
 //!
+//! **Which render targets** ([`covers`]). A deployment does not say where it is
+//! rendered, so its lock does: the targets `pact check --lock --target <t>`
+//! named, kept when it is locked again, or every one the catalogue has when
+//! none was named. The record of a target outside them moves nothing here, and
+//! a render on one is refused by the command line until the lock covers it.
+//!
 //! Everything is read from the MERGED deployment, so what a package brings
 //! (its scorers, its stores) is read as well as what the deployment writes.
 //! A file of the catalogue outside this set can change, and the lock stays
@@ -57,7 +63,7 @@
 //! | `serving/a-stale-lock` | at the lock file, once for each input whose digest moved, that the revision now reads and the lock does not name, or that is gone; and for a `lock-version` this `pact` does not write (the deployment's own text and the compiler are held by the command line, which knows them) |
 //! | `serving/a-lock-written-by-hand` | `lock:` written anywhere but `deployments/<d>/lock.yaml` (inside `deployment.yaml`, or by a package); a lock whose `digest:` is not the digest of what it holds |
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use pact_diag::{Diagnostic, Diagnostics, Span};
 use pact_doc::Node;
@@ -220,12 +226,28 @@ impl Lock {
     }
 }
 
-/// `sha256:` of a deployment as its author wrote it, with no `lock:`, its
-/// keyed lists in key order ([`super::resolve::keyed_lists_in_order`]).
-pub fn deployment_digest(schema: &pact_schema::Schema, authored: &Node) -> String {
-    let mut bare = super::resolve::keyed_lists_in_order(schema, authored);
+/// `sha256:` of what a deployment runs: the deployment with its keyed lists
+/// in key order ([`super::resolve::keyed_lists_in_order`]), and without what
+/// starts nothing — its `lock:`, its `description:` and the load it `expects:`
+/// (`spec/serving-change.yaml` `not-diffed:`). A revision is written on every
+/// pod, so a digest these moved would restart them all for a reworded
+/// sentence. The load is checked against each time it is read, locked or not.
+pub fn deployment_digest(schema: &pact_schema::Schema, written: &Node) -> String {
+    let mut bare = super::resolve::keyed_lists_in_order(schema, written);
     if let Some(map) = bare.as_map_mut() {
-        map.shift_remove("lock");
+        for said in ["lock", "description", "expects"] {
+            map.shift_remove(said);
+        }
+    }
+    pact_doc::digest(&bare)
+}
+
+/// `sha256:` of a record a revision reads, without its `description:`, for
+/// the same reason.
+fn record_digest(record: &Node) -> String {
+    let mut bare = record.clone();
+    if let Some(map) = bare.as_map_mut() {
+        map.shift_remove("description");
     }
     pact_doc::digest(&bare)
 }
@@ -237,15 +259,39 @@ fn text_digest(text: &str, name: &str) -> String {
     }
 }
 
+/// Where a render target's record is among a lock's inputs.
+const TARGETS: &str = "records/render-targets/";
+
+/// The render targets a lock covers, by name.
+pub fn covered(lock: &Lock) -> BTreeSet<String> {
+    lock.inputs.keys().filter_map(|k| k.strip_prefix(TARGETS)).map(str::to_string).collect()
+}
+
+/// The render targets a revision of `merged` covers: those its lock names,
+/// or every one of the catalogue when it has no lock or its lock names none.
+pub fn covers(cat: &Catalogue, merged: &Merged) -> BTreeSet<String> {
+    let named = read(&merged.node).map(|l| covered(&l)).unwrap_or_default();
+    if named.is_empty() {
+        cat.subject("render-targets").into_iter().flatten().map(|(name, _)| name.clone()).collect()
+    } else {
+        named
+    }
+}
+
 /// Every file of the catalogue the revision of `merged` reads, by catalogue
-/// path, each with its digest (plan §4.1). A file outside this set can change
-/// and the lock stays fresh.
+/// path, each with its digest (plan §4.1), for the render targets it
+/// [`covers`]. A file outside this set can change and the lock stays fresh.
 pub fn inputs(cat: &Catalogue, merged: &Merged) -> BTreeMap<String, String> {
+    inputs_on(cat, merged, &covers(cat, merged))
+}
+
+/// [`inputs`], for the render targets `targets`.
+fn inputs_on(cat: &Catalogue, merged: &Merged, targets: &BTreeSet<String>) -> BTreeMap<String, String> {
     let d = &merged.node;
     let mut out = BTreeMap::new();
     let add_record = |out: &mut BTreeMap<String, String>, subject: &str, name: &str| {
         if let Some(record) = cat.records(subject, name) {
-            out.insert(format!("records/{subject}/{name}"), pact_doc::digest(record));
+            out.insert(format!("records/{subject}/{name}"), record_digest(record));
         }
     };
 
@@ -253,7 +299,7 @@ pub fn inputs(cat: &Catalogue, merged: &Merged) -> BTreeMap<String, String> {
     if let Some(name) = d.get("cluster").and_then(text_of)
         && let Some(cluster) = cat.cluster(&name)
     {
-        out.insert(format!("clusters/{name}"), pact_doc::digest(cluster));
+        out.insert(format!("clusters/{name}"), record_digest(cluster));
         if let Some(profile) = cluster.get("profile").and_then(text_of) {
             add_record(&mut out, "profiles", &profile);
             // A site with no way out runs what its bundle holds, and its
@@ -268,7 +314,7 @@ pub fn inputs(cat: &Catalogue, merged: &Merged) -> BTreeMap<String, String> {
                 }
                 for b in super::bindings::bound(cat, &merged.name) {
                     if let Some(entry) = cat.bindings().and_then(|all| all.get(b.record.name.as_str())) {
-                        out.insert(format!("bindings/{}", b.record.name), pact_doc::digest(&entry.node));
+                        out.insert(format!("bindings/{}", b.record.name), record_digest(&entry.node));
                     }
                     for judge in &b.record.judges {
                         add_record(&mut out, "artefacts", judge);
@@ -286,9 +332,9 @@ pub fn inputs(cat: &Catalogue, merged: &Merged) -> BTreeMap<String, String> {
         if let Some(engine) = p.get("engine").and_then(text_of)
             && let Some(record) = cat.engine(&engine)
         {
-            out.insert(format!("engines/{engine}"), pact_doc::digest(record));
+            out.insert(format!("engines/{engine}"), record_digest(record));
             for (plugin, node) in installed(cat, &Key::of_pool(p)) {
-                out.insert(format!("records/engine-plugins/{plugin}"), pact_doc::digest(node));
+                out.insert(format!("records/engine-plugins/{plugin}"), record_digest(node));
             }
         }
         models.extend(words(p.get("models")));
@@ -303,7 +349,7 @@ pub fn inputs(cat: &Catalogue, merged: &Merged) -> BTreeMap<String, String> {
     }
     for model in models {
         if let Some((name, row)) = model_row(cat, &model) {
-            out.insert(format!("catalog.yaml#models/{name}"), pact_doc::digest(row));
+            out.insert(format!("catalog.yaml#models/{name}"), record_digest(row));
         }
     }
 
@@ -339,10 +385,12 @@ pub fn inputs(cat: &Catalogue, merged: &Merged) -> BTreeMap<String, String> {
         }
     }
 
-    // Every render target and every substrate: what a render reads.
-    for subject in ["render-targets", "substrates"] {
-        for (name, entry) in cat.subject(subject).into_iter().flatten() {
-            out.insert(format!("records/{subject}/{name}"), pact_doc::digest(&entry.node));
+    // The render targets it covers and the substrate each names: what a
+    // render on them reads.
+    for target in targets {
+        add_record(&mut out, "render-targets", target);
+        if let Some(substrate) = cat.records("render-targets", target).and_then(|r| r.get("substrate")).and_then(text_of) {
+            add_record(&mut out, "substrates", &substrate);
         }
     }
 
@@ -398,9 +446,15 @@ pub fn digest_of(lock: &Lock) -> String {
     json::digest_of(&body(lock))
 }
 
-/// The lock of `merged` as it stands now. `authored` is the catalogue as its
-/// files say it, before packages are merged ([`super::Checked::authored`]).
+/// The lock of `merged` as it stands now, for the render targets it
+/// [`covers`]. `authored` is the catalogue as its files say it, before
+/// packages are merged ([`super::Checked::authored`]).
 pub fn compute(cat: &Catalogue, authored: &Node, merged: &Merged, compiler: &CompilerId) -> Lock {
+    compute_on(cat, authored, merged, compiler, &covers(cat, merged))
+}
+
+/// [`compute`], for the render targets `targets`.
+pub fn compute_on(cat: &Catalogue, authored: &Node, merged: &Merged, compiler: &CompilerId, targets: &BTreeSet<String>) -> Lock {
     let written = authored
         .get("deployments")
         .and_then(|d| d.get(&merged.name))
@@ -408,7 +462,7 @@ pub fn compute(cat: &Catalogue, authored: &Node, merged: &Merged, compiler: &Com
     let mut lock = Lock {
         lock_version: LOCK_VERSION,
         deployment: deployment_digest(cat.schema, written),
-        inputs: inputs(cat, merged),
+        inputs: inputs_on(cat, merged, targets),
         compiler: compiler.clone(),
         needs: needs(),
         digest: String::new(),

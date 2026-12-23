@@ -63,6 +63,8 @@
               "containers":
                 - "name": "engine"
                   "image": "registry.example/token-engine-a:1.4"
+                  "command":
+                    - "/usr/bin/token-engine-a"
                   "args":
                     - "serve"
                     - "chat-model-c"

@@ -88,7 +88,7 @@ pub static INFERENCE_GATEWAY: InferenceGateway = InferenceGateway;
 const ID: &str = "inference-gateway";
 
 /// Every slot of its own record this renderer writes through.
-pub const SLOTS: [&str; 42] = [
+pub const SLOTS: [&str; 47] = [
     "deployment-replicas",
     "deployment-selector",
     "deployment-template",
@@ -131,6 +131,11 @@ pub const SLOTS: [&str; 42] = [
     "rule-matches",
     "match-path-type",
     "match-path-value",
+    "match-headers",
+    "match-header-name",
+    "match-header-value",
+    "route-hostnames",
+    "backend-port",
 ];
 
 /// The kinds of object it writes, by the record's `objects:` key.
@@ -145,7 +150,7 @@ impl Renderer for InferenceGateway {
     }
 
     fn version(&self) -> u32 {
-        1
+        2
     }
 
     fn kind(&self) -> TargetKind {
@@ -360,6 +365,13 @@ impl<'s, 'a> Render<'s, 'a> {
         }
         self.read(w, "route.starts-at");
         self.read(w, "route.also-starts-at");
+        if self.spelling("gateway", "backend", "kind").is_some() {
+            // The workload target chooses the member behind its own Service:
+            // this target writes the route to it and no picker.
+            let (path_type, path) = self.api(w);
+            self.route(w, &groups, (&path_type, &path));
+            return;
+        }
         self.steps(w);
         let shared = self.shared(w, &groups);
         let failure = self.failure_mode(w, &groups);
@@ -896,7 +908,36 @@ impl<'s, 'a> Render<'s, 'a> {
         w.push(&mut route, "route-rules", &[], json!({}));
         let pool_kind = self.rec.objects.get("pool").map(|o| (o.api_version.clone().unwrap_or_default(), o.kind.clone())).unwrap_or_default();
         let group = pool_kind.0.rsplit_once('/').map_or(pool_kind.0.as_str(), |(g, _)| g).to_string();
-        for (i, backend) in backends.iter().enumerate() {
+        let service = |k: &str| self.spelling("gateway", "backend", k);
+        let services = service("kind").map(|kind| {
+            let suffix = service("ends-with").unwrap_or_default();
+            let named: Vec<String> = match service("one-for") {
+                Some("pool") => backends.iter().map(|b| format!("{b}{suffix}")).collect(),
+                _ => vec![format!("{}{suffix}", names::object_name(self.rec, d, None, None))],
+            };
+            (kind, named)
+        });
+        if let Some((kind, named)) = &services {
+            for (i, backend) in named.iter().enumerate() {
+                let i = i.to_string();
+                w.push(&mut route, "rule-backends", &["0"], json!({}));
+                w.set(&mut route, "backend-kind", &["0", &i], json!(kind));
+                w.set(&mut route, "backend-name", &["0", &i], json!(backend));
+                match service("port").map(spelled_value) {
+                    Some(port) => {
+                        w.set(&mut route, "backend-port", &["0", &i], port);
+                    }
+                    None => self.refuse(
+                        w,
+                        "route.starts-at",
+                        format!("{} names no port of the {kind} calls go to", self.file()),
+                        "`spellings.gateway.backend.port`".to_string(),
+                        format!("Write the port the {kind} answers on in {}.", self.file()),
+                    ),
+                }
+            }
+        }
+        for (i, backend) in backends.iter().enumerate().filter(|_| services.is_none()) {
             let i = i.to_string();
             w.push(&mut route, "rule-backends", &["0"], json!({}));
             w.set(&mut route, "backend-group", &["0", &i], json!(group));
@@ -906,6 +947,18 @@ impl<'s, 'a> Render<'s, 'a> {
         w.push(&mut route, "rule-matches", &["0"], json!({}));
         w.set(&mut route, "match-path-type", &["0", "0"], json!(path_type));
         w.set(&mut route, "match-path-value", &["0", "0"], json!(path));
+        // What tells this deployment's calls from another's on one gateway:
+        // the deployment's name, in a header or as the first part of a host
+        // name, where the record says callers put it.
+        let mine = names::object_name(self.rec, d, None, None);
+        if let Some(header) = self.spelling("gateway", "match", "header") {
+            w.push(&mut route, "match-headers", &["0", "0"], json!({}));
+            w.set(&mut route, "match-header-name", &["0", "0", "0"], json!(header));
+            w.set(&mut route, "match-header-value", &["0", "0", "0"], json!(mine));
+        }
+        if let Some(domain) = self.spelling("gateway", "match", "host-ends-with") {
+            w.push(&mut route, "route-hostnames", &[], json!(format!("{mine}.{}", domain.trim_start_matches('.'))));
+        }
         let route_id = w.finish(route, "route", &name, &format!("httproute-{name}.yaml"));
         w.op(&route_id, Phase::Shift, Vec::new());
     }

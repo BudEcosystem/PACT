@@ -30,7 +30,13 @@
 //!    term has none summed;
 //! 3. the `holds` of each device tier of the deployment's keeps that the pool
 //!    holds (its `home`, or any pool whose engine keeps that kind), and of
-//!    each host tier, held to the machine's memory.
+//!    each host tier, held to the machine's memory;
+//! 4. for state that grows with the requests in flight, room for one: where
+//!    the engine says what a token of a kind takes (`keeps.<kind>.per-token`)
+//!    and neither 2 nor 3 sets memory aside for that kind, the longest request
+//!    the deployment expects (`expects.requests`, the text tokens in and out)
+//!    times that amount, on the device. A pool that cannot hold one cannot
+//!    serve it, however few it admits.
 //!
 //! A device class of `kind: cpu` has no device memory of its own: every term
 //! is held to its machines' memory.
@@ -595,6 +601,8 @@ fn terms_of(
             on_host,
         });
     }
+    // Kinds of state memory is set aside for already.
+    let mut set_aside: Vec<String> = record_terms.into_iter().flatten().map(|(name, _)| name.clone()).collect();
     // 3. the device tiers of what the deployment keeps on this pool.
     let keeps = deployment.get("keeps").and_then(Node::as_map);
     for (keep, entry) in keeps.into_iter().flatten() {
@@ -632,6 +640,9 @@ fn terms_of(
                     None => continue,
                 }
             };
+            if !on_host {
+                set_aside.extend(kept.get("kind").and_then(text_of));
+            }
             terms.push(Term {
                 what: format!("kept '{keep}' on its tier '{tier}'"),
                 bytes: counted,
@@ -639,7 +650,36 @@ fn terms_of(
             });
         }
     }
+    // 4. one request of the longest the deployment expects.
+    if let Some(tokens) = longest_request(deployment) {
+        let kinds = cat.engine(&engine).and_then(|e| e.get("keeps")).and_then(Node::as_map);
+        for (kind, _) in kinds.into_iter().flatten().filter(|(k, _)| !set_aside.contains(k)) {
+            let Lookup::Listed(token) = capability::lookup(cat, &engine, "keeps", kind) else {
+                continue;
+            };
+            let Some((written, each)) = token.node.get("per-token").and_then(text_of).and_then(|t| Some((t.clone(), bytes(&t)?))) else {
+                continue;
+            };
+            terms.push(Term {
+                what: format!("'{kind}' of one request ({tokens} tokens × {written})"),
+                bytes: Some(each.saturating_mul(tokens)),
+                on_host: false,
+            });
+        }
+    }
     terms
+}
+
+/// The text tokens of the longest request the deployment expects: what one
+/// line of `expects.requests` reads and writes at most, the longest line.
+fn longest_request(deployment: &Node) -> Option<u64> {
+    let lines = at(deployment, "expects.requests").and_then(Node::as_list)?;
+    let most = |line: &Node, side: &str| {
+        let q = at(line, &format!("{side}.text-tokens"))?;
+        let n = q.get("at-most").or_else(|| q.get("typical")).unwrap_or(q);
+        text_of(n)?.parse::<u64>().ok()
+    };
+    lines.iter().map(|l| most(l, "in").unwrap_or(0) + most(l, "out").unwrap_or(0)).max().filter(|n| *n > 0)
 }
 
 fn size_text(holder: &Node) -> String {
@@ -1145,7 +1185,7 @@ models:
 engines:
   e:
     precisions: {bf16: {source: s, bits: 16}}
-    keeps: {kv: {source: s}}
+    keeps: {kv: {source: s}, states: {source: s, per-token: 1 MB}}
     memory:
       terms:
         kv: {source: s, amount: 40 GB, per: device}
@@ -1154,6 +1194,9 @@ engines:
         loose: {source: s}
 deployments:
   d:
+    expects:
+      requests:
+        - {share: 1, in: {text-tokens: {at-most: 1000}}, out: {text-tokens: {at-most: 500}}}
     keeps:
       convs:
         kind: kv
@@ -1177,6 +1220,8 @@ deployments:
                 "weights"
             } else if t.what.starts_with("kept") {
                 "kept"
+            } else if t.what.contains("of one request") {
+                "one-request"
             } else {
                 "engine"
             }
@@ -1204,6 +1249,7 @@ deployments:
                 (None, false),                 // written unknown
                 (Some(12_000_000_000), false), // the device tier
                 (Some(256_000_000_000), true), // the host tier, on the machine
+                (Some(1_500_000_000), false),  // 1500 tokens of the kind nothing above sets aside for
             ],
             "a term with no amount is left out: {terms:?}"
         );
@@ -1213,7 +1259,7 @@ deployments:
     fn an_engine_that_lists_no_kv_term_has_none_summed() {
         let encoder = CATALOGUE
             .replace("        kv: {source: s, amount: 40 GB, per: device}\n", "")
-            .replace("    keeps: {kv: {source: s}}\n", "");
+            .replace("    keeps: {kv: {source: s}, states: {source: s, per-token: 1 MB}}\n", "");
         let root = pact_doc::parse_yaml(&encoder, camino::Utf8Path::new("catalog.yaml")).unwrap();
         let schema = pact_schema::Schema::new();
         let cat = Catalogue::new(&root, &schema);

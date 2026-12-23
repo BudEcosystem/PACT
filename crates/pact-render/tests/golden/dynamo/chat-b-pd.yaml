@@ -3,7 +3,7 @@
 "why-not": []
 "loses":
   - "A multi-node component is replaced, never rolled; Dynamo rolls only single-node components outside Grove."
-  - "Dynamo's KV router weighs prefix overlap, load and decode blocks by its own cost model; the weights a deployment gives its choosers are not passed to it."
+  - "Dynamo's KV router chooses by its own cost model; a deployment's weights set the proportion between its terms, and no chooser is asked anything else."
 "refusals": []
 "carried-by":
   - "path": "changes.rebalance-pools"
@@ -56,22 +56,19 @@
   - "keeps.conversations.shared-as"
   - "keeps.conversations.tiers.device.medium"
   - "keeps.conversations.tiers.device.scope"
-  - "keeps.conversations.tiers.host.holds"
-  - "keeps.conversations.tiers.host.medium"
   - "keeps.conversations.tiers.host.scope"
-  - "keeps.conversations.tiers.nvme.holds"
-  - "keeps.conversations.tiers.nvme.medium"
   - "keeps.conversations.tiers.nvme.scope"
-  - "keeps.conversations.tiers.remote.medium"
   - "keeps.conversations.tiers.remote.scope"
-  - "keeps.conversations.tiers.remote.store"
-  - "route.chooses-by.prefix-hit.weight"
 "disabled-co-writers":
   - "name": "planner"
     "how": "omitted"
   - "name": "scaling-adapter"
     "how": "omitted"
 "ops":
+  - "id": "chat-b-pd#dynamo/ConfigMap/chat-b-pd-router-b10d5358@build"
+    "phase": "build"
+    "disturbs": []
+    "condition": null
   - "id": "chat-b-pd#dynamo/DynamoGraphDeployment/chat-b-pd@build"
     "phase": "build"
     "disturbs":
@@ -84,6 +81,16 @@
     "condition":
       "path": "status.state"
       "value": "successful"
+---
+"apiVersion": "v1"
+"kind": "ConfigMap"
+"metadata":
+  "name": "chat-b-pd-router-b10d5358"
+  "labels":
+    "pact/deployment": "chat-b-pd"
+    "pact/revision": "<revision>"
+"data":
+  "worker-selection.yaml": "\"worker_selection\":\n  \"aggregated\":\n    \"type\": \"dynamo-default-cost-fn\"\n    \"parameters\":\n      \"prefill_load_scale\": 4.0\n  \"decode\":\n    \"type\": \"dynamo-default-cost-fn\"\n    \"parameters\":\n      \"prefill_load_scale\": 4.0\n  \"prefill\":\n    \"type\": \"dynamo-default-cost-fn\"\n    \"parameters\":\n      \"prefill_load_scale\": 4.0\n"
 ---
 "apiVersion": "nvidia.com/v1beta1"
 "kind": "DynamoGraphDeployment"
@@ -116,6 +123,19 @@
                   "value": "false"
                 - "name": "DYN_ROUTER_MODE"
                   "value": "kv"
+                - "name": "DYN_ROUTER_POLICY_CONFIG"
+                  "value": "/etc/pact/router/worker-selection.yaml"
+              "resources":
+                "requests":
+                  "cpu": "4"
+                  "memory": "8Gi"
+              "volumeMounts":
+                - "name": "pact-router"
+                  "mountPath": "/etc/pact/router"
+          "volumes":
+            - "name": "pact-router"
+              "configMap":
+                "name": "chat-b-pd-router-b10d5358"
     - "name": "readers"
       "type": "prefill"
       "replicas": 1
@@ -131,6 +151,8 @@
           "containers":
             - "name": "main"
               "image": "registry.example/token-engine-b:2.1"
+              "command":
+                - "/usr/bin/token-engine-b"
               "args":
                 - "serve"
                 - "chat-model-b"
@@ -146,6 +168,12 @@
                 - "1"
                 - "--role"
                 - "prefill"
+                - "--host-cache-gib"
+                - "256"
+                - "--disk-cache-gb"
+                - "2000"
+                - "--shared-cache"
+                - "cluster-kv"
               "env":
                 - "name": "ENGINE_METRICS_PORT"
                   "value": "9400"
@@ -187,6 +215,17 @@
             - "name": "runtime"
               "image": "nvcr.io/nvidia/ai-dynamo/dynamo-runtime:1.7.0"
               "restartPolicy": "Always"
+              "args":
+                - "--engine-port"
+                - "8000"
+                - "--model"
+                - "chat-model-b"
+                - "--disaggregation-mode"
+                - "prefill"
+              "resources":
+                "requests":
+                  "cpu": "1"
+                  "memory": "2Gi"
     - "name": "writers"
       "type": "decode"
       "replicas": 1
@@ -202,6 +241,8 @@
           "containers":
             - "name": "main"
               "image": "registry.example/token-engine-b:2.1"
+              "command":
+                - "/usr/bin/token-engine-b"
               "args":
                 - "serve"
                 - "chat-model-b"
@@ -258,3 +299,14 @@
             - "name": "runtime"
               "image": "nvcr.io/nvidia/ai-dynamo/dynamo-runtime:1.7.0"
               "restartPolicy": "Always"
+              "args":
+                - "--engine-port"
+                - "8000"
+                - "--model"
+                - "chat-model-b"
+                - "--disaggregation-mode"
+                - "decode"
+              "resources":
+                "requests":
+                  "cpu": "1"
+                  "memory": "2Gi"

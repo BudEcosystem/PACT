@@ -114,6 +114,34 @@ pub fn fresh(label: &str) -> PathBuf {
     dir
 }
 
+/// `examples/serving` with `tests/trees/serving-every-line` laid over it: an
+/// engine and a site that use every way a line reaches a process. Each record
+/// spells the engine as it spells `token-engine-a`, and a process a record
+/// puts beside an engine is given a program, variables and mounts, so that
+/// every place a record lists is one some render writes.
+pub fn every_line(label: &str) -> PathBuf {
+    let dir = fresh(label);
+    copy_tree(&repo().join("examples/serving"), &dir);
+    copy_tree(&repo().join("tests/trees/serving-every-line"), &dir);
+    let records = dir.join("records/render-targets");
+    for e in std::fs::read_dir(records).unwrap().flatten() {
+        let mut text = String::new();
+        for line in std::fs::read_to_string(e.path()).unwrap().lines() {
+            text.push_str(line);
+            text.push('\n');
+            if line.trim_start().starts_with("token-engine-a: {") {
+                text.push_str(&line.replace("token-engine-a", "whole-engine"));
+                text.push('\n');
+            }
+            if line == "    restart-policy: Always" {
+                text.push_str("    command: [runtime]\n    env: {AT: \"var:own-address\", TOKEN: \"secret:engine-token/value\", LEVEL: info}\n    mounts: yes\n");
+            }
+        }
+        std::fs::write(e.path(), text).unwrap();
+    }
+    dir
+}
+
 pub fn as_utf8(p: &Path) -> Utf8PathBuf {
     utf8(p.to_path_buf())
 }

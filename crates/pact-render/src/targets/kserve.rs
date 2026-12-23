@@ -82,6 +82,37 @@ const SLOTS: [&str; 40] = [
     "volume-claim",
 ];
 
+/// The substrate's pod slots written where the record re-places them and a
+/// deployment, its engine or its cluster asks for what they hold; the
+/// harness refuses, by name, one that is asked for and not listed.
+const OPTIONAL: [&str; 25] = [
+    "container-image-pull",
+    "pod-image-secrets",
+    "image-secret-name",
+    "env-field",
+    "env-secret",
+    "env-secret-key",
+    "container-probe-grpc-port",
+    "container-probe-tcp-port",
+    "container-probe-every",
+    "container-probe-timeout",
+    "container-probe-failures",
+    "container-probe-delay",
+    "container-request",
+    "container-capabilities",
+    "container-user",
+    "pod-runtime-class",
+    "pod-tolerations",
+    "toleration-key",
+    "toleration-operator",
+    "toleration-value",
+    "toleration-effect",
+    "mount-sub-path",
+    "volume-memory-medium",
+    "volume-memory-size",
+    "volume-config-map",
+];
+
 /// The record's co-writer turned off by leaving `scaling` out.
 const AUTOSCALER: &str = "autoscaler";
 
@@ -123,7 +154,7 @@ impl Renderer for Kserve {
     }
 
     fn version(&self) -> u32 {
-        1
+        2
     }
 
     fn modes(&self) -> &'static [Mode] {
@@ -149,7 +180,7 @@ impl Renderer for Kserve {
             return Err(missing);
         }
         Ok(Description {
-            slots: SLOTS.iter().map(|s| s.to_string()).collect(),
+            slots: SLOTS.iter().copied().chain(OPTIONAL.into_iter().filter(|s| record.slots.contains_key(*s))).map(str::to_string).collect(),
             objects: objects.into_iter().collect(),
             modes: self.modes().to_vec(),
             co_writers: vec![AUTOSCALER.to_string()],
@@ -267,6 +298,7 @@ impl Renderer for Kserve {
                 said.written.insert(f.path.clone());
             }
         }
+        w.wrote(crate::kube::writes(s));
         the_rest(s, w, &said);
     }
 
@@ -449,7 +481,9 @@ fn workload(s: &Slice, lock: &Lock, w: &mut Writer, d: &mut Draft, unit: &Unit, 
     }
     let pods = pool.unit.pods.max(1);
 
-    if let Some(n) = unit.replicas {
+    if s.counted_outside() {
+        w.left_counts_out();
+    } else if let Some(n) = unit.replicas {
         w.set(d, section.replicas, &[], json!(n));
         said.written.insert(format!("replicas.pools.{p}.at-least"));
     }
@@ -488,20 +522,12 @@ fn workload(s: &Slice, lock: &Lock, w: &mut Writer, d: &mut Draft, unit: &Unit, 
     // Which of the pool's fields the service holds.
     let engine = &pool.engine.name;
     let unspelled: BTreeSet<&str> = a.unspelled.iter().map(String::as_str).collect();
-    let in_files: BTreeSet<&str> =
-        pool.engine.settings.iter().filter(|x| x.name.is_some() && x.into.as_deref() == Some("file")).map(|x| x.neutral.as_str()).collect();
     for f in rd.fields.iter().filter(|f| matches(&prefix, &f.path)) {
         let rest = &f.path[prefix.len() + 1..];
         let why = if let Some(why) = a.unwritten(rest) {
             Some(why.to_string())
         } else if let Some(neutral) = rest.strip_prefix("settings.") {
-            if unspelled.contains(neutral) {
-                Some(format!("engine '{engine}' spells no name for setting '{neutral}'"))
-            } else if in_files.contains(neutral) {
-                Some(format!("setting '{neutral}' is written into a file, and an LLMInferenceService writes no files"))
-            } else {
-                None
-            }
+            unspelled.contains(neutral).then(|| format!("engine '{engine}' spells no name for setting '{neutral}'"))
         } else if let Some(axis) = rest.strip_prefix("unit.parallel.") {
             s.record.spelling("axes", axis, "key").is_none().then(|| format!("{} spells no key under `parallelism` for axis '{axis}'", s.record.file))
         } else if rest == "unit.fails-as" {
@@ -609,11 +635,8 @@ fn pod(s: &Slice, w: &mut Writer, unit: &Unit, a: &Assembled, role: Role) -> Dra
     // program, and so does its startup probe unless this one writes the
     // engine's own.
     let says = s.record.limit("preset-command").and_then(|l| l.says.clone()).unwrap_or_default();
-    match unit.pool.engine.image.as_ref().map(|i| &i.command).filter(|c| !c.is_empty()) {
-        Some(command) => {
-            w.set(&mut d, "container-command", &["0"], json!(command));
-        }
-        None => w.refuse(
+    if unit.pool.engine.image.as_ref().is_none_or(|i| i.command.is_empty()) {
+        w.refuse(
             Refusal::new(
                 CANNOT_CARRY,
                 format!(
@@ -625,9 +648,10 @@ fn pod(s: &Slice, w: &mut Writer, unit: &Unit, a: &Assembled, role: Role) -> Dra
                 format!("Add `command:` to `image:` in engines/{}.yaml.", unit.pool.engine.name),
             )
             .on(format!("pools.{}.engine", unit.pool.name)),
-        ),
+        );
     }
-    if let Some(p) = unprobed.engine.probes.iter().find(|p| p.name == "ready") {
+    let asks_started = unprobed.engine.probes.iter().any(|p| p.name == "started");
+    if let Some(p) = unprobed.engine.probes.iter().find(|p| p.name == "ready" && !p.path.is_empty() && !asks_started) {
         w.set(&mut d, "container-startup-path", &["0"], json!(p.path));
         w.set(&mut d, "container-startup-port", &["0"], json!(p.port));
     }

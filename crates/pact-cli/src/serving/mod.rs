@@ -21,10 +21,12 @@ pub mod publish;
 pub mod render;
 pub mod walk;
 
+use std::collections::BTreeSet;
+
 use anyhow::{Result, bail};
 use camino::{Utf8Path, Utf8PathBuf};
 use pact_diag::{Diagnostic, Diagnostics};
-use pact_loader::serving::lock::{Lock, compute, read, stale, stale_diagnostic};
+use pact_loader::serving::lock::{Lock, compute, compute_on, covered, read, stale, stale_diagnostic};
 use pact_loader::serving::resolved::ResolvedDeployment;
 use pact_loader::serving::{Checked, Merged, resolve};
 
@@ -279,6 +281,62 @@ pub fn compile_one(checked: &Checked, name: &str) -> std::result::Result<Compile
             Err(said)
         }
     }
+}
+
+/// The refusal of a render target the catalogue at `root` has no record of.
+pub fn no_such_target(cat: &pact_loader::serving::Catalogue, root: &Utf8Path, target: &str) -> Diagnostic {
+    let mut have: Vec<String> = cat.subject("render-targets").map(|m| m.keys().cloned().collect()).unwrap_or_default();
+    have.sort();
+    Diagnostic::error(
+        "cli/no-such-target",
+        pact_diag::Span::new("the command line", 1, 1, 0, 0),
+        format!("The catalogue at '{root}' has no render target called '{target}'."),
+        if have.is_empty() {
+            format!("Add `records/render-targets/{target}.yaml` to the catalogue.")
+        } else {
+            format!("Name one of its render targets: {}.", have.join(", "))
+        },
+    )
+}
+
+/// `compiled` as the revision rendered on `targets`. A deployment with no
+/// lock is given the lock those targets alone would give it, so the record of
+/// a target nobody renders on labels nothing. A locked one is the revision
+/// its lock says it is, and is refused on a target the lock does not cover.
+pub fn on_targets(checked: &Checked, name: &str, mut compiled: Compiled, targets: &[String]) -> std::result::Result<Compiled, Diagnostics> {
+    if targets.is_empty() {
+        return Ok(compiled);
+    }
+    let asked: BTreeSet<String> = targets.iter().cloned().collect();
+    if !compiled.resolved.revision.locked {
+        if let Some(merged) = merged_of(checked, name) {
+            compiled.lock = compute_on(&checked.catalogue(), &checked.authored, &merged, &pact_render::compiler_id(), &asked);
+        }
+        return Ok(compiled);
+    }
+    let has = covered(&compiled.lock);
+    let outside: Vec<&str> = asked.difference(&has).map(String::as_str).collect();
+    if outside.is_empty() {
+        return Ok(compiled);
+    }
+    let quoted = |names: &[&str]| names.iter().map(|n| format!("'{n}'")).collect::<Vec<_>>().join(", ");
+    let has: Vec<&str> = has.iter().map(String::as_str).collect();
+    let all: BTreeSet<&str> = has.iter().chain(outside.iter()).copied().collect();
+    let mut said = Diagnostics::new();
+    said.push(Diagnostic::error(
+        "cli/a-target-outside-the-lock",
+        pact_diag::Span::whole_file(checked.root.join("deployments").join(name).join(pact_loader::serving::lock::FILE)),
+        format!(
+            "Deployment '{name}' is locked for {}, and not for {}: the revision does not say which record it would be rendered by there.",
+            if has.is_empty() { "no render target".to_string() } else { quoted(&has) },
+            quoted(&outside)
+        ),
+        format!(
+            "Run `pact check --lock deployments/{name} {}` to make a revision that covers it.",
+            all.iter().map(|t| format!("--target {t}")).collect::<Vec<_>>().join(" ")
+        ),
+    ));
+    Err(said)
 }
 
 /// `pact check <deployment folder>`: the enclosing catalogue is checked, and

@@ -19,3 +19,6 @@
         - "path":
             "type": "PathPrefix"
             "value": "/"
+          "headers":
+            - "name": "x-deployment"
+              "value": "chat-b-pd"

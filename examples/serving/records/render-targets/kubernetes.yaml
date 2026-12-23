@@ -1,0 +1,45 @@
+# Kubernetes itself, on a cluster with no serving operator: one Deployment per
+# pool and device class, and one Service per pool that answers calls. A
+# Deployment's pods know nothing of each other, so only a unit of one pod is
+# written here. It sends no request from one pool to another and scales
+# nothing of its own: that is carried by `pact`'s pieces.
+description: A cluster with no serving operator, one Deployment per pool and a Service in front of each that answers calls.
+renderer: kubernetes
+substrate: kubernetes
+objects:
+  deployment: {api-version: apps/v1, kind: Deployment, read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/vanilla-vllm-onramp.mdx:339-340"}
+  service: {api-version: v1, kind: Service, read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/vanilla-vllm-onramp.mdx:309-310"}
+modes:
+  native:
+    carries: ["pools.*", "work.*", "replicas.pools.*.at-least", "replicas.counted-by", "keeps.*.stale-at-most", "keeps.*.tiers"]
+    loses:
+      - Pods are started one by one and know nothing of each other; a member that spans machines is not written here.
+co-writers: {}
+slots:
+  replicas:
+    - {path: replicas, within: spec, read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/vanilla-vllm-onramp.mdx:344"}
+  selector-label:
+    - {path: "*", within: spec.selector.matchLabels, read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/vanilla-vllm-onramp.mdx:345-347"}
+  template:
+    - {path: template, within: spec, read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/vanilla-vllm-onramp.mdx:348"}
+  # The condition a Deployment is ready on: Available, True.
+  available:
+    - {path: "conditions[?(@.type=='Available')].status", within: status, read-from: "unverified: apps/v1 DeploymentCondition, type Available; no clone shows a Deployment's status"}
+  service-label:
+    - {path: "*", within: spec.selector, read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/vanilla-vllm-onramp.mdx:314-315"}
+  service-port-name:
+    - {path: name, within: "spec.ports[]", read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/vanilla-vllm-onramp.mdx:316-317"}
+  service-port:
+    - {path: port, within: "spec.ports[]", read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/vanilla-vllm-onramp.mdx:316-318"}
+  service-target-port:
+    - {path: targetPort, within: "spec.ports[]", read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/vanilla-vllm-onramp.mdx:316-319"}
+supplies:
+  # Set only when an engine's arguments or variables name it.
+  own-address: {as: "$(PACT_OWN_ADDRESS)", field: status.podIP, read-from: "read from dynamo docs/fern/pages/kubernetes/kv-aware-routing/pool-relay.md:282-285"}
+spellings:
+  # A pod that fails is replaced alone, whichever `fails-as` its unit says: a
+  # unit here is one pod.
+  fails-as:
+    unit: {restart-policy: Always}
+    pod: {restart-policy: Always}
+    rank: {restart-policy: Always}

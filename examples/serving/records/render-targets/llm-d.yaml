@@ -33,8 +33,6 @@ modes:
       - route.admits
       - route.when-the-picker-is-down
       - route.answers-from
-    loses:
-      - "the route assumes it is the only one on its gateway that takes this path: the record spells no hostname or header to tell deployments apart by"
 limits:
   picker-port: {value: "9002", says: "the port the endpoint picker's service answers on", read-from: "read from gateway-api-inference-extension site-src/api-types/inferencepool.md:44-45"}
 slots:
@@ -122,6 +120,18 @@ slots:
     - {path: path.type, within: "spec.rules[].matches[]", read-from: "read from gateway-api-inference-extension site-src/guides/implementers.md:29-30"}
   match-path-value:
     - {path: path.value, within: "spec.rules[].matches[]", read-from: "read from gateway-api-inference-extension site-src/guides/implementers.md:29-31"}
+  # What tells one deployment's calls from another's on a gateway they share.
+  match-headers:
+    - {path: headers, within: "spec.rules[].matches[]", read-from: "read from kserve test/crds/gatewayapi_httproute.yaml:2798"}
+  match-header-name:
+    - {path: name, within: "spec.rules[].matches[].headers[]", read-from: "read from kserve test/crds/gatewayapi_httproute.yaml:2799"}
+  match-header-value:
+    - {path: value, within: "spec.rules[].matches[].headers[]", read-from: "read from kserve test/crds/gatewayapi_httproute.yaml:2800"}
+  route-hostnames:
+    - {path: hostnames, within: spec, read-from: "read from kserve test/crds/gatewayapi_httproute.yaml:56"}
+  # The port of a Service, for a route to a workload target's own.
+  backend-port:
+    - {path: port, within: "spec.rules[].backendRefs[]", read-from: "read from kserve test/crds/gatewayapi_httproute.yaml:2383"}
 spellings:
   # The picker's plugin for each scorer of the catalogue, by its record name.
   # load: queue-scorer (llm-d-inference-scheduler
@@ -207,3 +217,12 @@ spellings:
   # (gateway-api-inference-extension site-src/guides/implementers.md:19-22).
   gateway:
     parent: {group: gateway.networking.k8s.io, kind: Gateway, name: inference-gateway}
+    # Where a caller names the deployment it wants, so that several share the
+    # gateway: a header holding the deployment's name, or a host name that
+    # starts with it (`host-ends-with: models.example`), or both. The header's
+    # name is this site's choice.
+    match: {header: x-deployment}
+    # Written in place of the pools and pickers when the workload target
+    # chooses the member itself, behind a Service of its own:
+    #   backend: {kind: Service, one-for: deployment, ends-with: "-frontend", port: "8000"}
+    # `one-for: pool` names a Service per pool requests start at.

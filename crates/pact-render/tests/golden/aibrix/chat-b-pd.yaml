@@ -33,15 +33,9 @@
   - "keeps.conversations.shared-as"
   - "keeps.conversations.tiers.device.medium"
   - "keeps.conversations.tiers.device.scope"
-  - "keeps.conversations.tiers.host.holds"
-  - "keeps.conversations.tiers.host.medium"
   - "keeps.conversations.tiers.host.scope"
-  - "keeps.conversations.tiers.nvme.holds"
-  - "keeps.conversations.tiers.nvme.medium"
   - "keeps.conversations.tiers.nvme.scope"
-  - "keeps.conversations.tiers.remote.medium"
   - "keeps.conversations.tiers.remote.scope"
-  - "keeps.conversations.tiers.remote.store"
   - "route.chooses-by.kv-transfer-cost"
   - "route.chooses-by.load"
   - "route.chooses-by.prefix-hit"
@@ -82,6 +76,8 @@
               "containers":
                 - "name": "engine"
                   "image": "registry.example/token-engine-b:2.1"
+                  "command":
+                    - "/usr/bin/token-engine-b"
                   "args":
                     - "serve"
                     - "chat-model-b"
@@ -97,6 +93,12 @@
                     - "1"
                     - "--role"
                     - "prefill"
+                    - "--host-cache-gib"
+                    - "256"
+                    - "--disk-cache-gb"
+                    - "2000"
+                    - "--shared-cache"
+                    - "cluster-kv"
                   "env":
                     - "name": "ENGINE_METRICS_PORT"
                       "value": "9400"
@@ -153,6 +155,8 @@
               "containers":
                 - "name": "engine"
                   "image": "registry.example/token-engine-b:2.1"
+                  "command":
+                    - "/usr/bin/token-engine-b"
                   "args":
                     - "serve"
                     - "chat-model-b"

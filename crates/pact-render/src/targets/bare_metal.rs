@@ -404,6 +404,29 @@ pub(crate) fn emit(w: &mut Writer, object: &str, name: &str, file: &str, media_t
     Some(w.text(object, name, file, media_type, text))
 }
 
+/// The files a launch writes, by the name each is kept under; refused where
+/// one has no whole path, and where the launch takes a variable the site keeps
+/// as a secret: a machine of the site's own has no store this renders into.
+pub(crate) fn launch_files(w: &mut Writer, pool: &PoolNode, a: &Assembled) -> Vec<(String, String, String)> {
+    if let Some((name, (secret, key))) = a.secrets.iter().next() {
+        let target = w.target().to_string();
+        w.refuse(
+            Refusal::new(
+                CANNOT_CARRY,
+                format!("engine '{}' of pool '{}' reads '{name}' from the secret '{secret}' ('{key}'), and {target} keeps no secrets", pool.engine.name, pool.name),
+                "a target that points a variable at a secret it holds".to_string(),
+                "writing it here would put its value, or an empty one, into a file".to_string(),
+                format!("Render pool '{}' on another target, or take '{name}' out of `env:` in engines/{}.yaml and set it on the machines.", pool.name, pool.engine.name),
+            )
+            .on(format!("pools.{}.engine", pool.name)),
+        );
+    }
+    launch::named_files(a).unwrap_or_else(|file| {
+        w.refuse(launch::misplaced_file(pool, &file));
+        Vec::new()
+    })
+}
+
 /// The engine's image as a reference a container runner takes; refused when
 /// the engine names none, and when the reference holds a character no image
 /// reference has: it goes into a command line as it stands.
@@ -563,6 +586,12 @@ fn work_pools<'a>(rd: &'a ResolvedDeployment, rendered: &BTreeSet<&str>, work: &
 fn common_reading(s: &Slice, f: &FieldFact) -> Reading {
     let (rd, target) = (s.resolved, s.target);
     let rendered: BTreeSet<&str> = rd.pools.iter().filter(|p| s.starts(p)).map(|p| p.name.as_str()).collect();
+    if launch::added(rd, &|p| s.starts(p)).contains(&f.path) {
+        return Reading::Read;
+    }
+    if let Some(why) = launch::not_added(rd, &f.path) {
+        return Reading::Leave(why.to_string());
+    }
     let segs: Vec<&str> = f.path.split('.').collect();
     match segs.as_slice() {
         ["pools", p, rest @ ..] => {
@@ -579,7 +608,7 @@ fn common_reading(s: &Slice, f: &FieldFact) -> Reading {
                 ["settings", ..] => {
                     let neutral = rest[1..].join(".");
                     match pool.engine.settings.iter().find(|s| neutral == s.neutral || neutral.starts_with(&format!("{}.", s.neutral))) {
-                        Some(s) if s.name.is_some() => Reading::Read,
+                        Some(s) if s.name.is_some() || s.writes.is_some() => Reading::Read,
                         _ => Reading::Leave(format!("engine '{}' spells no argument for setting '{neutral}'", pool.engine.name)),
                     }
                 }
@@ -840,7 +869,7 @@ pub(crate) fn describe_text(record: &TargetRecord, required: &[&str], optional: 
 /// The renderer `bare-metal` records name.
 pub struct BareMetal;
 
-const REQUIRED: [&str; 17] = [
+const REQUIRED: [&str; 19] = [
     "label",
     "unit-section",
     "description",
@@ -850,7 +879,9 @@ const REQUIRED: [&str; 17] = [
     "environment-file",
     "exec-start",
     "run-image",
+    "run-program",
     "run-environment",
+    "run-file",
     "environment-line",
     "unit-name",
     "environment-name",
@@ -862,7 +893,8 @@ const REQUIRED: [&str; 17] = [
 
 /// Spelled where the record has them: CPU affinity, device selection, the
 /// restart budget, and a watchdog from the engine's `alive` probe.
-const OPTIONAL: [&str; 9] = [
+const OPTIONAL: [&str; 10] = [
+    "watchdog-port-probe",
     "cpu-affinity",
     "numa-policy",
     "numa-mask",
@@ -979,11 +1011,17 @@ fn watchdog(w: &mut Writer, record: &TargetRecord, pool: &PoolNode, answers: boo
     let probe = pool.engine.probes.iter().find(|p| p.name == "alive")?;
     let port = pool.engine.ports.iter().find(|p| p.name == probe.port)?;
     let every = record.limit("watchdog-every").and_then(|l| l.value.clone())?;
-    let ask = w.line("watchdog-probe", &[&port.number.to_string()], &probe.path)?;
+    // A probe with no address asks whether the port is open; what a port
+    // answers beyond that (gRPC's health call) nothing on the machine asks.
+    let ask = if probe.path.is_empty() {
+        w.has_slot("watchdog-port-probe").then(|| w.line("watchdog-port-probe", &[], &port.number.to_string()))??
+    } else {
+        w.line("watchdog-probe", &[&port.number.to_string()], &probe.path)?
+    };
     w.line("watchdog", &[&inside_quotes(&ask)], &every)
 }
 
-const OBJECTS: [&str; 3] = ["service-unit", "environment", "endpoints"];
+const OBJECTS: [&str; 4] = ["service-unit", "environment", "settings-file", "endpoints"];
 
 /// A word of a unit's command line: a supplied variable as it stands (the
 /// service manager expands it), anything else with its `$` and `%` doubled
@@ -1133,6 +1171,7 @@ impl BareMetal {
                 // machine.
                 "dp-start-rank" => launch::statics(&part.pool).get("dp-local").and_then(|n| n.parse::<u64>().ok()).map(|n| (rank * n).to_string()),
                 "leader-address" => leader.and_then(|l| l.address.clone()),
+                "own-address" => at.and_then(|l| l.address.clone()),
                 "leader-port" => match record.limit("leader-port").and_then(|l| l.value.clone()) {
                     Some(v) => Some(v),
                     None => {
@@ -1155,7 +1194,7 @@ impl BareMetal {
                             NOT_SUPPLIED,
                             format!("{} supplies the launch variable '{other}', and {} has no value for it on a machine", record.file, s.target),
                             format!("a value of '{other}' for each process"),
-                            "values are known for rank, node-rank, local-rank, dp-start-rank, leader-address and leader-port".to_string(),
+                            "values are known for rank, node-rank, local-rank, dp-start-rank, own-address, leader-address and leader-port".to_string(),
                             format!("Render pool '{}' on a target that supplies '{other}'.", pool.name),
                         )
                         .on(format!("pools.{}.engine", pool.name)),
@@ -1164,6 +1203,10 @@ impl BareMetal {
                 }
             };
             if let Some(v) = value {
+                // The service manager fills no variable in inside this file,
+                // so an engine's own variable that asks for this one is
+                // given the value itself.
+                env.values_mut().filter(|held| *held == reads_as).for_each(|held| held.clone_from(&v));
                 env.insert(variable_name(reads_as).to_string(), v);
             }
         }
@@ -1191,6 +1234,19 @@ impl BareMetal {
         };
         if let Some(id) = emit(w, "environment", &name, &format!("{folder}{env_name}"), "text/plain", env_text) {
             w.op(&id, Phase::Build, vec![pool.unit.id.clone()]);
+        }
+
+        // The files the engine reads its settings from, installed beside the
+        // environment file and given to the container at their own paths.
+        let installed = record.limit("environment-folder").and_then(|l| l.value.clone()).unwrap_or_default();
+        let mut options: Vec<String> = given.iter().filter_map(|k| w.line("run-environment", &[k], "")).collect();
+        for (key, path, text) in launch_files(w, pool, a) {
+            let kept = format!("{name}-{key}");
+            let source = format!("{}/{kept}", installed.trim_end_matches('/'));
+            options.extend(w.line("run-file", &[&path], &source));
+            if let Some(id) = emit(w, "settings-file", &kept, &format!("{folder}{kept}"), "text/plain", text) {
+                w.op(&id, Phase::Build, vec![pool.unit.id.clone()]);
+            }
         }
 
         // The unit file.
@@ -1236,16 +1292,23 @@ impl BareMetal {
         // Every rank, or the first machine of the first member: the same
         // processes the endpoints file lists.
         let answers = serves_from_every_rank(pool) || (i == 0 && is_leader);
-        let image = image(w, pool).map(|i| match watchdog(w, record, pool, answers) {
-            Some(watch) => format!("{watch} {i}"),
-            None => i,
-        });
-        let passed = given.iter().filter_map(|k| w.line("run-environment", &[k], "")).collect::<Vec<_>>().join(" ");
+        let watch = watchdog(w, record, pool, answers);
+        // The program the engine's build starts, in place of whatever the
+        // image starts by itself: its first word an option of the runner, the
+        // rest before the launch's arguments.
+        let program = pool.engine.image.as_ref().map(|i| i.command.as_slice()).unwrap_or_default();
+        let starts = program.first().and_then(|p| w.line("run-program", &[&unit_word(p, &[])], ""));
+        let image = image(w, pool).map(|i| watch.into_iter().chain(starts).chain([i]).collect::<Vec<_>>().join(" "));
+        let passed = options.join(" ");
         if let Some(image) = image
             && let Some(runner) = w.line("run-image", &[&passed, &image], "")
         {
             let args = if is_leader { &a.leader } else { &a.workers };
             let mut command = runner;
+            for word in program.iter().skip(1) {
+                command.push(' ');
+                command.push_str(&unit_word(word, &[]));
+            }
             for arg in args {
                 command.push(' ');
                 command.push_str(&unit_word(arg, &supplied));
@@ -1280,7 +1343,7 @@ impl Renderer for BareMetal {
     }
 
     fn version(&self) -> u32 {
-        1
+        2
     }
 
     fn modes(&self) -> &'static [Mode] {

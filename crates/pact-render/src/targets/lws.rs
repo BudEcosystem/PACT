@@ -16,13 +16,12 @@
 //! refused: a group has one worker template. LWS has no controller of its own
 //! that writes what `pact` writes, so the record lists no co-writer.
 
-use std::collections::{BTreeMap, BTreeSet};
-
 use pact_loader::serving::resolved::{FieldFact, PoolNode};
 use serde_json::{Value, json};
 
+use super::pods::{Said, class_groups, get, lacks, pool_fields, the_rest};
 use crate::contract::*;
-use crate::harness::{CarrierRow, carriers, matches, piece_carries};
+use crate::harness::matches;
 use crate::kube::{self, PodTemplate, Role};
 use crate::launch;
 use crate::names::{self, REVISION, UNIT};
@@ -38,8 +37,6 @@ const OBJECT: &str = "leader-worker-set";
 /// Every slot of its own record this renderer writes through.
 const SLOTS: [&str; 7] = ["replicas", "group-size", "leader-template", "worker-template", "restart-policy", "pod-label", "available"];
 
-/// The pieces of `pact` tried, in order, for a field the objects do not hold.
-const PIECES: [Piece; 5] = [Piece::Walker, Piece::Gateway, Piece::EngineAgent, Piece::Controller, Piece::Observer];
 
 impl Renderer for Lws {
     fn id(&self) -> &'static str {
@@ -47,7 +44,7 @@ impl Renderer for Lws {
     }
 
     fn version(&self) -> u32 {
-        1
+        2
     }
 
     fn modes(&self) -> &'static [Mode] {
@@ -87,6 +84,7 @@ impl Renderer for Lws {
                 said.written.insert(f.path.clone());
             }
         }
+        w.wrote(kube::writes(s));
         the_rest(s, w, &said);
     }
 
@@ -142,16 +140,6 @@ impl Renderer for Lws {
     }
 }
 
-/// What this render has decided about the fields: written into its objects,
-/// or already refused (so nothing else is said of them), with why a field of
-/// a pool it rendered was not written.
-#[derive(Default)]
-struct Said {
-    written: BTreeSet<String>,
-    refused: Vec<String>,
-    why_not: BTreeMap<String, String>,
-}
-
 /// The group sets of one pool: one per device-class group it is assigned.
 fn group_sets(s: &Slice, lock: &Lock, w: &mut Writer, pool: &PoolNode, said: &mut Said) {
     let rd = s.resolved;
@@ -184,73 +172,10 @@ fn group_sets(s: &Slice, lock: &Lock, w: &mut Writer, pool: &PoolNode, said: &mu
     for r in &a.refusals {
         w.refuse(r.clone());
     }
-    let engine = &pool.engine.name;
-
-    // Which of the pool's fields the objects hold.
-    let unspelled: BTreeSet<&str> = a.unspelled.iter().map(String::as_str).collect();
-    let in_files: BTreeSet<&str> =
-        pool.engine.settings.iter().filter(|x| x.name.is_some() && x.into.as_deref() == Some("file")).map(|x| x.neutral.as_str()).collect();
     let restart = pool.unit.fails_as.as_deref().map(|v| (v, s.record.spelling("fails-as", v, "restart-policy")));
-    for f in &fields {
-        let rest = &f.path[prefix.len() + 1..];
-        let why = if let Some(why) = a.unwritten(rest) {
-            Some(why.to_string())
-        } else if let Some(neutral) = rest.strip_prefix("settings.") {
-            if unspelled.contains(neutral) {
-                Some(format!("engine '{engine}' spells no name for setting '{neutral}'"))
-            } else if in_files.contains(neutral) {
-                Some(format!("setting '{neutral}' is written into a file, and a LeaderWorkerSet writes no files"))
-            } else {
-                None
-            }
-        } else if rest == "unit.fails-as" {
-            match restart {
-                Some((v, None)) => Some(format!("{} spells no restart policy for `fails-as: {v}`", w.record().file)),
-                _ => None,
-            }
-        } else if ["engine", "models", "can-run", "runs", "settings", "unit", "runs-on.devices"].iter().any(|k| matches(k, rest))
-            || (rest == "precision" && f.value.as_str() == Some("checkpoint"))
-        {
-            None
-        } else if matches("runs-on.keep-together", rest) {
-            Some("the LeaderWorkerSet's placement fields are not in the sources it was read from".to_string())
-        } else if matches("runs-on.sharing", rest) {
-            Some("a pod asks for whole devices".to_string())
-        } else {
-            Some(format!("a LeaderWorkerSet starts engine '{engine}' with its launch and settings only, and nothing there writes it"))
-        };
-        match why {
-            None => {
-                said.written.insert(f.path.clone());
-            }
-            Some(why) => {
-                said.why_not.insert(f.path.clone(), why);
-            }
-        }
-    }
-    for wk in &pool.runs {
-        let work = format!("work.{wk}");
-        for f in rd.fields.iter().filter(|f| matches(&work, &f.path)) {
-            match a.work_unwritten(&f.path[work.len() + 1..]) {
-                Some(why) => {
-                    said.why_not.insert(f.path.clone(), why.to_string());
-                }
-                None => {
-                    said.written.insert(f.path.clone());
-                }
-            }
-        }
-    }
-
+    pool_fields(s, w, pool, &a, "a LeaderWorkerSet", said);
     // One group set per device-class group.
-    let groups: Vec<(Option<String>, Option<i64>)> = if pool.assignment.is_empty() {
-        vec![(pool.engine.key.device_class.clone(), pool.replicas.as_ref().and_then(|r| r.at_least))]
-    } else {
-        pool.assignment
-            .iter()
-            .map(|g| (Some(g.class.clone()), g.members_at_least.or_else(|| pool.replicas.as_ref().and_then(|r| r.at_least))))
-            .collect()
-    };
+    let groups = class_groups(pool);
     let several = groups.len() > 1;
     // A label asked for the serving pods only goes on the leader's template
     // alone when the workers answer no calls.
@@ -261,7 +186,9 @@ fn group_sets(s: &Slice, lock: &Lock, w: &mut Writer, pool: &PoolNode, said: &mu
         let suffix = if several { class.as_deref() } else { None };
         let name = names::object_name(s.record, &rd.deployment, Some(p), suffix);
         let mut d = w.draft(OBJECT, &name);
-        if let Some(n) = replicas {
+        if s.counted_outside() {
+            w.left_counts_out();
+        } else if let Some(n) = replicas {
             w.set(&mut d, "replicas", &[], json!(n));
             for f in rd.fields.iter().filter(|f| f.path == format!("replicas.pools.{p}.at-least")) {
                 said.written.insert(f.path.clone());
@@ -304,33 +231,6 @@ fn group_sets(s: &Slice, lock: &Lock, w: &mut Writer, pool: &PoolNode, said: &mu
     }
 }
 
-/// Every field this render did not write: read when written, carried by a
-/// piece the site runs that can carry it, or — when it was this target's to
-/// write — left out with why (the harness refuses a `never` one). A field
-/// given to another target of the set is left to it.
-fn the_rest(s: &Slice, w: &mut Writer, said: &Said) {
-    let rows = carriers();
-    let target = s.target;
-    for f in s.resolved.fields.iter().filter(|f| !f.consumed_by_compiler) {
-        if said.refused.iter().any(|r| matches(r, &f.path)) {
-            continue;
-        }
-        if said.written.contains(&f.path) {
-            w.read(&f.path);
-            continue;
-        }
-        if let Some(piece) = carrier(s, &rows, f).filter(|_| s.assigned.contains(&f.path) || s.unassigned.contains(&f.path) || said.why_not.contains_key(&f.path)) {
-            w.carried(&f.path, piece, &format!("{target} has no field for it; the {} carries it", piece.word()));
-            continue;
-        }
-        if let Some(why) = said.why_not.get(&f.path) {
-            w.unrendered(&f.path, why);
-        } else if s.assigned.contains(&f.path) {
-            w.unrendered(&f.path, &format!("{target} has no field for it, and no piece this site runs carries it"));
-        }
-    }
-}
-
 /// The pool a worker's pod is built from: without the engine's probes when
 /// the unit serves from its leader (`launch.serves-from`), since a worker
 /// then answers none.
@@ -340,25 +240,4 @@ fn unprobed_worker(pool: &PoolNode) -> PoolNode {
         p.engine.probes.clear();
     }
     p
-}
-
-/// The first piece the site runs that `spec/serving-fit.yaml` lets carry `f`.
-fn carrier(s: &Slice, rows: &[CarrierRow], f: &FieldFact) -> Option<Piece> {
-    PIECES.into_iter().find(|p| s.profile.contains(p) && piece_carries(rows, *p, f))
-}
-
-/// The value at a dotted path, with no places in it.
-fn get<'v>(v: &'v Value, dotted: &str) -> Option<&'v Value> {
-    dotted.split('.').filter(|k| !k.is_empty()).try_fold(v, |here, k| here.get(k))
-}
-
-fn lacks(record: &TargetRecord, what: &str, add: &str) -> Refusal {
-    Refusal::new(
-        CANNOT_CARRY,
-        format!("{} lists no {what}", record.file),
-        format!("{what}, with where it was read"),
-        String::new(),
-        format!("Add {add} to {}.", record.file),
-    )
-    .at(record.file.clone())
 }

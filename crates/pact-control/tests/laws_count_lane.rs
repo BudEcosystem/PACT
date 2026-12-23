@@ -6,6 +6,8 @@
 //! Every input is built by hand, so each test names exactly what it reads.
 //! The mutation each test was measured against is in its doc comment.
 
+mod support;
+
 use std::collections::BTreeMap;
 use std::time::Duration;
 
@@ -340,4 +342,27 @@ fn a_sleeping_pool_nothing_asks_for_stays_asleep() {
     p.at_least = 0;
     p.metrics = vec![metric("load", Some(5.0))];
     assert_eq!(one(p, line("load", 10.0)).value, 1);
+}
+
+/// The line a deployment writes beside the signal it follows is the one held;
+/// a line handed in by the caller still wins. Counts something else sets are
+/// no lane of ours.
+#[test]
+fn the_line_is_the_deployments_own_and_outside_counts_are_left_alone() {
+    const FILE: &str = "deployments/chat-a/deployment.yaml";
+    let read = |changes: &[(&str, &str, &str)], lines: &BTreeMap<String, f64>| {
+        let c = support::checked(&support::overlay("serving-render-edges", changes));
+        assert!(!c.diags.has_errors(), "{}", c.diags.render());
+        let (rd, lock) = support::compile(&c, "chat-a");
+        let seen = support::running(&rd, &lock, &[]);
+        count_lane::read(&c.catalogue(), &rd, &seen, &BTreeMap::new(), lines)
+    };
+    let held = |r: &count_lane::Read| r.extras["together"].signal.as_ref().map(|s| s.line);
+    let none = BTreeMap::new();
+    assert_eq!(held(&read(&[], &none)), None, "`queue-depth` is no promise, and nothing gives it a line");
+    let written = [(FILE, "follows: queue-depth}", "follows: queue-depth, follows-at: 8}")];
+    assert_eq!(held(&read(&written, &none)), Some(8.0));
+    assert_eq!(held(&read(&written, &BTreeMap::from([("queue-depth".to_string(), 3.0)]))), Some(3.0));
+    let outside = read(&[(FILE, "replicas:\n", "replicas:\n  counted-by: outside\n")], &none);
+    assert!(outside.inputs.is_empty() && outside.extras.is_empty());
 }

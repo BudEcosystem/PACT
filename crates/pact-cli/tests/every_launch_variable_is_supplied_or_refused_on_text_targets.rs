@@ -103,7 +103,7 @@ fn the_kernel_is_the_one_these_lists_were_written_against() {
     let names: Vec<String> = kernel().into_iter().map(|v| v.name).collect();
     assert_eq!(
         names,
-        ["rank", "node-rank", "nodes", "devices-per-node", "local-rank", "world-size", "leader-address", "leader-port", "dp-start-rank", "dp-local", "dp-size"],
+        ["rank", "node-rank", "nodes", "devices-per-node", "local-rank", "world-size", "leader-address", "leader-port", "dp-start-rank", "dp-local", "dp-size", "own-address"],
         "a kernel that grows needs each text target's answer for the new variable"
     );
 }

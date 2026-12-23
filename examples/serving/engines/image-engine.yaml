@@ -37,6 +37,7 @@ precisions:
   q8_0:
     source: the engine's manual, weights stored at eight bits (illustrative)
     bits: 8
+    arguments: [--type, q8_0]
 settings:
   decode.tiling:
     source: the engine's manual, decoding a picture in tiles (illustrative)
