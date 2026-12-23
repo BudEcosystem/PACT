@@ -1,0 +1,12 @@
+description: One unit whose devices hand over every layer; written in a paper, run by no engine yet.
+roles: [servers]
+shape:
+  pools:
+    servers:
+      runs-on: {keep-together: {level: node, mode: pack}}
+fill-in:
+  - {path: pools.servers.unit.parallel.tp, type: count}
+requires: {servers: [parallel-axes.tp, unit-members.layer-relay]}
+must-hold:
+  - within: {roles: [servers], level: node}
+status: research

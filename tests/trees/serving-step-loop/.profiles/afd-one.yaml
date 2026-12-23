@@ -1,0 +1,20 @@
+# What a profiler observed of afd-one's pools (docs/102 §7.1 rows L5–L6): the
+# model as its engine computed it (L5), and the graphs it captured, the batch
+# sizes it ran at and its kernels (L6). Read with `pact ir --profile`; never
+# part of the catalogue (a dot-folder is not read by `pact check`). Kernel
+# names are opaque: nothing branches on them. Every figure is illustrative.
+profile-version: 1
+deployment: afd-one
+taken-at: 1200
+source: {harness: profiler-a, sample-size: 12000}
+pools:
+  servers:
+    engine: step-engine
+    build: "2.1"
+    keyed-to: {compile.graphs: full-decode-only, compile.capture-sizes: "1,2,4,8"}
+    model: {layers: 32, blocks: {attention: 32, ffn: 32}, experts: {routed: 64, active: 8}}
+    graphs: {captured: yes, mode: full-decode-only, sizes: [1, 2, 4, 8]}
+    batch-sizes: {samples: 12000, p50: 6, p95: 14, p99: 22, seen: [1, 2, 4, 6, 8, 12, 16, 24]}
+    kernels:
+      - {name: k-0, share: 0.42}
+      - {name: k-1, share: 0.31}

@@ -1,0 +1,19 @@
+description: Site D, machines of two generations.
+devices:
+  gpu-80g:
+    kind: gpu
+    per-node: 8
+    scale-up: 8
+    memory: 80 GB
+    host-memory: 512 GB
+  gpu-48g:
+    kind: gpu
+    per-node: 4
+    scale-up: 4
+    memory: 48 GB
+    host-memory: 256 GB
+sharing: [exclusive]
+levels:
+  node: {contains: []}
+  rack: {contains: [node]}
+over: [rdma, tcp]

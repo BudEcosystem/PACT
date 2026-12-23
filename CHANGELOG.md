@@ -3,6 +3,348 @@
 What changed in PACT, newest first. Each entry says what an author can now write, or what now
 holds that did not; the commits are listed under it for whoever wants the detail.
 
+## 2026-12 — a review of the whole serving range (22 December)
+
+What running the serving commands one after another showed, fixed (`docs/102` §17.16).
+
+### What an author can do now
+
+- **`pact observe --json` is what `pact plan-change` reads.** `site-docs/reference/cli.md` shows a whole
+  file and the five things no target's objects say.
+- **`pact compile` prints a locked revision's inputs** (`revision.inputs`), so a later plan sees a model's
+  row or a site that moved under what runs.
+- **`pact plan` splits a model on whatever axis the engine names**, and turns on a tool-call reader where
+  the demand needs one.
+
+### What changed, and may refuse what passed
+
+- **A measurement must name the revision it was taken at** (`revision:`, the `digest` that
+  `pact compile` prints). At another, or none, it is not published and nothing binds on it. Add the line to
+  `measurements/<deployment>.yaml`.
+- `pact check` refuses a dot in the name of a work, pool, kept state, hand-off, caller class, member or
+  tier; a machine's name that is no host name; a port above 65535 or listed twice; a prompt billed
+  twice on one way through the route.
+- `pact render` refuses a value that would write a second line, a Slurm job whose engine names no program,
+  and shares given out whole past `devices-at-most`.
+- `pact plan` no longer recommends an arrangement for another kind of model, or one that the demand's
+  requirements or residency are known not to be met by.
+- A catalogue's folder or key in an agent's tree is refused as a machine there
+  (`schema/a-machine-in-the-tree`).
+
+### What was wrong and is fixed
+
+- A unit of two machines counted as two, so a plan could stop the only one.
+- A model's row, a device class, `cluster:` or a kept state with no `home:` could change and replace nothing;
+  another spelling of the same value replaced everything.
+- `pact check --lock` changed the digest that measurements, verdicts and proposals are filed under.
+- The order of keys in a record could choose another hand-off protocol.
+- On bare metal, machines that answer nothing had a health check that restarted them.
+- Two replica ratios nearly each other's opposite hung `pact check` and both ports.
+- The bandwidth floor of `pact plan` read only an axis called `tp`.
+- The walker's plan left out `splits` and the hand-offs a render said it carries.
+- `per-node: 0` and very large counts no longer stop `pact`; `pact bundle` leaves nothing behind when there
+  are no weights to put in it.
+
+## 2026-12 — the ports read the serving tables, bill per unit and write the trace (22 December)
+
+The Python and TypeScript half of the serving work (`docs/102` §17.15). Every row of the five
+serving tables that decides something is now decided by all three languages, held together by six
+files of shared cases under `tests/conformance/`.
+
+### What an author can do now
+
+- **Price by the picture, the question, the second of sound or the character** (`cost.per:`) and have
+  `cost-per-request-under` stop the run on it. When the transport cannot count something the row
+  prices, the cap is on `unmetered`.
+- **`pact-eval PATH --traces-to FILE`** writes what each step asked of its model, and
+  `pact demand PATH --traces FILE` reads it. With `--against <catalogue>` it also says what a traced run
+  costs.
+- **A host binds a demand on measured rows** with `resolve.bind_measured`, or `decideBind` in
+  TypeScript, and gets the report `pact demand` prints.
+
+### What changed, and may refuse what passed
+
+- **`accept-when: first-words-within` refuses a row measured at a lower percentile** than
+  `limits.measured-at:` (p95 when unsaid), and one that states no `statistic:`. At `mean` or `max` no
+  row holds. Write `statistic:` on a `speed:` you measured at that percentile.
+- **`prefer: fastest`** ranks figures that keep the promised statistic first, then the others, then
+  unmeasured rows.
+- A row whose cache or long-prompt price is `unknown` puts the spend cap on `unmetered`, and so does a
+  call that turns out during the run to have no price. Both were passed over without a word.
+- A catalogue's artefact whose `found-at:` names no storage place of any cluster is refused.
+- A deployment's work `counted-in:` another unit than its engine's record counts that kind of work in
+  is refused (`serving/work-counted-in-another-unit`), and so is a measurement that writes one input
+  length twice (`"4000"` and `"04000"`).
+
+### What was wrong and is fixed
+
+- **`data-stays-in` did not see a model served elsewhere.** The check read `served-by:` as one entry
+  where the schema makes it a list, so an agent pinned to a model served only outside the region
+  passed. It is now refused (`loader/a-model-outside-the-region`) unless one entry is in the region.
+- A unit that exactly fills a fraction of its device was refused by one byte: 57 GB on 0.57 of 100 GB.
+- `<0` read as a range of versions, though no version is in it.
+- A price written `$400` or `USD 400` was promised to the spend cap and never counted towards it in
+  Python, a long prompt's `above-tokens` written in quotes was dropped, and a row priced in two
+  currencies, or in words nobody reads, was charged as if it were not.
+- `24 GB` with a no-break space did not read in Python, and read everywhere else.
+- `first-words-within <= 0.7s` refused a row of `700ms`.
+- After a checking stage the meter charged the working model's last call a second time instead of the
+  checking model's.
+- Scripted token counts in the TypeScript port follow the Python rule, so one script on one price is
+  one bill.
+- A voice plan never names a model with no name; it says which half is missing.
+
+## 2026-12 — the optimiser's graph, proposals, plans and pushdown, never applied (22 December)
+
+Phases 5 and 6 of `docs/102-ONE-SPEC-FROM-SILICON-TO-AGENT-GRAPH.md` and phase 5 of
+`docs/101-SERVING-THE-MODELS-AGENTS-BIND.md` (doc 102 §17.13 records what was built and where it
+departs from the design). A deployment could be checked, rendered, walked and changed live; nothing
+could say what to change, recommend a deployment for an agent's demand, or serve an agent's loop as
+one forked request. PACT now does each as pure functions in a new crate, `pact-ir`, built on top of
+the resolved deployment, which checking, rendering and live change keep reading. Nothing runs or is
+applied.
+
+### What an author can do now
+
+- **`pact ir <deployment>`** prints the optimiser IR: one vocabulary of nodes and hyperedges from the
+  workspace's references (L0) and the calls its demand makes (L1) down to what a profile observed
+  (L5, L6), with one lowering relation, a choice for every `decided:` line that says what it was chosen
+  instead of (`instead-of:`), the render legality of
+  every node on each `--target`, and a figure with its provenance on every node and edge. `--into`
+  writes it once, keyed by the deployment's digest and lock, and checks a cached copy byte for byte.
+- **`rewrites/<name>.yaml`** in a catalogue: a change of shape a planner may propose — a match, bound
+  names, one-atom conditions and a spec patch — checked by `pact check` (no IR-only rewrite, no
+  match on everything, no arithmetic in a bound name). The worked catalogue holds two.
+- **`pact propose <deployment>`** ranks the proposals the rewrites make by a typed objective, each a
+  patch with its base, predictions naming their predictor, and who must merge it; `--accept` lands
+  one only by compare and swap, and auto-accepts only what touches `tuned` and `free` fields.
+- **`pact plan <catalogue> --demand <file>`** recommends a deployment for a demand from the
+  packages and records — every candidate checked in memory, predicted by two named predictors,
+  ranked by `--prefer` — names what lost and why, and never binds; `--to` writes only the draft.
+- **Pushdown:** a binding's `served-as:` serves an agent's `answer-more-than-once` loop as one forked
+  request of a deployment using `served-vote@1` or `confidence-vote@1`; the route's run-time rules are
+  names in closed slots (`warmup`, `let`, `stops-when`), answered by operator pools and engine
+  plugins, never expressions.
+- **Research packages** `afd-split@1` and `elastic-ep@1` check, say what they wait for as notes, and
+  bind once a plugin record lists their tokens; a binding to a research deployment is refused.
+
+### What holds now
+
+- **The IR lifts back to the spec** (V16's first half; `lower(lift(ir)) ≡ ir` is not built), lowers
+  only downward, never cycles, refers only to what it holds and is total down to L6 (a node nothing
+  realises says why), and V14–V19 hold on every fixture: an origin label is held on the node that
+  answers, and every ceiling an agent writes is metered down the whole chain to a served fork.
+- **One key names one IR**: what else an IR was built from (targets, observed state, a profile by its
+  content, the workspace by its declared name) is in its key; a measurement is attached only to the
+  revision it names (`revision:` on a measurement record).
+- **The optimiser lands only what it can hold**: a `free` value only on a prediction from a predictor
+  that reads what the patch writes, a `tuned` one only inside a written range, nothing alone on an IR
+  its invariants refuse, every patch by compare-and-swap first, and a proposal id names its base.
+- **A served loop is served only when vouched for**: only a stage that forks and calls no tool, chosen
+  only once a passing verdict of the served form is filed (its `served-as` is in the bound set); the
+  rewrite `served-vote` proposes a binding patch that checks once merged.
+- **A prediction names its model and is never a figure**: no predicted value reaches a published row.
+- **A rewrite that matches nothing proposes nothing**, and an unknown value never satisfies a
+  condition.
+- **Four run-time-rule fixtures check and serve** (votes, answer extraction, a confidence threshold
+  and a width allocator: check, compile, render on two targets, walk); the route kernel grows by
+  three members, 5 → 8. Step speculation, the fourth fixture doc 102 §12 price 4 names, does not, so
+  by that price's own rule the scoped exception is reopened as AD-R15 (doc 102 §17.14).
+- **Phase 3–4 deferrals:** an interleaved reserve holds the devices it drains; a missing artefact on
+  an air-gapped site stops the ops that need it; `keeps-previous-for` defaults to the gate's
+  detection horizon; a restart budget spent during a rollout is a hold; `capacity-at-least` reads
+  observed load; a p50 figure is never published or bound as a p95, and `pact demand` says which
+  statistic made a verdict provisional; `served-first` is derived from an agent's feel per class; a
+  mirror needs a tenancy match; a pool that scales to zero is priced while serving.
+
+## 2026-12 — demand, figures and live change, planned and never applied (21 December)
+
+Phases 3, 3b and 4 of `docs/102-ONE-SPEC-FROM-SILICON-TO-AGENT-GRAPH.md` and phases 2–4 of
+`docs/101-SERVING-THE-MODELS-AGENTS-BIND.md` (doc 102 §17.12 records what was built and where it
+departs from the design). A rendered deployment said what to start; nothing said what an agent asks
+of its model, what a deployment can publish, how a request is walked across its pools, or how a
+running revision becomes the next one. PACT now answers each, as pure functions in a new crate,
+`pact-control`: they return plans, ops and refusals, and nothing applies them, calls a cluster or
+touches the network.
+
+### What an author can do now
+
+- **`pact demand <workspace> --traces <trace>`** derives what each agent asks of the model it binds:
+  promises (written, or implied by `feel:`), a request shape of measured values, turns, the gap
+  between turns as its p95, the shared prefix, and the totals with and without reuse. It never
+  invents the volume. `--against <deployment>` holds each kept cache to the p95 gap; `--into` writes
+  `deployments/<d>/expects.yaml`, keeping the host's `arrivals:`.
+- **`pact walk <deployment>`** prints the walker's plan: every hop, its dispatch and the fields it
+  sets from the hand-off protocol's moves, every scorer and who answers it, the fallback when the
+  picker is down, and what is billed.
+- **`pact publish <deployment>`** prints the row a deployment's measurements publish, as a patch for
+  the host's `catalog.yaml`, every figure naming its measurement, and the cost to serve beside the
+  price as a report.
+- **`pact bundle <deployment> --from <folder> --to <folder>`** gathers a locked revision's artefacts
+  for a site with no way out, verified by digest; `pact bundle <bundle> --verify` checks one.
+- **`pact observe <deployment> --target <t> --objects <folder>`** reads a target's objects back as
+  observed state; **`pact plan-change <deployment> --observed <file> --target <t>`** plans one live
+  change from it: surge, interleaved or refused naming the invariant, one DAG of fenced ops across
+  every target, with the eval gate it needs.
+- **In a catalogue:** `revision:` (ramp, holds, supersede, `restores:`, sessions), `callers:`,
+  `if-it-will-not-start:` rungs, adapters, replica behaviour (`kept-warm`, step limits, spending),
+  answer caches, engine `verbs:` with their call shapes and semantics, hand-off protocol entries with
+  the dispatch kernel's moves, `bindings/` and `verdicts/` as host records.
+
+### What holds now
+
+- **Every closed kernel is one list, counted** in `spec/kernel.yaml`; four connectors read from
+  upstream code fit the dispatch kernel with no walker change and no growth.
+- **The walker parses no hand-off field**; KV never crosses fingerprints; a prompt is billed once.
+- **A rung of the start-up ladder may not change the promise**, and the last rung is stock.
+- **A published figure names its measurement**; a mean is typical, never a promise; a row's price is
+  what callers are charged, never the cost to serve; prefix reuse is read off the deployment.
+- **One field, one writer** — statically (rule 5) and at run time, against a target's own autoscaler.
+- **The diff is taken from observed state**; a stale observation plans nothing; an out-of-band
+  write is an event; a fault replacement keeps its revision and fingerprint.
+- **No shift precedes its dark gate**, nor the verify of anything it routes to; a full cluster plans
+  interleaved or refuses; supersede converges at every op boundary; a rollback pre-empts and is
+  gate-exempt only by its verdict key.
+- **An approximate revision waits for every bound workspace's evals**; a workspace with no suite
+  cannot vouch; the judge is outside the change; a verdict goes stale when its key moves; reports
+  are scoped to their workspace.
+- **A Slurm job is rotated before its walltime** at its own revision; every launch variable is
+  supplied or refused; an edge profile refuses what it does not run; an air-gapped bundle is
+  complete from the lock.
+- **A plan is held to what is observed and applied** (after review): units already drained are
+  taken over before more are drained, so a plan resumed or superseded after a drain converges; old
+  units are costed at their own revision's size; a build says what its objects restart and how many
+  instances of each pool it leaves, and a verify waits for that many on the revision it verifies;
+  shifts follow the written ramp, never past the canary before a gate that is not dark; leased ops
+  need time sync and wait behind another holder's lease; a build done and not seen plans nothing.
+- **What a change can alter is gated as such**: an adapter's weights are a model; a topology change
+  runs the smoke subset, dark, and a pool the target adds is no models change; no verb runs before
+  its gate, and none in place under a dark one; a judge reached through a fallback is inside the
+  change; a rollback that is not the stored revision is refused; a split by workspace the planner
+  cannot route is refused.
+- **An air-gapped lock pins what its bundle reads** (bindings, judges, signature roots), the bundle
+  holds the gate's own bound set, and `pact bundle --verify --against <deployment>` holds a bundle to
+  its lock; a trace or a measurement that cannot be what it says is refused.
+
+## 2026-12 — a checked deployment compiles, locks and renders onto seven targets (21 December)
+
+Phase 2 of `docs/102-ONE-SPEC-FROM-SILICON-TO-AGENT-GRAPH.md` (§17.11 records what was built and
+where it departs from the design). A checked deployment said what is served; nothing turned it into
+what an orchestrator runs, so nothing could hold that every field reached the target or was refused,
+or that a running revision stayed what was checked. PACT now compiles a deployment, locks its
+revision and renders it, as pure functions: nothing is applied, and no cluster or network is touched.
+
+### What an author can do now
+
+- **`pact compile <deployment | catalogue>`** prints the resolved deployment as JSON: packages
+  merged, capabilities resolved under the full capability key, the three edge families derived,
+  typed ports, each pool assigned onto the cluster's device classes, stable ids, and a fields table
+  with one row per field (origin, bind time, decision, whether a target may leave it out).
+- **`pact render <deployment> --target <record> [--target …] [--mode …] [--to <folder>]`** renders
+  onto the render-target records of the catalogue: Dynamo (native and staged), AIBrix, LWS, KServe
+  (two API versions), the inference gateway (InferencePool, picker configuration, HTTPRoute), Slurm
+  and bare metal. Each target reports its mode and what it loses, its objects and ops, and an
+  account of every field: read, `unrendered` with why, `carried-by` a thin piece, or refused.
+- **`pact check --lock`** writes `deployments/<d>/lock.yaml`; a stale lock is `serving/a-stale-lock`,
+  and compile and render refuse it.
+- **In a catalogue:** `records/render-targets/<t>.yaml` and `records/substrates/<s>.yaml`, every
+  field path citing where it was read; on an engine record `image`, `ports`, `launch`, `env`,
+  `probes` and `unit-members`; `unit.members`; a device class's `platform`, `requested-as` and CPU
+  facts; `cluster.storage`; `probed.machines`; `unrendered-allowed` and `absent-means` in the schema.
+  A `.pact` file inside a catalogue folder is read as the catalogue's.
+
+### What holds now
+
+- **A launch field is read only when the launch writes it.** Each parallel axis, the model, the
+  works a pool runs and each work's kind reach the engine through its launch (`parallel.<axis>`,
+  `model.name`, an engine's `launch.runs-only.<kind>`) or the render is refused at that field; two
+  layouts of one size no longer render alike, and a pool of two models is refused, not halved.
+- **What a target runs can run.** Bare metal and the batch scheduler never put two processes that
+  listen on one port on one machine, and bare metal pins each process to its devices; pods are kept
+  on their class's machines (`node-labels:`); Dynamo workers run the Dynamo runtime beside the engine
+  and carry the runtime version admission needs; KServe names the engine's program instead of
+  passing the launch to its preset's engine; the gateway renders its endpoint picker, selects only
+  the pods that answer, and lets the walker drive one stage per call; AIBrix labels each pod's engine.
+- **Two names that render as one are refused** (`serving/two-names-that-render-as-one`), and no
+  render writes two objects of one name (`serving/an-object-written-twice`). V19 refuses an engine's
+  state handed to a pool nothing shows can read it, between pools and from a kept store.
+- **No backend default survives rendering.** A never field — written, or absent and carried with its
+  `absent-means` value — is read, carried by a piece the site runs, or refused on every target.
+- **Every refusal names the fact,** what was wanted, what is available and what to do.
+- **A target's own autoscaler or planner is turned off** and listed, and reads back off.
+- **A record edit never changes a locked revision:** it refuses until the deployment is locked again.
+- **The same revision compiles and renders to the same bytes,** from any directory and whatever
+  order its maps and keyed lists are written in: a printed place is the file, and line and column
+  stay in the diagnostics.
+- **No component branches on an engine name, and no target is named** outside its own renderer
+  module; ports that do not meet are refused (V19); a platform the engine does not run on is refused.
+- **The edge cases render or refuse by name:** a unit of members, a pool on two device classes, two
+  engines, an operator pool, the image and speech families and an edge box with processors only
+  (fixtures in `tests/trees/serving-render-edges`).
+
+## 2026-12 — a host's catalogue says how each model is served, and is checked (21 December)
+
+Phases 0 and 1 of `docs/101-SERVING-THE-MODELS-AGENTS-BIND.md` and
+`docs/102-ONE-SPEC-FROM-SILICON-TO-AGENT-GRAPH.md`. A catalogue said which models exist; nothing said
+how one is served, so nothing could check that the pools, hand-offs, caches and devices a model is
+served on fit together, or that an agent's tree never names a machine. `pact check` now reads a
+host's catalogue — a folder with `catalog.yaml` at its top and no workspace around it — as a third
+kind of tree. Nothing here runs a service: the catalogue is described and checked, and rendering,
+demand and live change are later phases (doc 102 §14).
+
+### What an author can write now
+
+- **In a host's catalogue only:** `deployments/<name>/deployment.yaml` (works, pools, kept state,
+  hand-offs, the route, replicas, changes, promises, the expected load and `decided:` bind times),
+  `engines/`, `clusters/<name>/cluster.yaml` (with a probe's `probed.yaml` beside it), `records/`
+  (engine plugins, stores, scorers, artefacts, site profiles and the rest), `packages/<name>/<version>/`
+  (architectures as entries: roles, `fill-in`, `must-hold` relations, fixtures), `measurements/` and
+  a `rewrites/` stub. `served-by.deployment` joins a model row to a deployment. Every one is
+  `host-only`: written in an agent's tree, in either language, it is `schema/a-machine-in-the-tree`.
+- **On a model row:** `parts:` (an image model's encoder and decoder), `checkpoint-precision`,
+  `facts:`, the `image-generation` kind, and `cost.per.<quantity>` prices on the sixteen quantity
+  words (`loader/two-prices-for-one-thing` refuses a per-token price beside a per-million one).
+
+### What holds now
+
+- **Every name a deployment writes is held to a record.** Work kinds, parallel axes, payloads,
+  transports, keeps, precisions, settings, verbs, parsers and metrics are looked up in the engine's
+  record and every plugin whose version range admits its build; a baseline record reports instead of
+  refusing, and a site profile refuses capabilities below its exposure level
+  (`crates/pact-loader/src/serving/capability.rs`, `records.rs`).
+- **Hand-offs are derived, not trusted.** Cut, keep and unit edges are derived from the route and
+  the pools; an edge that happens or may happen with nothing carrying it, engine state with no
+  protocol, pools joined below request cadence, a cache shared across fingerprints and a live write
+  to topology are refused (`edges.rs`, `topology.rs`).
+- **The route, the load and the promises agree.** Unreached work, unbounded cycles, forks that never
+  join, a picker fallback a multi-hop route cannot survive, a drain shorter than a session, a growing
+  cache with no memory line, an unsized load and a promise the work cannot be measured by are refused
+  (`route.rs`, `load.rs`).
+- **Devices fit.** A layout must fill its unit, replica bounds must hold together over whole numbers,
+  shares of one device sum to at most one, a unit across nodes is kept together, devices are asked
+  for by facts, and a unit is refused on the sum of its memory terms, every term printed
+  (`fit.rs`, `crates/pact-loader/src/hardware.rs`, `spec/serving-fit.yaml`, `spec/hardware-fit.yaml`).
+- **Answers say how exact they are.** A narrower precision, a lossy codec, staleness or a draft path
+  makes work approximate, and claiming better is refused; `exact` needs evidence (`answers.rs`).
+- **Packages compose without hand-merging.** Two packages setting one key differently are both
+  named; a deployment writes only what a package leaves open; a pinned package that changed, an
+  unfilled fill-in and a failed relation are refused; a research package checks and is never bound
+  (`resolve.rs`, `packages.rs`).
+- **Eleven serving operations are rows of `spec/kernel.yaml`** (87 now), admitted by doc 97 §0's test;
+  `bound-at` is narrowed in one place, `decided:`.
+- **A worked catalogue ships** in `examples/serving/`: one deployment per family, the eight phase-1
+  packages, and their five-package composite. It checks clean with `--deny-warnings`.
+- **What the review of these phases closed** (doc 102 §17.10): a deployment pins every package it
+  uses by digest; a decision carries what its `how:` needs; a catalogue row is held to the
+  deployment it names; a probed fact is never typed by hand; what a change writes is a path into the
+  deployment; a size's figures are in order and the largest is the one checked; a resolved hand-off
+  protocol is held to the site's exposures; open names (signals, scorers, codecs) are held to
+  records; and `engine.yaml` and `package.yaml` describe their folder only inside a catalogue, so an
+  agent's program and plugin can still write those fields as files of their own.
+- **A key named after nothing is told how to fix it.** A host's `measurements/<name>.yaml` named
+  after no deployment is offered "add `deployments/<name>/deployment.yaml`", and a refusal inside a
+  catalogue says "this catalogue", not "this workspace" (`crates/pact-schema/src/elsewhere.rs`).
+
 ## 2026-12 — a voice agent says how long a caller is kept on hold (12 December)
 
 A voice agent can come to wait for an answer its caller cannot give out loud: an approval somebody

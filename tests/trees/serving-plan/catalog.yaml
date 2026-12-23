@@ -1,0 +1,35 @@
+# The fixture of `pact plan` (docs/101 §11 phase 5; phases 5-6 plan §4.5):
+# two engines, two clusters, three packages (one of them research), one
+# deployment already measured, and a demand as `pact demand --json` prints it
+# (`demand.json`). `pact plan` recommends a deployment of `chat-model-x` from
+# these and binds nothing. Every name is neutral and every figure
+# illustrative: nothing here was measured, priced or read from a machine.
+version: 1
+models:
+  chat-model-x:
+    description: A chat model one large device holds, or two small ones.
+    kind: language
+    served-by:
+      - runtime: engine-a
+        deployment: chat-x-a
+    size:
+      value: 14B
+      provenance: {source: the model card's parameter count (illustrative)}
+    requires:
+      memory:
+        value: 28 GB
+        provenance: {source: the model card's weights at sixteen bits (illustrative)}
+    checkpoint-precision: bf16
+    facts:
+      fingerprint: "chat-model-x weights r1, tokenizer r1"
+  chat-model-huge:
+    description: A chat model no machine of either site holds.
+    kind: language
+    size:
+      value: 800B
+      provenance: {source: the model card's parameter count (illustrative)}
+    requires:
+      memory:
+        value: 1600 GB
+        provenance: {source: the model card's weights at sixteen bits (illustrative)}
+    checkpoint-precision: bf16

@@ -1,0 +1,32 @@
+# docs/102 §5.4: experts on the same ranks as the data-parallel members, so
+# dp 32 with ep 32 is 32 devices, not 1024.
+description: big-model-a with its experts spread over thirty-two devices.
+cluster: site-b
+work:
+  read-input: {kind: read-input, counted-in: tokens, hands-on-every: request}
+  write-output: {kind: write-output, counted-in: tokens, hands-on-every: step}
+pools:
+  experts:
+    engine: token-engine
+    can-run: [read-input, write-output]
+    runs: [read-input, write-output]
+    models: [big-model-a]
+    unit:
+      pods: 8
+      devices-per-pod: 4
+      parallel: {dp: 32, ep: 32}
+      in-step: layer
+      fails-as: unit
+    runs-on:
+      devices: [{class: gpu-40g}]
+      keep-together: {level: rack, mode: pack}
+    memory: {device-fraction: 0.9}
+route:
+  starts-at: read-input
+  then:
+    - {from: read-input, to: write-output}
+  answers-from: write-output
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    experts: {at-least: 1, at-most: 1, follows: queue-depth}

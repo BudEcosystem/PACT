@@ -1,0 +1,26 @@
+# The resolved deployment's own fixtures (docs/102 §7, plan §3): a pool on
+# two kinds of device at once on two platforms, a unit of two kinds of
+# member, a processor-only class beside an operator pool, two pools handing
+# kept state over, and settings in every way an engine reads them. Every
+# name is neutral and every figure illustrative.
+version: 1
+models:
+  chat-model-a:
+    description: A chat model served five ways on site R.
+    served-by:
+      - {runtime: token-engine, deployment: chat-mixed}
+      - {runtime: token-engine, deployment: chat-members}
+      - {runtime: token-engine, deployment: chat-cpu}
+      - {runtime: token-engine, deployment: chat-ports}
+      - {runtime: token-engine, deployment: chat-settings}
+    size:
+      value: 7B
+      provenance: {source: the model card's parameter count}
+    requires:
+      memory:
+        value: 16 GB
+        provenance: {source: the model card's weights at sixteen bits}
+    checkpoint-precision: bf16
+    facts:
+      fingerprint: "chat-model-a@2026-11"
+      block-size: "16"

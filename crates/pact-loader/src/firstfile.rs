@@ -74,7 +74,7 @@ pub fn to_start(root: &Utf8Path, policy: &Policy, dir: &Utf8Path) -> Utf8PathBuf
     // Rule 2.
     if let Some(container) = dir.parent().and_then(Utf8Path::file_name) {
         let kind = container.strip_suffix('s').unwrap_or(container);
-        if policy.is_self_file(dir_name, kind) {
+        if policy.is_self_file_in(dir, kind) {
             return dir.join(format!("{kind}.yaml"));
         }
     }

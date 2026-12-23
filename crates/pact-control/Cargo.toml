@@ -1,0 +1,33 @@
+[package]
+name = "pact-control"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description.workspace = true
+repository.workspace = true
+
+# The control plane's pure halves (docs/102 §6.4-§6.11, §8; phases 3-4): demand
+# derived from a trace, the walker's planning function, the engine agent's verb
+# realisation, the figures publisher, the diff over observed state, the
+# planner, the control laws, the eval gate, the substrate drivers' plans and the
+# air-gap bundle. Every function here takes data and returns data and ops:
+# nothing applies anything, calls a cluster, reads a clock, reads the
+# environment or touches the network. Nothing in `pact-loader` or
+# `pact-render` depends on this crate. Not built for wasm.
+
+[dependencies]
+pact-diag = { workspace = true }
+pact-doc = { workspace = true }
+pact-loader = { workspace = true }
+pact-render = { workspace = true }
+pact-schema = { workspace = true }
+camino = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+
+[dev-dependencies]
+
+[lints]
+workspace = true

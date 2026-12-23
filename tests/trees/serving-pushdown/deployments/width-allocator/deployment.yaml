@@ -1,0 +1,52 @@
+# WIDTH ALLOCATOR — before any attempt starts, an operator says how many the
+# request is worth and the route names its answer `w`; the fork starts `w`
+# attempts (`width: "let:w"`, `warmup: "0"`: the width cannot wait for its
+# own fork), and a voter combines them. The walker passes `w` on as it is.
+# Every figure is illustrative.
+description: solver-model-a answering as many times as an allocator says the prompt is worth.
+cluster: site-p
+work:
+  read-prompt: {kind: prefill, counted-in: tokens, hands-on-every: request}
+  allocate: {kind: allocate, counted-in: items, hands-on-every: request}
+  attempt: {kind: decode, counted-in: tokens, hands-on-every: step}
+  vote: {kind: combine, counted-in: items, hands-on-every: request}
+pools:
+  writers:
+    engine: fork-engine
+    can-run: [read-prompt, attempt]
+    runs: [read-prompt, attempt]
+    models: [solver-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+  allocator:
+    engine: operator-engine
+    can-run: [allocate]
+    runs: [allocate]
+    models: [operator-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+  voter:
+    engine: operator-engine
+    can-run: [vote]
+    runs: [vote]
+    models: [operator-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+route:
+  api: chat
+  starts-at: read-prompt
+  then:
+    - {from: read-prompt, to: allocate, bills: prompt}
+    - {from: allocate, to: attempt, together: {width: "let:w", warmup: "0", shares: prefix, let: {w: allocate}}, bills: none}
+    - {from: attempt, to: vote, waits-for: {until: all}, bills: completion}
+  answers-from: vote
+  admits: {memory-under: 0.9}
+hand-offs:
+  prompt: {from: writers, to: allocator, every: request, over: [tcp], on-failure: fail}
+  width: {from: allocator, to: writers, every: request, over: [tcp], on-failure: fail}
+  attempts: {from: writers, to: voter, every: request, over: [tcp], on-failure: fail}
+replicas:
+  pools:
+    writers: {at-least: 1, at-most: 4, follows: queue-depth}
+    allocator: {at-least: 1, at-most: 2, follows: queue-depth}
+    voter: {at-least: 1, at-most: 2, follows: queue-depth}

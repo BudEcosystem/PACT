@@ -1,0 +1,24 @@
+# A plugin that would let step-engine change the count of a unit's expert
+# members while it serves: what elastic-ep@1 requires. One engine clone read
+# shows such a change behind its own enabling switch and a scaling call (read
+# from vllm examples/ray_serving/elastic_ep/scale.py:12-13, a POST carrying the
+# new data-parallel size, and tests/test_config.py:2242, the switch); the call
+# written here is illustrative (unverified: its path, what must hold first and
+# what a pre-emption leaves). Kept under `.laid-in/`, which a catalogue does
+# not read, so a test can lay it in and see the research gate lift.
+description: A plugin that resizes a unit's expert members while it serves.
+build: {version: "0.1"}
+versions:
+  - {engine: step-engine, range: ">=2.0"}
+tokens:
+  verbs:
+    resize-unit:
+      source: "read from vllm examples/ray_serving/elastic_ep/scale.py:12-13 (a scaling call with the new data-parallel size); unverified: the call as written here"
+      exposure: plugin
+      call: {shape: http, method: POST, path: /resize-experts}
+      needs-first: [listed-elastic]
+      if-pre-empted: poison-unit
+      on-lease-expiry: hold
+      reversible: yes
+      costs:
+        paused-for: {value: 30s, provenance: {source: "unverified: the plugin's readme, how long the unit pauses (illustrative)"}}

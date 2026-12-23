@@ -1,0 +1,28 @@
+# far-split@1 — one pool whose devices hand over every layer to a far
+# memory; written in a paper and run by no engine yet, so it is research:
+# it checks like any other package and is never bound until an engine, or a
+# plugin installed into one, lists the setting it needs (docs/102 §5.4 (2),
+# plan D8). On a fixture of its own it would be the cheapest and the fastest
+# here; `pact plan` must never recommend it while its gate is shut.
+description: One pool whose devices hand every layer to a far memory; written in a paper, run by no engine yet.
+roles: [together]
+shape:
+  work:
+    read-prompt: {kind: prefill, counted-in: tokens, hands-on-every: request}
+    write-answer: {kind: decode, counted-in: tokens, hands-on-every: step}
+  pools:
+    together:
+      can-run: [read-prompt, write-answer]
+      runs: [read-prompt, write-answer]
+  route:
+    starts-at: read-prompt
+    then:
+      - {from: read-prompt, to: write-answer}
+    answers-from: write-answer
+fill-in:
+  - {path: pools.together.models, type: model-name}
+  - {path: pools.together.runs-on.devices, type: device-request}
+  - {path: replicas.pools.together, type: count-range}
+requires:
+  together: [work-kinds.prefill, work-kinds.decode, settings.layers.far-memory]
+status: research

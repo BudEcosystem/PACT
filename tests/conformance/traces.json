@@ -1,0 +1,653 @@
+{
+ "about": "What a run asked of its model, step by step, as one run of the eval trace `pact demand --traces` reads (`trace-version: 1`, `crates/pact-control/src/demand/trace.rs`). `calls` are the model calls of the agent's own loop in order, with what each carried (as in `prices.json`; null when nobody could count it) and when it started and ended, in seconds on the run's own clock. The answer's times are milliseconds from the first call. `prefix-tokens` is written only when the provider reported cache reads, `images` and `audio-seconds` only when they were counted (named in `counts`, where a call with no entry in `quantities` had none of them, or carried in `quantities`), and a run with a call nobody counted, or one that carried part of a picture, has no trace: its answer is null. A case is `{name, decider, case, expect}`; `decider` is the function's name in every port (`adapters/python/tests/serving_kit.py`, `adapters/typescript/src/serving/index.ts`), `case` is what it is handed and `expect` is its whole answer, compared key for key. Replayed by the Python port and the TypeScript one; `crates/pact-control` reads every answer that is not null through its strict reader.",
+ "cases": [
+  {
+   "name": "two steps, the second with no word on a cache",
+   "decider": "trace",
+   "case": {
+    "case": "01-clear-approve",
+    "agent": "refund-desk",
+    "calls": [
+     {
+      "counted": {
+       "prompt": 4120,
+       "completion": 310,
+       "cache-read": 3380,
+       "cache-write": null,
+       "quantities": {},
+       "counts": [
+        "text-tokens"
+       ]
+      },
+      "started": 10.0,
+      "ended": 12.5
+     },
+     {
+      "counted": {
+       "prompt": 4890,
+       "completion": 260,
+       "cache-read": null,
+       "cache-write": null,
+       "quantities": {},
+       "counts": [
+        "text-tokens"
+       ]
+      },
+      "started": 51.0,
+      "ended": 53.0
+     }
+    ]
+   },
+   "expect": {
+    "case": "01-clear-approve",
+    "agent": "refund-desk",
+    "steps": [
+     {
+      "step": 1,
+      "prompt-tokens": 4120,
+      "completion-tokens": 310,
+      "prefix-tokens": 3380,
+      "started-at-ms": 0,
+      "ended-at-ms": 2500
+     },
+     {
+      "step": 2,
+      "prompt-tokens": 4890,
+      "completion-tokens": 260,
+      "started-at-ms": 41000,
+      "ended-at-ms": 43000
+     }
+    ]
+   }
+  },
+  {
+   "name": "a call nobody counted leaves the run with no trace",
+   "decider": "trace",
+   "case": {
+    "case": "02-far-away",
+    "agent": "refund-desk",
+    "calls": [
+     {
+      "counted": null,
+      "started": 0.0,
+      "ended": 1.0
+     }
+    ]
+   },
+   "expect": null
+  },
+  {
+   "name": "a cache that served nothing is said, which is not silence",
+   "decider": "trace",
+   "case": {
+    "case": "c",
+    "agent": "desk",
+    "calls": [
+     {
+      "counted": {
+       "prompt": 100,
+       "completion": 5,
+       "cache-read": 0,
+       "cache-write": null,
+       "quantities": {},
+       "counts": [
+        "text-tokens"
+       ]
+      },
+      "started": 0.0,
+      "ended": 1.0
+     }
+    ]
+   },
+   "expect": {
+    "case": "c",
+    "agent": "desk",
+    "steps": [
+     {
+      "step": 1,
+      "prompt-tokens": 100,
+      "completion-tokens": 5,
+      "prefix-tokens": 0,
+      "started-at-ms": 0,
+      "ended-at-ms": 1000
+     }
+    ]
+   }
+  },
+  {
+   "name": "tokens written into a cache were not read from it",
+   "decider": "trace",
+   "case": {
+    "case": "c",
+    "agent": "desk",
+    "calls": [
+     {
+      "counted": {
+       "prompt": 1000,
+       "completion": 5,
+       "cache-read": null,
+       "cache-write": 900,
+       "quantities": {},
+       "counts": [
+        "text-tokens"
+       ]
+      },
+      "started": 0.0,
+      "ended": 1.0
+     }
+    ]
+   },
+   "expect": {
+    "case": "c",
+    "agent": "desk",
+    "steps": [
+     {
+      "step": 1,
+      "prompt-tokens": 1000,
+      "completion-tokens": 5,
+      "started-at-ms": 0,
+      "ended-at-ms": 1000
+     }
+    ]
+   }
+  },
+  {
+   "name": "a cache read above the prompt is the whole prompt",
+   "decider": "trace",
+   "case": {
+    "case": "c",
+    "agent": "desk",
+    "calls": [
+     {
+      "counted": {
+       "prompt": 100,
+       "completion": 5,
+       "cache-read": 130,
+       "cache-write": null,
+       "quantities": {},
+       "counts": [
+        "text-tokens"
+       ]
+      },
+      "started": 0.0,
+      "ended": 1.0
+     }
+    ]
+   },
+   "expect": {
+    "case": "c",
+    "agent": "desk",
+    "steps": [
+     {
+      "step": 1,
+      "prompt-tokens": 100,
+      "completion-tokens": 5,
+      "prefix-tokens": 100,
+      "started-at-ms": 0,
+      "ended-at-ms": 1000
+     }
+    ]
+   }
+  },
+  {
+   "name": "pictures are counted where they are, and none is a counted none",
+   "decider": "trace",
+   "case": {
+    "case": "c",
+    "agent": "desk",
+    "calls": [
+     {
+      "counted": {
+       "prompt": 100,
+       "completion": 5,
+       "cache-read": null,
+       "cache-write": null,
+       "quantities": {
+        "images": 2
+       },
+       "counts": [
+        "images",
+        "text-tokens"
+       ]
+      },
+      "started": 0.0,
+      "ended": 1.0
+     },
+     {
+      "counted": {
+       "prompt": 120,
+       "completion": 6,
+       "cache-read": null,
+       "cache-write": null,
+       "quantities": {},
+       "counts": [
+        "images",
+        "text-tokens"
+       ]
+      },
+      "started": 1.0,
+      "ended": 2.0
+     }
+    ]
+   },
+   "expect": {
+    "case": "c",
+    "agent": "desk",
+    "steps": [
+     {
+      "step": 1,
+      "prompt-tokens": 100,
+      "completion-tokens": 5,
+      "images": 2,
+      "started-at-ms": 0,
+      "ended-at-ms": 1000
+     },
+     {
+      "step": 2,
+      "prompt-tokens": 120,
+      "completion-tokens": 6,
+      "images": 0,
+      "started-at-ms": 1000,
+      "ended-at-ms": 2000
+     }
+    ]
+   }
+  },
+  {
+   "name": "a length of sound keeps its fraction",
+   "decider": "trace",
+   "case": {
+    "case": "c",
+    "agent": "desk",
+    "calls": [
+     {
+      "counted": {
+       "prompt": 100,
+       "completion": 5,
+       "cache-read": null,
+       "cache-write": null,
+       "quantities": {
+        "audio-seconds": 12.5
+       },
+       "counts": [
+        "audio-seconds",
+        "text-tokens"
+       ]
+      },
+      "started": 0.0,
+      "ended": 1.0
+     }
+    ]
+   },
+   "expect": {
+    "case": "c",
+    "agent": "desk",
+    "steps": [
+     {
+      "step": 1,
+      "prompt-tokens": 100,
+      "completion-tokens": 5,
+      "audio-seconds": 12.5,
+      "started-at-ms": 0,
+      "ended-at-ms": 1000
+     }
+    ]
+   }
+  },
+  {
+   "name": "a picture a call carried is written even by a transport that never said it counts them",
+   "decider": "trace",
+   "case": {
+    "case": "c",
+    "agent": "desk",
+    "calls": [
+     {
+      "counted": {
+       "prompt": 100,
+       "completion": 5,
+       "cache-read": null,
+       "cache-write": null,
+       "quantities": {
+        "images": 1
+       },
+       "counts": [
+        "text-tokens"
+       ]
+      },
+      "started": 0.0,
+      "ended": 1.0
+     }
+    ]
+   },
+   "expect": {
+    "case": "c",
+    "agent": "desk",
+    "steps": [
+     {
+      "step": 1,
+      "prompt-tokens": 100,
+      "completion-tokens": 5,
+      "images": 1,
+      "started-at-ms": 0,
+      "ended-at-ms": 1000
+     }
+    ]
+   }
+  },
+  {
+   "name": "a quantity the format has no line for is not written",
+   "decider": "trace",
+   "case": {
+    "case": "c",
+    "agent": "desk",
+    "calls": [
+     {
+      "counted": {
+       "prompt": 100,
+       "completion": 5,
+       "cache-read": null,
+       "cache-write": null,
+       "quantities": {
+        "questions": 3
+       },
+       "counts": [
+        "questions",
+        "text-tokens"
+       ]
+      },
+      "started": 0.0,
+      "ended": 1.0
+     }
+    ]
+   },
+   "expect": {
+    "case": "c",
+    "agent": "desk",
+    "steps": [
+     {
+      "step": 1,
+      "prompt-tokens": 100,
+      "completion-tokens": 5,
+      "started-at-ms": 0,
+      "ended-at-ms": 1000
+     }
+    ]
+   }
+  },
+  {
+   "name": "one call nobody counted among counted ones leaves the whole run out",
+   "decider": "trace",
+   "case": {
+    "case": "c",
+    "agent": "desk",
+    "calls": [
+     {
+      "counted": {
+       "prompt": 100,
+       "completion": 5,
+       "cache-read": null,
+       "cache-write": null,
+       "quantities": {},
+       "counts": [
+        "text-tokens"
+       ]
+      },
+      "started": 0.0,
+      "ended": 1.0
+     },
+     {
+      "counted": null,
+      "started": 1.0,
+      "ended": 2.0
+     },
+     {
+      "counted": {
+       "prompt": 120,
+       "completion": 6,
+       "cache-read": null,
+       "cache-write": null,
+       "quantities": {},
+       "counts": [
+        "text-tokens"
+       ]
+      },
+      "started": 2.0,
+      "ended": 3.0
+     }
+    ]
+   },
+   "expect": null
+  },
+  {
+   "name": "a run that asked its model nothing has no steps",
+   "decider": "trace",
+   "case": {
+    "case": "c",
+    "agent": "desk",
+    "calls": []
+   },
+   "expect": {
+    "case": "c",
+    "agent": "desk",
+    "steps": []
+   }
+  },
+  {
+   "name": "a clock that does not move",
+   "decider": "trace",
+   "case": {
+    "case": "c",
+    "agent": "desk",
+    "calls": [
+     {
+      "counted": {
+       "prompt": 100,
+       "completion": 5,
+       "cache-read": null,
+       "cache-write": null,
+       "quantities": {},
+       "counts": [
+        "text-tokens"
+       ]
+      },
+      "started": 7.0,
+      "ended": 7.0
+     },
+     {
+      "counted": {
+       "prompt": 120,
+       "completion": 6,
+       "cache-read": null,
+       "cache-write": null,
+       "quantities": {},
+       "counts": [
+        "text-tokens"
+       ]
+      },
+      "started": 7.0,
+      "ended": 7.0
+     }
+    ]
+   },
+   "expect": {
+    "case": "c",
+    "agent": "desk",
+    "steps": [
+     {
+      "step": 1,
+      "prompt-tokens": 100,
+      "completion-tokens": 5,
+      "started-at-ms": 0,
+      "ended-at-ms": 0
+     },
+     {
+      "step": 2,
+      "prompt-tokens": 120,
+      "completion-tokens": 6,
+      "started-at-ms": 0,
+      "ended-at-ms": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "a clock that goes backwards holds a step at the end of the one before",
+   "decider": "trace",
+   "case": {
+    "case": "c",
+    "agent": "desk",
+    "calls": [
+     {
+      "counted": {
+       "prompt": 100,
+       "completion": 5,
+       "cache-read": null,
+       "cache-write": null,
+       "quantities": {},
+       "counts": [
+        "text-tokens"
+       ]
+      },
+      "started": 10.0,
+      "ended": 12.0
+     },
+     {
+      "counted": {
+       "prompt": 120,
+       "completion": 6,
+       "cache-read": null,
+       "cache-write": null,
+       "quantities": {},
+       "counts": [
+        "text-tokens"
+       ]
+      },
+      "started": 11.0,
+      "ended": 10.5
+     },
+     {
+      "counted": {
+       "prompt": 130,
+       "completion": 7,
+       "cache-read": null,
+       "cache-write": null,
+       "quantities": {},
+       "counts": [
+        "text-tokens"
+       ]
+      },
+      "started": 13.0,
+      "ended": 14.0
+     }
+    ]
+   },
+   "expect": {
+    "case": "c",
+    "agent": "desk",
+    "steps": [
+     {
+      "step": 1,
+      "prompt-tokens": 100,
+      "completion-tokens": 5,
+      "started-at-ms": 0,
+      "ended-at-ms": 2000
+     },
+     {
+      "step": 2,
+      "prompt-tokens": 120,
+      "completion-tokens": 6,
+      "started-at-ms": 2000,
+      "ended-at-ms": 2000
+     },
+     {
+      "step": 3,
+      "prompt-tokens": 130,
+      "completion-tokens": 7,
+      "started-at-ms": 3000,
+      "ended-at-ms": 4000
+     }
+    ]
+   }
+  },
+  {
+   "name": "half a millisecond rounds up",
+   "decider": "trace",
+   "case": {
+    "case": "c",
+    "agent": "desk",
+    "calls": [
+     {
+      "counted": {
+       "prompt": 100,
+       "completion": 5,
+       "cache-read": null,
+       "cache-write": null,
+       "quantities": {},
+       "counts": [
+        "text-tokens"
+       ]
+      },
+      "started": 0.0,
+      "ended": 0.0025
+     }
+    ]
+   },
+   "expect": {
+    "case": "c",
+    "agent": "desk",
+    "steps": [
+     {
+      "step": 1,
+      "prompt-tokens": 100,
+      "completion-tokens": 5,
+      "started-at-ms": 0,
+      "ended-at-ms": 3
+     }
+    ]
+   }
+  },
+  {
+   "name": "part of a picture is not a count of pictures, and leaves the run with no trace",
+   "decider": "trace",
+   "case": {
+    "case": "c",
+    "agent": "desk",
+    "calls": [
+     {
+      "counted": {
+       "prompt": 100,
+       "completion": 5,
+       "cache-read": null,
+       "cache-write": null,
+       "quantities": {
+        "images": 1.75
+       },
+       "counts": [
+        "images",
+        "text-tokens"
+       ]
+      },
+      "started": 0.0,
+      "ended": 1.0
+     },
+     {
+      "counted": {
+       "prompt": 120,
+       "completion": 6,
+       "cache-read": null,
+       "cache-write": null,
+       "quantities": {},
+       "counts": [
+        "images",
+        "text-tokens"
+       ]
+      },
+      "started": 1.0,
+      "ended": 2.0
+     }
+    ]
+   },
+   "expect": null
+  }
+ ]
+}

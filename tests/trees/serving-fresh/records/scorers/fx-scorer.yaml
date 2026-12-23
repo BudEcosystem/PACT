@@ -1,0 +1,6 @@
+# A scorer answered by a pool of the deployment that runs a `score` work —
+# an operator pool, an ordinary pool of an engine that lists the work kind
+# (docs/102 §6.8, Q1 closed). Illustrative.
+description: Picks the member a served scoring model rates best for the request.
+build: {version: "1.0"}
+remote: {work-kind: score, within: 20ms}

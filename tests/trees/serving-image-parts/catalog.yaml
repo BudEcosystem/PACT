@@ -1,0 +1,30 @@
+# A picture model served as parts (docs/101 §4.12e–f): the prompt
+# reader and the refiner on half a device, the decoder on a machine with no
+# device at all. Each part is held to the memory it lives in — the device's,
+# or the machine's. The clean side of the refusals in
+# crates/pact-cli/tests/an_image_part_is_checked_against_device_and_host_memory.rs.
+# Every name is neutral and every figure illustrative.
+version: 1
+models:
+  picture-model-a:
+    description: A model that draws a picture from a line of text, in three parts.
+    kind: image-generation
+    served-by:
+      - {runtime: picture-engine, deployment: pictures}
+    checkpoint-precision: bf16
+    parts:
+      text-encoder:
+        does: encode-prompt
+        size:
+          value: 4.7B
+          provenance: {source: the model card's parameter count}
+      denoiser:
+        does: denoise
+        size:
+          value: 12B
+          provenance: {source: the model card's parameter count}
+      decoder:
+        does: decode-image
+        size:
+          value: 80M
+          provenance: {source: the model card's parameter count}

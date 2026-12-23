@@ -1,0 +1,55 @@
+# An overlay onto `examples/serving`: a released engine that runs an operator,
+# combining several answers into one (a vote). An operator pool is a pool like
+# any other (docs/102 §17.9). Each `source:` is an illustrative pointer, and
+# every figure is illustrative.
+description: An engine that combines several answers into one, run as an ordinary pool.
+kind: released
+build: {version: "1.0"}
+record-basis: exact
+work-kinds:
+  combine:
+    source: the engine's manual, combining answers (illustrative)
+    counted-in: items
+    streams: nothing
+parallel-axes:
+  tp:
+    source: the engine's manual, splitting a model across devices (illustrative)
+    occupies: multiplies
+transports:
+  tcp: {source: "the engine's manual, how it is called (illustrative)"}
+keeps:
+  state:
+    source: the engine's manual, a fixed working area (illustrative)
+    grows: no
+    in-place: yes
+precisions:
+  bf16:
+    source: the engine's manual, number formats (illustrative)
+    bits: 16
+verbs:
+  replace:
+    source: "the engine's manual, replacing a process (illustrative)"
+    call: {shape: restart}
+    needs-first: [drained]
+    if-pre-empted: completes
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      unit-down-for: {value: 60s, provenance: {source: "the engine's manual, restart time (illustrative)"}}
+metrics:
+  queue-depth: calls_waiting
+memory:
+  terms:
+    overhead:
+      source: the engine's manual, what the process itself takes (illustrative)
+      amount: 1 GB
+      per: unit
+image: {ref: "registry.example/operator-engine:1.0", command: [/usr/bin/operator-engine]}
+ports:
+  api: {number: 8000, serves: [api, health]}
+launch:
+  leader: [serve, model.name, --port, "port:api"]
+  start-order: together
+  serves-from: leader
+probes:
+  ready: {path: /ready, port: api}

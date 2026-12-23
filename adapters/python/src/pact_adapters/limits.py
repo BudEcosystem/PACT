@@ -42,6 +42,8 @@ from dataclasses import dataclass, replace
 from enum import Enum
 from typing import Any
 
+from .machine import SPACE
+
 
 class Action(str, Enum):
     """What to do on reaching a ceiling. The author writes exactly one of these;
@@ -993,7 +995,7 @@ def seconds(raw: Any) -> float | None:
         return None
     if isinstance(raw, (int, float)):
         return float(raw)
-    text = str(raw).strip().lower()
+    text = str(raw).strip(SPACE).lower()
     if not text:
         return None
     units = {
@@ -1008,7 +1010,7 @@ def seconds(raw: Any) -> float | None:
     i = 0
     while i < len(chars):
         ch = chars[i]
-        if ch.isdigit() or ch == ".":
+        if ch in "0123456789.":
             if unit:
                 if (part := _part(num, unit, units)) is None:
                     return None
@@ -1026,7 +1028,7 @@ def seconds(raw: Any) -> float | None:
                 num += chars[i]
         elif ch.isalpha():
             unit += ch
-        elif ch.isspace():
+        elif ch in SPACE:
             pass
         else:
             return None
@@ -1040,6 +1042,15 @@ def seconds(raw: Any) -> float | None:
     return total if any_part else None
 
 
+def whole_milliseconds(length: float) -> int:
+    """A length of time in seconds as the whole milliseconds the schema counts it in, a
+    half going up. Held to the nanosecond first, so arithmetic's last bit never moves
+    `2003.5ms` down one."""
+    ms = round(length * 1000.0, 6)
+    low = math.floor(ms)
+    return low + (ms - low >= 0.5)
+
+
 def _exponent_at(chars: str, i: int, num: str, unit: str) -> bool:
     """Whether `chars[i]` is the `e` of an exponent rather than a unit's first
     letter. `coerce::is_exponent_at`'s rule, in the same words: a figure has
@@ -1051,7 +1062,7 @@ def _exponent_at(chars: str, i: int, num: str, unit: str) -> bool:
     j = i + 1
     if j < len(chars) and chars[j] in "+-":
         j += 1
-    return j < len(chars) and chars[j].isdigit()
+    return j < len(chars) and chars[j] in "0123456789"
 
 
 def _part(num: str, unit: str, units: dict[str, float]) -> float | None:

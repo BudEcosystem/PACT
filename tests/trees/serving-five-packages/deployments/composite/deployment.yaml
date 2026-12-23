@@ -1,0 +1,42 @@
+# Five packages and nothing merged by hand: every line below is a place a
+# package leaves open (`fill-in:` or `decided:`) or a key no package sets.
+description: chat-model-a read and written on separate pools, with a conversation cache, experts over a rack, guessing ahead and captured graphs.
+cluster: site-a
+uses:
+  - {package: split, version: 1, digest: "sha256:427f3226423c0f0df09835ea5662d7cc52429d0c69b6467fcc8dd9f34c52c07a", roles: {readers: readers, writers: writers}}
+  - {package: experts, version: 1, digest: "sha256:6e12d1a66242407e0d3a6cf493ad3c3ca1ef1d4205ad80095ee14856151e3bb8", roles: {experts: writers}}
+  - {package: tiers, version: 1, digest: "sha256:9be86f2c190b1c274bf33b0fafae347c08d103bab6f87c2ca444da4f1048d1bc", roles: {home: readers}}
+  - {package: drafts, version: 1, digest: "sha256:312b6a31705e185a511c0ed77e4a28a69afa43dd39dae04531fef01b69c4511e", roles: {writers: writers}}
+  - {package: graphs, version: 1, digest: "sha256:45494f89a7160944e70bdbaf8d621a12f721d58563dea3ceb4c11213154d5ef3", roles: {target: [readers, writers]}}
+pools:
+  readers:
+    engine: token-engine
+    models: [chat-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+    settings:
+      compile.graphs: full
+      compile.capture-sizes: "1, 2, 4, 8"
+      compile.cache-artefact: graphs-a
+  writers:
+    engine: token-engine
+    models: [chat-model-a]
+    unit: {devices-per-pod: 2, parallel: {tp: 1, ep: 2}}
+    runs-on: {devices: [{class: gpu-80g}]}
+    settings:
+      spec.method: ngram
+      compile.graphs: full
+      compile.capture-sizes: "1, 2, 4, 8"
+      compile.cache-artefact: graphs-a
+keeps:
+  conversations:
+    tiers:
+      host: {holds: 256 GiB}
+      remote: {medium: remote-pool, scope: cluster, store: shared-cache}
+    forgets: {after: 60s}
+replicas:
+  pools:
+    readers: {at-least: 1, at-most: 4, follows: queue-depth}
+    writers: {at-least: 1, at-most: 4, follows: running-requests}
+expects:
+  turns: {gap: 41s}

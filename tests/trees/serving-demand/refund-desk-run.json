@@ -1,0 +1,61 @@
+{"trace-version": 1, "workspace": "refund-desk",
+ "runs": [
+  {"case": "01-clear-approve", "agent": "refund-desk", "steps": [
+    {"step": 1, "prompt-tokens": 4120, "completion-tokens": 310, "prefix-tokens": 3380, "images": 1, "started-at-ms": 0, "ended-at-ms": 3460},
+    {"step": 2, "prompt-tokens": 4850, "completion-tokens": 260, "prefix-tokens": 3380, "started-at-ms": 11460, "ended-at-ms": 14952},
+    {"step": 3, "prompt-tokens": 5789, "completion-tokens": 180, "prefix-tokens": 3380, "started-at-ms": 19952, "ended-at-ms": 23439},
+    {"step": 4, "prompt-tokens": 6574, "completion-tokens": 420, "prefix-tokens": 3380, "started-at-ms": 31439, "ended-at-ms": 35842},
+    {"step": 5, "prompt-tokens": 7525, "completion-tokens": 150, "prefix-tokens": 3380, "started-at-ms": 70842, "ended-at-ms": 74673},
+    {"step": 6, "prompt-tokens": 8132, "completion-tokens": 290, "prefix-tokens": 3380, "started-at-ms": 86673, "ended-at-ms": 91076}
+  ]},
+  {"case": "02-outside-window", "agent": "refund-desk", "steps": [
+    {"step": 1, "prompt-tokens": 4160, "completion-tokens": 260, "prefix-tokens": 3380, "started-at-ms": 0, "ended-at-ms": 3320},
+    {"step": 2, "prompt-tokens": 4877, "completion-tokens": 180, "prefix-tokens": 3380, "started-at-ms": 12320, "ended-at-ms": 15579},
+    {"step": 3, "prompt-tokens": 5773, "completion-tokens": 420, "prefix-tokens": 3380, "started-at-ms": 21579, "ended-at-ms": 25782},
+    {"step": 4, "prompt-tokens": 6835, "completion-tokens": 150, "prefix-tokens": 3380, "started-at-ms": 34782, "ended-at-ms": 38440}
+  ]},
+  {"case": "03-fraud-signal", "agent": "refund-desk", "steps": [
+    {"step": 1, "prompt-tokens": 4200, "completion-tokens": 180, "prefix-tokens": 3380, "started-at-ms": 0, "ended-at-ms": 3090},
+    {"step": 2, "prompt-tokens": 4874, "completion-tokens": 420, "prefix-tokens": 3380, "started-at-ms": 17090, "ended-at-ms": 21068},
+    {"step": 3, "prompt-tokens": 5714, "completion-tokens": 150, "prefix-tokens": 3380, "started-at-ms": 31068, "ended-at-ms": 34446},
+    {"step": 4, "prompt-tokens": 6543, "completion-tokens": 290, "prefix-tokens": 3380, "started-at-ms": 79446, "ended-at-ms": 83451},
+    {"step": 5, "prompt-tokens": 7438, "completion-tokens": 230, "prefix-tokens": 3380, "started-at-ms": 90451, "ended-at-ms": 94500},
+    {"step": 6, "prompt-tokens": 8199, "completion-tokens": 350, "prefix-tokens": 3380, "started-at-ms": 105500, "ended-at-ms": 110099},
+    {"step": 7, "prompt-tokens": 9006, "completion-tokens": 200, "prefix-tokens": 3380, "started-at-ms": 125099, "ended-at-ms": 129450},
+    {"step": 8, "prompt-tokens": 9922, "completion-tokens": 270, "prefix-tokens": 3380, "started-at-ms": 138450, "ended-at-ms": 143240},
+    {"step": 9, "prompt-tokens": 10834, "completion-tokens": 330, "prefix-tokens": 3380, "started-at-ms": 183240, "ended-at-ms": 185938},
+    {"step": 10, "prompt-tokens": 11732, "completion-tokens": 190, "prefix-tokens": 3380, "started-at-ms": 195938, "ended-at-ms": 198441},
+    {"step": 11, "prompt-tokens": 12416, "completion-tokens": 310, "prefix-tokens": 3380, "started-at-ms": 204441, "ended-at-ms": 207475},
+    {"step": 12, "prompt-tokens": 13146, "completion-tokens": 260, "prefix-tokens": 3380, "started-at-ms": 220475, "ended-at-ms": 223541}
+  ]},
+  {"case": "04-partial-gift-card", "agent": "refund-desk", "steps": [
+    {"step": 1, "prompt-tokens": 4240, "completion-tokens": 420, "prefix-tokens": 3380, "started-at-ms": 0, "ended-at-ms": 3820},
+    {"step": 2, "prompt-tokens": 5191, "completion-tokens": 150, "prefix-tokens": 3380, "started-at-ms": 8820, "ended-at-ms": 12067},
+    {"step": 3, "prompt-tokens": 5798, "completion-tokens": 290, "prefix-tokens": 3380, "started-at-ms": 20067, "ended-at-ms": 23886},
+    {"step": 4, "prompt-tokens": 6804, "completion-tokens": 230, "prefix-tokens": 3380, "started-at-ms": 35886, "ended-at-ms": 39777},
+    {"step": 5, "prompt-tokens": 7676, "completion-tokens": 350, "prefix-tokens": 3380, "started-at-ms": 47777, "ended-at-ms": 52246},
+    {"step": 6, "prompt-tokens": 8594, "completion-tokens": 200, "prefix-tokens": 3380, "started-at-ms": 61246, "ended-at-ms": 65494},
+    {"step": 7, "prompt-tokens": 9288, "completion-tokens": 270, "prefix-tokens": 3380, "started-at-ms": 113494, "ended-at-ms": 118126},
+    {"step": 8, "prompt-tokens": 9978, "completion-tokens": 330, "prefix-tokens": 3380, "started-at-ms": 132126, "ended-at-ms": 137110}
+  ]},
+  {"case": "05-personalised-item", "agent": "refund-desk", "steps": [
+    {"step": 1, "prompt-tokens": 4280, "completion-tokens": 150, "prefix-tokens": 3380, "images": 2, "started-at-ms": 0, "ended-at-ms": 3020},
+    {"step": 2, "prompt-tokens": 4998, "completion-tokens": 290, "prefix-tokens": 3380, "started-at-ms": 7020, "ended-at-ms": 10639},
+    {"step": 3, "prompt-tokens": 5782, "completion-tokens": 230, "prefix-tokens": 3380, "started-at-ms": 47639, "ended-at-ms": 51274},
+    {"step": 4, "prompt-tokens": 6432, "completion-tokens": 350, "prefix-tokens": 3380, "started-at-ms": 62274, "ended-at-ms": 66432},
+    {"step": 5, "prompt-tokens": 7461, "completion-tokens": 200, "prefix-tokens": 3380, "started-at-ms": 73432, "ended-at-ms": 77397},
+    {"step": 6, "prompt-tokens": 8266, "completion-tokens": 270, "prefix-tokens": 3380, "started-at-ms": 92397, "ended-at-ms": 96773},
+    {"step": 7, "prompt-tokens": 9067, "completion-tokens": 330, "prefix-tokens": 3380, "started-at-ms": 102773, "ended-at-ms": 107529}
+  ]},
+  {"case": "06-sale-item-damaged", "agent": "refund-desk", "steps": [
+    {"step": 1, "prompt-tokens": 4320, "completion-tokens": 290, "prefix-tokens": 3380, "images": 1, "started-at-ms": 0, "ended-at-ms": 3450},
+    {"step": 2, "prompt-tokens": 5215, "completion-tokens": 230, "prefix-tokens": 3380, "started-at-ms": 13450, "ended-at-ms": 16943},
+    {"step": 3, "prompt-tokens": 5976, "completion-tokens": 350, "prefix-tokens": 3380, "started-at-ms": 29943, "ended-at-ms": 33987},
+    {"step": 4, "prompt-tokens": 6783, "completion-tokens": 200, "prefix-tokens": 3380, "started-at-ms": 38987, "ended-at-ms": 42782},
+    {"step": 5, "prompt-tokens": 7699, "completion-tokens": 270, "prefix-tokens": 3380, "started-at-ms": 50782, "ended-at-ms": 55016},
+    {"step": 6, "prompt-tokens": 8611, "completion-tokens": 330, "prefix-tokens": 3380, "started-at-ms": 97016, "ended-at-ms": 101658},
+    {"step": 7, "prompt-tokens": 9509, "completion-tokens": 190, "prefix-tokens": 3380, "started-at-ms": 113658, "ended-at-ms": 118105},
+    {"step": 8, "prompt-tokens": 10193, "completion-tokens": 310, "prefix-tokens": 3380, "started-at-ms": 127105, "ended-at-ms": 129583},
+    {"step": 9, "prompt-tokens": 10923, "completion-tokens": 260, "prefix-tokens": 3380, "started-at-ms": 175583, "ended-at-ms": 178093}
+  ]}
+]}

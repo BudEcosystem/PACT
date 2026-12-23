@@ -1,0 +1,34 @@
+# A pool on processor-only machines, and an operator pool that combines the
+# answers of the first: an operator is a pool like any other (docs/102 §17.9).
+description: chat-model-a on processors, with an operator that combines answers.
+cluster: site-r
+work:
+  read-input: {kind: read-input, counted-in: tokens, hands-on-every: request}
+  vote: {kind: combine, counted-in: items, hands-on-every: request}
+pools:
+  on-processors:
+    engine: token-engine
+    can-run: [read-input]
+    runs: [read-input]
+    models: [chat-model-a]
+    unit: {devices-per-pod: 1}
+    runs-on: {devices: [{class: cpu-x}]}
+  voters:
+    engine: token-engine
+    can-run: [vote]
+    runs: [vote]
+    models: [chat-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-a}]}
+hand-offs:
+  drafts: {from: on-processors, to: voters, every: request, over: [tcp]}
+route:
+  starts-at: read-input
+  then:
+    - {from: read-input, to: vote}
+  answers-from: vote
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    on-processors: {at-least: 2, at-most: 4, follows: queue-depth}
+    voters: {at-least: 1, at-most: 2, follows: queue-depth}

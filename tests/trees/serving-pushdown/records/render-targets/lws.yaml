@@ -1,0 +1,60 @@
+# LeaderWorkerSet (docs/102 §9.3): one object per pool and device class, the
+# pool's unit as one group of pods — a leader and its workers, started from one
+# leader template and one worker template, and recreated together when any of
+# them restarts. LWS sends no traffic and scales nothing of its own: what
+# reaches a group, and how many groups there are beyond the floor written
+# here, is carried by `pact`'s pieces.
+#
+# Where it was read. The LWS API's own types file is a stub in the pruned
+# clone, so field names are read from its generated deep-copy code (the Go
+# names, which Kubernetes writes in lower camel case), from the sibling
+# DisaggregatedSet API that embeds an LWS template, and from KServe's
+# controller, which builds LWS objects. The environment variables LWS gives a
+# group's pods are read where other projects start engines with them.
+description: Groups of pods started together from a leader and a worker template, one group per unit.
+renderer: lws
+substrate: kubernetes
+objects:
+  leader-worker-set: {api-version: "leaderworkerset.x-k8s.io/v1", kind: LeaderWorkerSet, read-from: "read from lws api/leaderworkerset/v1/groupversion_info.go:29"}
+modes:
+  native:
+    carries: ["pools.*", "work.*", "replicas.pools.*.at-least", "keeps.*.stale-at-most"]
+    loses: []
+co-writers: {}
+rollout-coupling: all-workers
+limits:
+  one-worker-template:
+    says: a group has one leader template and one worker template, so every worker of a unit runs the same pod
+    read-from: "read from lws api/leaderworkerset/v1/zz_generated.deepcopy.go:316-323"
+  group-restarts-together:
+    says: with RecreateGroupOnPodRestart a group is recreated as a whole when any of its pods restarts
+    read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/workload_multi_node.go:234"
+slots:
+  # spec.replicas: groups, the floor of the pool's replicas.
+  replicas:
+    - {path: replicas, within: spec, read-from: "read from llm-d-inference-scheduler pkg/epp/framework/plugins/scheduling/scorer/headerlabelaffinity/README.md:78-79"}
+  # spec.leaderWorkerTemplate.size: pods in one group.
+  group-size:
+    - {path: size, within: spec.leaderWorkerTemplate, read-from: "read from lws api/disaggregatedset/v1/disaggregatedsetrolescaler_types.go:61"}
+  leader-template:
+    - {path: leaderTemplate, within: spec.leaderWorkerTemplate, read-from: "read from lws api/leaderworkerset/v1/zz_generated.deepcopy.go:318-319"}
+  worker-template:
+    - {path: workerTemplate, within: spec.leaderWorkerTemplate, read-from: "read from lws api/leaderworkerset/v1/zz_generated.deepcopy.go:323"}
+  restart-policy:
+    - {path: restartPolicy, within: spec.leaderWorkerTemplate, read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/workload_multi_node.go:234"}
+  # A template's pod labels (the substrate's own slot, re-cited for LWS's
+  # templates, which are pod templates with their own metadata).
+  pod-label:
+    - {path: "*", within: metadata.labels, read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/workload_multi_node.go:229-232"}
+  # The condition a group set is ready on: Available, True.
+  available:
+    - {path: "conditions[?(@.type=='Available')].status", within: status, read-from: "read from kserve pkg/controller/v1alpha2/llmisvc/workload_multi_node.go:123-125"}
+supplies:
+  # Written as Kubernetes expands a variable in a container's arguments.
+  leader-address: {as: "$(LWS_LEADER_ADDRESS)", read-from: "read from dynamo docs/fern/pages/reference/general/releases/dynamo-v1-2-0.mdx:200"}
+  node-rank: {as: "$(LWS_WORKER_INDEX)", read-from: "read from llm-d-inference-scheduler docs/disaggregation.md:765"}
+spellings:
+  # `fails-as` → the group's restart policy. `rank` and `pod` have none the
+  # clones show, so they are left unrendered.
+  fails-as:
+    unit: {restart-policy: RecreateGroupOnPodRestart}

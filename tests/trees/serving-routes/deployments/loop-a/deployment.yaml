@@ -1,0 +1,26 @@
+# A draft and its check go round inside one pool; `rounds:` bounds the circle.
+description: text-model-a drafting ahead and checking each draft, inside one pool.
+cluster: site-a
+work:
+  read-input: {kind: read-input, counted-in: tokens, hands-on-every: request}
+  check: {kind: check, counted-in: tokens, hands-on-every: step}
+  draft: {kind: draft, counted-in: tokens, hands-on-every: step}
+pools:
+  writers:
+    engine: token-engine
+    can-run: [read-input, check, draft]
+    runs: [read-input, check, draft]
+    models: [text-model-a]
+    settings: {drafts-per-round: "4"}
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g, count: 1}]}
+route:
+  starts-at: read-input
+  then:
+    - {from: read-input, to: check}
+    - {from: check, to: draft}
+    - {from: draft, to: check}
+  rounds:
+    - {work: draft, at-most: 4}
+  answers-from: check
+  admits: {memory-under: 0.9}

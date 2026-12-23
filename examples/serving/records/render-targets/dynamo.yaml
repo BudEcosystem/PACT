@@ -1,0 +1,199 @@
+# NVIDIA Dynamo's graph deployment, as sites A and B run it. Everything the
+# `dynamo` renderer knows of the target is here: the object it writes, the two
+# modes it carries a deployment in and what each loses, the target's own
+# writers of the replica count and how each is left off, its limits, every
+# field path it writes (with the line of Dynamo's documentation it was read
+# from), and how the target spells the catalogue's own names.
+#
+# Spellings carry no `read-from:` of their own; where each was read is said
+# beside it. Paths and names are from Dynamo's API reference for
+# `nvidia.com/v1beta1`; the images and the topology names are this site's own.
+description: NVIDIA Dynamo's graph deployment (nvidia.com/v1beta1), one graph per engine family, with its own frontend and router.
+build: {version: "1.7"}
+renderer: dynamo
+substrate: kubernetes
+
+objects:
+  graph: {api-version: nvidia.com/v1beta1, kind: DynamoGraphDeployment, read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-graph-deployment.mdx:26-27"}
+
+modes:
+  native:
+    carries: [work.*, pools.*, replicas.pools.*.at-least, route.then, route.starts-at, route.answers-from, route.api, route.admits, route.chooses-by, route.when-the-picker-is-down, hand-offs.*, keeps.*.stale-at-most]
+    loses:
+      - Dynamo's KV router weighs prefix overlap, load and decode blocks by its own cost model; the weights a deployment gives its choosers are not passed to it.
+      - A multi-node component is replaced, never rolled; Dynamo rolls only single-node components outside Grove.
+  staged:
+    carries: [work.*, pools.*, replicas.pools.*.at-least, route.then, route.starts-at, route.answers-from, route.api, route.admits, route.chooses-by, route.when-the-picker-is-down, hand-offs.*, keeps.*.stale-at-most]
+    loses:
+      - Each engine family is its own graph with its own frontend and router; only pact's walker sends a request from one graph to the next.
+      - A hand-off between graphs goes through the walker, once per request, outside Dynamo's own transfer between prefill and decode.
+      - A pool whose route steps leave its graph runs as an aggregated worker there, answering whole requests for the walker.
+      - Dynamo's KV router weighs prefix overlap, load and decode blocks by its own cost model; the weights a deployment gives its choosers are not passed to it.
+      - A multi-node component is replaced, never rolled; Dynamo rolls only single-node components outside Grove.
+
+# Dynamo's own writers of a component's replica count. Both are left off by
+# never being written: no component of the planner's type, and no
+# `scalingAdapter` on any component. pact's controller is the one writer.
+co-writers:
+  planner: {touches: [replicas.pools.*], disabled-by: omitting, read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:110-115"}
+  scaling-adapter: {touches: [replicas.pools.*], disabled-by: omitting, read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:304-306"}
+
+# A pod-template edit to one worker rolls every worker component, since every
+# worker template carries one shared worker-generation hash (read from dynamo
+# docs/fern/pages/reference/kubernetes-api/dynamo-graph-deployment.mdx:83).
+rollout-coupling: all-workers
+
+limits:
+  name-length: {value: "63", says: "a component is named in 1 to 63 letters, digits and dashes", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:106-107"}
+  components: {value: "25", says: "a graph holds at most 25 components, its frontend among them", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-graph-deployment.mdx:236-237"}
+  multi-node-update: {says: "a multi-node unit is replaced by recreate: operator-managed rolling updates are only for single-node components outside Grove", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-graph-deployment.mdx:408-410"}
+  restart: {says: "spec.restart is never written on creation; a restart without a spec change is a later change of restart.id", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-graph-deployment.mdx:293-295"}
+
+# Every place the renderer writes in a graph. The pod templates inside are
+# written through the slots of records/substrates/kubernetes.yaml.
+slots:
+  graph-annotation:
+    - {path: "*", within: metadata.annotations, read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-graph-deployment.mdx:55-58"}
+  backend-framework:
+    - {path: backendFramework, within: spec, read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-graph-deployment.mdx:252-255"}
+  topology-name:
+    - {path: topologyConstraint.clusterTopologyName, within: spec, read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-graph-deployment.mdx:317-323"}
+  components:
+    - {path: components, within: spec, read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-graph-deployment.mdx:236-237"}
+  component-name:
+    - {path: name, within: "spec.components[]", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:106-107"}
+  component-type:
+    - {path: type, within: "spec.components[]", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:110-115"}
+  # The Dynamo runtime version of a typed component; admission requires it
+  # where a runtime image's tag does not say it, or says another version
+  # (dynamo-component-deployment.mdx:410; dynamo-graph-deployment.mdx:243).
+  component-runtime-version:
+    - {path: runtimeVersionOverride, within: "spec.components[]", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:192-197"}
+  # The runtime beside the engine in a pod template (sidecar mode): an init
+  # container named `runtime`, always restarted.
+  pod-init-containers:
+    - {path: initContainers, within: spec, read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:394"}
+  init-container-name:
+    - {path: name, within: "spec.initContainers[]", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:395"}
+  init-container-image:
+    - {path: image, within: "spec.initContainers[]", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:396"}
+  init-container-restart-policy:
+    - {path: restartPolicy, within: "spec.initContainers[]", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:397"}
+  component-replicas:
+    - {path: replicas, within: "spec.components[]", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:200-201"}
+  component-pod-template:
+    - {path: podTemplate, within: "spec.components[]", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:216-217"}
+  component-node-count:
+    - {path: multinode.nodeCount, within: "spec.components[]", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:234-244"}
+  component-roles:
+    - {path: roles, within: "spec.components[]", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:248-249"}
+  role-name:
+    - {path: name, within: "spec.components[].roles[]", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:257-258"}
+  role-replicas:
+    - {path: replicas, within: "spec.components[].roles[]", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:260-261"}
+  role-pod-template:
+    - {path: podTemplate, within: "spec.components[].roles[]", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:263-264"}
+  component-pack-domain:
+    - {path: topologyConstraint.packDomain, within: "spec.components[]", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:352-358"}
+  graph-state:
+    - {path: status.state, read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-graph-deployment.mdx:363-365"}
+
+# The launch variables a multi-node component's processes are given: the
+# operator owns DYNAMO_RANK and DYNAMO_LEADER_ADDRESS on new multi-node
+# components, and a container's arguments read them as `$(NAME)`.
+supplies:
+  node-rank: {as: "$(DYNAMO_RANK)", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:402"}
+  leader-address: {as: "$(DYNAMO_LEADER_ADDRESS)", read-from: "read from dynamo docs/fern/pages/reference/kubernetes-api/dynamo-component-deployment.mdx:402"}
+
+spellings:
+  # spec.backendFramework is one word for the whole graph, one of sglang,
+  # vllm or trtllm (dynamo-graph-deployment.mdx:252-255). Which Dynamo
+  # backend each of this site's engines is.
+  engines:
+    token-engine-a: {backend-framework: sglang}
+    token-engine-b: {backend-framework: vllm}
+  # A component's `type` (dynamo-component-deployment.mdx:110-115): prefill
+  # and decode are first-class; a pool that runs several kinds of work is an
+  # aggregated `worker`.
+  work-kinds:
+    prefill: {component-type: prefill}
+    decode: {component-type: decode}
+    aggregate: {component-type: worker}
+  # The router's mode on the frontend, `--router-mode` / DYN_ROUTER_MODE
+  # (frontend-configuration.mdx:198-208): `kv` weighs prefix overlap and load
+  # together.
+  scorers:
+    load: {router-mode: kv}
+    prefix-hit: {router-mode: kv}
+  # The pack domain of a component's topology constraint
+  # (dynamo-component-deployment.mdx:352-358), by the cluster's own level
+  # names, and the ClusterTopology each cluster's levels are defined in
+  # (dynamo-graph-deployment.mdx:317-323): this site's names.
+  levels:
+    node: {pack-domain: host}
+    rack: {pack-domain: rack}
+  clusters:
+    site-a: {cluster-topology: site-a}
+    site-b: {cluster-topology: site-b}
+  # What the frontend serves (frontend-configuration.mdx:58).
+  apis:
+    chat: {served-at: /v1/chat/completions}
+  # The frontend each graph gets: a component of type frontend whose pod
+  # template has a `main` container (dynamo-graph-deployment.mdx:33-40,
+  # 241). The image is this site's.
+  frontend:
+    component: {name: frontend, component-type: frontend, replicas: "1", image: "nvcr.io/nvidia/ai-dynamo/dynamo-frontend:1.7.0"}
+    env: {router-mode: DYN_ROUTER_MODE}
+  # Admission on the frontend: decode-block busy rejection at a fraction of
+  # the KV cache, which needs the `kv` router mode
+  # (frontend-configuration.mdx:909-914).
+  admits:
+    memory-under: {env: DYN_ACTIVE_DECODE_BLOCKS_THRESHOLD, router-mode: kv}
+  # What becomes of a request whose hand-off from prefill to decode cannot
+  # be made because no prefill worker is available: DYN_DECODE_FALLBACK
+  # "falls back to aggregated mode when prefill workers are unavailable"
+  # (frontend-configuration.mdx:270-274). Off, the request fails; on, the
+  # decode worker reads the prompt itself (recompute). It says nothing of a
+  # transfer that fails after a prefill worker was chosen.
+  hand-off-failure:
+    fail: {env: DYN_DECODE_FALLBACK, value: "false"}
+    recompute: {env: DYN_DECODE_FALLBACK, value: "true"}
+  # The Dynamo runtime run beside every engine that answers calls, as an init
+  # container: sidecar mode, which registers the engine with Dynamo's
+  # discovery whatever the engine's own launch (dynamo-component-deployment.mdx
+  # :219, :370-372, :382; a multi-node leader must carry it, a worker that
+  # serves nothing may omit it, :266). Its version is written to every typed
+  # component (:192-197, :410). The image is this site's.
+  runtime:
+    sidecar: {name: runtime, image: "nvcr.io/nvidia/ai-dynamo/dynamo-runtime:1.7.0", restart-policy: Always, version: "1.7.0"}
+  # The container every Dynamo pod template must have
+  # (dynamo-graph-deployment.mdx:241; dynamo-component-deployment.mdx:264),
+  # and the two roles of a multi-node component (:249, :257-261).
+  containers:
+    engine: {name: main}
+  roles:
+    leader: {name: leader}
+    worker: {name: worker}
+  # Annotations on the graph (dynamo-graph-deployment.mdx:61-65): the update
+  # strategy written as Grove's own default, so none is left to it.
+  annotations:
+    update-strategy: {key: nvidia.com/grove-update-strategy, value: RollingRecreate}
+  # The value of status.state a graph that serves holds
+  # (full-api-reference.mdx:2882-2895).
+  status:
+    ready: {value: successful}
+  # How each co-writer would show itself in a graph read back: a component
+  # of the planner's type (dynamo-component-deployment.mdx:110-115), or a
+  # component with `scalingAdapter` (:304-306).
+  co-writers:
+    planner: {component-type: planner}
+    scaling-adapter: {key: scalingAdapter}
+  # Values of fields that may never be left to a target's default which a
+  # graph holds by how it runs, keyed by the field's pattern, with why.
+  holds:
+    route.when-the-picker-is-down:
+      refuse: the router is part of each graph's frontend; with it down no request is routed
+    hand-offs.*.stale-at-most:
+      none: a hand-off inside a graph moves the cache a request is served from, as it is
+    keeps.*.stale-at-most:
+      none: the engines' own cache holds only blocks they computed for the prompt they hold

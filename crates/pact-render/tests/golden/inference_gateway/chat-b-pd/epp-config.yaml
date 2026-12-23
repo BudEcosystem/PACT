@@ -1,0 +1,53 @@
+"apiVersion": "llm-d.ai/v1"
+"kind": "EndpointPickerConfig"
+"featureGates":
+  - "flowControl"
+"plugins":
+  - "name": "readers-members"
+    "type": "label-selector-filter"
+    "parameters":
+      "matchLabels":
+        "llm-d.ai/role": "prefill"
+  - "name": "writers-members"
+    "type": "label-selector-filter"
+    "parameters":
+      "matchLabels":
+        "llm-d.ai/role": "decode"
+  - "name": "kv-transfer-cost"
+    "type": "topology-affinity-scorer"
+  - "name": "load"
+    "type": "queue-scorer"
+  - "name": "prefix-hit"
+    "type": "prefix-cache-scorer"
+  - "name": "topology-extractor"
+    "type": "topology-extractor"
+  - "name": "admits-memory-under"
+    "type": "utilization-detector"
+    "parameters":
+      "kvCacheUtilThreshold": 0.9
+      "queueDepthThreshold": 999999999
+  - "name": "header-profile-handler"
+    "type": "header-profile-handler"
+    "parameters":
+      "headerName": "x-llm-d-epp-profile"
+      "defaultProfile": "readers"
+"schedulingProfiles":
+  - "name": "readers"
+    "plugins":
+      - "pluginRef": "readers-members"
+      - "pluginRef": "load"
+        "weight": 1
+      - "pluginRef": "prefix-hit"
+        "weight": 4
+  - "name": "writers"
+    "plugins":
+      - "pluginRef": "writers-members"
+      - "pluginRef": "kv-transfer-cost"
+        "weight": 1
+      - "pluginRef": "load"
+        "weight": 1
+      - "pluginRef": "prefix-hit"
+        "weight": 4
+"flowControl":
+  "saturationDetector":
+    "pluginRef": "admits-memory-under"

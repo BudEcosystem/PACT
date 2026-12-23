@@ -33,7 +33,7 @@ requires it, and deleting it leaves a working agent.
 
 - **[What do you write?](concepts/what.md)**
   Files. One rule — *a directory is a field; a field may be a directory* —
-  and 73 kinds you never have to memorise.
+  and 208 kinds you never have to memorise.
 
 </div>
 
@@ -47,8 +47,8 @@ so plainly rather than leaving it to be discovered.
 
 | | |
 |---|---|
-| Tests | **5,436** — 1742 Rust, 3694 adapter |
-| Schema kinds | **73** |
+| Tests | **8,313** — 3627 Rust, 4686 adapter |
+| Schema kinds | **208** |
 | Framework targets | **7**, over 2 runtimes |
 | Eve capabilities accounted for | **101 of 101** |
 | Worked example | 43 files, 498 settings, 1 payload script |
@@ -68,7 +68,9 @@ so plainly rather than leaving it to be discovered.
   [Gaps and blockers](status/gaps.md), in that order
 - **Comparing with Vercel Eve?** [Compared to Eve](status/eve.md) — a measured
   comparison, including where Eve is better
-- **Building on it?** [The 73 kinds](reference/kinds.md) and
+- **Looking up a field?** [Agents and models](reference/fields.md) or
+  [serving](reference/fields-serving.md)
+- **Building on it?** [The 208 kinds](reference/kinds.md) and
   [Adapters](reference/adapters.md)
 
 ---

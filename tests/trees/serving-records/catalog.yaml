@@ -1,0 +1,21 @@
+# A fixture: a host's catalogue where every section of an engine record a
+# deployment can name is in use — work kinds, ways of splitting, payloads,
+# transports, kept state, number formats, settings (one added by a plugin),
+# changes, readers, signals and a connector — on a cluster that runs under a
+# site profile. Every name is neutral and every figure illustrative. Each test
+# of crates/pact-cli/tests/ that uses it changes one line.
+version: 1
+models:
+  chat-model-a:
+    description: A chat model served on two pools at site B.
+    served-by:
+      - runtime: token-engine
+        deployment: chat-split
+    size:
+      value: 7B
+      provenance: {source: the model card's parameter count}
+    requires:
+      memory:
+        value: 16 GB
+        provenance: {source: the model card's weights at sixteen bits}
+    checkpoint-precision: bf16

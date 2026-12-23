@@ -205,12 +205,30 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "camino",
+ "pact-control",
  "pact-diag",
  "pact-doc",
+ "pact-ir",
  "pact-lang",
  "pact-loader",
+ "pact-render",
  "pact-schema",
  "serde_json",
+]
+
+[[package]]
+name = "pact-control"
+version = "0.1.0"
+dependencies = [
+ "camino",
+ "pact-diag",
+ "pact-doc",
+ "pact-loader",
+ "pact-render",
+ "pact-schema",
+ "serde",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]
@@ -244,6 +262,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "pact-ir"
+version = "0.1.0"
+dependencies = [
+ "camino",
+ "pact-control",
+ "pact-diag",
+ "pact-doc",
+ "pact-loader",
+ "pact-render",
+ "pact-schema",
+ "serde",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
 name = "pact-lang"
 version = "0.1.0"
 dependencies = [
@@ -270,6 +304,19 @@ dependencies = [
  "serde_json",
  "sha2",
  "unicode-normalization",
+]
+
+[[package]]
+name = "pact-render"
+version = "0.1.0"
+dependencies = [
+ "camino",
+ "pact-diag",
+ "pact-doc",
+ "pact-loader",
+ "pact-schema",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

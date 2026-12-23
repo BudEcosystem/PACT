@@ -1,0 +1,15 @@
+description: fx-together@1 on one pool of one device.
+cluster: site-f
+uses:
+  - {package: fx-together, version: 1, digest: "sha256:ae45e6a6fcbb784f64d6f9dcb240fbd71fc840271b079a0eddb74fb1bcccdb22", roles: {together: together}}
+pools:
+  together:
+    engine: fx-engine
+    models: [chat-model-f]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+route:
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    together: {at-least: 1, at-most: 2, follows: queue-depth}

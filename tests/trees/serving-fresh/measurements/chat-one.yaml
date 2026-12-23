@@ -1,0 +1,18 @@
+# What chat-one was measured to do, published back by the host (docs/101
+# §5.2). Every figure is illustrative: no run produced these numbers.
+# The revision it was measured at (`pact compile`'s `digest`).
+revision: "sha256:d7538fd015d9841e9233a6e6ad18ca04f2cca7b8eea253464e7e9b77ba90313b"
+provenance:
+  source: a load run against chat-one on site F (illustrative)
+  harness: a closed-loop replay of recorded prompts, eight in flight (illustrative)
+  sample-size: 300
+  date: "2026-12-12"
+driven-at-concurrency: 8
+statistic: p95
+input-seconds:
+  "1000": 0.11
+  "4000": 0.38
+output-per-second:
+  "1000": 55
+  "4000": 49
+prefix-reuse: none

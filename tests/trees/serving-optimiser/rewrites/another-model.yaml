@@ -1,0 +1,12 @@
+# A patch to `models`: decided by nobody, so never auto-accepted — the
+# field's owner merges it, after the full suite, dark.
+description: Serve another model when requests cost more than they should.
+status: released
+matches: {node: flow.ask, level: L3, kind: decode}
+applies-when:
+  - {metric: cost-per-request, statistic: mean, over: 1d, more-than: "0.01"}
+produces:
+  into: deployment
+  patch:
+    pools: {together: {models: [chat-model-b]}}
+obligation: approximate

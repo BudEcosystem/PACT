@@ -1,0 +1,5 @@
+# The workspace this catalogue serves, and the eval trace `pact demand
+# --traces` and `pact ir --traces` read, live beside the catalogue's files and
+# are not among them (docs/101 §5.1).
+desk
+desk-run.json

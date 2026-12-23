@@ -1,0 +1,209 @@
+# The inference gateway at site A: an InferencePool per pool a request
+# starts at, the endpoint picker's configuration in a ConfigMap, the picker
+# itself (a Deployment and its Service), and an HTTPRoute from the site's
+# gateway to the pool (docs/102 §9.3, first row).
+# It renders no workloads: it is used beside a workload target, which puts
+# the role labels this picker filters on onto its pods. Every place it writes
+# is cited from the upstream sources; the spellings below are the picker's
+# own names for the catalogue's scorers, work kinds and calls, each with
+# where it was read.
+description: The inference gateway at site A, an InferencePool with its endpoint picker's configuration and a route to it.
+build: {version: "1.0"}
+renderer: inference-gateway
+substrate: kubernetes
+objects:
+  pool: {api-version: "inference.networking.k8s.io/v1", kind: InferencePool, read-from: "read from gateway-api-inference-extension site-src/reference/spec.md:145-146"}
+  picker-config-map: {api-version: "v1", kind: ConfigMap, read-from: "read from vllm examples/deployment/chart-helm/templates/configmap.yaml:2-3"}
+  picker-config: {api-version: "llm-d.ai/v1", kind: EndpointPickerConfig, read-from: "read from llm-d-inference-scheduler docs/architecture.md:222-223"}
+  route: {api-version: "gateway.networking.k8s.io/v1", kind: HTTPRoute, read-from: "read from gateway-api-inference-extension site-src/guides/implementers.md:14-15"}
+  # The endpoint picker itself, which the InferencePool's endpointPickerRef
+  # names as a Service (gateway-api-inference-extension
+  # site-src/reference/spec.md:94-98): a Deployment that runs it with the
+  # ConfigMap mounted as a folder, and the Service.
+  picker-deployment: {api-version: "apps/v1", kind: Deployment, read-from: "read from llm-d-inference-scheduler docs/metrics.md:1734-1735"}
+  picker-service: {api-version: "v1", kind: Service, read-from: "read from gateway-api-inference-extension site-src/guides/implementers.md:67-68"}
+modes:
+  native:
+    carries:
+      - route.starts-at
+      - route.also-starts-at
+      - route.api
+      - route.then
+      - route.chooses-by
+      - route.admits
+      - route.when-the-picker-is-down
+      - route.answers-from
+    loses:
+      - "the route assumes it is the only one on its gateway that takes this path: the record spells no hostname or header to tell deployments apart by"
+limits:
+  picker-port: {value: "9002", says: "the port the endpoint picker's service answers on", read-from: "read from gateway-api-inference-extension site-src/api-types/inferencepool.md:44-45"}
+slots:
+  deployment-replicas:
+    - {path: replicas, within: spec, read-from: "read from llm-d-inference-scheduler docs/metrics.md:1740"}
+  deployment-selector:
+    - {path: "*", within: spec.selector.matchLabels, read-from: "read from llm-d-inference-scheduler docs/metrics.md:1741-1743"}
+  deployment-template:
+    - {path: template, within: spec, read-from: "read from llm-d-inference-scheduler docs/metrics.md:1744"}
+  service-selector:
+    - {path: "*", within: spec.selector, read-from: "read from gateway-api-inference-extension site-src/guides/implementers.md:76-77"}
+  service-ports:
+    - {path: ports, within: spec, read-from: "read from gateway-api-inference-extension site-src/guides/implementers.md:72"}
+  service-port-number:
+    - {path: port, within: "spec.ports[]", read-from: "read from gateway-api-inference-extension site-src/guides/implementers.md:73"}
+  service-target-port:
+    - {path: targetPort, within: "spec.ports[]", read-from: "read from gateway-api-inference-extension site-src/guides/implementers.md:75"}
+  object-label:
+    - {path: "*", within: metadata.labels, read-from: "read from gateway-api-inference-extension site-src/reference/spec.md:147"}
+  pool-selector:
+    - {path: "*", within: spec.selector.matchLabels, read-from: "read from gateway-api-inference-extension site-src/reference/spec.md:169"}
+  pool-target-ports:
+    - {path: targetPorts, within: spec, read-from: "read from gateway-api-inference-extension site-src/reference/spec.md:170"}
+  target-port-number:
+    - {path: number, within: "spec.targetPorts[]", read-from: "read from gateway-api-inference-extension site-src/reference/spec.md:394"}
+  pool-app-protocol:
+    - {path: appProtocol, within: spec, read-from: "read from gateway-api-inference-extension site-src/reference/spec.md:171"}
+  picker-ref-name:
+    - {path: name, within: spec.endpointPickerRef, read-from: "read from gateway-api-inference-extension site-src/reference/spec.md:96"}
+  picker-ref-port:
+    - {path: port.number, within: spec.endpointPickerRef, read-from: "read from gateway-api-inference-extension site-src/api-types/inferencepool.md:44-45"}
+  picker-failure-mode:
+    - {path: failureMode, within: spec.endpointPickerRef, read-from: "read from gateway-api-inference-extension site-src/reference/spec.md:98"}
+  config-file:
+    - {path: "*", within: data, read-from: "read from dynamo docs/fern/pages/reference/components/global-router-configuration.mdx:30-31"}
+  picker-api-version:
+    - {path: apiVersion, read-from: "read from llm-d-inference-scheduler docs/architecture.md:222"}
+  picker-kind:
+    - {path: kind, read-from: "read from llm-d-inference-scheduler docs/architecture.md:223"}
+  picker-plugins:
+    - {path: plugins, read-from: "read from llm-d-inference-scheduler docs/architecture.md:278-286"}
+  plugin-name:
+    - {path: name, within: "plugins[]", read-from: "read from llm-d-inference-scheduler docs/architecture.md:292"}
+  plugin-type:
+    - {path: type, within: "plugins[]", read-from: "read from llm-d-inference-scheduler docs/architecture.md:293"}
+  plugin-parameter:
+    - {path: "*", within: "plugins[].parameters", read-from: "read from llm-d-inference-scheduler docs/architecture.md:294"}
+  picker-profiles:
+    - {path: schedulingProfiles, read-from: "read from llm-d-inference-scheduler docs/architecture.md:298-309"}
+  profile-name:
+    - {path: name, within: "schedulingProfiles[]", read-from: "read from llm-d-inference-scheduler docs/architecture.md:315"}
+  profile-plugins:
+    - {path: plugins, within: "schedulingProfiles[]", read-from: "read from llm-d-inference-scheduler docs/architecture.md:316"}
+  profile-plugin-ref:
+    - {path: pluginRef, within: "schedulingProfiles[].plugins[]", read-from: "read from llm-d-inference-scheduler docs/architecture.md:317"}
+  profile-plugin-weight:
+    - {path: weight, within: "schedulingProfiles[].plugins[]", read-from: "read from llm-d-inference-scheduler docs/architecture.md:318"}
+  picker-feature-gates:
+    - {path: featureGates, read-from: "read from llm-d-inference-scheduler docs/architecture.md:411-413"}
+  flow-saturation-detector:
+    - {path: saturationDetector.pluginRef, within: flowControl, read-from: "read from llm-d-inference-scheduler pkg/epp/framework/plugins/flowcontrol/saturationdetector/composite/README.md:44-46"}
+  flow-max-requests:
+    - {path: maxRequests, within: flowControl, read-from: "read from llm-d-inference-scheduler docs/operations.md:27-28"}
+  route-parents:
+    - {path: parentRefs, within: spec, read-from: "read from gateway-api-inference-extension site-src/guides/implementers.md:19"}
+  parent-group:
+    - {path: group, within: "spec.parentRefs[]", read-from: "read from gateway-api-inference-extension site-src/guides/implementers.md:20"}
+  parent-kind:
+    - {path: kind, within: "spec.parentRefs[]", read-from: "read from gateway-api-inference-extension site-src/guides/implementers.md:21"}
+  parent-name:
+    - {path: name, within: "spec.parentRefs[]", read-from: "read from gateway-api-inference-extension site-src/guides/implementers.md:22"}
+  route-rules:
+    - {path: rules, within: spec, read-from: "read from gateway-api-inference-extension site-src/guides/implementers.md:23"}
+  rule-backends:
+    - {path: backendRefs, within: "spec.rules[]", read-from: "read from gateway-api-inference-extension site-src/guides/implementers.md:24"}
+  backend-group:
+    - {path: group, within: "spec.rules[].backendRefs[]", read-from: "read from gateway-api-inference-extension site-src/guides/implementers.md:25"}
+  backend-kind:
+    - {path: kind, within: "spec.rules[].backendRefs[]", read-from: "read from gateway-api-inference-extension site-src/guides/implementers.md:26"}
+  backend-name:
+    - {path: name, within: "spec.rules[].backendRefs[]", read-from: "read from gateway-api-inference-extension site-src/guides/implementers.md:27"}
+  rule-matches:
+    - {path: matches, within: "spec.rules[]", read-from: "read from gateway-api-inference-extension site-src/guides/implementers.md:28"}
+  match-path-type:
+    - {path: path.type, within: "spec.rules[].matches[]", read-from: "read from gateway-api-inference-extension site-src/guides/implementers.md:29-30"}
+  match-path-value:
+    - {path: path.value, within: "spec.rules[].matches[]", read-from: "read from gateway-api-inference-extension site-src/guides/implementers.md:29-31"}
+spellings:
+  # The picker's plugin for each scorer of the catalogue, by its record name.
+  # load: queue-scorer (llm-d-inference-scheduler
+  #   pkg/epp/framework/plugins/scheduling/scorer/queuedepth/README.md:3).
+  # prefix-hit: prefix-cache-scorer (llm-d-inference-scheduler
+  #   docs/disaggregation.md:363, docs/architecture.md:338).
+  # kv-transfer-cost: topology-affinity-scorer, which grades a member by how
+  #   near it is to the member picked for the step before, a curve shaped by
+  #   the cost of moving the cache (llm-d-inference-scheduler
+  #   pkg/epp/framework/plugins/scheduling/scorer/topologyaffinity/README.md:3-8,
+  #   :29-37); it reads the topology-extractor's attribute (:96).
+  scorers:
+    load: {plugin-type: queue-scorer}
+    prefix-hit: {plugin-type: prefix-cache-scorer}
+    kv-transfer-cost: {plugin-type: topology-affinity-scorer, needs: topology-extractor}
+  # The role label the picker filters a work kind's members by
+  # (llm-d-inference-scheduler docs/disaggregation.md:313-316).
+  work-kinds:
+    prefill: {role-label: "llm-d.ai/role", role-value: prefill}
+    decode: {role-label: "llm-d.ai/role", role-value: decode}
+  # The paths callers use for each kind of call (llm-d-inference-scheduler
+  # docs/api-routing.md:124-127); a call the picker does not parse passes
+  # through on every path (docs/architecture.md:405-408,
+  # gateway-api-inference-extension site-src/guides/implementers.md:29-31).
+  apis:
+    chat: {path-type: PathPrefix, path: /v1/chat/completions}
+    completions: {path-type: PathPrefix, path: /v1/completions}
+    responses: {path-type: PathPrefix, path: /v1/responses}
+  routes:
+    every-path: {path-type: PathPrefix, path: /}
+  # The plugins the picker's own machinery is written with:
+  # role-filter: label-selector-filter with matchLabels
+  #   (llm-d-inference-scheduler
+  #   pkg/epp/framework/plugins/scheduling/filter/bylabel/README.md:11, :26);
+  # walked-handler: header-profile-handler, which runs the one profile a
+  #   request header names, for a caller that drives the stages one call
+  #   each, as the walker does (pkg/epp/framework/plugins/scheduling/
+  #   profilehandler/headerprofile/README.md:3-8, :45-47; its parameters
+  #   :63-66; the header the coordinator sends, docs/communication.md:1356-1358).
+  #   Not disagg-profile-handler: one call through it lands on the decode
+  #   member, which runs the whole request when no proxy in its pod hands the
+  #   prompt on (docs/disaggregation.md:131-140).
+  # single-handler: single-profile-handler (docs/architecture.md:322-323).
+  # process: how the site starts its endpoint picker — the image it builds
+  #   (illustrative), a service account the site gives the RBAC the picker
+  #   reads pods and pools with (an assumption about the site, as its
+  #   gateway's name is), the folder the ConfigMap is mounted at and the flags
+  #   naming the pool, the file and the port (docs/discovery.md:609-611,
+  #   :693-696; docs/architecture.md:353-354, :382-383 for a ConfigMap mounted
+  #   as a folder).
+  picker:
+    role-filter: {plugin-type: label-selector-filter, parameter: matchLabels}
+    walked-handler: {plugin-type: header-profile-handler, header-parameter: headerName, header: x-llm-d-epp-profile, default-parameter: defaultProfile}
+    single-handler: {plugin-type: single-profile-handler}
+    config-file: {name: epp-config.yaml}
+    process: {image: "registry.example/endpoint-picker:1.0", service-account: endpoint-picker, config-folder: /etc/epp, pool-flag: --pool-name, config-flag: --config-file, port-flag: --grpc-port, port-name: grpc}
+  # When requests are let in. memory-under: the utilization detector gating
+  # the picker's flow control on the cache's share of memory
+  # (llm-d-inference-scheduler
+  # pkg/epp/framework/plugins/flowcontrol/saturationdetector/utilization/README.md:3,
+  # :87-88; gate: docs/architecture.md:411-413); its waiting-queue term is
+  # set out of reach so that only memory is held to (the same parameter set so
+  # in pkg/epp/framework/plugins/requesthandling/admitter/probabilisticadmitter/README.md:79-80, :92).
+  # queued-at-most: the flow control's global cap on waiting requests
+  # (docs/operations.md:27-28), written as a quantity
+  # (pkg/epp/flowcontrol/README.md:101).
+  admits:
+    memory-under: {plugin-type: utilization-detector, parameter: kvCacheUtilThreshold, detector: "yes", gate: flowControl, with.queueDepthThreshold: "999999999"}
+    queued-at-most: {slot: flow-max-requests, as: quantity, gate: flowControl}
+  # What the gateway does when the picker cannot answer
+  # (gateway-api-inference-extension site-src/reference/spec.md:69-77, :98).
+  # FailOpen sends the request to a member of the gateway's own choosing, so
+  # it stands for `any-member` only when a request goes to one pool.
+  picker-down:
+    refuse: {failure-mode: FailClose}
+    any-member: {failure-mode: FailOpen, single-hop: "yes"}
+  # The application protocol of the pool's ports
+  # (gateway-api-inference-extension site-src/reference/spec.md:29-32, :171).
+  protocols:
+    http: {app-protocol: http}
+    grpc: {app-protocol: kubernetes.io/h2c}
+  # The site's gateway every route hangs from
+  # (gateway-api-inference-extension site-src/guides/implementers.md:19-22).
+  gateway:
+    parent: {group: gateway.networking.k8s.io, kind: Gateway, name: inference-gateway}

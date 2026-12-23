@@ -1,0 +1,15 @@
+# What a control plane read of tuned-chat (the format `pact_control::observed`
+# reads): every metric a rewrite of this tree reads, each holding its
+# condition. A metric is of one revision, and the revision's label moves with
+# the specification, so the tests write REVISION over with the one they
+# compute (the first twelve hex digits of the lock's digest).
+observed-version: 1
+deployment: tuned-chat
+taken-at: 7200
+metrics:
+  - {name: queue-depth, statistic: mean, over: 1h, value: 12, samples: 3600, revision: REVISION}
+  - {name: batch-size, statistic: percentile, at: p50, over: 1h, value: 120, samples: 3600, revision: REVISION}
+  - {name: cost-per-request, statistic: mean, over: 1d, value: 0.02, samples: 86400, revision: REVISION}
+  - {name: first-reply, statistic: percentile, at: p95, over: 1h, value: 0.3, samples: 3600, revision: REVISION}
+  - {name: picker-lag, statistic: mean, over: 1h, value: 2, samples: 3600, revision: REVISION}
+  - {name: cold-start, statistic: percentile, at: p95, over: 1d, value: 45, samples: 40, revision: REVISION}

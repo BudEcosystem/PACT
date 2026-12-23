@@ -1,0 +1,13 @@
+description: Site A as another vendor built it, four larger devices to a machine.
+devices:
+  accel-96g:
+    kind: accelerator
+    per-node: 4
+    scale-up: 4
+    memory: 96 GB
+    host-memory: 1 TB
+sharing: [exclusive]
+levels:
+  node: {contains: []}
+  rack: {contains: [node]}
+over: [rdma, tcp]

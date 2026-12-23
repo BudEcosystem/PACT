@@ -1,0 +1,38 @@
+# The resources rules' catalogue: a model split over two machines
+# (the pp-2 example), one split wide with experts on the data-parallel ranks,
+# one served by two pools in proportion, and one by two pools sharing their
+# devices. Each deployment is the clean side of the refusals in
+# crates/pact-cli/tests/{a_layout_multiplies_to_its_devices,
+# replica_bounds_hold_together_over_whole_numbers,
+# two_pools_on_one_device_share_at_most_all_of_it,
+# a_unit_is_refused_on_the_sum_of_its_memory_terms,
+# a_unit_across_nodes_is_kept_together}.rs. Every name is neutral and every
+# figure illustrative.
+version: 1
+models:
+  big-model-a:
+    description: A model too large for one machine of this site.
+    served-by:
+      - {runtime: token-engine, deployment: pp-two}
+      - {runtime: token-engine, deployment: wide}
+    size:
+      value: 30B
+      provenance: {source: the model card's parameter count}
+    requires:
+      memory:
+        value: 60 GB
+        provenance: {source: the model card's weights at sixteen bits}
+    checkpoint-precision: bf16
+  small-model-a:
+    description: A model one device holds.
+    served-by:
+      - {runtime: token-engine, deployment: split}
+      - {runtime: token-engine, deployment: shared}
+    size:
+      value: 3B
+      provenance: {source: the model card's parameter count}
+    requires:
+      memory:
+        value: 6 GB
+        provenance: {source: the model card's weights at sixteen bits}
+    checkpoint-precision: bf16

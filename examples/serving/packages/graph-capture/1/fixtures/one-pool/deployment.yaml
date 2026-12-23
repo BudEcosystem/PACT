@@ -1,0 +1,30 @@
+# graph-capture@1 alone: moe-model-a on one pool that replays captured graphs.
+# Illustrative.
+description: graph-capture@1 alone, moe-model-a on one pool replaying captured graphs.
+cluster: site-a
+uses:
+  - {package: graph-capture, version: 1, roles: {target: together}}
+work:
+  read-prompt: {kind: prefill, counted-in: tokens, hands-on-every: request}
+  write-answer: {kind: decode, counted-in: tokens, hands-on-every: step}
+pools:
+  together:
+    engine: token-engine-b
+    can-run: [read-prompt, write-answer]
+    runs: [read-prompt, write-answer]
+    models: [moe-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+    settings:
+      compile.graphs: full
+      compile.capture-sizes: "1, 2, 4, 8"
+      compile.cache.artefact: compile-cache
+route:
+  starts-at: read-prompt
+  then:
+    - {from: read-prompt, to: write-answer}
+  answers-from: write-answer
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    together: {at-least: 1, at-most: 4, follows: queue-depth}

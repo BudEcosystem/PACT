@@ -1,0 +1,37 @@
+# Decision: one call reads a text once and asks questions of it. The engine
+# takes at most 64 questions a call, and callers send up to 200, so the route
+# splits each call into calls of 64. Every figure is illustrative.
+description: decision-model-a answering questions about one text per call, larger calls split in calls of 64 questions.
+cluster: site-a
+work:
+  answer: {kind: answer-questions, counted-in: items, hands-on-every: request}
+pools:
+  answerers:
+    engine: decision-engine
+    can-run: [answer]
+    runs: [answer]
+    models: [decision-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on:
+      devices: [{class: gpu-80g, share: 0.25}]
+      sharing: fraction
+route:
+  starts-at: answer
+  answers-from: answer
+  api: decisions
+  splits: {questions: 64}
+  admits: {queued-at-most: 128}
+replicas:
+  pools:
+    answerers: {at-least: 1, at-most: 4, follows: queue-depth}
+promises:
+  finishes-within: 500ms
+  statistic: p95
+expects:
+  arrivals: {at-once: 40}
+  requests:
+    - share: 1
+      in:
+        state-tokens: {typical: 1024}
+        questions: {typical: 16, at-most: 200}
+        text-tokens: {typical: 48}

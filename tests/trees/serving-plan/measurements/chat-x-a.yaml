@@ -1,0 +1,18 @@
+# What chat-x-a was measured to do, published back by the host (docs/101
+# §5.2). Every figure is illustrative: no run produced these numbers.
+# The revision it was measured at (`pact compile`'s `digest`).
+revision: "sha256:055ba81af584efd27e3250d9243551c2047d28d417089c8999cc46788b3f8c3d"
+provenance:
+  source: a load run against chat-x-a on site A (illustrative)
+  harness: a replay of recorded prompts at a fixed concurrency (illustrative)
+  sample-size: 400
+  date: "2026-12-01"
+driven-at-concurrency: 16
+statistic: p95
+input-seconds:
+  "1000": 0.10
+  "16000": 0.90
+output-per-second:
+  "1000": 50
+  "16000": 40
+prefix-reuse: none

@@ -319,6 +319,50 @@ HOST_API: dict[str, str] = {
         "a workflow as the structure of one built graph, for a runtime that hands it to "
         "pydantic-graph whole; the reference harness runs no workflow"
     ),
+    # docs/101 §11, docs/102 §15: the serving tables decided in this port. A
+    # deployment is the host's: the harness calls a served model and never
+    # builds, checks or changes what serves it, so no run reaches these.
+    # `tests/serving_kit.py` replays every row of the tables through them.
+    **{
+        name: (
+            f"{what}, for a host in Python that writes, reviews or runs deployments; PACT's "
+            "harness calls a served model and never decides how one is served"
+        )
+        for name, what in {
+            "amounts.decide_quantity": "how one figure of a request's size reads",
+            "amounts.decide_rate": "how a promised rate reads",
+            "amounts.decide_admission": "whether admission needs a memory line and what one may be",
+            "amounts.decide_pace": "how a promised pace reads",
+            "cadences.decide_cadence": "whether a hand-off may cross two pools",
+            "layouts.decide_layout": "whether a parallel layout fills a unit's devices",
+            "shares.decide_share": "whether pools that share a device fit on it",
+            "replicas.decide_replicas": "whether replica bounds and ratios can all hold",
+            "devices.decide_device": "which device classes have what a pool asks for",
+            "budget.decide_weights": "how many bytes a model's weights take",
+            "budget.decide_unit": "whether a unit's devices hold its weights and engine",
+            "budget.decide_hardware": "whether a machine can run a model served on it",
+            "planner.decide_change_class": "the class of a changed field of a deployment",
+            "planner.decide_topology": "whether a changed field changes the topology",
+            "planner.decide_platform_input": "whether a changed lock input is the platform's",
+            "planner.decide_lock_input": "what a changed lock input does, and to which pools",
+            "planner.decide_starts_nothing": "whether a field bound at start starts no unit",
+            "planner.decide_diffed": "whether two revisions are compared on a field",
+            "planner.decide_drift_family": "how an out-of-band write is reported and met",
+            "planner.decide_writer": "the one writer of a field while it serves",
+            "planner.decide_gate_need": "the eval gate a change of a deployment has to pass",
+            "planner.decide_ir_row": "what a deployment's path becomes in the optimiser's IR",
+            "planner.decide_backoff": "how long before a refused proposal is made again",
+            "planner.decide_ceiling": "the measured quantity an agent's ceiling is held on",
+            "planner.decide_minimum_cases": "the fewest eval cases a suite needs to vouch for a change",
+            "planner.decide_worth_it_over": "the least a proposal has to improve by to be put to its owner",
+            "planner.decide_proposal_target": "who merges a proposal and whether it may land without them",
+        }.items()
+    },
+    "resolve.bind_measured": (
+        "whether a demand binds to a row on its measured figures: a run binds before anything "
+        "is measured, and only a host holds the catalogue `pact show` prints and the reuse a "
+        "resolved deployment gives"
+    ),
 }
 
 

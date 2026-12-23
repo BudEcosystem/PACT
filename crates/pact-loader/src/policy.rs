@@ -206,6 +206,17 @@ pub struct Policy {
     /// directory containing them (see [`Policy::is_self_file`]). This is the
     /// closed set of PACT document kinds.
     pub kind_stems: Vec<String>,
+    /// Filename stems that describe their directory only inside one folder
+    /// of a host's catalogue (docs/101 §2, docs/102 §2): `(stem, levels up,
+    /// folder)`. `deployments/chat/deployment.yaml`, `clusters/site-a/
+    /// cluster.yaml` (so `probed.yaml` can sit beside it), `engines/<e>/
+    /// engine.yaml`, and `packages/pd-split/2/package.yaml` (two levels: so
+    /// `fixtures/` can sit beside it), whose fixtures are
+    /// `fixtures/<f>/deployment.yaml`. Scoped, because `engine` and `package`
+    /// are also fields an agent's tree may write as files of their own —
+    /// `programs/<p>/engine.yaml` is the program's `engine:`, and
+    /// `plugins/<p>/package.yaml` is the plugin's `package:`.
+    pub host_stems: Vec<(String, usize, String)>,
     /// Directory names that are file sets rather than structure. Their contents
     /// are carried verbatim, preserving filenames and extensions.
     ///
@@ -308,6 +319,11 @@ impl Default for Policy {
                 // `tools/weather/tool.yaml` is the tool: added with the kind
                 // rather than one round after it.
                 "plugin",
+                // The host's catalogue's four kinds are NOT here: see
+                // `host_stems` below. `engine` and `package` name fields of
+                // an agent's tree (`program.engine`, `plugin.package`), so a
+                // stem that applied everywhere read `programs/<p>/engine.yaml`
+                // as the program's own file.
                 // `redaction` is deliberately NOT here, and the reason is the
                 // `learning.yaml` sentence above rather than an oversight.
                 // `agent.policy` is a NAME (`policy: approvals`), so the cost of
@@ -351,6 +367,16 @@ impl Default for Policy {
             // expanding `check-window.wasm` into a field called `check-window`
             // would silently discard the extension, which is the quiet loss T7
             // forbids.
+            host_stems: [
+                ("deployment", 1, "deployments"),
+                ("deployment", 1, "fixtures"),
+                ("cluster", 1, "clusters"),
+                ("engine", 1, "engines"),
+                ("package", 2, "packages"),
+            ]
+            .iter()
+            .map(|(stem, up, folder)| ((*stem).to_string(), *up, (*folder).to_string()))
+            .collect(),
             payload_dirs: [
                 "workspace",
                 "assets",
@@ -452,6 +478,30 @@ impl Policy {
         stem == "_index"
             || stem.eq_ignore_ascii_case(dir_name)
             || self.kind_stems.iter().any(|k| k.eq_ignore_ascii_case(stem))
+    }
+
+    /// [`Policy::is_self_file`], for a file in `dir`, with the host's
+    /// catalogue stems ([`Policy::host_stems`]) counted only where their
+    /// folder is.
+    pub fn is_self_file_in(&self, dir: &Utf8Path, stem: &str) -> bool {
+        let dir_name = dir.file_name().unwrap_or_default();
+        self.is_self_file(dir_name, stem)
+            || self.host_stems.iter().any(|(s, up, folder)| {
+                s.eq_ignore_ascii_case(stem)
+                    && dir
+                        .ancestors()
+                        .nth(*up)
+                        .and_then(Utf8Path::file_name)
+                        .is_some_and(|f| f.eq_ignore_ascii_case(folder))
+            })
+    }
+
+    /// Every stem that names a kind, the host's catalogue's included: what
+    /// a file named after ANOTHER kind is told apart by.
+    pub fn every_kind_stem(&self) -> Vec<String> {
+        let mut all = self.kind_stems.clone();
+        all.extend(self.host_stems.iter().map(|(s, _, _)| s.clone()));
+        all
     }
 
     /// Is this directory a payload (a verbatim file set) rather than structure?

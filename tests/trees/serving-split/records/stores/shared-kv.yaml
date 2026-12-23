@@ -1,0 +1,1 @@
+description: A store shared by the pools of site A that keeps cached state between requests.

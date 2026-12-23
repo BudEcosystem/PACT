@@ -1,0 +1,86 @@
+# An engine that draws pictures, one at a time per process, in three stages:
+# read the prompt, refine the picture over a number of steps, decode it. It
+# keeps no growing cache. Each `source:` is an illustrative pointer, and every
+# figure is illustrative.
+description: An engine that draws pictures, one at a time per process, in three stages.
+kind: released
+build: {version: "0.6"}
+record-basis: exact
+work-kinds:
+  encode-prompt:
+    source: the engine's manual, the stages of one picture (illustrative)
+    counted-in: tokens
+    sized-by: [text-tokens]
+    streams: nothing
+  denoise:
+    source: the engine's manual, the stages of one picture (illustrative)
+    counted-in: steps
+    sized-by: [images, image-size, steps]
+    streams: nothing
+    per-call-at-most: {images: 1}
+    at-once-per-process: 1
+  decode-image:
+    source: the engine's manual, the stages of one picture (illustrative)
+    counted-in: items
+    sized-by: [images]
+    streams: nothing
+parallel-axes:
+  tp:
+    source: the engine's manual, one device per process (illustrative)
+    occupies: multiplies
+transports:
+  tcp: {source: "the engine's manual, how it is called (illustrative)"}
+precisions:
+  bf16:
+    source: the engine's manual, number formats (illustrative)
+    bits: 16
+  q8_0:
+    source: the engine's manual, weights stored at eight bits (illustrative)
+    bits: 8
+settings:
+  decode.tiling:
+    source: the engine's manual, decoding a picture in tiles (illustrative)
+    name: --vae-tiling
+    into: flag
+    bound-at: start
+    values: ["on", "off"]
+    written-as: {"on": "true", "off": "false"}
+verbs:
+  replace:
+    source: "the engine's manual, replacing a process (illustrative)"
+    call: {shape: restart}
+    needs-first: [drained]
+    if-pre-empted: completes
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      unit-down-for: {value: 60s, provenance: {source: "the engine's manual, restart time (illustrative)"}}
+metrics:
+  queue-depth: pictures_waiting
+memory:
+  terms:
+    context:
+      source: the engine's manual, working space for one picture (illustrative)
+      amount: 3 GB
+      per: unit
+    staging:
+      source: the engine's manual, pictures held on the machine between stages (illustrative)
+      amount: 16 GB
+      per: unit
+      lives-on: host
+
+# How the engine is packaged and started, for every renderer: illustrative,
+# and written in references (`port:`, `var:`, `model.`) that the renderer fills.
+image: {ref: "registry.example/image-engine:0.6", command: [/usr/bin/image-engine]}
+ports:
+  api: {number: 8000, serves: [api, health]}
+  metrics: {number: 9400, serves: [metrics]}
+launch:
+  leader: [serve, model.name, --port, "port:api", --devices, "var:devices-per-node"]
+  start-order: together
+  serves-from: leader
+env:
+  ENGINE_METRICS_PORT: "port:metrics"
+probes:
+  ready: {path: /ready, port: api}
+  alive: {path: /alive, port: api}

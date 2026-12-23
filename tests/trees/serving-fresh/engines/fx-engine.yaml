@@ -1,0 +1,110 @@
+# The one engine of the fresh-names fixture: it reads prompts, writes
+# answers, hands a request's cache to another instance, and scores which
+# member suits a request — the last run as an operator pool behind a
+# scorer (docs/102 §3.1, Q1 closed). Each `source:` is an illustrative
+# pointer, and every figure is illustrative.
+description: A token engine that also scores members for a scorer, run as an ordinary pool.
+kind: released
+build: {version: "1.0"}
+record-basis: exact
+platforms:
+  - {platform: device-runtime, range: ">=12.0"}
+work-kinds:
+  prefill:
+    source: the engine's manual, serving modes (illustrative)
+    counted-in: tokens
+    sized-by: [text-tokens]
+    streams: nothing
+  decode:
+    source: the engine's manual, serving modes (illustrative)
+    counted-in: tokens
+    sized-by: [text-tokens]
+    streams: tokens
+  score:
+    source: the engine's manual, scoring candidates for a router (illustrative)
+    counted-in: items
+    streams: nothing
+parallel-axes:
+  tp:
+    source: the engine's manual, splitting each layer across devices (illustrative)
+    occupies: multiplies
+    collective: all-reduce
+payloads:
+  kv:
+    source: the engine's manual, handing a request's cache to another instance (illustrative)
+    engine-state: yes
+    attributes: [layout, number-format, block-size]
+transports:
+  fx-link: {source: "the engine's manual, its direct memory link (illustrative)"}
+  tcp: {source: "the engine's manual, plain sockets (illustrative)"}
+keeps:
+  kv:
+    source: the engine's manual, its own paged cache, which grows with the requests in flight (illustrative)
+    grows: yes
+    in-place: yes
+precisions:
+  bf16:
+    source: the engine's manual, number formats (illustrative)
+    bits: 16
+settings:
+  batch.max-running:
+    source: the engine's manual, how many requests run at once (illustrative)
+    name: --max-running
+    into: flag
+    bound-at: start
+verbs:
+  replace:
+    source: "the engine's manual, replacing a process (illustrative)"
+    call: {shape: restart}
+    needs-first: [drained]
+    if-pre-empted: completes
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      unit-down-for: {value: 60s, provenance: {source: "the engine's manual, restart time (illustrative)"}}
+  drain:
+    source: "the engine's manual, stopping without losing requests (illustrative)"
+    call: {shape: http, method: POST, path: /drain}
+    needs-first: []
+    if-pre-empted: abort-safe
+    on-lease-expiry: resume
+    reversible: yes
+hand-off-protocol:
+  kv/connector-f:
+    dispatch: sequential-forward
+    source: the engine's manual, its cache connector (illustrative)
+parsers:
+  tool-calls:
+    json-calls: {source: "the engine's manual, tool calls (illustrative)"}
+metrics:
+  running-requests: requests_running
+  queue-depth: requests_waiting
+memory:
+  terms:
+    kv:
+      source: the engine's manual, how much each device sets aside for its cache (illustrative)
+      amount: 8 GB
+      per: device
+      lives-on: device
+    overhead:
+      source: the engine's manual, what the process itself takes (illustrative)
+      amount: 1 GB
+      per: unit
+image: {ref: "registry.example/fx-engine:1.0", command: [/usr/bin/fx-engine]}
+ports:
+  api: {number: 8000, serves: [api, health]}
+  metrics: {number: 9400, serves: [metrics]}
+  hand-off: {number: 8100, serves: [hand-off]}
+launch:
+  leader: [serve, model.name, --port, "port:api", --tp, parallel.tp]
+  runs-only:
+    prefill: [--role, prefill]
+    decode: [--role, decode]
+    score: [--role, score]
+  start-order: leader-first
+  serves-from: leader
+env:
+  ENGINE_METRICS_PORT: "port:metrics"
+probes:
+  ready: {path: /ready, port: api}
+  alive: {path: /alive, port: api}

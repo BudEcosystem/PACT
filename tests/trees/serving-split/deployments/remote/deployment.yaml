@@ -1,0 +1,41 @@
+# One pool, with its conversation cache also kept in a store shared across the
+# site: the reload from the store is written, and every entry is keyed by the
+# whole state fingerprint (valid-while is left out).
+description: chat-model-a on one pool, with a conversation cache in a shared store.
+cluster: site-a
+work:
+  read-input: {kind: read-input, counted-in: tokens, hands-on-every: request}
+  write-output: {kind: write-output, counted-in: tokens, hands-on-every: step}
+pools:
+  together:
+    engine: token-engine
+    can-run: [read-input, write-output]
+    runs: [read-input, write-output]
+    models: [chat-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+keeps:
+  conversations:
+    kind: kv
+    tiers:
+      device: {medium: device, scope: unit}
+      remote: {medium: remote-pool, scope: cluster, store: shared-kv}
+    forgets: {by: lease, after: 60s}
+    found-by: session-prefix
+    shared-as: dedup
+    kept-apart-by: tenant
+hand-offs:
+  reload:
+    from: conversations
+    to: together
+    carries: kv
+    every: turn
+    how: pull
+route:
+  starts-at: read-input
+  then:
+    - {from: read-input, to: write-output}
+  answers-from: write-output
+  chooses-by:
+    - {scorer: session-affinity, keeps: conversations, weight: 4}
+  admits: {memory-under: 0.9}

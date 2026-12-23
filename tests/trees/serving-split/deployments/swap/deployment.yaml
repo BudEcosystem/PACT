@@ -1,0 +1,45 @@
+# Two pools that can each do both kinds of work: today the front reads and the
+# back writes, and a change may swap them, so the hand-off each way is written
+# now (docs/102 §4.2: every may-edge has a completion).
+description: chat-model-a on two pools able to swap what they do.
+cluster: site-a
+work:
+  read-input: {kind: read-input, counted-in: tokens, hands-on-every: request}
+  write-output: {kind: write-output, counted-in: tokens, hands-on-every: step}
+pools:
+  front:
+    engine: token-engine
+    can-run: [read-input, write-output]
+    runs: [read-input]
+    models: [chat-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+  back:
+    engine: token-engine
+    can-run: [read-input, write-output]
+    runs: [write-output]
+    models: [chat-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+hand-offs:
+  forward:
+    from: front
+    to: back
+    carries: kv
+    every: request
+    over: [rdma]
+    protocol: kv/connector-a
+  backward:
+    from: back
+    to: front
+    carries: kv
+    every: request
+    over: [rdma]
+    protocol: kv/connector-a
+route:
+  starts-at: read-input
+  then:
+    - {from: read-input, to: write-output, carries: kv}
+  answers-from: write-output
+  admits: {memory-under: 0.9}
+  when-the-picker-is-down: refuse

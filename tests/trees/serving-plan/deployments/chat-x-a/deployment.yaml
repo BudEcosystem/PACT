@@ -1,0 +1,18 @@
+# chat-model-x as site A serves it today, on one-pool@1: the deployment whose
+# measurement `measured-elsewhere@1` copies for a plan of the same model,
+# engine, device class and packages. Illustrative.
+description: chat-model-x on one pool of one large device.
+cluster: site-a
+uses:
+  - {package: one-pool, version: 1, digest: "sha256:76c2f0c3d7c64825a53856dea5f105a7c801ce5f7f50f98059acee0177b6d858", roles: {together: together}}
+pools:
+  together:
+    engine: engine-a
+    models: [chat-model-x]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: big-80g}]}
+route:
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    together: {at-least: 1, at-most: 4, follows: queue-depth}

@@ -1,0 +1,4 @@
+# The proposal ledgers and the observed state the tests read live beside the
+# catalogue's files and are not among them (run-time state, D10).
+ledgers
+observed

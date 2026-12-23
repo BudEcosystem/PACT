@@ -1,0 +1,22 @@
+# An overlay onto `examples/serving`: one box with processors and no
+# accelerator, at the edge, running only three pieces of pact. Every figure is
+# illustrative.
+description: An edge box with processors only.
+region: region-2
+devices:
+  cpu-box:
+    kind: cpu
+    per-node: 1
+    memory: 256 GB
+    host-memory: 256 GB
+    cores: 32
+    sockets: 1
+    numa-nodes: 2
+    instructions: [vector-512]
+    requested-as: {kubernetes: cpu}
+    node-labels: {example.com/device-class: cpu-box}
+sharing: [exclusive]
+levels:
+  node: {contains: []}
+over: [tcp]
+profile: edge

@@ -1,0 +1,4 @@
+# A conversation cache several deployments of site A share, run as its own
+# service on the site's network.
+description: A conversation cache that the deployments of site A share.
+owner: site A's serving team

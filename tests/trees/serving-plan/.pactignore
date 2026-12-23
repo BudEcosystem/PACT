@@ -1,0 +1,4 @@
+# The demand `pact plan --demand` reads lives beside the catalogue's files and
+# is not one of them (docs/101 §5.1).
+demand.json
+demand-tight.json

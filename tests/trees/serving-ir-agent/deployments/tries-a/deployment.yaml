@@ -1,0 +1,63 @@
+# The input is read on one pool and handed over; three attempts start
+# together on the other, sharing the start of their input, and one step waits
+# for all of them before they are combined. The start of each prompt is kept
+# on the writers' devices and found again by its prefix. Nothing streams, so
+# the first reply is the whole answer (a note, not a problem).
+description: text-model-a read on one pool, answered three times at once on another, and combined.
+cluster: site-a
+work:
+  read-input: {kind: read-input, counted-in: tokens, hands-on-every: request}
+  attempt: {kind: attempt, counted-in: tokens, hands-on-every: request}
+  combine: {kind: combine, counted-in: tokens, hands-on-every: request}
+pools:
+  readers:
+    engine: token-engine
+    can-run: [read-input]
+    runs: [read-input]
+    models: [text-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g, count: 1}]}
+  writers:
+    engine: token-engine
+    can-run: [attempt, combine]
+    runs: [attempt, combine]
+    models: [text-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g, count: 1}]}
+keeps:
+  prompts:
+    kind: kv
+    tiers:
+      device: {medium: device, scope: unit, holds: 8 GiB}
+    found-by: prefix
+    kept-apart-by: tenant
+    home: writers
+hand-offs:
+  kv:
+    from: readers
+    to: writers
+    carries: kv
+    every: request
+    over: [rdma]
+    protocol: kv/connector-a
+    link-class: in-rack
+route:
+  starts-at: read-input
+  then:
+    - {from: read-input, to: attempt, carries: kv, together: {width: "3", shares: prefix}}
+    - {from: attempt, to: combine, waits-for: {until: all}}
+  answers-from: combine
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    readers: {at-least: 1, at-most: 2}
+    writers: {at-least: 2, at-most: 4}
+promises:
+  first-reply-within: 2s
+  finishes-within: 8s
+  statistic: p95
+expects:
+  requests:
+    - share: 1
+      in: {text-tokens: {typical: 4000, at-most: 8000}}
+      out: {text-tokens: {typical: 300, at-most: 1000}}

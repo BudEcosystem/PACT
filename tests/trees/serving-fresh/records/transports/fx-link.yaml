@@ -1,0 +1,6 @@
+# The way machines of site F reach each other's memory directly. Illustrative.
+description: Direct memory access between machines of site F.
+build: {version: "1.0"}
+tokens:
+  transports:
+    fx-link: {source: "the site's network runbook, direct memory access (illustrative)"}

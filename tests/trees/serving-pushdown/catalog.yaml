@@ -1,0 +1,50 @@
+# The pushdown catalogue (docs/101 §7.4, docs/102 §5.4 (9), (10), §12 price
+# 4; plan of phases 5-6, D7): one chat model served four ways, each a
+# run-time rule carried with no expression language — votes, answer
+# extraction, a confidence threshold, and a width allocator. Every rule that
+# needs arithmetic runs in an operator pool (`engines/operator-engine.yaml`)
+# or in an engine plugin (`records/engine-plugins/confidence-stop.yaml`);
+# the route names their answers and the walker passes them on as they are.
+#
+# `packages/` holds copies of examples/serving's served-vote@1 and
+# confidence-vote@1, held byte-equal to them by
+# `the_four_run_time_rule_fixtures_check_and_serve`. `bindings/solver-desk.yaml`
+# binds tests/trees/serving-pushdown-desk, whose loop is served by `votes`
+# (`served-as:`) under `rewrites/served-vote.yaml`. Every name is neutral and
+# every figure illustrative.
+version: 1
+models:
+  solver-model-a:
+    description: A chat model that answers a hard question several times at once.
+    kind: language
+    served-by:
+      - runtime: fork-engine
+        deployment: votes
+      - runtime: fork-engine
+        deployment: extraction
+      - runtime: fork-engine
+        deployment: confidence-threshold
+      - runtime: fork-engine
+        deployment: width-allocator
+    size:
+      value: 8B
+      provenance: {source: the model card's parameter count (illustrative)}
+    requires:
+      memory:
+        value: 16 GB
+        provenance: {source: the model card's weights at sixteen bits (illustrative)}
+    checkpoint-precision: bf16
+    cost:
+      input-per-mtok: 0.20 USD
+      output-per-mtok: 0.60 USD
+  operator-model-a:
+    description: The small model the operator pools load to read, weigh and combine answers.
+    kind: language
+    size:
+      value: 1B
+      provenance: {source: the model card's parameter count (illustrative)}
+    requires:
+      memory:
+        value: 2 GB
+        provenance: {source: the model card's weights at sixteen bits (illustrative)}
+    checkpoint-precision: bf16

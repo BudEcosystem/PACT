@@ -60,14 +60,50 @@ which is where the figure a live call fills in belongs.
 
 from __future__ import annotations
 
+from collections.abc import Set
 from typing import Any, Iterable, Mapping
 
 from ..context_policy import CHARS_PER_TOKEN
-from ..resolve import price_of
+from ..resolve import load_catalogue, price_of
+from ..serving import prices as _prices
+from ..serving.counted import Counted
+
+#: What every transport that reads a token count can count: the text it carried.
+TEXT = frozenset({"text-tokens"})
 
 
-def can_price(model: str, workspace: str = "") -> bool:
-    """Whether the catalogue publishes both halves of this model's price.
+def what_is_counted(script: Any, counts: Set[str] = TEXT) -> frozenset[str]:
+    """What a scripted seam can count: `counts`, and whatever its script says it uses."""
+    return frozenset(counts) | getattr(script, "counts", frozenset())
+
+
+def carried(
+    script: Any,
+    counts: "frozenset[str]",
+    prompt: int,
+    completion: int,
+    cache_read: "int | None" = None,
+    cache_write: "int | None" = None,
+) -> Counted:
+    """The last call of a scripted seam, as `Transport.counted()` answers it.
+
+    `prompt` is everything the request carried in, cache reads and writes among
+    it. The two cache figures are `None` unless the provider said one: an SDK
+    that fills a missing count with 0 has not said it, and a zero here would read
+    as "nothing was cached" to whoever sizes a cache from the trace.
+    """
+    return Counted(
+        prompt=int(prompt),
+        completion=int(completion),
+        cache_read=cache_read,
+        cache_write=cache_write,
+        quantities=dict(getattr(script, "used", None) or {}),
+        counts=counts,
+    )
+
+
+def can_price(model: str, workspace: str = "", counts: "Set[str] | None" = None) -> bool:
+    """Whether the catalogue publishes a price for everything this model bills.
 
     Asked once, in a transport's `__init__`, and published as
     `Transport.prices_money` — which is the signal `harness.run` reads before
@@ -79,8 +115,17 @@ def can_price(model: str, workspace: str = "") -> bool:
     distribution has never heard of writes a row for it in its own
     `models/catalog.yaml`, and until that reached here the row was accepted by
     `pact check` and never opened by the thing that meters.
+
+    `counts` is what the transport can count, and only text when it does not
+    say. A row that prices something per unit is priced here only when every
+    unit it writes is one of them: metering the part that is counted would be a
+    bill missing the rest of itself, and a cap over it one that reads as kept.
+    A row priced per million tokens needs both halves, and every other price it
+    writes: one whose cache or long-prompt price is `unknown` has no bill for the
+    calls that meet it, so a cap over it is not one this can promise.
     """
-    return price_of(model, 0, 0, workspace=workspace or None) is not None
+    row = load_catalogue(workspace=workspace or None).get(model)
+    return row is not None and _prices.can_price(row.cost_written, TEXT if counts is None else counts).prices
 
 
 def tokens_in(text: Any) -> int:
@@ -118,6 +163,7 @@ def priced(
     workspace: str = "",
     cache_read_tokens: int = 0,
     cache_write_tokens: int = 0,
+    counted: "Counted | None" = None,
 ) -> tuple[int, "float | None"]:
     """One call as `usage()` reports it: total tokens, and what they cost.
 
@@ -137,6 +183,11 @@ def priced(
     `cache_read_tokens` and `cache_write_tokens` are prompt tokens the provider
     counted apart from `input_tokens`. They are in the token total, because the
     request carried them, and each is priced at its own catalogue rate.
+
+    `counted` is the same call with everything else it carried. A row that writes
+    prices `per:` unit is billed on it (`serving.prices.bill`); the token total is
+    the same either way. `None` is a call nobody counted, and such a row has no
+    bill for one: the tokens alone would price the text and drop the rest.
     """
     return (
         int(input_tokens) + int(output_tokens) + int(cache_read_tokens) + int(cache_write_tokens),
@@ -147,6 +198,7 @@ def priced(
             workspace=workspace or None,
             cache_read_tokens=cache_read_tokens,
             cache_write_tokens=cache_write_tokens,
+            counted=counted,
         ),
     )
 

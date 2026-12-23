@@ -1,0 +1,14 @@
+version: 1
+models:
+  house-model:
+    description: a model this machine serves
+    served-by:
+      - runtime: local-runtime
+        endpoint: local
+    capabilities:
+      context-window: {value: "8192", provenance: {source: the model card}}
+    cost:
+      input-per-mtok: 0 USD
+      output-per-mtok: 0 USD
+      per:
+        images: unknown

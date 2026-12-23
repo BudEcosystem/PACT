@@ -1,0 +1,135 @@
+"target": "dynamo"
+"mode": "native"
+"why-not": []
+"loses":
+  - "A multi-node component is replaced, never rolled; Dynamo rolls only single-node components outside Grove."
+  - "Dynamo's KV router weighs prefix overlap, load and decode blocks by its own cost model; the weights a deployment gives its choosers are not passed to it."
+"refusals": []
+"carried-by":
+  - "path": "promises.first-reply-within"
+    "by": "observer"
+  - "path": "promises.per-word-under"
+    "by": "observer"
+  - "path": "promises.statistic"
+    "by": "observer"
+  - "path": "replicas.pools.together.at-most"
+    "by": "controller"
+  - "path": "replicas.pools.together.follows"
+    "by": "controller"
+"unrendered":
+  - "pools.together.speaks.reasoning"
+  - "pools.together.speaks.tool-calls"
+"disabled-co-writers":
+  - "name": "planner"
+    "how": "omitted"
+  - "name": "scaling-adapter"
+    "how": "omitted"
+"ops":
+  - "id": "chat-a#dynamo/DynamoGraphDeployment/chat-a@build"
+    "phase": "build"
+    "disturbs":
+      - "chat-a#pool/together/unit"
+    "condition": null
+  - "id": "chat-a#dynamo/DynamoGraphDeployment/chat-a@verify"
+    "phase": "verify"
+    "disturbs": []
+    "condition":
+      "path": "status.state"
+      "value": "successful"
+---
+"apiVersion": "nvidia.com/v1beta1"
+"kind": "DynamoGraphDeployment"
+"metadata":
+  "name": "chat-a"
+  "annotations":
+    "pact/mode": "native"
+    "pact/revision": "<revision>"
+    "nvidia.com/grove-update-strategy": "RollingRecreate"
+"spec":
+  "backendFramework": "sglang"
+  "components":
+    - "name": "frontend"
+      "type": "frontend"
+      "replicas": 1
+      "runtimeVersionOverride": "1.7.0"
+      "podTemplate":
+        "metadata":
+          "labels":
+            "pact/deployment": "chat-a"
+            "pact/revision": "<revision>"
+        "spec":
+          "containers":
+            - "name": "main"
+              "image": "nvcr.io/nvidia/ai-dynamo/dynamo-frontend:1.7.0"
+              "env":
+                - "name": "DYN_ACTIVE_DECODE_BLOCKS_THRESHOLD"
+                  "value": "0.9"
+                - "name": "DYN_ROUTER_MODE"
+                  "value": "kv"
+    - "name": "together"
+      "type": "worker"
+      "replicas": 1
+      "runtimeVersionOverride": "1.7.0"
+      "podTemplate":
+        "metadata":
+          "labels":
+            "pact/deployment": "chat-a"
+            "pact/pool": "together"
+            "pact/revision": "<revision>"
+            "pact/unit": "b376eb06ee42"
+        "spec":
+          "containers":
+            - "name": "main"
+              "image": "registry.example/token-engine-a:1.4"
+              "args":
+                - "serve"
+                - "chat-model-a"
+                - "--port"
+                - "8000"
+                - "--devices"
+                - "1"
+                - "--tp"
+                - "1"
+                - "--pp"
+                - "1"
+                - "--max-running-requests"
+                - "128"
+              "env":
+                - "name": "ENGINE_METRICS_PORT"
+                  "value": "9400"
+              "ports":
+                - "name": "api"
+                  "containerPort": 8000
+                - "name": "coordination"
+                  "containerPort": 29500
+                - "name": "metrics"
+                  "containerPort": 9400
+              "resources":
+                "limits":
+                  "example.com/accelerator": "1"
+              "livenessProbe":
+                "httpGet":
+                  "path": "/alive"
+                  "port": "api"
+              "readinessProbe":
+                "httpGet":
+                  "path": "/ready"
+                  "port": "api"
+              "volumeMounts":
+                - "name": "caches"
+                  "mountPath": "/mnt/caches"
+                - "name": "models"
+                  "mountPath": "/mnt/models"
+          "nodeSelector":
+            "example.com/device-class": "gpu-80g"
+          "volumes":
+            - "name": "caches"
+              "persistentVolumeClaim":
+                "claimName": "compile-caches"
+            - "name": "models"
+              "hostPath":
+                "path": "/mnt/models"
+          "initContainers":
+            - "name": "runtime"
+              "image": "nvcr.io/nvidia/ai-dynamo/dynamo-runtime:1.7.0"
+              "restartPolicy": "Always"

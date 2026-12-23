@@ -1,0 +1,23 @@
+description: paint-model-a on one pool that runs all three of its parts.
+cluster: site-a
+work:
+  encode-prompt: {kind: encode-prompt, counted-in: tokens, hands-on-every: request, uses-part: text-encoder}
+  denoise: {kind: denoise, counted-in: steps, hands-on-every: request, uses-part: denoiser}
+  decode-image: {kind: decode-image, counted-in: items, hands-on-every: request, model: paint-model-a, uses-part: decoder}
+pools:
+  painters:
+    engine: picture-engine
+    can-run: [encode-prompt, denoise, decode-image]
+    runs: [encode-prompt, denoise, decode-image]
+    models: [paint-model-a]
+    unit: {devices-per-pod: 1}
+    runs-on: {devices: [{class: gpu-80g, count: 1}]}
+route:
+  starts-at: encode-prompt
+  then:
+    - {from: encode-prompt, to: denoise}
+    - {from: denoise, to: decode-image}
+  answers-from: decode-image
+replicas:
+  pools:
+    painters: {at-least: 1, at-most: 4, follows: queue-depth}

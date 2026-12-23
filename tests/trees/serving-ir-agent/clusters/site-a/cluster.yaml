@@ -1,0 +1,24 @@
+# Site A: one rack of eight-device machines, with what one device costs an
+# hour and draws at most, and the links between its machines. Every figure is
+# illustrative.
+description: Site A, one rack of eight-device machines.
+devices:
+  gpu-80g:
+    kind: gpu
+    per-node: 8
+    scale-up: 8
+    memory: 80 GB
+    host-memory: 512 GB
+    power: {value: "700 W", provenance: {source: "the device's data sheet, at most (illustrative)"}}
+    price:
+      on-demand: {value: "2.50 USD", provenance: {source: "the site's rate card, per device-hour (illustrative)"}}
+sharing: [exclusive, fraction]
+levels:
+  node: {contains: []}
+  rack: {contains: [node]}
+over: [rdma, tcp]
+link-classes:
+  in-rack:
+    bandwidth: 400 Gb/s
+    latency: 1ms
+    between: [node]

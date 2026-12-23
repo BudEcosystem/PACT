@@ -1,0 +1,18 @@
+# A plugin that lets token-engine-a write an answer several tokens ahead: a
+# kind of work only the plugin lists, so its works are the plugin's op in the
+# optimiser IR (`plugin:ir-ahead/decode-ahead`). Phases 5-6, slice S1.
+# Illustrative.
+description: A plugin that lets the first token engine write its answer several tokens ahead.
+build: {version: "2.1"}
+# The version of the ops it adds to the optimiser IR (`plugin:ir-ahead`): a
+# reader of the IR reads the namespace at this version, never at the build's.
+ops-version: 3
+versions:
+  - {engine: token-engine-a, range: ">=1.0"}
+tokens:
+  work-kinds:
+    decode-ahead:
+      source: the plugin's readme, the chapter on serving modes (illustrative)
+      counted-in: tokens
+      sized-by: [text-tokens]
+      streams: tokens

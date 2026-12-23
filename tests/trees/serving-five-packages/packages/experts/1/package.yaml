@@ -1,0 +1,15 @@
+description: The experts of a pool spread over its devices, the unit kept inside one rack.
+roles: [experts]
+shape:
+  pools:
+    experts:
+      runs-on: {keep-together: {level: rack, mode: pack}}
+fill-in:
+  - {path: pools.experts.unit.parallel.ep, type: count}
+  - {path: pools.experts.unit.modes.degraded.parallel, type: parallel-layout, needed-when: {record-lacks: verbs.resize}}
+requires: {experts: [parallel-axes.ep]}
+must-hold:
+  - divides: {axis: ep, fact: model.routed-experts}
+  - within: {roles: [experts], level: rack}
+  - at-least: {quantity: experts.unit.devices-per-pod, from: unit.parallel.ep}
+status: released

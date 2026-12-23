@@ -1,0 +1,71 @@
+# A token engine that takes and passes on the one neutral hand-off between
+# stages (docs/102 §6.6, `spec/serving-fit.yaml` `stage-contract:`), so the
+# route walker forwards one opaque token and needs no protocol map (slice
+# S2's walker fixture). Every source and figure is illustrative.
+description: A token engine that takes the stage contract.
+image: {ref: "registry.example/contract-engine:1.0", command: [/usr/bin/contract-engine]}
+stage-contract: {source: "the engine's manual, the stage contract (illustrative)"}
+kind: released
+build: {version: "1.0"}
+record-basis: exact
+work-kinds:
+  prefill:
+    source: the engine's manual, the chapter on serving modes (illustrative)
+    counted-in: tokens
+    sized-by: [text-tokens]
+    streams: nothing
+  decode:
+    source: the engine's manual, the chapter on serving modes (illustrative)
+    counted-in: tokens
+    sized-by: [text-tokens]
+    streams: tokens
+  score:
+    source: the engine's manual, answering how well each member suits a request (illustrative)
+    counted-in: items
+parallel-axes:
+  tp:
+    source: the engine's manual, splitting each layer across devices (illustrative)
+    occupies: multiplies
+    collective: all-reduce
+payloads:
+  kv:
+    source: the engine's manual, handing a request's cache to another instance (illustrative)
+    engine-state: yes
+    attributes: [number-format]
+transports:
+  rdma: {source: "the engine's manual, the chapter on connectors (illustrative)"}
+keeps:
+  kv:
+    source: the engine's manual, its own paged cache (illustrative)
+    grows: yes
+    in-place: yes
+precisions:
+  bf16:
+    source: the engine's manual, number formats (illustrative)
+    bits: 16
+metrics:
+  running-requests: requests_running
+  queue-depth: requests_waiting
+memory:
+  terms:
+    kv:
+      source: the engine's manual, how much each device sets aside for its cache (illustrative)
+      amount: 8 GB
+      per: device
+      lives-on: device
+    overhead:
+      source: the engine's manual, what the process itself takes (illustrative)
+      amount: 1 GB
+      per: unit
+ports:
+  api: {number: 8000, serves: [api, health]}
+  metrics: {number: 9400, serves: [metrics]}
+launch:
+  leader: [serve, model.name, --port, "port:api", --tp, parallel.tp]
+  runs-only:
+    prefill: [--role, prefill]
+    decode: [--role, decode]
+    score: [--role, score]
+probes:
+  ready: {path: /ready, port: api}
+  alive: {path: /alive, port: api}

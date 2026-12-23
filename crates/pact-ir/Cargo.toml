@@ -1,0 +1,36 @@
+[package]
+name = "pact-ir"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description.workspace = true
+repository.workspace = true
+
+# The optimiser IR (docs/102 §7; phases 5 and 6): one node and hyperedge
+# vocabulary from the agent graph (L0) to kernels (L6), one lowering relation,
+# choice nodes, costs with provenance and render legality, built ON TOP of a
+# deployment's resolved form — which checking, diffing, rendering and live
+# change keep reading — and everything that reads it: rewrites as data, the
+# optimiser interface, `pact plan`'s predictors, pushdown's conservation
+# checks and the profile format. Pure: every function takes data and returns
+# data; nothing applies anything, calls a cluster, reads a clock, reads the
+# environment or touches the network. Nothing below this crate depends on it.
+# Not built for wasm.
+
+[dependencies]
+pact-control = { workspace = true }
+pact-diag = { workspace = true }
+pact-doc = { workspace = true }
+pact-loader = { workspace = true }
+pact-render = { workspace = true }
+pact-schema = { workspace = true }
+camino = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+
+[dev-dependencies]
+
+[lints]
+workspace = true

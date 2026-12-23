@@ -1,0 +1,22 @@
+# What the resolver recorded when it bound the desk (`desk/` beside this
+# catalogue) here: its two agents and the models they are bound to, the
+# workspace by name and digest, never by where it lies.
+#
+# The solver's owner once agreed to have its `attempt` stage served by
+# `tries-a` as one forked request (`served-as`, docs/102 §5.4 (9)). The desk
+# has moved since: `workspace-digest` is the digest the owner agreed against,
+# not the desk's digest now, so the IR refuses the reference
+# (`ir/a-reference-whose-workspace-moved`) and the solver runs its own loop
+# until the pushdown is proposed again. `digest:` is the desk as it is now,
+# held equal to `desk/` by a test.
+workspace: desk
+digest: "sha256:f5ee874fa187cb81f54010cb6f82b003bbbd17e1648e2e8fe486ac02273b3603"
+binds:
+  - agent: helper
+    model: text-model-b
+  - agent: solver
+    model: text-model-a
+    served-as:
+      loop: loops.three-tries.steps.attempt
+      workspace-digest: "sha256:3b0c7a0e9d55f1f2c4e7a8b6d1e0f9a2c3b4d5e6f7a8b9c0d1e2f3a4b5c6d7e8"
+      deployment: tries-a

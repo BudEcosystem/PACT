@@ -1,0 +1,8 @@
+description: The records a question may name.
+connect: records-server
+actions:
+  look-up:
+    description: Read one record.
+    reads-only: yes
+    takes:
+      record: text

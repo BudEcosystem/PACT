@@ -1,0 +1,10 @@
+# The phase-5 pushdown fixture (docs/101 §7.4, §11 phase 5; docs/102 §5.4 (9),
+# §14 row 5): one agent whose loop works a question through three times
+# independently (`forks: yes`, `at-most: 3`) and then settles. Its ceilings
+# are the agent's own (`agents/solver/limits.yaml`). tests/trees/serving-pushdown
+# binds it (`bindings/solver-desk.yaml`) with `served-as:` naming the `votes`
+# deployment, so the loop may be served as one forked request; the suite and
+# the ceilings must hold on both forms.
+name: solver-desk
+description: Answers a hard question by three independent attempts, settled into one answer.
+allow-egress: []

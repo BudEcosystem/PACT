@@ -1,0 +1,6 @@
+# The weights of chat-model-a as the site imports them: the file under
+# `artefacts/` whose name is its digest. Illustrative.
+description: The weights of chat-model-a, one file.
+artefact: weights
+digest: "sha256:70375ca6b337855a3da05744834fbfb50c5313570849282848153aca96b38de9"
+fetches-at-start: no

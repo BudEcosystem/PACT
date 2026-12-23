@@ -1,0 +1,45 @@
+# decode-to-wide-ep — docs/102 §7.5's sketch, over this catalogue. Where the
+# answer of a model whose layers route each token to a few of many experts is
+# written on a pool that splits it by tensor and keeps every expert on every
+# device, and that pool's batches are large, propose spreading the experts
+# over the pool's devices with wide-ep@1.
+#
+# The patch is a merge over the deployment (RFC 7386), so it says everything
+# it changes: the `uses:` line, the keys of the work and the pool that the
+# package then sets (`null` hands each to it), and the layout, `dp` and `ep`
+# the pool's own device count. A merge replaces a list whole, so a `uses:`
+# line can be added only to a deployment that uses no package yet, and the
+# second condition says so. Nothing is worked out: every value is a literal
+# or a name bound to a fact. Changes from the sketch are listed in
+# docs/102 §17.13. Illustrative.
+description: Spread the experts of a pool that writes answers over its devices, with wide-ep@1.
+status: released
+matches:
+  node: flow.ask
+  level: L3
+  kind: decode
+  pool-has: {model.routed-experts: present}
+binds:
+  pool: matched.pool
+  work: matched.work
+  width: fact.unit.devices-per-pod
+applies-when:
+  - {fact: model.routed-experts, more-than: "fact:unit.devices-per-pod"}
+  - {fact: deployment.uses, present: no}
+  - {fact: unit.parallel.ep, present: no}
+  - {metric: batch-size, statistic: percentile, at: p50, over: 1h, more-than: "128"}
+produces:
+  into: deployment
+  patch:
+    uses:
+      - package: wide-ep
+        version: 1
+        digest: "sha256:fb81139754ef18216c4acdb77c4c997eb0d12e0e68121a8c9cc150c3ab07b9a8"
+        roles: {experts: "bind:pool", generating: "bind:work"}
+    work:
+      "bind:work": {kind: null, hands-on-every: null}
+    pools:
+      "bind:pool":
+        can-run: null
+        runs: null
+        unit: {parallel: {tp: null, dp: "bind:width", ep: "bind:width"}}

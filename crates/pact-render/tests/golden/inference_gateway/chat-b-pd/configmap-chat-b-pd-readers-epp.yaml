@@ -1,0 +1,9 @@
+"apiVersion": "v1"
+"kind": "ConfigMap"
+"metadata":
+  "name": "chat-b-pd-readers-epp"
+  "labels":
+    "pact/deployment": "chat-b-pd"
+    "pact/revision": "<revision>"
+"data":
+  "epp-config.yaml": "\"apiVersion\": \"llm-d.ai/v1\"\n\"kind\": \"EndpointPickerConfig\"\n\"featureGates\":\n  - \"flowControl\"\n\"plugins\":\n  - \"name\": \"readers-members\"\n    \"type\": \"label-selector-filter\"\n    \"parameters\":\n      \"matchLabels\":\n        \"llm-d.ai/role\": \"prefill\"\n  - \"name\": \"writers-members\"\n    \"type\": \"label-selector-filter\"\n    \"parameters\":\n      \"matchLabels\":\n        \"llm-d.ai/role\": \"decode\"\n  - \"name\": \"kv-transfer-cost\"\n    \"type\": \"topology-affinity-scorer\"\n  - \"name\": \"load\"\n    \"type\": \"queue-scorer\"\n  - \"name\": \"prefix-hit\"\n    \"type\": \"prefix-cache-scorer\"\n  - \"name\": \"topology-extractor\"\n    \"type\": \"topology-extractor\"\n  - \"name\": \"admits-memory-under\"\n    \"type\": \"utilization-detector\"\n    \"parameters\":\n      \"kvCacheUtilThreshold\": 0.9\n      \"queueDepthThreshold\": 999999999\n  - \"name\": \"header-profile-handler\"\n    \"type\": \"header-profile-handler\"\n    \"parameters\":\n      \"headerName\": \"x-llm-d-epp-profile\"\n      \"defaultProfile\": \"readers\"\n\"schedulingProfiles\":\n  - \"name\": \"readers\"\n    \"plugins\":\n      - \"pluginRef\": \"readers-members\"\n      - \"pluginRef\": \"load\"\n        \"weight\": 1\n      - \"pluginRef\": \"prefix-hit\"\n        \"weight\": 4\n  - \"name\": \"writers\"\n    \"plugins\":\n      - \"pluginRef\": \"writers-members\"\n      - \"pluginRef\": \"kv-transfer-cost\"\n        \"weight\": 1\n      - \"pluginRef\": \"load\"\n        \"weight\": 1\n      - \"pluginRef\": \"prefix-hit\"\n        \"weight\": 4\n\"flowControl\":\n  \"saturationDetector\":\n    \"pluginRef\": \"admits-memory-under\"\n"

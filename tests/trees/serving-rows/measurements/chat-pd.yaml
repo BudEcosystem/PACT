@@ -1,0 +1,7 @@
+# chat-pd has not been measured yet: nothing is published, so every figure is
+# unknown and nothing needs a measurement behind it.
+# The revision it was measured at (`pact compile`'s `digest`).
+revision: "sha256:51d558399591c1b7459675595c53b5d1c99c7cb846a65b0d1094798da80904f7"
+provenance:
+  source: not measured yet
+prefix-reuse: none

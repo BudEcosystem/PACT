@@ -1,0 +1,17 @@
+# A package whose one hole is the batch size, which the deployment fills and a
+# change tunes while serving.
+description: A pool whose batch size is tuned while serving.
+roles: [target]
+shape:
+  pools:
+    target:
+      settings:
+        queue.order: arrival
+  changes:
+    - does: resize-batch
+      writes: pools.target.settings.requests.at-once
+      on: signal
+fill-in:
+  - path: pools.target.settings.requests.at-once
+    type: setting-value
+status: released

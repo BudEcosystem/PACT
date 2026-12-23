@@ -1,0 +1,5 @@
+# The tokenizer of chat-model-a as the site imports it. Illustrative.
+description: The tokenizer of chat-model-a, one file.
+artefact: tokenizer
+digest: "sha256:fdd0de10ee27711c9b342d5cc33e391344d9363400ccb82eb5a3bc5445481e5c"
+fetches-at-start: no

@@ -1,0 +1,13 @@
+description: Site A, one rack of eight-device machines.
+devices:
+  gpu-80g:
+    kind: gpu
+    per-node: 8
+    scale-up: 8
+    memory: 80 GB
+    host-memory: 512 GB
+sharing: [exclusive]
+levels:
+  node: {contains: []}
+  rack: {contains: [node]}
+over: [rdma, tcp]

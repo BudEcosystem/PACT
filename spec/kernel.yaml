@@ -17,6 +17,29 @@
 # listed here fails, and so does an operation that no field names and no
 # `written-in:` places. An operation added here without a decision about where
 # an author writes it therefore stops the test rather than going unwritten.
+#
+# Serving (docs/101, docs/102 §4.1), 2026-12-21. A host's catalogue says how a
+# model is served with the same seven primitives, so its operations are rows of
+# this one table, each under the primitive it belongs to; there is no second
+# kernel table. Eleven were admitted by docs/97 §0's test, each because a check
+# the serving rules make cannot be computed without it. Fifteen more candidates
+# were not admitted, because an operation already listed here means them:
+# placing a member is `actor.location`; a pool's work is `flow.ask`; a streamed
+# answer is `shape.stream`; a request split into calls is `flow.split`; the
+# work whose result answers is `flow.then`; a bounded round is
+# `allowance.quantity`; admission is `flow.await` with `allowance.quantity`; a
+# replica count is `allowance.quantity`; a split across a unit's devices is
+# `actor.unit`; an engine record is `actor.figures`; keeping state is
+# `store.write`; keeping tenants apart is `store.scope`; what kept state stays
+# valid while is `check.digest`; a promise is `check.aggregate`; and a change
+# while serving is `flow.starts-when`, `actor.write-set`, `actor.figures`,
+# `flow.join` and `flow.cancel` together. docs/102 §17 records each decision.
+#
+# Phase 5 (docs/102 §7.2, D5 of the phases 5-6 plan). An operation the
+# optimiser IR uses as a node's `op` says which IR interfaces its nodes have
+# with `ir-interfaces:` — a column of this one table, not a registry of its
+# own. The words are `pact_ir::ir::Interface::WORDS` (the `interfaces` kernel
+# below); an operation with no column has none.
 ops:
   shape.scalar:
     primitive: Shape
@@ -95,6 +118,7 @@ ops:
     primitive: Store
     meaning: "write through the merge rule"
     keyword: "remember-as, remembers, writes-to"
+    ir-interfaces: [holds-state, renderable]
   store.merge:
     primitive: Store
     meaning: "keep-all, keep-the-latest, merge, add-up, vote, top-n, or a pure program"
@@ -139,10 +163,20 @@ ops:
     primitive: Store
     meaning: "the conversation, run record, inbox, run registry, clock, directory, catalogue, definition"
     keyword: "turns, population: past-runs, counts-events-from, if-still-running, every, asked-of, catalog, values"
+  store.tier:
+    primitive: Store
+    meaning: "where kept state lives, fastest to slowest, and who can read each place; a nearer tier counts against the memory of the devices that hold it"
+    keyword: "kept.tiers, tier.medium, tier.scope, tier.holds, tier.store"
+    ir-interfaces: [holds-state, placeable]
+  store.hand-off:
+    primitive: Store
+    meaning: "state moved from one pool or kept store to another, at a cadence, over a transport, by a protocol both ends list"
+    keyword: "hand-offs, hand-off.from / to / within / carries / every / over / protocol / how, hand-off-protocol, stage-contract"
   actor.model:
     primitive: Actor
     meaning: "decides by sampling"
     keyword: "model, settings, needs"
+    ir-interfaces: [has-ports]
   actor.program:
     primitive: Actor
     meaning: "decides by computing, under fuel"
@@ -151,6 +185,7 @@ ops:
     primitive: Actor
     meaning: "an outside system decides"
     keyword: "tools, actions, resources, MCP"
+    ir-interfaces: [has-ports]
   actor.person:
     primitive: Actor
     meaning: "a human answers; slow and authoritative"
@@ -199,10 +234,25 @@ ops:
     primitive: Actor
     meaning: "make an Actor from a definition value during a run, through the checker (law 8)"
     keyword: "may-start: narrowed-new, run-code"
+  actor.pool:
+    primitive: Actor
+    meaning: "a set of identical members, any one of which may be asked; counted, shared and chosen between as one"
+    keyword: "deployment.pools"
+    ir-interfaces: [placeable, scalable, changeable, renderable, observable]
+  actor.unit:
+    primitive: Actor
+    meaning: "one member that spans several devices, split along named ways that the engine relates, and that steps and fails together"
+    keyword: "pool.unit, unit.pods / devices-per-pod / parallel / in-step / fails-as / nesting / modes"
+    ir-interfaces: [placeable, has-ports, renderable, observable]
+  actor.precision:
+    primitive: Actor
+    meaning: "the number formats a member holds and computes in, read against the published weights to say whether its answers may change"
+    keyword: "pool.precision, pool-precision.weights / kv / activations, precision-token.bits"
   flow.ask:
     primitive: Flow
     meaning: "ask one Actor with inputs bound from Stores; wait, or detach for a run reference"
     keyword: "does: call / think / use-tools, call, bind"
+    ir-interfaces: [has-ports, renderable, observable]
   flow.then:
     primitive: Flow
     meaning: "every ask ends in a labelled outcome; the label picks the next step"
@@ -211,6 +261,7 @@ ops:
     primitive: Flow
     meaning: "pick one label from a closed set by rungs: Checks, then Actors, then a person"
     keyword: "does: decide, chooses-between, rung, route-rule, if-unsure-below"
+    ir-interfaces: [routable, renderable]
   flow.split:
     primitive: Flow
     meaning: "fixed branches, one per item, one per stream part, or one per entry of a growing Store"
@@ -223,6 +274,7 @@ ops:
     primitive: Flow
     meaning: "pause until a Check over Stores holds, with a correlation key and a deadline"
     keyword: "heard, answer-within, counts-events-from, only-when"
+    ir-interfaces: [routable, renderable]
   flow.scope:
     primitive: Flow
     meaning: "a region with its own Store fork, Allowance and meters"
@@ -284,6 +336,18 @@ ops:
     primitive: Check
     meaning: "compare two fingerprints"
     keyword: "tool-snapshot-digest; request digests on approvals; `in-share:`"
+  check.capability:
+    primitive: Check
+    meaning: "a name held against what a record lists for the engine, plugin and build it would run on, within the record's version ranges"
+    keyword: "work.kind, token.requires, token.versions, token.cannot-combine, package.requires, atom.listed, version-range.range"
+  check.fit:
+    primitive: Check
+    meaning: "a sum of named terms held against a capacity: a layout against its devices, memory terms against device memory"
+    keyword: "engine.memory, engine-memory.terms, memory-term.amount, axis-token.occupies"
+  check.relation:
+    primitive: Check
+    meaning: "a closed relation over facts of several members: the same, within one instance of a level, a bounded ratio, compiled for, divides, at least"
+    keyword: "package.must-hold, atom.same / within / bounded / compatible / divides / at-least"
   allowance.reach:
     primitive: Allowance
     meaning: "which Actors and addresses a part may ask"
@@ -328,3 +392,237 @@ ops:
     primitive: Allowance
     meaning: "a grant as a run-time value that can be split and passed"
     keyword: "`cost-per-request-from:` a run input, never above `cost-per-request-under:`"
+  allowance.devices:
+    primitive: Allowance
+    meaning: "which devices a member may use, asked for by class or by facts, how many, and what share of each; shares of one device never sum past the whole"
+    keyword: "runs-on.devices / sharing / shares-devices-with, device-request, pool.memory, replicas.devices-at-most, cluster.devices / sharing"
+  allowance.bind-time:
+    primitive: Allowance
+    meaning: "the latest a value may change: at start, while serving, per request or per step; handed down only ever narrower"
+    keyword: "decided.<path>.bound-at, setting-token.bound-at, and the schema's `bound-at:` default"
+  allowance.exposure:
+    primitive: Allowance
+    meaning: "which capabilities a site lets a deployment use, by how stable the record says each one is"
+    keyword: "token.exposure, record.refuses-exposure, cluster.profile"
+
+# ── The closed kernels (docs/102 §4.6, phases 3 and 4) ─────────────────────────
+#
+# A name the gateway, the walker, the engine agent, the checker or the control
+# plane EXECUTES belongs to a closed kernel: a new member is a spec release,
+# counted here, never a line of an engine record. The kernels are not
+# operations of the seven primitives above and carry no `primitive:`; they are
+# the closed word lists those operations are written in.
+#
+# Each kernel says who executes it and the one other place its words are
+# listed (`one-list-with`: a `schema` field's choices or field names, a `spec`
+# table, or a `rust` constant). That list holds exactly `members` and
+# `proposed`, nothing else:
+#
+#   members    words a fixture needs today, each with the fixture that writes it
+#              (AD-16) and `since:` — `design` for a word of docs/102's own
+#              baseline, a phase for one the tree needed beyond it.
+#   proposed   words of the design no fixture writes yet. They are in the one
+#              list (so an author may write one, and it is checked), are not
+#              members and are not counted. The first fixture that writes one
+#              moves it to `members` with `since: design`.
+#   considered words the design has weighed and the executor does not know.
+#              In no list; writing one is refused.
+#
+# `kernel-growth.added` counts the members whose `since:` is not `design`.
+kernel-growth:
+  baseline: docs/102 §4.6 (2026-12-21)
+  added: 8
+kernels:
+  route:
+    executor: walker
+    one-list-with: rust pact_control::walker::RouteKind::WORDS
+    members:
+      sequence: {since: design, fixture: examples/serving/packages/pd-split/2}
+      fork: {since: design, fixture: tests/trees/serving-routes}
+      join: {since: design, fixture: tests/trees/serving-routes}
+      loop: {since: design, fixture: examples/serving/packages/draft-verify/1}
+      width: {since: design, fixture: tests/trees/serving-routes}
+      until: {since: design, fixture: tests/trees/serving-routes}
+      let: {since: phase-5, fixture: tests/trees/serving-pushdown}
+      warmup: {since: phase-5, fixture: tests/trees/serving-pushdown}
+      cancel: {since: phase-5, fixture: tests/trees/serving-pushdown}
+    considered: [condition, combine, accept]
+  dispatch:
+    executor: walker
+    one-list-with: schema protocol-entry.dispatch
+    members:
+      sequential-forward: {since: design, fixture: examples/serving/engines/token-engine-a.yaml}
+      concurrent-rendezvous: {since: design, fixture: examples/serving/engines/token-engine-b.yaml}
+    proposed: [consumer-only]
+  value-sources:
+    executor: walker
+    one-list-with: schema value-source (field names)
+    members:
+      literal: {since: design, fixture: tests/trees/serving-connectors}
+      minted: {since: design, fixture: tests/trees/serving-connectors}
+      member: {since: design, fixture: tests/trees/serving-connectors}
+      from-response: {since: design, fixture: tests/trees/serving-walker/engines/walk-engine.yaml}
+    proposed: []
+  minted:
+    executor: walker
+    one-list-with: schema value-source.minted
+    members:
+      uuid: {since: design, fixture: tests/trees/serving-connectors}
+      u63: {since: design, fixture: tests/trees/serving-connectors}
+    proposed: []
+  producer-failure:
+    executor: walker
+    one-list-with: schema failure-call.then
+    members:
+      fail-consumer: {since: design, fixture: tests/trees/serving-connectors}
+      abort-consumer: {since: design, fixture: tests/trees/serving-connectors}
+    proposed: [retry, recompute]
+  verbs:
+    executor: engine-agent
+    one-list-with: rust pact_control::agent::VERBS
+    members:
+      drain: {since: design, fixture: tests/trees/serving-five-packages}
+      replace-role: {since: design, fixture: examples/serving/packages/pd-split/2}
+      resize: {since: design, fixture: examples/serving/packages/wide-ep/1}
+      rebalance-experts: {since: design, fixture: examples/serving/packages/wide-ep/1}
+      rebalance-pools: {since: phase-1, fixture: examples/serving/packages/pd-split/2}
+      replace: {since: phase-1, fixture: examples/serving/deployments/listen}
+      resize-batch: {since: phase-1, fixture: tests/trees/serving-tuned-package}
+      resize-unit: {since: phase-1, fixture: examples/serving/packages/wide-ep/1}
+      scale: {since: phase-1, fixture: tests/trees/serving-records/deployments/chat-split}
+      describe: {since: design, fixture: tests/trees/serving-agent}
+      resume: {since: design, fixture: tests/trees/serving-agent}
+      weights.update: {since: design, fixture: tests/trees/serving-agent}
+      memory.release: {since: design, fixture: tests/trees/serving-agent}
+      memory.resume: {since: design, fixture: tests/trees/serving-agent}
+      adapters.load: {since: design, fixture: tests/trees/serving-agent}
+      adapters.unload: {since: design, fixture: tests/trees/serving-agent}
+    proposed: [kv.export, kv.import, kv.events, step.hook, metrics]
+  call-shapes:
+    executor: engine-agent
+    one-list-with: schema call-shape.shape
+    members:
+      http: {since: design, fixture: examples/serving/engines/token-engine-a.yaml}
+      http-then-poll: {since: design, fixture: examples/serving/engines/token-engine-b.yaml}
+      restart: {since: design, fixture: examples/serving/engines/token-engine-a.yaml}
+      file-replace-then-reload: {since: design, fixture: tests/trees/serving-agent/engines/agent-engine.yaml}
+      signal: {since: design, fixture: tests/trees/serving-agent/engines/agent-engine.yaml}
+    proposed: []
+  laws:
+    executor: controller
+    one-list-with: schema decision.law
+    members:
+      at-least-quantile: {since: design, fixture: examples/serving/packages/kv-tiers/1}
+      step-bounded: {since: design, fixture: examples/serving/packages/draft-verify/1}
+      follow-ratio: {since: design, fixture: examples/serving/packages/pd-split/2}
+    proposed: [target-track]
+  statistics:
+    executor: observer
+    one-list-with: schema hold-condition.statistic
+    members:
+      share: {since: design, fixture: tests/trees/serving-live/deployments/chat-live}
+      percentile: {since: design, fixture: tests/trees/serving-live/deployments/chat-live}
+    proposed: [mean, rate, count]
+  change-classes:
+    executor: reconciler
+    one-list-with: rust pact_control::change::Class::WORDS
+    members: {}
+    proposed: [R, A, C, E, U, T, S, P]
+  plan-ops:
+    executor: reconciler
+    one-list-with: rust pact_control::change::OpKind::WORDS
+    members: {}
+    proposed: [reserve, build-pool, verify, gate, shift-split, drain, rebuild, retire, verb, rotate, release]
+  launch-variables:
+    executor: substrate drivers
+    one-list-with: spec serving-fit.yaml launch-variables
+    members:
+      node-rank: {since: design, fixture: examples/serving/engines/token-engine-a.yaml}
+      nodes: {since: design, fixture: examples/serving/engines/token-engine-a.yaml}
+      devices-per-node: {since: design, fixture: examples/serving/engines/decision-engine.yaml}
+      leader-address: {since: design, fixture: examples/serving/engines/token-engine-a.yaml}
+      leader-port: {since: design, fixture: tests/trees/serving-render-edges/engines/token-engine-c.yaml}
+    proposed: [rank, local-rank, world-size, dp-start-rank, dp-local, dp-size]
+  relation-atoms:
+    executor: checker
+    one-list-with: schema atom (field names)
+    members:
+      same: {since: design, fixture: examples/serving/packages/pd-split/2}
+      within: {since: design, fixture: examples/serving/packages/wide-ep/1}
+      bounded: {since: design, fixture: examples/serving/packages/pd-split/2}
+      compatible: {since: design, fixture: examples/serving/packages/graph-capture/1}
+      divides: {since: design, fixture: examples/serving/packages/wide-ep/1}
+      at-least: {since: design, fixture: tests/trees/serving-five-packages/packages/experts/1}
+      listed: {since: design, fixture: tests/trees/serving-five-packages/packages/split/1}
+    proposed: []
+  apis:
+    executor: walker
+    one-list-with: schema route.api
+    members:
+      chat: {since: design, fixture: examples/serving/deployments/chat-pp2}
+      embeddings: {since: design, fixture: examples/serving/deployments/embed-items}
+      rerank: {since: design, fixture: examples/serving/deployments/rerank-items}
+      decisions: {since: design, fixture: examples/serving/deployments/decide}
+      images: {since: design, fixture: examples/serving/packages/staged-diffusion/1}
+      speech: {since: design, fixture: examples/serving/deployments/speak}
+      realtime: {since: design, fixture: examples/serving/packages/streaming-asr/1}
+    proposed: [completions, responses, classify, moderation, transcriptions]
+  cadences:
+    executor: everyone
+    one-list-with: schema work.hands-on-every
+    members:
+      turn: {since: design, fixture: examples/serving/packages/kv-tiers/1}
+      request: {since: design, fixture: examples/serving/deployments/chat-pp2}
+      chunk: {since: design, fixture: examples/serving/deployments/speak}
+      step: {since: design, fixture: examples/serving/deployments/chat-pp2}
+      layer: {since: design, fixture: examples/serving/packages/wide-ep/1}
+    proposed: [session, phase, round]
+  pieces:
+    executor: harness
+    one-list-with: rust pact_render::Piece::ALL
+    members:
+      walker: {since: design, fixture: examples/serving/records/profiles/site.yaml}
+      engine-agent: {since: design, fixture: examples/serving/records/profiles/site.yaml}
+      controller: {since: design, fixture: examples/serving/records/profiles/site.yaml}
+      gateway: {since: design, fixture: examples/serving/records/profiles/site.yaml}
+      observer: {since: design, fixture: examples/serving/records/profiles/site.yaml}
+    proposed: []
+  # Phase 5 (docs/102 §7): the optimiser IR's closed words. The IR is a
+  # compiled artefact: its words are printed by `pact ir`, never authored, so
+  # every one is `proposed` (checkable, in the one list, not counted), as the
+  # planner's ops were in phases 3-4.
+  ir-levels:
+    executor: optimiser
+    one-list-with: rust pact_ir::ir::Level::WORDS
+    members: {}
+    proposed: [L0, L1, L2, L3, L4, L5, L6, R, O]
+  interfaces:
+    executor: optimiser
+    one-list-with: rust pact_ir::ir::Interface::WORDS
+    members: {}
+    proposed: [placeable, has-ports, holds-state, scalable, changeable, routable, renderable, observable]
+  hyperedge-kinds:
+    executor: optimiser
+    one-list-with: rust pact_ir::ir::EdgeKind::WORDS
+    members: {}
+    proposed: [dataflow, control, collective, shares, within-domain, budget, shares-prefix]
+  controls:
+    executor: optimiser
+    one-list-with: rust pact_ir::ir::Control::WORDS
+    members: {}
+    proposed: [sequence, condition, fork, join, loop]
+  obligations:
+    executor: optimiser
+    one-list-with: schema rewrite.obligation
+    members: {}
+    proposed: [exact, refines-within, approximate]
+  provenances:
+    executor: optimiser
+    one-list-with: rust pact_ir::ir::ProvenanceKind::WORDS
+    members: {}
+    proposed: [measured, calibrated, recorded, predicted, unknown]
+  proposal-targets:
+    executor: optimiser
+    one-list-with: schema rewrite-produces.into
+    members: {}
+    proposed: [deployment, record, binding, workspace]

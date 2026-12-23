@@ -1,0 +1,43 @@
+# The cache handed over the way SGLang's router does it: one bootstrap room
+# minted per request, set with the producer's bootstrap host and port in
+# both requests, both sent at once; when a request is given up, the router
+# tells the engine to abort it. Read from the clone of SGLang; every line is
+# cited.
+description: A plugin that hands the cache over as SGLang's bootstrap room does.
+build: {version: "1.0"}
+versions:
+  - {engine: pd-engine, range: ">=1.0"}
+tokens:
+  hand-off-protocol:
+    kv/sglang-bootstrap:
+      dispatch: concurrent-rendezvous
+      source: >-
+        read from sglang sgl-router/tests/proxy/pd_bootstrap_injection.rs:7-17 (both requests sent, the
+        producer's in the background; both carry the producer's bootstrap_host and bootstrap_port and one
+        bootstrap_room below 2^63), :181-203 (the same room on both sides);
+        read from sglang sgl-router/src/discovery/types.rs:46-54 (the bootstrap port read from each
+        producer's /server_info) and sgl-router/src/discovery/k8s.rs:141-149, :946-956
+        (disaggregation_bootstrap_port, top-level in that answer);
+        read from sglang python/sglang/api/v1/api_types.py:487-489 (the three request fields);
+        read from sglang sgl-router/src/proxy/abort.rs:13-29 (POST /abort_request with abort_all false)
+        and sgl-router/tests/proxy/pd_bootstrap_injection.rs:353-401 (the consumer aborted, the producer not).
+        unverified: the router takes the bootstrap host from the producer's own address, not from
+        /server_info; the abort names the request by the `rid` the router minted, which the call's body
+        below cannot name; and the router aborts when the caller goes away, where it is written here for
+        a failed producer.
+      both-requests:
+        set:
+          /bootstrap_room: {minted: u63}
+          /bootstrap_host: {member: bootstrap-host}
+          /bootstrap_port: {member: bootstrap-port}
+      member-facts:
+        bootstrap-host: {probe: "unverified: the producer's own address", pointer: /host}
+        bootstrap-port: {probe: /server_info, pointer: /disaggregation_bootstrap_port}
+      on-producer-failure:
+        then: abort-consumer
+        call:
+          shape: http
+          method: POST
+          path: /abort_request
+          body:
+            /abort_all: {literal: false}

@@ -1,0 +1,38 @@
+# What decode-to-wide-ep finds: moe-model-a's prompt read on one pool and its
+# answer written on another of eight devices, split by tensor, every expert
+# on every device, no package used. The rewrite's fixture `before`.
+# Illustrative.
+description: moe-model-a read on one pool and written on another of eight devices.
+cluster: site-a
+work:
+  read-prompt: {kind: prefill, counted-in: tokens, hands-on-every: request}
+  write-answer: {kind: decode, counted-in: tokens, hands-on-every: step}
+pools:
+  readers:
+    engine: token-engine-b
+    can-run: [read-prompt]
+    runs: [read-prompt]
+    models: [moe-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+  writers:
+    engine: token-engine-b
+    can-run: [write-answer]
+    runs: [write-answer]
+    models: [moe-model-a]
+    unit: {devices-per-pod: 8, parallel: {tp: 8}}
+    runs-on: {devices: [{class: gpu-80g}]}
+    settings: {compile.graphs: full-decode-only}
+hand-offs:
+  kv: {from: readers, to: writers, carries: kv, every: request, over: [rdma]}
+route:
+  starts-at: read-prompt
+  then:
+    - {from: read-prompt, to: write-answer, carries: kv}
+  answers-from: write-answer
+  admits: {memory-under: 0.9}
+  when-the-picker-is-down: refuse
+replicas:
+  pools:
+    readers: {at-least: 1, at-most: 4, follows: queue-depth}
+    writers: {at-least: 1, at-most: 2, follows: running-requests}

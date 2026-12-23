@@ -1,0 +1,28 @@
+# streaming-asr@1 — docs/102 §5.4 (8). Live speech written down as it is
+# heard: one session per caller, sticking to one member while it lasts, each
+# with a small state of its own. A voice agent stays three deployments and one
+# agent; nothing here names the other two.
+description: Live speech written down as it is heard, one session per caller, sticking to one member.
+roles: [listeners]
+shape:
+  work:
+    listen: {kind: transcribe, counted-in: seconds, hands-on-every: chunk}
+  pools:
+    listeners:
+      can-run: [listen]
+      runs: [listen]
+  route:
+    starts-at: listen
+    answers-from: listen
+    api: realtime
+    sticks-by: session
+  keeps:
+    audio-state:
+      kind: stream-state
+      forgets: {by: lease, after: 30s}
+      kept-apart-by: caller
+fill-in:
+  - {path: route.admits.sessions-at-most, type: count}
+requires:
+  listeners: [work-kinds.transcribe, keeps.stream-state]
+status: released

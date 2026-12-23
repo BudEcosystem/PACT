@@ -1,0 +1,57 @@
+# confidence-vote@1 — docs/102 §5.4 (10): a run-time rule with no expression
+# language. Several traces start together; once `warmup` of them have
+# finished, an operator works out a threshold from their confidence, and the
+# route names its answer `s`; every trace started after that carries `s` as
+# the engine's per-request setting `stop.confidence-below`, and the engine
+# (through a plugin) stops a trace whose recent confidence falls below it;
+# then an operator combines the traces, weighted by confidence, with `s` as
+# its floor. No arithmetic is in the route, the walker or the control plane:
+# `let:s` is a name for an answer, passed on as it is.
+#
+# Changes from the sketch are listed in docs/102 §17.13: the prompt is read
+# in its own work and the fork is the step out of it; the threshold work is a
+# step of the route (the warm-up traces go to it, and its answer to the
+# vote), so the route's reach and join rules hold for it; the roles are named
+# for their pools (`gauge`, not `threshold`, which would rebind the work).
+description: Traces started together, stopped early below a threshold set from the first of them, and combined by confidence.
+roles: [writers, gauge, voter]
+shape:
+  work:
+    read-prompt: {kind: prefill, counted-in: tokens, hands-on-every: request}
+    trace: {kind: decode, counted-in: tokens, hands-on-every: step}
+    threshold: {kind: signal, counted-in: items, hands-on-every: request}
+    vote: {kind: combine, counted-in: items, hands-on-every: request}
+  pools:
+    writers:
+      can-run: [read-prompt, trace]
+      runs: [read-prompt, trace]
+    gauge:
+      can-run: [threshold]
+      runs: [threshold]
+    voter:
+      can-run: [vote]
+      runs: [vote]
+  route:
+    starts-at: read-prompt
+    then:
+      - {from: read-prompt, to: trace, together: {shares: prefix, let: {s: threshold}}, bills: prompt}
+      - {from: trace, to: threshold, bills: none}
+      - {from: trace, to: vote, waits-for: {until: all}, bills: completion}
+      - {from: threshold, to: vote, waits-for: {until: all}, bills: none}
+    stops-when: {setting: stop.confidence-below, value: "let:s"}
+    answers-from: vote
+  hand-offs:
+    warm-up: {from: writers, to: gauge, every: request, over: [tcp], on-failure: fail}
+    traces: {from: writers, to: voter, every: request, over: [tcp], on-failure: fail}
+    floor: {from: gauge, to: voter, every: request, over: [tcp], on-failure: fail}
+fill-in:
+  - {path: route.then.0.together.width, type: count}
+  - {path: route.then.0.together.warmup, type: count}
+  - {path: pools.writers.engine, type: engine-name}
+  - {path: pools.gauge.engine, type: engine-name}
+  - {path: pools.voter.engine, type: engine-name}
+requires:
+  writers: [work-kinds.decode, settings.stop.confidence-below, payloads.token-confidence]
+  gauge: [work-kinds.signal]
+  voter: [work-kinds.combine]
+status: service

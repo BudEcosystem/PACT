@@ -268,18 +268,27 @@ fn stays_in_its_region(
             .filter_map(Node::as_str)
             .map(str::trim)
         {
-            let Some(served) = catalogue
+            // `served-by:` is a list: one entry for each way the model is served.
+            // An entry with no `region:` names none, so it cannot be the one
+            // that keeps the data in; a row naming no region at all is unknown,
+            // and the run's to hold.
+            let mut served: Vec<&str> = catalogue
                 .and_then(|c| c.get(pinned))
                 .and_then(|m| m.node.get("served-by"))
-                .and_then(|s| s.get("region"))
-                .and_then(Node::as_str)
+                .map(list)
+                .unwrap_or_default()
+                .into_iter()
+                .filter_map(|way| way.get("region"))
+                .filter_map(Node::as_str)
                 .map(str::trim)
-            else {
-                continue;
-            };
-            if served == region {
+                .filter(|r| !r.is_empty())
+                .collect();
+            if served.is_empty() || served.contains(&region) {
                 continue;
             }
+            served.sort_unstable();
+            served.dedup();
+            let served = served.join("' and '");
             let at = fields
                 .get("call")
                 .map_or_else(|| fields.span.clone(), |n| n.span.clone());

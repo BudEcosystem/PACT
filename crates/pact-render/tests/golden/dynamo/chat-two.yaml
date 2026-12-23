@@ -1,0 +1,351 @@
+"target": "dynamo"
+"mode": "staged"
+"why-not":
+  - "mode": "native"
+    "refusals":
+      - "rule": "serving/a-target-that-cannot-carry-it"
+        "fact": "backendFramework is graph-wide; pools 'readers' and 'writers' spell two (vllm, sglang)"
+        "path": "pools.writers.engine"
+"loses":
+  - "A hand-off between graphs goes through the walker, once per request, outside Dynamo's own transfer between prefill and decode."
+  - "A multi-node component is replaced, never rolled; Dynamo rolls only single-node components outside Grove."
+  - "A pool whose route steps leave its graph runs as an aggregated worker there, answering whole requests for the walker."
+  - "Dynamo's KV router weighs prefix overlap, load and decode blocks by its own cost model; the weights a deployment gives its choosers are not passed to it."
+  - "Each engine family is its own graph with its own frontend and router; only pact's walker sends a request from one graph to the next."
+  - "hand-offs.kv.carries: carried by walker"
+  - "hand-offs.kv.every: carried by walker"
+  - "hand-offs.kv.from: carried by walker"
+  - "hand-offs.kv.how: carried by walker"
+  - "hand-offs.kv.on-failure: carried by walker"
+  - "hand-offs.kv.stale-at-most: carried by walker"
+  - "hand-offs.kv.to: carried by walker"
+  - "route.answers-from: carried by walker"
+  - "route.starts-at: carried by walker"
+  - "route.then.read-prompt->write-answer.bills: carried by walker"
+  - "route.then.read-prompt->write-answer.carries: carried by walker"
+  - "route.then.read-prompt->write-answer.returns: carried by walker"
+"refusals": []
+"carried-by":
+  - "path": "changes.rebalance-pools"
+    "by": "engine-agent"
+  - "path": "changes.replace-role"
+    "by": "engine-agent"
+  - "path": "hand-offs.kv.carries"
+    "by": "walker"
+  - "path": "hand-offs.kv.every"
+    "by": "walker"
+  - "path": "hand-offs.kv.from"
+    "by": "walker"
+  - "path": "hand-offs.kv.how"
+    "by": "walker"
+  - "path": "hand-offs.kv.on-failure"
+    "by": "walker"
+  - "path": "hand-offs.kv.over"
+    "by": "walker"
+  - "path": "hand-offs.kv.stale-at-most"
+    "by": "walker"
+  - "path": "hand-offs.kv.to"
+    "by": "walker"
+  - "path": "hand-offs.reload.carries"
+    "by": "walker"
+  - "path": "hand-offs.reload.every"
+    "by": "walker"
+  - "path": "hand-offs.reload.from"
+    "by": "walker"
+  - "path": "hand-offs.reload.how"
+    "by": "walker"
+  - "path": "hand-offs.reload.on-failure"
+    "by": "walker"
+  - "path": "hand-offs.reload.stale-at-most"
+    "by": "walker"
+  - "path": "hand-offs.reload.to"
+    "by": "walker"
+  - "path": "keeps.conversations.kept-apart-by"
+    "by": "gateway"
+  - "path": "promises.first-reply-within"
+    "by": "observer"
+  - "path": "promises.per-word-under"
+    "by": "observer"
+  - "path": "promises.statistic"
+    "by": "observer"
+  - "path": "replicas.devices-at-most"
+    "by": "controller"
+  - "path": "replicas.pools.readers.at-most"
+    "by": "controller"
+  - "path": "replicas.pools.readers.follows"
+    "by": "controller"
+  - "path": "replicas.pools.writers.at-most"
+    "by": "controller"
+  - "path": "replicas.pools.writers.follows"
+    "by": "controller"
+  - "path": "replicas.ratio"
+    "by": "controller"
+  - "path": "route.answers-from"
+    "by": "walker"
+  - "path": "route.chooses-by.kv-transfer-cost.at"
+    "by": "walker"
+  - "path": "route.starts-at"
+    "by": "walker"
+  - "path": "route.then.read-prompt->write-answer.bills"
+    "by": "walker"
+  - "path": "route.then.read-prompt->write-answer.carries"
+    "by": "walker"
+  - "path": "route.then.read-prompt->write-answer.returns"
+    "by": "walker"
+"unrendered":
+  - "keeps.conversations.forgets.after"
+  - "keeps.conversations.forgets.by"
+  - "keeps.conversations.found-by"
+  - "keeps.conversations.home"
+  - "keeps.conversations.kind"
+  - "keeps.conversations.shared-as"
+  - "keeps.conversations.tiers.device.medium"
+  - "keeps.conversations.tiers.device.scope"
+  - "keeps.conversations.tiers.host.holds"
+  - "keeps.conversations.tiers.host.medium"
+  - "keeps.conversations.tiers.host.scope"
+  - "keeps.conversations.tiers.nvme.holds"
+  - "keeps.conversations.tiers.nvme.medium"
+  - "keeps.conversations.tiers.nvme.scope"
+  - "keeps.conversations.tiers.remote.medium"
+  - "keeps.conversations.tiers.remote.scope"
+  - "keeps.conversations.tiers.remote.store"
+  - "route.chooses-by.prefix-hit.weight"
+"disabled-co-writers":
+  - "name": "planner"
+    "how": "omitted"
+  - "name": "scaling-adapter"
+    "how": "omitted"
+"ops":
+  - "id": "chat-two#dynamo/DynamoGraphDeployment/chat-two-readers@build"
+    "phase": "build"
+    "disturbs":
+      - "chat-two#pool/readers/unit"
+    "condition": null
+  - "id": "chat-two#dynamo/DynamoGraphDeployment/chat-two-writers@build"
+    "phase": "build"
+    "disturbs":
+      - "chat-two#pool/writers/unit"
+    "condition": null
+  - "id": "chat-two#dynamo/DynamoGraphDeployment/chat-two-readers@verify"
+    "phase": "verify"
+    "disturbs": []
+    "condition":
+      "path": "status.state"
+      "value": "successful"
+  - "id": "chat-two#dynamo/DynamoGraphDeployment/chat-two-writers@verify"
+    "phase": "verify"
+    "disturbs": []
+    "condition":
+      "path": "status.state"
+      "value": "successful"
+---
+"apiVersion": "nvidia.com/v1beta1"
+"kind": "DynamoGraphDeployment"
+"metadata":
+  "name": "chat-two-readers"
+  "annotations":
+    "pact/mode": "staged"
+    "pact/revision": "<revision>"
+    "nvidia.com/grove-update-strategy": "RollingRecreate"
+"spec":
+  "backendFramework": "vllm"
+  "components":
+    - "name": "frontend"
+      "type": "frontend"
+      "replicas": 1
+      "runtimeVersionOverride": "1.7.0"
+      "podTemplate":
+        "metadata":
+          "labels":
+            "pact/deployment": "chat-two"
+            "pact/revision": "<revision>"
+        "spec":
+          "containers":
+            - "name": "main"
+              "image": "nvcr.io/nvidia/ai-dynamo/dynamo-frontend:1.7.0"
+              "env":
+                - "name": "DYN_ACTIVE_DECODE_BLOCKS_THRESHOLD"
+                  "value": "0.9"
+                - "name": "DYN_ROUTER_MODE"
+                  "value": "kv"
+    - "name": "readers"
+      "type": "worker"
+      "replicas": 1
+      "runtimeVersionOverride": "1.7.0"
+      "podTemplate":
+        "metadata":
+          "labels":
+            "pact/deployment": "chat-two"
+            "pact/pool": "readers"
+            "pact/revision": "<revision>"
+            "pact/unit": "4d2ec4ae5468"
+        "spec":
+          "containers":
+            - "name": "main"
+              "image": "registry.example/token-engine-b:2.1"
+              "args":
+                - "serve"
+                - "chat-model-b"
+                - "--port"
+                - "8000"
+                - "--devices"
+                - "2"
+                - "--tp"
+                - "2"
+                - "--dp"
+                - "1"
+                - "--ep"
+                - "1"
+                - "--role"
+                - "prefill"
+                - "--block-size"
+                - "16"
+                - "--cache-layout"
+                - "paged"
+              "env":
+                - "name": "ENGINE_METRICS_PORT"
+                  "value": "9400"
+              "ports":
+                - "name": "api"
+                  "containerPort": 8000
+                - "name": "coordination"
+                  "containerPort": 29500
+                - "name": "hand-off"
+                  "containerPort": 8100
+                - "name": "metrics"
+                  "containerPort": 9400
+              "resources":
+                "limits":
+                  "example.com/accelerator": "2"
+              "livenessProbe":
+                "httpGet":
+                  "path": "/alive"
+                  "port": "api"
+              "readinessProbe":
+                "httpGet":
+                  "path": "/ready"
+                  "port": "api"
+              "volumeMounts":
+                - "name": "caches"
+                  "mountPath": "/mnt/caches"
+                - "name": "models"
+                  "mountPath": "/mnt/models"
+          "nodeSelector":
+            "example.com/device-class": "gpu-80g"
+          "volumes":
+            - "name": "caches"
+              "persistentVolumeClaim":
+                "claimName": "compile-caches"
+            - "name": "models"
+              "hostPath":
+                "path": "/mnt/models"
+          "initContainers":
+            - "name": "runtime"
+              "image": "nvcr.io/nvidia/ai-dynamo/dynamo-runtime:1.7.0"
+              "restartPolicy": "Always"
+---
+"apiVersion": "nvidia.com/v1beta1"
+"kind": "DynamoGraphDeployment"
+"metadata":
+  "name": "chat-two-writers"
+  "annotations":
+    "pact/mode": "staged"
+    "pact/revision": "<revision>"
+    "nvidia.com/grove-update-strategy": "RollingRecreate"
+"spec":
+  "backendFramework": "sglang"
+  "components":
+    - "name": "frontend"
+      "type": "frontend"
+      "replicas": 1
+      "runtimeVersionOverride": "1.7.0"
+      "podTemplate":
+        "metadata":
+          "labels":
+            "pact/deployment": "chat-two"
+            "pact/revision": "<revision>"
+        "spec":
+          "containers":
+            - "name": "main"
+              "image": "nvcr.io/nvidia/ai-dynamo/dynamo-frontend:1.7.0"
+              "env":
+                - "name": "DYN_ACTIVE_DECODE_BLOCKS_THRESHOLD"
+                  "value": "0.9"
+                - "name": "DYN_ROUTER_MODE"
+                  "value": "kv"
+    - "name": "writers"
+      "type": "worker"
+      "replicas": 1
+      "runtimeVersionOverride": "1.7.0"
+      "podTemplate":
+        "metadata":
+          "labels":
+            "pact/deployment": "chat-two"
+            "pact/pool": "writers"
+            "pact/revision": "<revision>"
+            "pact/unit": "e7ba07659428"
+        "spec":
+          "containers":
+            - "name": "main"
+              "image": "registry.example/token-engine-b:2.1"
+              "args":
+                - "serve"
+                - "chat-model-b"
+                - "--port"
+                - "8000"
+                - "--devices"
+                - "2"
+                - "--tp"
+                - "2"
+                - "--dp"
+                - "1"
+                - "--ep"
+                - "1"
+                - "--role"
+                - "decode"
+                - "--block-size"
+                - "16"
+                - "--cache-layout"
+                - "paged"
+              "env":
+                - "name": "ENGINE_METRICS_PORT"
+                  "value": "9400"
+              "ports":
+                - "name": "api"
+                  "containerPort": 8000
+                - "name": "coordination"
+                  "containerPort": 29500
+                - "name": "hand-off"
+                  "containerPort": 8100
+                - "name": "metrics"
+                  "containerPort": 9400
+              "resources":
+                "limits":
+                  "example.com/accelerator": "2"
+              "livenessProbe":
+                "httpGet":
+                  "path": "/alive"
+                  "port": "api"
+              "readinessProbe":
+                "httpGet":
+                  "path": "/ready"
+                  "port": "api"
+              "volumeMounts":
+                - "name": "caches"
+                  "mountPath": "/mnt/caches"
+                - "name": "models"
+                  "mountPath": "/mnt/models"
+          "nodeSelector":
+            "example.com/device-class": "gpu-80g"
+          "volumes":
+            - "name": "caches"
+              "persistentVolumeClaim":
+                "claimName": "compile-caches"
+            - "name": "models"
+              "hostPath":
+                "path": "/mnt/models"
+          "initContainers":
+            - "name": "runtime"
+              "image": "nvcr.io/nvidia/ai-dynamo/dynamo-runtime:1.7.0"
+              "restartPolicy": "Always"

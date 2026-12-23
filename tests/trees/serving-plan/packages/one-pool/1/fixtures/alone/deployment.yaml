@@ -1,0 +1,15 @@
+description: one-pool@1 alone, chat-model-x on one large device.
+cluster: site-a
+uses:
+  - {package: one-pool, version: 1, roles: {together: together}}
+pools:
+  together:
+    engine: engine-a
+    models: [chat-model-x]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: big-80g}]}
+route:
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    together: {at-least: 1, at-most: 2}

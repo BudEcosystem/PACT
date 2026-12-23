@@ -1,0 +1,5 @@
+# A workspace (docs/101 §4.12g): an agent tree whose own catalogue
+# prices a model it serves on this machine. It names no machine, so it binds
+# the same model whichever host's catalogue sits beside it.
+name: a desk
+allow-egress: []

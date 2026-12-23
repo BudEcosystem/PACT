@@ -1,0 +1,11 @@
+# One build of PACT's route walker and the members of each closed kernel it
+# carries (docs/102 §6.8, spec/kernel.yaml `kernels:`): a route it cannot
+# carry is refused before it is sent (slice S2). Illustrative.
+description: A route walker build that carries a sequence of hops, the stage contract, one-after-the-other hand-offs and the APIs the worked catalogue serves.
+build: {version: "1.0"}
+kernel-members:
+  route: [sequence]
+  dispatch: [sequential-forward]
+  value-sources: [literal, from-response]
+  producer-failure: [fail-consumer, recompute]
+  apis: [chat, decisions, embeddings, images, realtime, rerank, speech]

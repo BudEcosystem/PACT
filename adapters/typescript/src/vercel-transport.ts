@@ -8,20 +8,42 @@
 
 import { generateText, stepCountIs } from "ai";
 import type { ToolCall, Transport } from "./harness.ts";
+import { type Counted, countedOf } from "./serving/counted.ts";
+import { bill, canPrice } from "./serving/prices.ts";
 
-export type Script = { turns: { text: string; toolCalls?: ToolCall[] }[] };
+export type Script = {
+  turns: {
+    text: string;
+    toolCalls?: ToolCall[];
+    // What else this call is said to carry, by the schema's quantity names:
+    // `{"images": 2}` is a scripted model that made two pictures. Naming one at
+    // all, on any turn, is what lets the script count it: `{"images": 0}` is
+    // "none, and counted", where leaving it out everywhere is "nobody counts".
+    uses?: Record<string, number>;
+  }[];
+};
 
-function scriptedModel(script: Script, historyRef: { value: any[] }) {
+// The call in hand, as the scripted model needs to see it: the SDK hands a
+// model its own rendering of the messages, and a count is taken over what PACT
+// sent. `used` is what the turn last replayed said it uses.
+type Call = { system: string; history: any[]; used: Record<string, number> };
+
+function scriptedModel(script: Script, call: Call) {
   return {
     specificationVersion: "v2" as const,
     provider: "pact",
     modelId: "scripted",
     supportedUrls: {},
     async doGenerate() {
-      const turned = historyRef.value.filter(
+      const turned = call.history.filter(
         (m: any) => m.role === "assistant",
       ).length;
       const turn = script.turns[Math.min(turned, script.turns.length - 1)];
+      call.used = turn.uses ?? {};
+      const inputTokens = tokensSent(call.system, call.history);
+      const outputTokens = tokensIn(
+        (turn.text ?? "") + (turn.toolCalls ?? []).map((c) => c.name + shown(c.args ?? {})).join(""),
+      );
       const content: any[] = [];
       if (turn.text) content.push({ type: "text", text: turn.text });
       for (const [i, c] of (turn.toolCalls ?? []).entries()) {
@@ -42,11 +64,7 @@ function scriptedModel(script: Script, historyRef: { value: any[] }) {
         // qualification. Measured, same spec and script:
         // PydanticAI/LangGraph `halted='token-limit'`, Node `halted='step-limit'`
         // with both ceilings on `unmetered`.
-        usage: {
-          inputTokens: countTokens(historyRef.value),
-          outputTokens: countTokens(content),
-          totalTokens: countTokens(historyRef.value) + countTokens(content),
-        },
+        usage: { inputTokens, outputTokens, totalTokens: inputTokens + outputTokens },
         warnings: [],
       };
     },
@@ -56,36 +74,67 @@ function scriptedModel(script: Script, historyRef: { value: any[] }) {
   };
 }
 
-//: The same rough count `pact_adapters.transports._metering` uses on the Python
-//: side: four characters to a token. A scripted seam has no tokeniser and a real
-//: provider returns its own numbers, so this is what makes a scripted run
-//: METERABLE rather than accurate — which is what a ceiling needs.
-function countTokens(v: unknown): number {
-  return Math.ceil(JSON.stringify(v ?? "").length / 4);
+//: The count `pact_adapters.transports._metering` takes on the Python side: four
+//: characters to a token, over the text and nothing of its wrapping. A scripted
+//: seam has no tokeniser and a real provider returns its own numbers, so this is
+//: what makes a scripted run METERABLE rather than accurate. It has to be the
+//: SAME count, because one script on one price list is one bill: this used to
+//: measure the history's JSON, brackets and role names and all.
+function tokensIn(text: string): number {
+  // By character and not by UTF-16 unit, which is what `len` counts there.
+  return Math.floor([...text].length / 4);
+}
+
+function tokensSent(system: string, history: any[]): number {
+  return tokensIn(system) + tokensIn(history.map((m) => String(m.content || "")).join(""));
+}
+
+// A call's arguments as long as the Python side writes them: a space after each
+// comma and colon, which `JSON.stringify` leaves out. That is all it makes equal: the
+// two languages spell some values at different lengths (Python writes `1.0` and `1e-07`
+// where this writes `1` and `1e-7`, and the two escape control characters differently),
+// so a scripted count with one of those in it can be a token or two apart. A live
+// provider counts its own tokens and never comes here.
+function shown(v: unknown): string {
+  if (Array.isArray(v)) return `[${v.map(shown).join(", ")}]`;
+  if (v !== null && typeof v === "object") {
+    return `{${Object.entries(v).map(([k, x]) => `${JSON.stringify(k)}: ${shown(x)}`).join(", ")}}`;
+  }
+  return JSON.stringify(v) ?? "";
 }
 
 export class VercelAITransport implements Transport {
   name = "vercel-ai";
-  //: Whether ANYTHING can put a price on what a call here carried. Nothing can:
-  //: this drives a scripted model bound to no catalogue row, so the money half
-  //: of `usage()` below is a placeholder and not a bill.
+  //: Whether the row this transport was handed prices every call it counts
+  //: (`serving/prices.ts` `canPrice`). `false` with no row at all: a scripted
+  //: model bound to nothing has no price, and the money half of `usage()` below
+  //: is then `null`.
   //:
-  //: Declared rather than left to the default, and the default is `false` for
-  //: the reason B6 records: reading the money answer off the TOKEN answer told
-  //: an author their spend cap was enforced against a meter that never left
-  //: zero. This port shipped the `pricesMoney` MECHANISM and no transport that
-  //: assigned it, so the false branch was unreachable and
-  //: `cost-per-request-under` could never appear on `unmetered` for any document
-  //: this port ran. Measured through `run-trace.ts` with a `0.05 USD` cap:
-  //: `"unmetered":[]`.
-  pricesMoney = false;
-  private historyRef = { value: [] as any[] };
-  private counted: [number, number] = [0, 0];
+  //: Declared rather than left to the default, and `false` for the reason B6
+  //: records: reading the money answer off the TOKEN answer told an author their
+  //: spend cap was enforced against a meter that never left zero. So
+  //: `cost-per-request-under` is on `unmetered` for every run without a row, and
+  //: for every row that prices something nobody here counts.
+  pricesMoney: boolean;
+  //: What this transport can count on every call: the text, and whatever its
+  //: script says anything about.
+  counts: string[];
+  private call: Call = { system: "", history: [], used: {} };
+  private lastTokens = 0;
+  private lastCounted: Counted | null = null;
 
   private script: Script;
+  private cost: Record<string, unknown> | null;
 
-  constructor(script: Script) {
+  //: `cost` is the bound catalogue row's `cost:` block, as written. Handed in,
+  //: because this port has no YAML reader and opens no catalogue.
+  constructor(script: Script, cost: Record<string, unknown> | null = null) {
     this.script = script;
+    this.cost = cost;
+    this.counts = [
+      ...new Set(["text-tokens", ...script.turns.flatMap((t) => Object.keys(t.uses ?? {}))]),
+    ].sort();
+    this.pricesMoney = cost !== null && canPrice(cost, this.counts).prices;
   }
 
   lattice(): Record<string, string> {
@@ -123,7 +172,9 @@ export class VercelAITransport implements Transport {
     history: Array<Record<string, unknown>>,
     _tools: Array<Record<string, unknown>>,
   ): Promise<[string, ToolCall[]]> {
-    this.historyRef.value = history as any[];
+    this.call = { system, history: history as any[], used: {} };
+    this.lastCounted = null;
+    this.lastTokens = 0;
     const messages = history.flatMap((m: any) => {
       if (m.role === "user") return [{ role: "user", content: m.content }];
       if (m.role === "assistant")
@@ -132,7 +183,7 @@ export class VercelAITransport implements Transport {
     });
 
     const result = await generateText({
-      model: scriptedModel(this.script, this.historyRef) as any,
+      model: scriptedModel(this.script, this.call) as any,
       system: system || undefined,
       messages: messages as any,
       // Disable the SDK's own loop: PACT owns it.
@@ -140,10 +191,8 @@ export class VercelAITransport implements Transport {
     });
 
     const u: any = result.usage ?? {};
-    this.counted = [
-      Number(u.totalTokens ?? (u.inputTokens ?? 0) + (u.outputTokens ?? 0)) || 0,
-      0,
-    ];
+    this.lastTokens = Number(u.totalTokens ?? (u.inputTokens ?? 0) + (u.outputTokens ?? 0)) || 0;
+    this.lastCounted = countedOf(u, this.call.used, this.counts);
 
     const calls: ToolCall[] = (result.toolCalls ?? []).map((c: any) => ({
       name: c.toolName,
@@ -152,20 +201,19 @@ export class VercelAITransport implements Transport {
     return [result.text ?? "", calls];
   }
 
-  //: What the last call carried. The TOKEN half is real — counted off the
-  //: SDK's own usage block — and the money half is a placeholder, which is why
-  //: `pricesMoney` above is `false` and not why it could be omitted.
+  //: The last call told apart (`harness.ts` `Transport.counted`), or `null` when
+  //: the SDK's usage block did not say what went in and what came out.
+  counted(): Counted | null {
+    return this.lastCounted;
+  }
+
+  //: What the last call carried, and what it cost on the row's own `cost:` block.
   //:
-  //: The comment here used to say the `0` was "the same honesty every Python
-  //: transport keeps". It was the opposite of it:
-  //: `pact_adapters.transports._metering` states the rule as *"An unpriced row
-  //: yields `None`, never zero"*, and a `0` that reaches a money meter is
-  //: exactly the *"spend cap that can never be reached"* it opens by forbidding.
-  //: The tuple type is `[number, number]` in both ports' wire shape, so the
-  //: honesty is carried by `pricesMoney` rather than by a third value — and
-  //: `unmeterable` then keeps `tokens-at-most` and drops only the money cap,
-  //: which is the whole reason it asks two questions rather than one.
-  usage(): [number, number] {
-    return this.counted;
+  //: The money half is `null` when there is no row, or when this one call cannot
+  //: be priced on it. `tokens-at-most` keeps its count either way, and only the
+  //: money cap is given up.
+  usage(): [number, number | null] {
+    const said = this.cost && this.lastCounted ? bill(this.cost, this.lastCounted) : null;
+    return [this.lastTokens, said !== null && "money" in said ? said.money : null];
   }
 }

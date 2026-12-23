@@ -1,0 +1,29 @@
+# A picture is made whole and sent back whole: the work streams nothing, so a
+# promise about the gap between streamed tokens cannot be measured here.
+description: picture-model-a drawing one picture per request.
+cluster: site-a
+work:
+  draw: {kind: draw, counted-in: steps, hands-on-every: request}
+pools:
+  drawers:
+    engine: picture-engine
+    can-run: [draw]
+    runs: [draw]
+    models: [picture-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g, count: 1}]}
+route:
+  starts-at: draw
+  answers-from: draw
+  api: images
+  admits: {queued-at-most: 32}
+promises:
+  finishes-within: 4s
+  statistic: p95
+  rate-at-least: {images: 20 per minute}
+expects:
+  arrivals: {per-minute: 20, pattern: bursty}
+  requests:
+    - share: 1
+      in: {text-tokens: {typical: 60, at-most: 300}}
+      out: {images: {typical: 1}, image-size: {typical: 1024x1024}, steps: {typical: 4, at-most: 8}}

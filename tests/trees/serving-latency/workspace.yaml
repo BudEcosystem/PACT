@@ -1,0 +1,8 @@
+# The agent half of crates/pact-cli/tests/the_latency_words_mean_one_thing_at_both_ends.rs:
+# one agent whose `limits:` carries `first-reply-within:`, the word a
+# deployment's `promises:` carries in tests/trees/serving-families.
+name: serving-latency
+workspace-id: 01JS5LATENCY0WORDS0BOTHENDS
+description: One agent that says how soon its first words must come back.
+owner: platform
+allow-egress: []

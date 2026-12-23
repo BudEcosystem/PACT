@@ -1,0 +1,2012 @@
+{
+ "about": "What a call costs on a catalogue row's `cost:` block, and whether a transport that counts some quantities can bill every call on it. `cost` is the block as written. `counted` is one call: `prompt` holds the cache reads and writes, `cache-read` and `cache-write` are null when the provider did not say, `quantities` is what else it carried, and `counts` names everything that was counted, so a name there and not in `quantities` came to nothing. A call that cannot be priced answers `{unpriced: <why>}` and never zero. Money is compared to one part in 10^9; everything else exactly. A case is `{name, decider, case, expect}`; `decider` is the function's name in every port (`adapters/python/tests/serving_kit.py`, `adapters/typescript/src/serving/index.ts`), `case` is what it is handed and `expect` is its whole answer, compared key for key. The rules are in `adapters/python/src/pact_adapters/serving/prices.py`. Replayed by `crates/pact-control` (`bill`), by the Python port and by the TypeScript one.",
+ "cases": [
+  {
+   "name": "text priced by the million",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0.40 USD",
+     "output-per-mtok": "1.20 USD"
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 500,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.001,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "two pictures on a row priced per picture",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "images": "0.003 USD"
+     }
+    },
+    "counted": {
+     "prompt": 120,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {
+      "images": 2
+     },
+     "counts": [
+      "images",
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.006,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "a transport that counts pictures can bill a row priced per picture",
+   "decider": "can-price",
+   "case": {
+    "cost": {
+     "per": {
+      "images": "0.003 USD"
+     }
+    },
+    "counts": [
+     "images",
+     "text-tokens"
+    ]
+   },
+   "expect": {
+    "prices": true,
+    "unpriced": null
+   }
+  },
+  {
+   "name": "cache reads and writes at their own prices",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0.40 USD",
+     "output-per-mtok": "1.20 USD",
+     "cache-read-per-mtok": "0.10 USD",
+     "cache-write-per-mtok": "0.50 USD"
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 100,
+     "cache-read": 600,
+     "cache-write": 100,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.00035,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "a cache the row does not price costs plain input",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0.40 USD",
+     "output-per-mtok": "1.20 USD"
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 0,
+     "cache-read": 600,
+     "cache-write": 100,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.0004,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "a cache nobody spoke of costs plain input",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0.40 USD",
+     "output-per-mtok": "1.20 USD",
+     "cache-read-per-mtok": "0.10 USD",
+     "cache-write-per-mtok": "0.50 USD"
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.0004,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "a cache price nobody knows, and a cache that served none",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0.40 USD",
+     "output-per-mtok": "1.20 USD",
+     "cache-read-per-mtok": "unknown"
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 0,
+     "cache-read": 0,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.0004,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "a cache price nobody knows, and a cache that served some",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0.40 USD",
+     "output-per-mtok": "1.20 USD",
+     "cache-read-per-mtok": "unknown"
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 0,
+     "cache-read": 600,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "no price is known for `cache-read-per-mtok`"
+   }
+  },
+  {
+   "name": "a prompt exactly as long as the tier starts after",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0.40 USD",
+     "output-per-mtok": "1.20 USD",
+     "cache-read-per-mtok": "0.10 USD",
+     "cache-write-per-mtok": "0.50 USD",
+     "long-prompt": {
+      "above-tokens": 1000,
+      "input-per-mtok": "0.80 USD",
+      "output-per-mtok": "2.40 USD",
+      "cache-read-per-mtok": "0.20 USD"
+     }
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 10,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.000412,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "a prompt one token longer is billed wholly at the tier",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0.40 USD",
+     "output-per-mtok": "1.20 USD",
+     "cache-read-per-mtok": "0.10 USD",
+     "cache-write-per-mtok": "0.50 USD",
+     "long-prompt": {
+      "above-tokens": 1000,
+      "input-per-mtok": "0.80 USD",
+      "output-per-mtok": "2.40 USD",
+      "cache-read-per-mtok": "0.20 USD"
+     }
+    },
+    "counted": {
+     "prompt": 1001,
+     "completion": 10,
+     "cache-read": 800,
+     "cache-write": 1,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.0003448,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "a tier with half a price",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0.40 USD",
+     "output-per-mtok": "1.20 USD",
+     "long-prompt": {
+      "above-tokens": 1000,
+      "input-per-mtok": "0.80 USD"
+     }
+    },
+    "counted": {
+     "prompt": 2000,
+     "completion": 1,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "no price is known for `long-prompt.output-per-mtok`"
+   }
+  },
+  {
+   "name": "half a text price",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0.40 USD"
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "no price is known for `output-per-mtok`"
+   }
+  },
+  {
+   "name": "an unknown half of a text price",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0.40 USD",
+     "output-per-mtok": "unknown"
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 5,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "no price is known for `output-per-mtok`"
+   }
+  },
+  {
+   "name": "only a cache price by the million",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "cache-read-per-mtok": "0.10 USD"
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 0,
+     "cache-read": 600,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "no price is known for `input-per-mtok`"
+   }
+  },
+  {
+   "name": "a model that costs nothing",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0 USD",
+     "output-per-mtok": "0 USD"
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 500,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "text priced by the token, both directions",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "text-tokens": "0.000002 USD"
+     }
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 500,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.003,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "text by the token, with a cache the row does not price",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "text-tokens": "0.000002 USD"
+     }
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 0,
+     "cache-read": 600,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.002,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "cache reads at their own price by the token",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "text-tokens": "0.000002 USD",
+      "cached-text-tokens": "0.0000005 USD"
+     }
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 500,
+     "cache-read": 600,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "cached-text-tokens",
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.0021,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "a cache price by the token, and a provider that did not say",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "text-tokens": "0.000002 USD",
+      "cached-text-tokens": "0.0000005 USD"
+     }
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 500,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "cached-text-tokens",
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.003,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "a cache price by the token, and a transport that counts no cache",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "text-tokens": "0.000002 USD",
+      "cached-text-tokens": "0.0000005 USD"
+     }
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 500,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "the row prices `cached-text-tokens`, which is not counted"
+   }
+  },
+  {
+   "name": "a cache price by the token beside text by the million",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0.40 USD",
+     "output-per-mtok": "1.20 USD",
+     "per": {
+      "cached-text-tokens": "0.0000001 USD"
+     }
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 0,
+     "cache-read": 600,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "cached-text-tokens",
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.00022,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "text by the token, and nobody counted text",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "text-tokens": "0.000002 USD"
+     }
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 500,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": []
+    }
+   },
+   "expect": {
+    "unpriced": "the row prices `text-tokens`, which is not counted"
+   }
+  },
+  {
+   "name": "text by the token at a price nobody knows",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "text-tokens": "unknown",
+      "images": "0.003 USD"
+     }
+    },
+    "counted": {
+     "prompt": 1,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "images",
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "no price is known for `per.text-tokens`"
+   }
+  },
+  {
+   "name": "a question asked of a decision model",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "questions": "0.0001 USD"
+     }
+    },
+    "counted": {
+     "prompt": 300,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {
+      "questions": 12
+     },
+     "counts": [
+      "questions",
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.0012,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "seconds of sound, and part of one",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "audio-seconds": "0.0002 USD"
+     }
+    },
+    "counted": {
+     "prompt": 0,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {
+      "audio-seconds": 42.5
+     },
+     "counts": [
+      "audio-seconds"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.0085,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "characters read aloud",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "characters": "0.00001 USD"
+     }
+    },
+    "counted": {
+     "prompt": 0,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {
+      "characters": 420
+     },
+     "counts": [
+      "characters"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.0042,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "no pictures, and they were counted",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "images": "0.003 USD"
+     }
+    },
+    "counted": {
+     "prompt": 120,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "images",
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "no pictures counted at all",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "images": "0.003 USD"
+     }
+    },
+    "counted": {
+     "prompt": 120,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "the row prices `images`, which is not counted"
+   }
+  },
+  {
+   "name": "text by the million and pictures by the unit",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0.40 USD",
+     "output-per-mtok": "1.20 USD",
+     "per": {
+      "images": "0.003 USD"
+     }
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 500,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {
+      "images": 2
+     },
+     "counts": [
+      "images",
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.007,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "two quantities by the unit",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "images": "0.003 USD",
+      "steps": "0.0001 USD"
+     }
+    },
+    "counted": {
+     "prompt": 0,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {
+      "images": 2,
+      "steps": 30
+     },
+     "counts": [
+      "images",
+      "steps"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.009,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "a unit price nobody knows, for something carried",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "images": "unknown",
+      "questions": "0.0001 USD"
+     }
+    },
+    "counted": {
+     "prompt": 0,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {
+      "images": 1,
+      "questions": 1
+     },
+     "counts": [
+      "images",
+      "questions"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "no price is known for `per.images`"
+   }
+  },
+  {
+   "name": "a unit price nobody knows, for nothing carried",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "images": "unknown",
+      "questions": "0.0001 USD"
+     }
+    },
+    "counted": {
+     "prompt": 0,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {
+      "images": 0,
+      "questions": 1
+     },
+     "counts": [
+      "images",
+      "questions"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.0001,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "something carried that a text price covers",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0.40 USD",
+     "output-per-mtok": "1.20 USD"
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 500,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {
+      "images": 2
+     },
+     "counts": [
+      "images",
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.001,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "something carried that a text price by the token covers",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "text-tokens": "0.000002 USD"
+     }
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 500,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {
+      "images": 2
+     },
+     "counts": [
+      "images",
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.003,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "something carried that nothing prices",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "images": "0.003 USD"
+     }
+    },
+    "counted": {
+     "prompt": 0,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {
+      "images": 1,
+      "audio-seconds": 3
+     },
+     "counts": [
+      "audio-seconds",
+      "images"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "the call carried `audio-seconds`, which the row writes no price for"
+   }
+  },
+  {
+   "name": "none carried of something nothing prices",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "images": "0.003 USD"
+     }
+    },
+    "counted": {
+     "prompt": 0,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {
+      "images": 1,
+      "audio-seconds": 0
+     },
+     "counts": [
+      "audio-seconds",
+      "images"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.003,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "two faults, and the first in the schema's order is said",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "audio-seconds": "unknown",
+      "questions": "unknown",
+      "images": "unknown",
+      "steps": "0.1 USD"
+     }
+    },
+    "counted": {
+     "prompt": 0,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {
+      "audio-seconds": 1,
+      "questions": 1,
+      "images": 1
+     },
+     "counts": [
+      "audio-seconds",
+      "images",
+      "questions",
+      "steps"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "no price is known for `per.images`"
+   }
+  },
+  {
+   "name": "a row with no cost",
+   "decider": "bill",
+   "case": {
+    "cost": null,
+    "counted": {
+     "prompt": 1000,
+     "completion": 500,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "the row writes no price"
+   }
+  },
+  {
+   "name": "a cost that writes nothing",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {}
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 500,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "the row writes no price"
+   }
+  },
+  {
+   "name": "every price unknown",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "unknown",
+     "output-per-mtok": "unknown"
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 500,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "the row writes no price"
+   }
+  },
+  {
+   "name": "two currencies",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0.40 USD",
+     "output-per-mtok": "1.20 USD",
+     "per": {
+      "images": "0.003 EUR"
+     }
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 500,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {
+      "images": 2
+     },
+     "counts": [
+      "images",
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "the row is priced in EUR and USD"
+   }
+  },
+  {
+   "name": "another currency",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "images": "0.003 EUR"
+     }
+    },
+    "counted": {
+     "prompt": 0,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {
+      "images": 2
+     },
+     "counts": [
+      "images"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.006,
+    "currency": "EUR"
+   }
+  },
+  {
+   "name": "a price that names its currency first",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "images": "eur 0.003"
+     }
+    },
+    "counted": {
+     "prompt": 0,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {
+      "images": 2
+     },
+     "counts": [
+      "images"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.006,
+    "currency": "EUR"
+   }
+  },
+  {
+   "name": "a price with a dollar sign",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "images": "$0.003"
+     }
+    },
+    "counted": {
+     "prompt": 0,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {
+      "images": 2
+     },
+     "counts": [
+      "images"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.006,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "prices written as bare numbers",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": 0.4,
+     "output-per-mtok": "1.2"
+    },
+    "counted": {
+     "prompt": 1000,
+     "completion": 500,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.001,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "a price below nothing",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "images": "-0.003 USD",
+      "steps": "0.1 USD"
+     }
+    },
+    "counted": {
+     "prompt": 0,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {
+      "images": 1
+     },
+     "counts": [
+      "images",
+      "steps"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "no price is known for `per.images`"
+   }
+  },
+  {
+   "name": "a price in words",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "images": "free",
+      "steps": "0.1 USD"
+     }
+    },
+    "counted": {
+     "prompt": 0,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {
+      "images": 1
+     },
+     "counts": [
+      "images",
+      "steps"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "no price is known for `per.images`"
+   }
+  },
+  {
+   "name": "a price in another base",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "images": "0x3 USD",
+      "steps": "0.1 USD"
+     }
+    },
+    "counted": {
+     "prompt": 0,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {
+      "images": 1
+     },
+     "counts": [
+      "images",
+      "steps"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "no price is known for `per.images`"
+   }
+  },
+  {
+   "name": "a price that is no figure",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "images": "NaN USD",
+      "steps": "0.1 USD"
+     }
+    },
+    "counted": {
+     "prompt": 0,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {
+      "images": 1
+     },
+     "counts": [
+      "images",
+      "steps"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "no price is known for `per.images`"
+   }
+  },
+  {
+   "name": "a price with digits grouped",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "images": "1_000 USD",
+      "steps": "0.1 USD"
+     }
+    },
+    "counted": {
+     "prompt": 0,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {
+      "images": 1
+     },
+     "counts": [
+      "images",
+      "steps"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "no price is known for `per.images`"
+   }
+  },
+  {
+   "name": "a price that was left empty",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "per": {
+      "images": null,
+      "steps": "0.1 USD"
+     }
+    },
+    "counted": {
+     "prompt": 0,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {
+      "images": 1
+     },
+     "counts": [
+      "images",
+      "steps"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "no price is known for `per.images`"
+   }
+  },
+  {
+   "name": "a transport that counts no pictures cannot bill a row priced per picture",
+   "decider": "can-price",
+   "case": {
+    "cost": {
+     "per": {
+      "images": "0.003 USD"
+     }
+    },
+    "counts": [
+     "text-tokens"
+    ]
+   },
+   "expect": {
+    "prices": false,
+    "unpriced": "the row prices `images`, which is not counted"
+   }
+  },
+  {
+   "name": "text by the million asks for nothing else",
+   "decider": "can-price",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0.40 USD",
+     "output-per-mtok": "1.20 USD"
+    },
+    "counts": []
+   },
+   "expect": {
+    "prices": true,
+    "unpriced": null
+   }
+  },
+  {
+   "name": "a text price with half of it unknown",
+   "decider": "can-price",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0.40 USD",
+     "output-per-mtok": "unknown"
+    },
+    "counts": [
+     "text-tokens"
+    ]
+   },
+   "expect": {
+    "prices": false,
+    "unpriced": "no price is known for `output-per-mtok`"
+   }
+  },
+  {
+   "name": "a cache price nobody knows",
+   "decider": "can-price",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0.40 USD",
+     "output-per-mtok": "1.20 USD",
+     "cache-read-per-mtok": "unknown"
+    },
+    "counts": [
+     "text-tokens"
+    ]
+   },
+   "expect": {
+    "prices": false,
+    "unpriced": "no price is known for `cache-read-per-mtok`"
+   }
+  },
+  {
+   "name": "a tier with every price known",
+   "decider": "can-price",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0.40 USD",
+     "output-per-mtok": "1.20 USD",
+     "cache-read-per-mtok": "0.10 USD",
+     "cache-write-per-mtok": "0.50 USD",
+     "long-prompt": {
+      "above-tokens": 1000,
+      "input-per-mtok": "0.80 USD",
+      "output-per-mtok": "2.40 USD",
+      "cache-read-per-mtok": "0.20 USD"
+     }
+    },
+    "counts": [
+     "text-tokens"
+    ]
+   },
+   "expect": {
+    "prices": true,
+    "unpriced": null
+   }
+  },
+  {
+   "name": "before any call: a tier with half a price",
+   "decider": "can-price",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0.40 USD",
+     "output-per-mtok": "1.20 USD",
+     "long-prompt": {
+      "above-tokens": 1000,
+      "input-per-mtok": "0.80 USD"
+     }
+    },
+    "counts": [
+     "text-tokens"
+    ]
+   },
+   "expect": {
+    "prices": false,
+    "unpriced": "no price is known for `long-prompt.output-per-mtok`"
+   }
+  },
+  {
+   "name": "text and pictures, both counted",
+   "decider": "can-price",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0.40 USD",
+     "output-per-mtok": "1.20 USD",
+     "per": {
+      "images": "0.003 USD"
+     }
+    },
+    "counts": [
+     "images",
+     "text-tokens"
+    ]
+   },
+   "expect": {
+    "prices": true,
+    "unpriced": null
+   }
+  },
+  {
+   "name": "text and pictures, only text counted",
+   "decider": "can-price",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0.40 USD",
+     "output-per-mtok": "1.20 USD",
+     "per": {
+      "images": "0.003 USD"
+     }
+    },
+    "counts": [
+     "text-tokens"
+    ]
+   },
+   "expect": {
+    "prices": false,
+    "unpriced": "the row prices `images`, which is not counted"
+   }
+  },
+  {
+   "name": "before any call: a cache price by the token, and a transport that counts no cache",
+   "decider": "can-price",
+   "case": {
+    "cost": {
+     "per": {
+      "text-tokens": "0.000002 USD",
+      "cached-text-tokens": "0.0000005 USD"
+     }
+    },
+    "counts": [
+     "text-tokens"
+    ]
+   },
+   "expect": {
+    "prices": false,
+    "unpriced": "the row prices `cached-text-tokens`, which is not counted"
+   }
+  },
+  {
+   "name": "one of two unit prices unknown",
+   "decider": "can-price",
+   "case": {
+    "cost": {
+     "per": {
+      "images": "0.003 USD",
+      "steps": "unknown"
+     }
+    },
+    "counts": [
+     "images",
+     "steps"
+    ]
+   },
+   "expect": {
+    "prices": false,
+    "unpriced": "no price is known for `per.steps`"
+   }
+  },
+  {
+   "name": "before any call: two currencies",
+   "decider": "can-price",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0.40 USD",
+     "output-per-mtok": "1.20 USD",
+     "per": {
+      "images": "0.003 EUR"
+     }
+    },
+    "counts": [
+     "images",
+     "text-tokens"
+    ]
+   },
+   "expect": {
+    "prices": false,
+    "unpriced": "the row is priced in EUR and USD"
+   }
+  },
+  {
+   "name": "before any call: another currency",
+   "decider": "can-price",
+   "case": {
+    "cost": {
+     "per": {
+      "images": "0.003 EUR"
+     }
+    },
+    "counts": [
+     "images"
+    ]
+   },
+   "expect": {
+    "prices": true,
+    "unpriced": null
+   }
+  },
+  {
+   "name": "before any call: a row with no cost",
+   "decider": "can-price",
+   "case": {
+    "cost": null,
+    "counts": [
+     "text-tokens"
+    ]
+   },
+   "expect": {
+    "prices": false,
+    "unpriced": "the row writes no price"
+   }
+  },
+  {
+   "name": "before any call: a cost that writes nothing",
+   "decider": "can-price",
+   "case": {
+    "cost": {},
+    "counts": [
+     "text-tokens"
+    ]
+   },
+   "expect": {
+    "prices": false,
+    "unpriced": "the row writes no price"
+   }
+  },
+  {
+   "name": "before any call: a model that costs nothing",
+   "decider": "can-price",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0 USD",
+     "output-per-mtok": "0 USD"
+    },
+    "counts": [
+     "text-tokens"
+    ]
+   },
+   "expect": {
+    "prices": true,
+    "unpriced": null
+   }
+  },
+  {
+   "name": "a call may carry something nothing prices",
+   "decider": "can-price",
+   "case": {
+    "cost": {
+     "per": {
+      "images": "0.003 USD"
+     }
+    },
+    "counts": [
+     "images",
+     "questions",
+     "text-tokens"
+    ]
+   },
+   "expect": {
+    "prices": false,
+    "unpriced": "a call may carry `questions`, which the row writes no price for"
+   }
+  },
+  {
+   "name": "a call may carry something a text price covers",
+   "decider": "can-price",
+   "case": {
+    "cost": {
+     "input-per-mtok": "0.40 USD",
+     "output-per-mtok": "1.20 USD",
+     "per": {
+      "images": "0.003 USD"
+     }
+    },
+    "counts": [
+     "images",
+     "questions",
+     "text-tokens"
+    ]
+   },
+   "expect": {
+    "prices": true,
+    "unpriced": null
+   }
+  },
+  {
+   "name": "a cache may be counted and never priced",
+   "decider": "can-price",
+   "case": {
+    "cost": {
+     "per": {
+      "images": "0.003 USD"
+     }
+    },
+    "counts": [
+     "cached-text-tokens",
+     "images",
+     "text-tokens"
+    ]
+   },
+   "expect": {
+    "prices": true,
+    "unpriced": null
+   }
+  },
+  {
+   "name": "a dollar sign before the figure is US dollars",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "$400",
+     "output-per-mtok": "$1200"
+    },
+    "counted": {
+     "prompt": 1500,
+     "completion": 200,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.84,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "the currency may be written before the figure",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "USD 400",
+     "output-per-mtok": "USD 1200"
+    },
+    "counted": {
+     "prompt": 1500,
+     "completion": 200,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.84,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "a tier's length written as text is that length",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "400 USD",
+     "output-per-mtok": "1200 USD",
+     "long-prompt": {
+      "above-tokens": "5",
+      "input-per-mtok": "8000 USD",
+      "output-per-mtok": "1 USD"
+     }
+    },
+    "counted": {
+     "prompt": 6,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.048,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "a tier's length may have a plus and spaces",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "400 USD",
+     "output-per-mtok": "1200 USD",
+     "long-prompt": {
+      "above-tokens": " +5 ",
+      "input-per-mtok": "8000 USD",
+      "output-per-mtok": "1 USD"
+     }
+    },
+    "counted": {
+     "prompt": 6,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.048,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "a prompt of exactly a tier's length is priced below it",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "400 USD",
+     "output-per-mtok": "1200 USD",
+     "long-prompt": {
+      "above-tokens": "5",
+      "input-per-mtok": "8000 USD",
+      "output-per-mtok": "1 USD"
+     }
+    },
+    "counted": {
+     "prompt": 5,
+     "completion": 0,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.002,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "a no-break space parts a figure from its currency",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "400 USD",
+     "output-per-mtok": "1200 USD"
+    },
+    "counted": {
+     "prompt": 1500,
+     "completion": 200,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "money": 0.84,
+    "currency": "USD"
+   }
+  },
+  {
+   "name": "a byte order mark is no space, so a price behind one does not read",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "﻿400 USD",
+     "output-per-mtok": "1200 USD"
+    },
+    "counted": {
+     "prompt": 1500,
+     "completion": 200,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "no price is known for `input-per-mtok`"
+   }
+  },
+  {
+   "name": "a control character is no space",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "400\u001cUSD",
+     "output-per-mtok": "1200 USD"
+    },
+    "counted": {
+     "prompt": 1500,
+     "completion": 200,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "no price is known for `input-per-mtok`"
+   }
+  },
+  {
+   "name": "a price in words of its own does not read",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "400 USD per million",
+     "output-per-mtok": "1200 USD"
+    },
+    "counted": {
+     "prompt": 1500,
+     "completion": 200,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "no price is known for `input-per-mtok`"
+   }
+  },
+  {
+   "name": "a price with a mark between its digits does not read",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "1_000 USD",
+     "output-per-mtok": "1200 USD"
+    },
+    "counted": {
+     "prompt": 1500,
+     "completion": 200,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "no price is known for `input-per-mtok`"
+   }
+  },
+  {
+   "name": "a price below nothing does not read",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "-1 USD",
+     "output-per-mtok": "1200 USD"
+    },
+    "counted": {
+     "prompt": 1500,
+     "completion": 200,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "no price is known for `input-per-mtok`"
+   }
+  },
+  {
+   "name": "a price with no end does not read",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "inf USD",
+     "output-per-mtok": "1200 USD"
+    },
+    "counted": {
+     "prompt": 1500,
+     "completion": 200,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "no price is known for `input-per-mtok`"
+   }
+  },
+  {
+   "name": "text priced in two currencies has no bill",
+   "decider": "bill",
+   "case": {
+    "cost": {
+     "input-per-mtok": "400 USD",
+     "output-per-mtok": "1200 EUR"
+    },
+    "counted": {
+     "prompt": 1500,
+     "completion": 200,
+     "cache-read": null,
+     "cache-write": null,
+     "quantities": {},
+     "counts": [
+      "text-tokens"
+     ]
+    }
+   },
+   "expect": {
+    "unpriced": "the row is priced in EUR and USD"
+   }
+  }
+ ]
+}

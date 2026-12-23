@@ -1,0 +1,636 @@
+# How a host's catalogue is read where a figure, a range or a count has to mean
+# one thing in every runtime (docs/101, docs/102), held to one table. The
+# checker (`crates/pact-loader/src/serving/`) reads each section from here
+# rather than from a table of its own; a runtime that decides the same
+# questions reads the same rows and prints `says:` word for word.
+#
+# A row is `{written: …, reads: …}` for a value that
+# reads, `{written: …, because: …}` for one that is refused, or the section's
+# own shape where the section says so.
+
+# A spread of a request's size (`expects.requests[].in/out`), as written:
+# `600`, `1024x1024`.
+#
+# Each of `typical`, `p95`, `at-least` and `at-most` is one value of the
+# quantity it is under. Every quantity reads as a number of its own unit, whole
+# or not, and never below nothing, except `image-size`, which reads as a width
+# by a height in pixels, written `<width>x<height>` with no spaces. A row's
+# `reads:` is the number, or `[width, height]`. A value that does not read is
+# refused as `serving/a-quantity-that-does-not-read`, with `because:` as its
+# reason.
+quantities:
+  - {quantity: text-tokens, written: "600", reads: 600}
+  - {quantity: text-tokens, written: "4000", reads: 4000}
+  - {quantity: cached-text-tokens, written: "0", reads: 0}
+  - {quantity: guidance, written: "3.5", reads: 3.5}
+  - {quantity: audio-seconds, written: "30", reads: 30}
+  - {quantity: session-seconds, written: "62.5", reads: 62.5}
+  - {quantity: image-size, written: "1024x1024", reads: [1024, 1024]}
+  - {quantity: image-size, written: "768x1344", reads: [768, 1344]}
+  - {quantity: steps, written: "lots", because: not a number}
+  - {quantity: steps, written: "-4", because: a request never carries less than nothing}
+  - {quantity: questions, written: "1e999", because: a number too big to count with}
+  - {quantity: audio-seconds, written: "30s", because: "a quantity is a bare number in its own unit; `audio-seconds` already says what it counts"}
+  - {quantity: questions, written: "1024x1024", because: only a picture's size is a width by a height}
+  - {quantity: image-size, written: "big", because: "a picture's size is a width by a height: `1024x1024`"}
+  - {quantity: image-size, written: "1024", because: "a picture's size is a width by a height: `1024x1024`"}
+  - {quantity: image-size, written: "1024 x 1024", because: "written with no spaces: `1024x1024`"}
+  - {quantity: image-size, written: "1024X1024", because: "written with a small `x`: `1024x1024`"}
+  - {quantity: image-size, written: "0x512", because: a picture is at least one pixel each way}
+  - {quantity: image-size, written: "1024.5x1024", because: a picture is a whole number of pixels each way}
+
+# A rate (`promises.rate-at-least`), as written: `20 per minute`.
+#
+# `<count> per second`, `per minute` or `per hour`, and `per stream` after it
+# for a rate each stream keeps on its own. The count is a number above nothing.
+# A row's `reads:` is the count, the length of time it is counted over, and
+# whether it is per stream. A rate that does not read is refused as
+# `serving/a-quantity-that-does-not-read`.
+rates:
+  - {written: "20 per minute", reads: {count: 20, per: minute, per-stream: no}}
+  - {written: "600000 per minute", reads: {count: 600000, per: minute, per-stream: no}}
+  - {written: "30 per second per stream", reads: {count: 30, per: second, per-stream: yes}}
+  - {written: "0.5 per second", reads: {count: 0.5, per: second, per-stream: no}}
+  - {written: "1200 per hour", reads: {count: 1200, per: hour, per-stream: no}}
+  - {written: "lots", because: "a rate is a count per length of time: `20 per minute`"}
+  - {written: "20", because: "a rate says what it is counted over: `20 per minute`"}
+  - {written: "20/minute", because: "written with the word `per`: `20 per minute`"}
+  - {written: "20 per day", because: "counted per second, per minute or per hour"}
+  - {written: "20 per minutes", because: "the length of time is one word, singular: `per minute`"}
+  - {written: "0 per minute", because: a rate of nothing promises nothing}
+  - {written: "20 per minute per caller", because: "the only thing a rate is counted per, after its length of time, is `per stream`"}
+
+# When admission needs a memory line (`route.admits.memory-under`), and what it
+# may be.
+#
+# Rows with `grows:` say when the line is needed: a deployment needs one where
+# an engine running it lists a kept-state token with `grows: yes`, for a kind
+# the deployment keeps or one the engine keeps on its own (`grows:` left out
+# is no). Rows with `written:` say what the line may be: a share of memory
+# above nothing and no more than all of it. Both refusals are
+# `serving/admission-with-no-memory-line`.
+admission:
+  - {grows: "yes", needs-line: yes, because: a cache that grows with the requests in flight fills memory unless admission stops at a line}
+  - {grows: "no", needs-line: no, because: memory that does not grow with the requests in flight has no line to draw}
+  - {grows: unsaid, needs-line: no, because: "`grows:` left out means no"}
+  - {written: "0.9", reads: 0.9}
+  - {written: "1", reads: 1}
+  - {written: "0.05", reads: 0.05}
+  - {written: "1.2", because: a share of memory is no more than all of it}
+  - {written: "0", because: a line at nothing lets no request in}
+  - {written: "-0.1", because: a share of memory is never below nothing}
+
+# A promised pace (`promises.keeps-pace`): media seconds handled per
+# wall-clock second, for work that streams sound (docs/101 §4.12d). A pace
+# is at least 1.0 — slower than real time, a live stream falls behind and
+# never catches up. A pace that does not read, or reads below 1.0, is
+# `serving/a-pace-slower-than-real-time`, with `because:` as its reason.
+pace:
+  - {written: "1.2", reads: 1.2}
+  - {written: "1", reads: 1}
+  - {written: "4", reads: 4}
+  - {written: "0.5", because: "a pace below 1.0 handles sound slower than it arrives, so a live stream falls behind"}
+  - {written: "-3", because: "a pace below 1.0 handles sound slower than it arrives, so a live stream falls behind"}
+  - {written: "fast", because: "a pace is a ratio to real time, written as a number — `1.2`"}
+
+# A parallel layout against the devices of its unit
+# (`unit.parallel` × `pods` × `devices-per-pod`).
+#
+# `relations:` is what the engine's `parallel-axes.<axis>` says (`occupies:`,
+# `of:`); an axis it does not relate multiplies, and so does one whose `of`
+# the layout does not split by. An axis `within` another adds no devices and
+# divides it; an axis on the `same-ranks-as` another adds no devices and is
+# no larger than the layout. `fills:` is the devices the layout comes to;
+# `faults:` what is wrong besides the count; `fits:` whether it fills
+# `pods × devices-per-pod` with no fault. `says:` and `fix:` are printed word
+# for word.
+layouts:
+  - parallel: {tp: 4}
+    devices-per-pod: 2
+    fills: 4
+    faults: []
+    fits: no
+    says: "'parallel' multiplies to 4, and this unit has 2 devices."
+    fix: "Make 'devices-per-pod' × 'pods' equal tp — here, write `tp: 2`."
+    because: docs/101 §8.1's example — four ways of splitting on two devices
+  - parallel: {tp: 2}
+    devices-per-pod: 2
+    fills: 2
+    faults: []
+    fits: yes
+    because: two ways on two devices
+  - parallel: {tp: 4, pp: 2}
+    pods: 2
+    devices-per-pod: 4
+    fills: 8
+    faults: []
+    fits: yes
+    because: the pp-2 example — four devices on each of two machines, one stage on each
+  - parallel: {tp: 4, pp: 2}
+    devices-per-pod: 4
+    fills: 8
+    faults: []
+    fits: no
+    says: "'parallel' multiplies to 8, and this unit has 4 devices."
+    fix: "Make 'devices-per-pod' × 'pods' equal tp × pp — here, write `pp: 1`."
+    because: a pipeline of two stages needs the devices of both
+  - parallel: {dp: 32, ep: 32}
+    relations: {ep: {occupies: same-ranks-as, of: dp}}
+    pods: 4
+    devices-per-pod: 8
+    fills: 32
+    faults: []
+    fits: yes
+    because: docs/102 §5.4 — experts on the same ranks as the data-parallel members are 32 devices, not 1024
+  - parallel: {dp: 32, ep: 32}
+    pods: 4
+    devices-per-pod: 8
+    fills: 1024
+    faults: []
+    fits: no
+    says: "'parallel' multiplies to 1024, and this unit has 4 × 8 = 32 devices."
+    because: an axis the engine does not relate multiplies
+  - parallel: {tp: 2, ep: 4}
+    relations: {ep: {occupies: same-ranks-as, of: dp}}
+    devices-per-pod: 8
+    fills: 8
+    faults: []
+    fits: yes
+    because: an axis whose `of` the layout does not split by takes devices of its own
+  - parallel: {tp: 4, sp: 2}
+    relations: {sp: {occupies: within, of: tp}}
+    devices-per-pod: 4
+    fills: 4
+    faults: []
+    fits: yes
+    says: "'parallel' multiplies to 4 ('sp' splits within 'tp'), and this unit has 4 devices."
+    because: an axis within another splits its groups on the same devices
+  - parallel: {tp: 4, sp: 3}
+    relations: {sp: {occupies: within, of: tp}}
+    devices-per-pod: 4
+    fills: 4
+    faults: [does-not-divide]
+    fits: no
+    because: three does not divide four
+  - parallel: {dp: 4, ep: 8}
+    relations: {ep: {occupies: same-ranks-as, of: dp}}
+    devices-per-pod: 4
+    fills: 4
+    faults: [more-ranks-than-the-layout]
+    fits: no
+    because: an axis cannot run over more ranks than the layout has
+  - parallel: {tp: 4, sp: 2}
+    relations: {sp: {occupies: within, of: tp}}
+    nesting: [sp, tp]
+    devices-per-pod: 4
+    fills: 4
+    faults: [nested-outside]
+    fits: no
+    because: "`nesting` is outermost first, and an axis within another sits inside it"
+  - parallel: {tp: 4, sp: 2}
+    relations: {sp: {occupies: within, of: tp}}
+    nesting: [tp, sp]
+    devices-per-pod: 4
+    fills: 4
+    faults: []
+    fits: yes
+    because: the same layout, nested the right way round
+  - parallel: {tp: 2}
+    nesting: [pp, tp]
+    devices-per-pod: 2
+    fills: 2
+    faults: [nesting-names-nothing]
+    fits: no
+    because: "`nesting` orders the axes the layout splits by, and no other"
+  - parallel: {tp: 1}
+    devices-per-pod: 1
+    fills: 1
+    faults: []
+    fits: yes
+    says: "'parallel' multiplies to 1, and this unit has 1 device."
+    because: one device, not split
+
+# Shares of one device across the pools that share it.
+#
+# `cluster:` is the cluster's `sharing:` (a cluster that lists none allows
+# `exclusive` alone). Each pool gives its `sharing`, its `share` of one device
+# (one when not written) and the pools it `shares-devices-with` (`with`).
+# Pools joined by `with`, directly or through another, sit on one device, so
+# their shares add up. `faults:` are in the order the checker finds them.
+shares:
+  - cluster: [exclusive, fraction]
+    pools:
+      a: {sharing: fraction, share: 0.6, with: [b]}
+      b: {sharing: fraction, share: 0.6}
+    faults: [over]
+    fits: no
+    says: "Pools 'a' and 'b' share their devices and take 0.6 + 0.6 = 1.2 of each, which is more than all of it."
+    because: two pools on one device at 0.6 each
+  - cluster: [exclusive, fraction]
+    pools:
+      a: {sharing: fraction, share: 0.6, with: [b]}
+      b: {sharing: fraction, share: 0.4}
+    faults: []
+    fits: yes
+    because: all of the device, and no more
+  - cluster: [exclusive, fraction]
+    pools:
+      a: {sharing: fraction, share: 0.4, with: [b]}
+      b: {sharing: fraction, share: 0.4, with: [c]}
+      c: {sharing: fraction, share: 0.4}
+    faults: [over]
+    fits: no
+    because: sharing is joined through a third pool
+  - cluster: [exclusive]
+    pools:
+      a: {sharing: fraction, share: 0.5}
+    faults: [not-allowed]
+    fits: no
+    says: "Pool 'a' shares its devices by 'fraction', and cluster 'site-a' lets a device be shared only by 'exclusive'."
+    because: the cluster does not let a device be split
+  - cluster: []
+    pools:
+      a: {sharing: time-slice, share: 0.5}
+    faults: [not-allowed]
+    fits: no
+    because: a cluster that lists no sharing allows exclusive alone
+  - cluster: [exclusive, fraction]
+    pools:
+      painters: {sharing: fraction, share: 0.5}
+    faults: []
+    fits: yes
+    because: docs/101 §9's picture — two members of one pool to a device
+  - cluster: [exclusive, fraction]
+    pools:
+      a: {share: 0.5}
+    faults: [share-of-an-exclusive-device]
+    fits: no
+    because: half a device that nothing else may use
+  - cluster: [exclusive, fraction]
+    pools:
+      a: {sharing: fraction, share: 1.5}
+    faults: [not-a-fraction]
+    fits: no
+    because: a share is at most the whole device
+  - cluster: [exclusive, fraction]
+    pools:
+      a: {with: [b]}
+      b: {}
+    faults: [shared-yet-exclusive]
+    fits: no
+    says: "Pool 'a' shares its devices with 'b', and says it shares them with nothing (`sharing: exclusive`)."
+    because: sharing devices needs a way to share them
+  - cluster: [exclusive, time-slice]
+    pools:
+      a: {sharing: time-slice, share: 0.5, with: [b]}
+      b: {sharing: time-slice, share: 0.5}
+    faults: []
+    fits: yes
+    because: taking turns on a device still adds up to one device
+
+# Replica bounds and ratios that can or cannot all hold together.
+#
+# Each pool gives `at-least` (one when not written), `at-most` (unbounded when
+# not written) and the `devices` one member takes; a pool marked
+# `unlisted: yes` has no line under `replicas.pools` and runs one member.
+# `ratio` keeps `of / to` within `at-least` and `at-most`; `devices-at-most`
+# caps the sum of members × devices. The checker narrows every count to the
+# least fixed point over whole numbers. Where the bounds hold, `narrows-to`
+# gives `[least, most]` for the pools it names (`most` blank for unbounded);
+# where they do not, `conflict` names the bounds that meet: `<pool>.at-least`,
+# `<pool>.at-most`, `<pool>.one`, `ratio.<n>.at-least`, `ratio.<n>.at-most`,
+# `devices-at-most`.
+replicas:
+  - pools:
+      readers: {at-least: 1, at-most: 8, devices: 2}
+      writers: {at-least: 1, at-most: 16, devices: 1}
+    ratio: [{of: readers, to: writers, at-least: 0.25, at-most: 2}]
+    devices-at-most: 32
+    holds: yes
+    narrows-to: {readers: [1, 8], writers: [1, 16]}
+    because: the minimal tree's two pools
+  - pools:
+      readers: {at-least: 1, at-most: 1, devices: 2}
+      writers: {at-least: 8, at-most: 16, devices: 1}
+    ratio: [{of: readers, to: writers, at-least: 0.25}]
+    holds: no
+    conflict: [readers.at-most, writers.at-least, ratio.0.at-least]
+    because: eight writers need two readers at a quarter, and readers stop at one — each pool's bounds hold alone
+  - pools:
+      readers: {at-least: 4, devices: 2}
+      writers: {at-least: 8, devices: 1}
+    devices-at-most: 12
+    holds: no
+    conflict: [readers.at-least, writers.at-least, devices-at-most]
+    because: the fewest members already take sixteen devices
+  - pools:
+      a: {at-least: 5, at-most: 3}
+    holds: no
+    conflict: [a.at-least, a.at-most]
+    because: one pool's own bounds cross
+  - pools:
+      a: {at-least: 1, at-most: 10, devices: 4}
+    devices-at-most: 20
+    holds: yes
+    narrows-to: {a: [1, 5]}
+    because: twenty devices hold five members of four
+  - pools:
+      a: {at-least: 1, at-most: 10}
+      b: {at-least: 3}
+    ratio: [{of: a, to: b, at-least: 2}]
+    holds: yes
+    narrows-to: {a: [6, 10], b: [3, 5]}
+    because: the ratio raises a and caps b
+  - pools:
+      a: {}
+      b: {at-least: 1, at-most: 1}
+    ratio: [{of: a, to: b, at-least: 0.4, at-most: 0.6}]
+    holds: no
+    conflict: [a.at-least, b.at-most, ratio.0.at-most]
+    because: no whole number of a lies between 0.4 and 0.6 of one
+  - pools:
+      a: {}
+      b: {at-least: 1, at-most: 2}
+    ratio: [{of: a, to: b, at-least: 0.4, at-most: 0.6}]
+    holds: yes
+    narrows-to: {a: [1, 1], b: [2, 2]}
+    because: one a to two b is a half
+  - pools:
+      a: {unlisted: yes, devices: 4}
+      b: {at-least: 1, devices: 1}
+    devices-at-most: 4
+    holds: no
+    conflict: [a.one, b.at-least, devices-at-most]
+    because: a pool with no line runs one member, and its devices count
+  - pools:
+      a: {at-least: 1}
+      b: {at-least: 1}
+    ratio:
+      - {of: a, to: b, at-least: 2}
+      - {of: b, to: a, at-least: 2}
+    holds: no
+    conflict: [b.at-least, ratio.0.at-least, ratio.1.at-least]
+    because: each at least twice the other grows without end
+  - pools:
+      a: {at-least: 1}
+      b: {}
+    ratio: [{of: a, to: b, at-most: 0}]
+    holds: no
+    conflict: [a.at-least, ratio.0.at-most]
+    because: a ratio of at most nothing leaves no member of a
+  - pools:
+      a: {at-least: 0, at-most: 4}
+      b: {}
+    ratio: [{of: a, to: b, at-most: 0}]
+    holds: yes
+    narrows-to: {a: [0, 0]}
+    because: a pool that may scale to nothing can meet it
+
+# A device asked for by class or by facts, against a cluster's classes.
+#
+#
+# `needs:` as a pool writes it under `runs-on.devices[]`; `matches:` the
+# classes that have all of it, in the cluster's order. `memory` and
+# `host-memory` compare as amounts of memory; `kind`, `per-node`, `scale-up`
+# are the class's own; any other fact is read from the class's `facts:`. A
+# number compares as a number; anything else is matched as written, with `=`
+# or `!=` only. `unreadable: yes` is a request that does not read.
+devices:
+  - needs: {memory: ">= 80 GB"}
+    classes: &classes
+      gpu-80g: {kind: gpu, memory: 80 GB, per-node: 8, scale-up: 8, facts: {link: fast}}
+      gpu-48g: {kind: gpu, memory: 48 GB, per-node: 4}
+      cpu-host: {kind: cpu, host-memory: 512 GB, per-node: 1}
+    matches: [gpu-80g]
+    because: docs/102 test 32 — a device asked for by what it has
+  - needs: {memory: ">= 40 GiB"}
+    classes: *classes
+    matches: [gpu-80g, gpu-48g]
+    because: 40 GiB is 42.9 GB, and both GPU classes have more
+  - needs: {memory: ">= 74.5 GiB"}
+    classes: *classes
+    matches: [gpu-80g]
+    because: GiB and GB compare as bytes
+  - needs: {memory: ">= 160 GB"}
+    classes: *classes
+    matches: []
+    because: no class has that much
+  - needs: {kind: gpu}
+    classes: *classes
+    matches: [gpu-80g, gpu-48g]
+    because: a fact matched as written
+  - needs: {kind: cpu}
+    classes: *classes
+    matches: [cpu-host]
+    because: a CPU class is asked for like any other
+  - needs: {scale-up: ">= 8"}
+    classes: *classes
+    matches: [gpu-80g]
+    because: a class that does not say a fact does not have it
+  - needs: {per-node: 4}
+    classes: *classes
+    matches: [gpu-48g]
+    because: a bare number is matched as a number
+  - needs: {link: fast}
+    classes: *classes
+    matches: [gpu-80g]
+    because: any other fact is read from the class's `facts:`
+  - needs: {kind: gpu, memory: "< 64 GB"}
+    classes: *classes
+    matches: [gpu-48g]
+    because: every line of `needs:` has to hold
+  - needs: {memory: lots}
+    classes: *classes
+    unreadable: yes
+    because: not an amount of memory
+  - needs: {link: "> fast"}
+    classes: *classes
+    unreadable: yes
+    because: words are matched, never ordered
+
+# A version range (`versions[].range`, `platforms[].range`), as written:
+# `>=0.21`, `>=0.21,<0.23`, `==0.21.1`.
+#
+# A range is one or more parts joined by commas, and a version is admitted
+# when every part admits it. A part is one of `>=`, `<=`, `>`, `<`, `==` and a
+# version; spaces around a part are allowed, and none inside it. A version is
+# whole numbers joined by dots, compared number by number from the left, a
+# missing number counting as 0 — so `1.0` and `1.0.0` are one version and
+# `0.10` is above `0.9`.
+#
+# A row that reads gives `reads:`, the parts as a runtime holds them, and may
+# give versions the range `admits:` and versions it does `not-admit:`. A row
+# that is refused gives `because:`. The checker
+# (`crates/pact-loader/src/serving/capability.rs`) is held to every row by a
+# unit test.
+versions:
+  - {written: ">=1.0", reads: [">= 1.0"], admits: ["1.0", "1.0.0", "1.2", "2"], not-admit: ["0.9", "0.99.9"]}
+  - {written: ">=1.1", reads: [">= 1.1"], admits: ["1.1", "1.10"], not-admit: ["1.0", "1.0.9"]}
+  - {written: ">=0.21,<0.23", reads: [">= 0.21", "< 0.23"], admits: ["0.21", "0.22.9"], not-admit: ["0.20.9", "0.23", "0.23.0"]}
+  - {written: ">=0.21, <0.23", reads: [">= 0.21", "< 0.23"], admits: ["0.22"], not-admit: ["0.23"]}
+  - {written: "==0.21.1", reads: ["== 0.21.1"], admits: ["0.21.1", "0.21.1.0"], not-admit: ["0.21", "0.21.2"]}
+  - {written: ">0.9", reads: ["> 0.9"], admits: ["0.10", "1.0"], not-admit: ["0.9", "0.9.0"]}
+  - {written: "<=2", reads: ["<= 2"], admits: ["2.0.0", "1.99"], not-admit: ["2.0.1"]}
+  - {written: "<1.0", reads: ["< 1.0"], admits: ["0.9.9"], not-admit: ["1.0"]}
+  - {written: " >=1.0 ", reads: [">= 1.0"], admits: ["1.0"], not-admit: ["0.1"]}
+  - {written: "~1.0", because: "`~` is not one of `>=`, `<=`, `>`, `<`, `==`: write `>=1.0,<1.1`"}
+  - {written: "^1.0", because: "`^` is not one of `>=`, `<=`, `>`, `<`, `==`: write `>=1.0,<2`"}
+  - {written: "1.0", because: "a bare version says no comparison: write `==1.0`"}
+  - {written: "=1.0", because: "one `=` is not a comparison: write `==1.0`"}
+  - {written: "*", because: "a range that admits everything says nothing: leave `versions` out"}
+  - {written: ">=0", because: "a range that admits everything says nothing: leave `versions` out"}
+  - {written: ">=0.0,>=0", because: "a range that admits everything says nothing: leave `versions` out"}
+  - {written: ">=2,<1", because: "a range that admits no version says nothing: no build is ever in it"}
+  - {written: ">1.0,<=1.0", because: "a range that admits no version says nothing: no build is ever in it"}
+  - {written: "==1.0,==2.0", because: "a range that admits no version says nothing: no build is ever in it"}
+  - {written: ">=v1.0", because: a version is whole numbers joined by dots, with no letters}
+  - {written: ">=1.0rc1", because: a version is whole numbers joined by dots, with no letters}
+  - {written: ">=1..0", because: every part of a version between dots is a whole number}
+  - {written: ">=1.0.", because: every part of a version between dots is a whole number}
+  - {written: ">= 1.0", because: "no space inside a part: write `>=1.0`"}
+  - {written: ">=1.0,", because: a comma joins two parts, so it never ends a range}
+  - {written: ">=1.0 <2.0", because: "parts are joined by a comma: write `>=1.0,<2.0`"}
+  - {written: "", because: an empty range says nothing}
+  - {written: ">=", because: a comparison needs a version after it}
+
+# The cadence of a hand-off or a derived edge, and which may cross pools.
+#
+#
+# A row is one route step between two works on two pools: `from` and `to` are
+# the two works' `hands-on-every` (a hand-off's `every` is a row with the same
+# word on both ends). The step is crossed as often as the coarser of the two
+# (docs/102 §4.3, ordered session > turn > request > phase > chunk > round >
+# step > layer). `crosses: no` is refused by
+# `serving/pools-joined-below-request-cadence`.
+cadences:
+  - {from: session, to: session, crosses: yes, because: once a session is an ordinary hop the route walker carries}
+  - {from: turn, to: turn, crosses: yes, because: once a turn is an ordinary hop the route walker carries}
+  - {from: request, to: request, crosses: yes, because: once a request is an ordinary hop the route walker carries}
+  - {from: phase, to: phase, crosses: yes, because: a phase of one request is handed on by the engines' connectors}
+  - {from: chunk, to: chunk, crosses: yes, because: one piece of a streamed request crosses as a stream edge}
+  - {from: round, to: round, crosses: no, because: a round of one request happens inside one unit}
+  - {from: step, to: step, crosses: no, because: something handed on every step happens inside one unit}
+  - {from: layer, to: layer, crosses: no, because: something handed on every layer happens inside one unit}
+  - {from: request, to: step, crosses: yes, because: "the step is crossed once a request, when the input has been read"}
+  - {from: step, to: request, crosses: yes, because: "the step is crossed once a request, when the output is finished"}
+  - {from: chunk, to: step, crosses: yes, because: the step is crossed once a chunk, as a stream edge}
+  - {from: step, to: step, crosses: no, because: "draft and verify on two pools: a speculative loop is one unit, never two pools"}
+  - {from: layer, to: step, crosses: no, because: "both ends hand on finer than a chunk, so the step is inside one unit"}
+  - {from: round, to: layer, crosses: no, because: "both ends hand on finer than a chunk, so the step is inside one unit"}
+  - {from: turn, to: layer, crosses: yes, because: the step is crossed once a turn}
+
+# What each thin piece of `pact` can carry for a render target that cannot
+# (docs/102 §6.3): a field a target's objects do not hold may be `carried-by`
+# a piece only when the site's profile `runs:` that piece and one row of that
+# piece here holds the field. A pattern is dotted; `*` stands for one segment
+# and `**` for any number of them, and a pattern holds every field below what
+# it names. A row with `bound-at:` holds only fields bound at one of those
+# times. Read by the render harness (`crates/pact-render/src/harness.rs`); a
+# carried field no row holds is `serving/a-thin-piece-this-site-does-not-run`.
+carriers:
+  - piece: walker
+    carries: [route.then, route.answers-from, route.starts-at, route.also-starts-at, route.rounds, route.turns-at-most, route.splits, route.chooses-by, route.when-the-picker-is-down, hand-offs.*]
+    says: the walker takes each request through the route, hands what one work passes on to the next, and chooses a member where no gateway does
+  - piece: engine-agent
+    carries: [changes.*]
+    says: the engine agent makes each change while serving, with its in-flight policy
+  - piece: engine-agent
+    carries: [pools.*.settings.*]
+    bound-at: [live, request, step]
+    says: the engine agent writes a setting the engine lets change after it starts
+  - piece: controller
+    carries: [replicas.**, decided.*]
+    says: the controller keeps each pool's count inside its bounds and steers tuned values by their law
+  - piece: gateway
+    carries: [route.admits, route.api, route.sticks-by, route.chooses-by, route.when-the-picker-is-down, keeps.*.kept-apart-by]
+    says: the gateway lets requests in, chooses a member, and keeps tenants' kept state apart
+  - piece: observer
+    carries: [promises.**]
+    says: the observer measures what a deployment promised and reports where it is not kept
+  # Phases 3 and 4 (docs/102 §6.4, §6.6, §6.8). `revision`, `if-it-will-not-start`
+  # and `on-drift` are read by the planner and consumed by the compiler, so no
+  # target or piece owes them.
+  - piece: gateway
+    carries: [callers.**, route.admits.sheds-when, route.admits.sheds-first, keeps.*.mode, keeps.*.skips-when, route.pairs-within]
+    says: the gateway holds each class of caller to its rate and retries, sheds by class, answers from a cache of answers as far as it is trusted, and pairs members within a revision
+  - piece: walker
+    carries: [route.pairs-within, route.chooses-by.*.by-pool]
+    says: the walker pairs the members of a hop within a revision or a fingerprint, and asks the pool that answers a served scorer
+  - piece: engine-agent
+    carries: [pools.*.adapters.**]
+    says: the engine agent loads and unloads each pool's adapters
+
+# The launch variables a substrate gives a process (docs/102 §4.5): a closed
+# kernel, written in an engine's `launch:` and `env:` as `var:<name>`, never as
+# arithmetic. `static: yes` is computed by the compiler from the unit's layout
+# and written as a literal; `static: no` is supplied by the target at start,
+# through its record's `supplies:`. A variable outside this list is kernel
+# growth.
+launch-variables:
+  - {name: rank, static: no, says: the process's place among all the processes of one member}
+  - {name: node-rank, static: no, says: the machine's place among the machines of one member}
+  - {name: nodes, static: yes, says: how many machines one member spans}
+  - {name: devices-per-node, static: yes, says: how many devices one member uses on each machine}
+  - {name: local-rank, static: no, says: the process's place among the processes on its machine}
+  - {name: world-size, static: yes, says: how many processes one member has}
+  - {name: leader-address, static: no, says: where the first machine of the member is reached}
+  - {name: leader-port, static: no, says: the port the first machine of the member listens on for the others}
+  - {name: dp-start-rank, static: no, says: the first data-parallel rank this machine holds}
+  - {name: dp-local, static: yes, says: how many data-parallel ranks one machine holds}
+  - {name: dp-size, static: yes, says: how many data-parallel ranks one member has}
+
+# The roots a value in an engine's `launch:`, `env:` or a setting may refer
+# to (docs/102 §4.5): a closed set. Anything else written as a reference is
+# plain text.
+references:
+  - {root: "var:", names: the launch variables above, says: a launch variable the substrate or the compiler fills in}
+  - {root: "model.", names: "`name` and the model row's `facts:`", says: a fact of the model the pool loads}
+  - {root: "settings.", names: the engine's neutral setting names, says: the value the pool writes for that setting}
+  - {root: "port:", names: the engine's `ports:`, says: the number of that port}
+  - {root: "storage:", names: the cluster's `storage:` places, says: where that place is, as the cluster names it}
+  - {root: "parallel.", names: the engine's `parallel-axes:`, says: how many ways the pool's unit splits on that axis (1 where it does not split on it)}
+
+# How a promise's single word `feel:` reads (docs/101 §5.1): the lengths of time
+# it stands for, the first reply and the whole answer. The same values the
+# Python adapters' `slo.FEELS` holds; a demand derived from a trace compares
+# against these when an agent writes `feel:` and no lengths of its own.
+feels:
+  - {feel: voice, first-reply-within: 0.3s, finishes-within: 5s}
+  - {feel: interactive, first-reply-within: 1s, finishes-within: 30s}
+  - {feel: conversational, first-reply-within: 2s, finishes-within: 60s}
+  - {feel: background, first-reply-within: 10s, finishes-within: 600s}
+  - {feel: batch, first-reply-within: 60s, finishes-within: 3600s}
+
+# The feels whose callers go ahead of the others when calls wait (docs/102
+# §6.8; phase 6). A deployment's caller class named after an agent's `feel:`
+# is `served-first` when it does not say, if the feel is listed here; written
+# `no` against such a feel, it promises less than a bound agent needs. Never
+# deployment-wide: one class at a time.
+served-first-feels: [voice, interactive]
+
+# Which calls a deployment of each kind of model answers (docs/101 §4.10):
+# a model row's `kind:` beside a route's `api:`, both the schema's own words.
+# `pact plan` composes no arrangement whose calls are not among its model's:
+# a chat arrangement reads no passages into an order. `never-runs:` is the
+# work no model of the kind does, for an arrangement that names no `api:`.
+kind-answers:
+  - {kind: language, apis: [chat, completions, responses, classify, moderation, realtime]}
+  - {kind: decision, apis: [decisions, classify, moderation]}
+  - {kind: embedding, apis: [embeddings], never-runs: [decode]}
+  - {kind: transcription, apis: [transcriptions, realtime]}
+  - {kind: speech, apis: [speech, realtime]}
+  - {kind: reranking, apis: [rerank, classify], never-runs: [decode]}
+  - {kind: image-generation, apis: [images]}
+
+# The stage contract (docs/102 §6.6): the one neutral hand-off between stages
+# an engine that lists `stage-contract:` takes and passes on. One member of the
+# request body and one of the response body, both under `/pact/stage`. The
+# walker writes the request's member, reads the response's, and forwards
+# `token` to the next stage without reading it; the heavy payload moves out of
+# band, by the engine's own connector.
+stage-contract:
+  - {pointer: /pact/stage/revision, in: request, holds: the revision the walker routes within, says: the stage refuses a call of another revision}
+  - {pointer: /pact/stage/hop, in: request, holds: the id of the hop being called, says: which step of the route this call is}
+  - {pointer: /pact/stage/token, in: request, holds: the token the previous stage returned, says: opaque to the walker; absent on the first stage}
+  - {pointer: /pact/stage/token, in: response, holds: the token the next stage is to be given, says: opaque to the walker}
+  - {pointer: /pact/stage/decided, in: response, holds: yes or no, says: for a join, that this answer decides it and the others need not be waited for}

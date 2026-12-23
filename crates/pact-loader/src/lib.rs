@@ -180,6 +180,7 @@ pub mod remote;
 pub mod report;
 pub mod review;
 pub mod schedules;
+pub mod serving;
 pub mod settings;
 pub mod snapshots;
 pub mod stopping;
@@ -570,6 +571,13 @@ impl Loader {
         Some(node)
     }
 
+    /// Whether the folder being loaded is a host's catalogue: `catalog.yaml`
+    /// (or `.yml`) at its top and no `workspace.yaml`.
+    fn is_a_catalogue_root(&self) -> bool {
+        let has = |name: &str| self.root.join(name).is_file();
+        (has("catalog.yaml") || has("catalog.yml")) && !has("workspace.yaml") && !has("workspace.yml")
+    }
+
     fn read_file(
         &self,
         path: &Utf8Path,
@@ -669,7 +677,15 @@ impl Loader {
             // a document — everything in it that COULD be read — so one bad
             // line is one report and not a workspace with nothing in it.
             FileKind::Language => {
-                let parsed = pact_lang::read(&text, path);
+                // A `.pact` inside a host's catalogue is read as a
+                // catalogue's (docs/102 §17.7), as its YAML is; a file that
+                // starts with a `catalogue` block is one wherever it is.
+                let form = if self.is_a_catalogue_root() {
+                    pact_lang::Form::Catalogue
+                } else {
+                    pact_lang::Form::Workspace
+                };
+                let parsed = pact_lang::read_in(&text, path, form);
                 for d in parsed.diagnostics {
                     diags.push(d);
                 }
@@ -763,8 +779,7 @@ impl Loader {
             return Some(node);
         }
 
-        let dir_name = dir.file_name().unwrap_or_default().to_string();
-        let (candidates, self_file, written) = self.classify(dir, &dir_name, diags);
+        let (candidates, self_file, written) = self.classify(dir, diags);
 
         // Start from the self file's fields, if there is one.
         let mut base = match &self_file {
@@ -1244,7 +1259,6 @@ impl Loader {
     fn classify(
         &self,
         dir: &Utf8Path,
-        dir_name: &str,
         diags: &mut Diagnostics,
     ) -> (Vec<Candidate>, Option<Candidate>, Vec<Utf8PathBuf>) {
         let read = match entries_by_name(dir) {
@@ -1481,7 +1495,7 @@ impl Loader {
             let (ordinal, key) = split_ordinal(stem);
             let span = Span::whole_file(&path);
 
-            if !is_dir && self.policy.is_self_file(dir_name, key) {
+            if !is_dir && self.policy.is_self_file_in(dir, key) {
                 if let Some(prior) = &self_file {
                     diags.push(
                         Diagnostic::error(

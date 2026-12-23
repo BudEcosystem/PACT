@@ -1,0 +1,20 @@
+# What tries-a was measured to do, at the 95th percentile, with the harness
+# and the sample it came from. Every figure is illustrative.
+# The revision it was measured at (`pact compile`'s `digest`): the optimiser
+# IR attaches these figures to that revision only, never to the deployment by
+# its name (docs/102 §7.2). Changing the deployment leaves it unmeasured.
+revision: "sha256:179aa24fac36f4a7e3c1e7040ec9944685e4ce805791c36345fa496f8de0e01b"
+provenance:
+  source: a load run against tries-a on site A (illustrative)
+  harness: a replay of recorded questions at a fixed concurrency (illustrative)
+  sample-size: 200
+  date: "2026-12-01"
+driven-at-concurrency: 8
+statistic: p95
+input-seconds:
+  "1000": 0.2
+  "8000": 0.9
+output-per-second:
+  "1000": 40
+  "8000": 30
+prefix-reuse: none

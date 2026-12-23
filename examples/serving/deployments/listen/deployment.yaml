@@ -1,0 +1,35 @@
+# Speech to text: one half of a voice agent. The agent names this model and
+# the speaking one in its own `voice:` block; neither deployment names the
+# other (docs/101 §4.12h). A caller's session sticks to one member while it
+# lasts, so replacing a member waits for its sessions to end. Every figure is
+# illustrative.
+description: listen-model-a writing down live speech, one session per caller.
+cluster: site-a
+uses:
+  - {package: streaming-asr, version: 1, digest: "sha256:a598121acf8f0cd3d247f34f3c425fa49513dd5968cd4c60c50a29e9c95480cd", roles: {listeners: listeners}}
+pools:
+  listeners:
+    engine: listen-engine
+    models: [listen-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on:
+      devices: [{needs: {memory: ">= 40 GB"}}]
+route:
+  admits: {sessions-at-most: 64}
+replicas:
+  pools:
+    listeners: {at-least: 1, at-most: 4, follows: open-sessions}
+changes:
+  - {does: replace, in-flight: drain, drain-within: 120s}
+promises:
+  first-reply-within: 300ms
+  keeps-pace: 1.0
+  statistic: p95
+expects:
+  arrivals: {per-second: 2, pattern: poisson}
+  requests:
+    - share: 1
+      in:
+        audio-seconds: {typical: 30, at-most: 120}
+        session-seconds: {typical: 40, p95: 60}
+      out: {text-tokens: {typical: 80}}

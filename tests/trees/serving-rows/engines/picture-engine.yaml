@@ -1,0 +1,16 @@
+description: An engine that makes pictures, as built at site A.
+kind: released
+build: {version: "2.0"}
+record-basis: exact
+work-kinds:
+  encode-prompt:
+    source: the engine's manual, pipeline stages
+    counted-in: tokens
+  denoise:
+    source: the engine's manual, pipeline stages
+    counted-in: steps
+  decode-image:
+    source: the engine's manual, pipeline stages
+    counted-in: items
+metrics:
+  queue-depth: requests_waiting

@@ -1,0 +1,1361 @@
+{
+ "about": "What the tables of a live change, the eval gate and the optimiser's IR answer. `table` is the table a case is asked of. A word is replaced by the whole parsed table before a port sees it: `change` is `spec/serving-change.yaml`, `gate` is `spec/serving-gate.yaml`, `ir` is `spec/serving-ir.yaml`; a table written out is a small one that holds what no row of the shipped tables does. A case is `{name, decider, case, expect}`; `decider` is the function's name in every port (`adapters/python/tests/serving_kit.py`, `adapters/typescript/src/serving/index.ts`), `case` is what it is handed and `expect` is its whole answer, compared key for key. Replayed by `crates/pact-control` and `crates/pact-ir`, by the Python port and by the TypeScript one.",
+ "cases": [
+  {
+   "name": "what a route admits is a change of admission",
+   "decider": "change-class",
+   "case": {
+    "path": "route.admits.chat",
+    "bound-at": null,
+    "table": "change"
+   },
+   "expect": {
+    "is": "A"
+   }
+  },
+  {
+   "name": "`**` at the end holds the path it stands on",
+   "decider": "change-class",
+   "case": {
+    "path": "route.admits",
+    "bound-at": null,
+    "table": "change"
+   },
+   "expect": {
+    "is": "A"
+   }
+  },
+  {
+   "name": "the route itself is routing and not admission",
+   "decider": "change-class",
+   "case": {
+    "path": "route",
+    "bound-at": null,
+    "table": "change"
+   },
+   "expect": {
+    "is": "R"
+   }
+  },
+  {
+   "name": "one caller's rate is admission",
+   "decider": "change-class",
+   "case": {
+    "path": "callers.x.rate.y",
+    "bound-at": "live",
+    "table": "change"
+   },
+   "expect": {
+    "is": "A"
+   }
+  },
+  {
+   "name": "the caller above its rate is routing",
+   "decider": "change-class",
+   "case": {
+    "path": "callers.x",
+    "bound-at": "live",
+    "table": "change"
+   },
+   "expect": {
+    "is": "R"
+   }
+  },
+  {
+   "name": "a path decides before when the field is bound",
+   "decider": "change-class",
+   "case": {
+    "path": "replicas.pools.a.at-least",
+    "bound-at": "start",
+    "table": "change"
+   },
+   "expect": {
+    "is": "C"
+   }
+  },
+  {
+   "name": "a topology path is topology whenever it is bound",
+   "decider": "change-class",
+   "case": {
+    "path": "pools.a.runs",
+    "bound-at": "live",
+    "table": "change"
+   },
+   "expect": {
+    "is": "T"
+   }
+  },
+  {
+   "name": "a path shorter than the topology pattern is no topology",
+   "decider": "change-class",
+   "case": {
+    "path": "pools.a",
+    "bound-at": "start",
+    "table": "change"
+   },
+   "expect": {
+    "is": "U"
+   }
+  },
+  {
+   "name": "a setting bound live is an engine verb",
+   "decider": "change-class",
+   "case": {
+    "path": "pools.a.settings.cache.block-size",
+    "bound-at": "live",
+    "table": "change"
+   },
+   "expect": {
+    "is": "E"
+   }
+  },
+  {
+   "name": "the same setting bound with each request is routing",
+   "decider": "change-class",
+   "case": {
+    "path": "pools.a.settings.cache.block-size",
+    "bound-at": "request",
+    "table": "change"
+   },
+   "expect": {
+    "is": "R"
+   }
+  },
+  {
+   "name": "a bind time no row names replaces the unit",
+   "decider": "change-class",
+   "case": {
+    "path": "pools.a.settings.cache.block-size",
+    "bound-at": "whenever",
+    "table": "change"
+   },
+   "expect": {
+    "is": "U"
+   }
+  },
+  {
+   "name": "a field with no path row and no bind time replaces the unit",
+   "decider": "change-class",
+   "case": {
+    "path": "pools.a.settings.cache.block-size",
+    "bound-at": null,
+    "table": "change"
+   },
+   "expect": {
+    "is": "U"
+   }
+  },
+  {
+   "name": "an empty path is held by no row",
+   "decider": "change-class",
+   "case": {
+    "path": "",
+    "bound-at": null,
+    "table": "change"
+   },
+   "expect": {
+    "is": "U"
+   }
+  },
+  {
+   "name": "an empty path still has a bind time",
+   "decider": "change-class",
+   "case": {
+    "path": "",
+    "bound-at": "live",
+    "table": "change"
+   },
+   "expect": {
+    "is": "E"
+   }
+  },
+  {
+   "name": "an empty segment is no segment",
+   "decider": "change-class",
+   "case": {
+    "path": ".route..admits",
+    "bound-at": null,
+    "table": "change"
+   },
+   "expect": {
+    "is": "A"
+   }
+  },
+  {
+   "name": "of two rows that match, the first written decides",
+   "decider": "change-class",
+   "case": {
+    "path": "route.starts-at",
+    "bound-at": "live",
+    "table": {
+     "classes": [
+      {
+       "bound-at": "live",
+       "class": "E"
+      },
+      {
+       "path": "route.**",
+       "class": "R"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "is": "E"
+   }
+  },
+  {
+   "name": "a pattern holds everything below it",
+   "decider": "topology",
+   "case": {
+    "path": "work.read.kind",
+    "table": "change"
+   },
+   "expect": {
+    "is": true
+   }
+  },
+  {
+   "name": "a pattern is whole segments and not letters",
+   "decider": "topology",
+   "case": {
+    "path": "works",
+    "table": "change"
+   },
+   "expect": {
+    "is": false
+   }
+  },
+  {
+   "name": "the members of a unit are topology",
+   "decider": "topology",
+   "case": {
+    "path": "pools.a.unit.members.m.count",
+    "table": "change"
+   },
+   "expect": {
+    "is": true
+   }
+  },
+  {
+   "name": "the unit above its members is not",
+   "decider": "topology",
+   "case": {
+    "path": "pools.a.unit",
+    "table": "change"
+   },
+   "expect": {
+    "is": false
+   }
+  },
+  {
+   "name": "`*` is one segment and never none",
+   "decider": "topology",
+   "case": {
+    "path": "pools.runs",
+    "table": "change"
+   },
+   "expect": {
+    "is": false
+   }
+  },
+  {
+   "name": "an empty path is no topology",
+   "decider": "topology",
+   "case": {
+    "path": "",
+    "table": "change"
+   },
+   "expect": {
+    "is": false
+   }
+  },
+  {
+   "name": "`**` in the middle may be no segment",
+   "decider": "topology",
+   "case": {
+    "path": "a.z",
+    "table": {
+     "topology": [
+      "a.**.z"
+     ]
+    }
+   },
+   "expect": {
+    "is": true
+   }
+  },
+  {
+   "name": "`**` in the middle may be several",
+   "decider": "topology",
+   "case": {
+    "path": "a.b.c.z",
+    "table": {
+     "topology": [
+      "a.**.z"
+     ]
+    }
+   },
+   "expect": {
+    "is": true
+   }
+  },
+  {
+   "name": "what follows `**` has to be there",
+   "decider": "topology",
+   "case": {
+    "path": "a.b.c",
+    "table": {
+     "topology": [
+      "a.**.z"
+     ]
+    }
+   },
+   "expect": {
+    "is": false
+   }
+  },
+  {
+   "name": "what follows `**` may be met a second time",
+   "decider": "topology",
+   "case": {
+    "path": "a.z.b.z.k",
+    "table": {
+     "topology": [
+      "a.**.z"
+     ]
+    }
+   },
+   "expect": {
+    "is": true
+   }
+  },
+  {
+   "name": "`**` alone holds the empty path",
+   "decider": "topology",
+   "case": {
+    "path": "",
+    "table": {
+     "topology": [
+      "**"
+     ]
+    }
+   },
+   "expect": {
+    "is": true
+   }
+  },
+  {
+   "name": "an engine is the platform's",
+   "decider": "platform-input",
+   "case": {
+    "path": "engines/token-engine-b",
+    "table": "change"
+   },
+   "expect": {
+    "is": true
+   }
+  },
+  {
+   "name": "a dot in a name splits nothing",
+   "decider": "platform-input",
+   "case": {
+    "path": "engines/token-engine-b.v1.2",
+    "table": "change"
+   },
+   "expect": {
+    "is": true
+   }
+  },
+  {
+   "name": "a name with dots for its slashes is another key",
+   "decider": "platform-input",
+   "case": {
+    "path": "engines.token-engine-b",
+    "table": "change"
+   },
+   "expect": {
+    "is": false
+   }
+  },
+  {
+   "name": "the folder alone is no input",
+   "decider": "platform-input",
+   "case": {
+    "path": "engines",
+    "table": "change"
+   },
+   "expect": {
+    "is": false
+   }
+  },
+  {
+   "name": "what is below an input is the input's",
+   "decider": "platform-input",
+   "case": {
+    "path": "records/gateways/g/routes",
+    "table": "change"
+   },
+   "expect": {
+    "is": true
+   }
+  },
+  {
+   "name": "another folder of records is not the platform's",
+   "decider": "platform-input",
+   "case": {
+    "path": "records/profiles/site",
+    "table": "change"
+   },
+   "expect": {
+    "is": false
+   }
+  },
+  {
+   "name": "a cluster is not the platform's",
+   "decider": "platform-input",
+   "case": {
+    "path": "clusters/site-a",
+    "table": "change"
+   },
+   "expect": {
+    "is": false
+   }
+  },
+  {
+   "name": "an empty key is not the platform's",
+   "decider": "platform-input",
+   "case": {
+    "path": "",
+    "table": "change"
+   },
+   "expect": {
+    "is": false
+   }
+  },
+  {
+   "name": "an engine is the platform's before any other row",
+   "decider": "lock-input",
+   "case": {
+    "path": "engines/token-engine-b",
+    "table": "change"
+   },
+   "expect": {
+    "class": "P",
+    "pools": "engine"
+   }
+  },
+  {
+   "name": "a model's row is one started again, on the pools that load it",
+   "decider": "lock-input",
+   "case": {
+    "path": "catalog.yaml#models/chat-model-a",
+    "table": "change"
+   },
+   "expect": {
+    "class": "U",
+    "pools": "model"
+   }
+  },
+  {
+   "name": "an artefact is one started again, on the pools that name it",
+   "decider": "lock-input",
+   "case": {
+    "path": "records/artefacts/draft-weights",
+    "table": "change"
+   },
+   "expect": {
+    "class": "U",
+    "pools": "settings"
+   }
+  },
+  {
+   "name": "a store is one started again, on the pools that keep in it",
+   "decider": "lock-input",
+   "case": {
+    "path": "records/stores/cluster-kv",
+    "table": "change"
+   },
+   "expect": {
+    "class": "U",
+    "pools": "stores"
+   }
+  },
+  {
+   "name": "a transport is one started again, at both ends of its hand-offs",
+   "decider": "lock-input",
+   "case": {
+    "path": "records/transports/connector-a",
+    "table": "change"
+   },
+   "expect": {
+    "class": "U",
+    "pools": "hand-offs"
+   }
+  },
+  {
+   "name": "a scorer moves routing and no unit",
+   "decider": "lock-input",
+   "case": {
+    "path": "records/scorers/load",
+    "table": "change"
+   },
+   "expect": {
+    "class": "R",
+    "pools": "none"
+   }
+  },
+  {
+   "name": "a site is the platform of what is placed on it",
+   "decider": "lock-input",
+   "case": {
+    "path": "clusters/site-a",
+    "table": "change"
+   },
+   "expect": {
+    "class": "P",
+    "pools": "assigned"
+   }
+  },
+  {
+   "name": "a profile is the platform of what is placed on its site",
+   "decider": "lock-input",
+   "case": {
+    "path": "records/profiles/site",
+    "table": "change"
+   },
+   "expect": {
+    "class": "P",
+    "pools": "assigned"
+   }
+  },
+  {
+   "name": "a substrate is read when a target is rendered, and changes nothing that runs",
+   "decider": "lock-input",
+   "case": {
+    "path": "records/substrates/s",
+    "table": "change"
+   },
+   "expect": {
+    "class": null,
+    "pools": "none"
+   }
+  },
+  {
+   "name": "a package's own fields are compared, and not the package",
+   "decider": "lock-input",
+   "case": {
+    "path": "packages/pd-split/2",
+    "table": "change"
+   },
+   "expect": {
+    "class": null,
+    "pools": "none"
+   }
+  },
+  {
+   "name": "what binds a caller changes nothing that runs",
+   "decider": "lock-input",
+   "case": {
+    "path": "bindings/desk",
+    "table": "change"
+   },
+   "expect": {
+    "class": null,
+    "pools": "none"
+   }
+  },
+  {
+   "name": "the tables a revision is checked by change nothing that runs",
+   "decider": "lock-input",
+   "case": {
+    "path": "spec/serving-fit.yaml",
+    "table": "change"
+   },
+   "expect": {
+    "class": null,
+    "pools": "none"
+   }
+  },
+  {
+   "name": "an input no row holds touches every pool",
+   "decider": "lock-input",
+   "case": {
+    "path": "records/a-kind-nobody-listed/x",
+    "table": "change"
+   },
+   "expect": {
+    "class": "P",
+    "pools": "every"
+   }
+  },
+  {
+   "name": "a promise starts no unit",
+   "decider": "starts-nothing",
+   "case": {
+    "path": "promises.first-reply-within",
+    "table": "change"
+   },
+   "expect": {
+    "is": true
+   }
+  },
+  {
+   "name": "how a change is rolled out starts no unit",
+   "decider": "starts-nothing",
+   "case": {
+    "path": "changes.on-stall",
+    "table": "change"
+   },
+   "expect": {
+    "is": true
+   }
+  },
+  {
+   "name": "the site a deployment is on starts every one",
+   "decider": "starts-nothing",
+   "case": {
+    "path": "cluster",
+    "table": "change"
+   },
+   "expect": {
+    "is": false
+   }
+  },
+  {
+   "name": "a kept state starts the units that keep it",
+   "decider": "starts-nothing",
+   "case": {
+    "path": "keeps.conversations.tiers.host.holds",
+    "table": "change"
+   },
+   "expect": {
+    "is": false
+   }
+  },
+  {
+   "name": "how a revision is rolled out is not compared",
+   "decider": "diffed",
+   "case": {
+    "path": "revision.on-stall",
+    "table": "change"
+   },
+   "expect": {
+    "is": false
+   }
+  },
+  {
+   "name": "a field left out is left out itself",
+   "decider": "diffed",
+   "case": {
+    "path": "uses",
+    "table": "change"
+   },
+   "expect": {
+    "is": false
+   }
+  },
+  {
+   "name": "the same word lower down is compared",
+   "decider": "diffed",
+   "case": {
+    "path": "pools.a.uses",
+    "table": "change"
+   },
+   "expect": {
+    "is": true
+   }
+  },
+  {
+   "name": "where a route starts is compared",
+   "decider": "diffed",
+   "case": {
+    "path": "route.starts-at",
+    "table": "change"
+   },
+   "expect": {
+    "is": true
+   }
+  },
+  {
+   "name": "an empty path is not one left out",
+   "decider": "diffed",
+   "case": {
+    "path": "",
+    "table": "change"
+   },
+   "expect": {
+    "is": true
+   }
+  },
+  {
+   "name": "a count written out of band is reported and left",
+   "decider": "drift-family",
+   "case": {
+    "path": "replicas.pools.readers.count",
+    "table": "change"
+   },
+   "expect": {
+    "family": "counts",
+    "default": "alert-only"
+   }
+  },
+  {
+   "name": "a setting is put back",
+   "decider": "drift-family",
+   "case": {
+    "path": "pools.a.settings.cache.block-size",
+    "table": "change"
+   },
+   "expect": {
+    "family": "settings",
+    "default": "revert"
+   }
+  },
+  {
+   "name": "all of a pool's settings are settings",
+   "decider": "drift-family",
+   "case": {
+    "path": "pools.a.settings",
+    "table": "change"
+   },
+   "expect": {
+    "family": "settings",
+    "default": "revert"
+   }
+  },
+  {
+   "name": "the pool above them is meaning",
+   "decider": "drift-family",
+   "case": {
+    "path": "pools.a",
+    "table": "change"
+   },
+   "expect": {
+    "family": "meaning",
+    "default": "revert"
+   }
+  },
+  {
+   "name": "the route itself is routing",
+   "decider": "drift-family",
+   "case": {
+    "path": "route",
+    "table": "change"
+   },
+   "expect": {
+    "family": "routing",
+    "default": "revert"
+   }
+  },
+  {
+   "name": "an empty path is meaning",
+   "decider": "drift-family",
+   "case": {
+    "path": "",
+    "table": "change"
+   },
+   "expect": {
+    "family": "meaning",
+    "default": "revert"
+   }
+  },
+  {
+   "name": "a table with no family for a path still puts it back",
+   "decider": "drift-family",
+   "case": {
+    "path": "route.starts-at",
+    "table": {
+     "drift-families": [
+      {
+       "path": "replicas.**",
+       "family": "counts",
+       "default": "alert-only"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "family": "meaning",
+    "default": "revert"
+   }
+  },
+  {
+   "name": "a pool's count is the count lane's",
+   "decider": "writer",
+   "case": {
+    "path": "replicas.pools.a.count",
+    "how": null,
+    "table": "change"
+   },
+   "expect": {
+    "is": "count-lane"
+   }
+  },
+  {
+   "name": "a tuned count is still the count lane's, whose row is first",
+   "decider": "writer",
+   "case": {
+    "path": "replicas.pools.a.count",
+    "how": "tuned",
+    "table": "change"
+   },
+   "expect": {
+    "is": "count-lane"
+   }
+  },
+  {
+   "name": "a pool's bounds are the revision's",
+   "decider": "writer",
+   "case": {
+    "path": "replicas.pools.a.at-most",
+    "how": null,
+    "table": "change"
+   },
+   "expect": {
+    "is": "revision"
+   }
+  },
+  {
+   "name": "a setting nobody tuned is the revision's",
+   "decider": "writer",
+   "case": {
+    "path": "pools.a.settings.cache.block-size",
+    "how": null,
+    "table": "change"
+   },
+   "expect": {
+    "is": "revision"
+   }
+  },
+  {
+   "name": "a tuned setting is the tuner's",
+   "decider": "writer",
+   "case": {
+    "path": "pools.a.settings.cache.block-size",
+    "how": "tuned",
+    "table": "change"
+   },
+   "expect": {
+    "is": "tuner-lane"
+   }
+  },
+  {
+   "name": "a setting chosen another way is the revision's",
+   "decider": "writer",
+   "case": {
+    "path": "pools.a.settings.cache.block-size",
+    "how": "free",
+    "table": "change"
+   },
+   "expect": {
+    "is": "revision"
+   }
+  },
+  {
+   "name": "a loaded adapter is the engine agent's",
+   "decider": "writer",
+   "case": {
+    "path": "pools.a.adapters.loaded.x.model",
+    "how": null,
+    "table": "change"
+   },
+   "expect": {
+    "is": "engine-agent"
+   }
+  },
+  {
+   "name": "a tuned adapter is the tuner's, whose row is first",
+   "decider": "writer",
+   "case": {
+    "path": "pools.a.adapters.loaded.x.model",
+    "how": "tuned",
+    "table": "change"
+   },
+   "expect": {
+    "is": "tuner-lane"
+   }
+  },
+  {
+   "name": "a decision nobody says was tuned is the revision's",
+   "decider": "writer",
+   "case": {
+    "path": "decided.x",
+    "how": null,
+    "table": "change"
+   },
+   "expect": {
+    "is": "revision"
+   }
+  },
+  {
+   "name": "an empty path is no decision",
+   "decider": "writer",
+   "case": {
+    "path": "",
+    "how": "tuned",
+    "table": "change"
+   },
+   "expect": {
+    "is": "revision"
+   }
+  },
+  {
+   "name": "a field no row holds is the revision's",
+   "decider": "writer",
+   "case": {
+    "path": "route.starts-at",
+    "how": null,
+    "table": {
+     "writers": [
+      {
+       "path": "replicas.**",
+       "writer": "count-lane"
+      }
+     ]
+    }
+   },
+   "expect": {
+    "is": "revision"
+   }
+  },
+  {
+   "name": "no fact asks for no gate",
+   "decider": "gate-need",
+   "case": {
+    "facts": [],
+    "table": "gate"
+   },
+   "expect": {
+    "gate": "none",
+    "dark": false,
+    "reasons": []
+   }
+  },
+  {
+   "name": "two of one weight are dark when one of them is",
+   "decider": "gate-need",
+   "case": {
+    "facts": [
+     "reachable-models-change",
+     "class-worsens"
+    ],
+    "table": "gate"
+   },
+   "expect": {
+    "gate": "full",
+    "dark": true,
+    "reasons": [
+     "class-worsens: an answer may now differ",
+     "reachable-models-change: the models a workspace reaches change"
+    ]
+   }
+  },
+  {
+   "name": "a lighter row's dark is not the heavier gate's",
+   "decider": "gate-need",
+   "case": {
+    "facts": [
+     "numerics-change",
+     "reachable-models-change"
+    ],
+    "table": "gate"
+   },
+   "expect": {
+    "gate": "full",
+    "dark": false,
+    "reasons": [
+     "reachable-models-change: the models a workspace reaches change",
+     "numerics-change: answers may move by rounding alone"
+    ]
+   }
+  },
+  {
+   "name": "two smoke rows are one smoke run",
+   "decider": "gate-need",
+   "case": {
+    "facts": [
+     "numerics-change",
+     "topology-changes"
+    ],
+    "table": "gate"
+   },
+   "expect": {
+    "gate": "smoke",
+    "dark": true,
+    "reasons": [
+     "numerics-change: answers may move by rounding alone",
+     "topology-changes: other pools carry the work"
+    ]
+   }
+  },
+  {
+   "name": "a binding's own run is a full one, and is not dark",
+   "decider": "gate-need",
+   "case": {
+    "facts": [
+     "newly-bound-or-suite-changed"
+    ],
+    "table": "gate"
+   },
+   "expect": {
+    "gate": "full",
+    "dark": false,
+    "reasons": [
+     "newly-bound-or-suite-changed: that binding's own run; until it passes it is served only by revisions whose verdict covers it"
+    ]
+   }
+  },
+  {
+   "name": "a fact that asks for nothing is still a reason",
+   "decider": "gate-need",
+   "case": {
+    "facts": [
+     "counts-or-placement-only"
+    ],
+    "table": "gate"
+   },
+   "expect": {
+    "gate": "none",
+    "dark": false,
+    "reasons": [
+     "counts-or-placement-only: nothing a caller is told can change"
+    ]
+   }
+  },
+  {
+   "name": "a fact said twice is one reason",
+   "decider": "gate-need",
+   "case": {
+    "facts": [
+     "unpinned",
+     "unpinned"
+    ],
+    "table": "gate"
+   },
+   "expect": {
+    "gate": "full",
+    "dark": false,
+    "reasons": [
+     "unpinned: a managed endpoint that may change is treated as approximate for binding and watched for drift"
+    ]
+   }
+  },
+  {
+   "name": "a pool is a pool",
+   "decider": "ir-row",
+   "case": {
+    "path": "pools.a",
+    "table": "ir"
+   },
+   "expect": {
+    "spec": "pools.*"
+   }
+  },
+  {
+   "name": "the longest pattern reads a path",
+   "decider": "ir-row",
+   "case": {
+    "path": "pools.a.unit.parallel.tp",
+    "table": "ir"
+   },
+   "expect": {
+    "spec": "pools.*.unit"
+   }
+  },
+  {
+   "name": "a member is not its unit",
+   "decider": "ir-row",
+   "case": {
+    "path": "pools.a.unit.members.m.count",
+    "table": "ir"
+   },
+   "expect": {
+    "spec": "pools.*.unit.members.*"
+   }
+  },
+  {
+   "name": "the members together are the unit's",
+   "decider": "ir-row",
+   "case": {
+    "path": "pools.a.unit.members",
+    "table": "ir"
+   },
+   "expect": {
+    "spec": "pools.*.unit"
+   }
+  },
+  {
+   "name": "one of two rows of one length reads a fork",
+   "decider": "ir-row",
+   "case": {
+    "path": "route.then.s.together",
+    "table": "ir"
+   },
+   "expect": {
+    "spec": "route.then.*.together"
+   }
+  },
+  {
+   "name": "the other of the two reads a join",
+   "decider": "ir-row",
+   "case": {
+    "path": "route.then.s.waits-for",
+    "table": "ir"
+   },
+   "expect": {
+    "spec": "route.then.*.waits-for"
+   }
+  },
+  {
+   "name": "a third word under a step is the step's",
+   "decider": "ir-row",
+   "case": {
+    "path": "route.then.s.answers",
+    "table": "ir"
+   },
+   "expect": {
+    "spec": "route.then.*"
+   }
+  },
+  {
+   "name": "a path shorter than every pattern is read by none",
+   "decider": "ir-row",
+   "case": {
+    "path": "pools",
+    "table": "ir"
+   },
+   "expect": {
+    "spec": null
+   }
+  },
+  {
+   "name": "a line of the route no row names is read by none",
+   "decider": "ir-row",
+   "case": {
+    "path": "route.starts-at",
+    "table": "ir"
+   },
+   "expect": {
+    "spec": null
+   }
+  },
+  {
+   "name": "an empty path is read by none",
+   "decider": "ir-row",
+   "case": {
+    "path": "",
+    "table": "ir"
+   },
+   "expect": {
+    "spec": null
+   }
+  },
+  {
+   "name": "an empty segment is a segment here",
+   "decider": "ir-row",
+   "case": {
+    "path": "work.",
+    "table": "ir"
+   },
+   "expect": {
+    "spec": "work.*"
+   }
+  },
+  {
+   "name": "a pattern of one segment holds what is below it",
+   "decider": "ir-row",
+   "case": {
+    "path": "revision.on-stall",
+    "table": "ir"
+   },
+   "expect": {
+    "spec": "revision"
+   }
+  },
+  {
+   "name": "the first refusal waits the first length",
+   "decider": "backoff",
+   "case": {
+    "attempts": 1,
+    "table": "ir"
+   },
+   "expect": {
+    "seconds": 3600
+   }
+  },
+  {
+   "name": "the third refusal waits four times the first",
+   "decider": "backoff",
+   "case": {
+    "attempts": 3,
+    "table": "ir"
+   },
+   "expect": {
+    "seconds": 14400
+   }
+  },
+  {
+   "name": "attempts written as text are the same count",
+   "decider": "backoff",
+   "case": {
+    "attempts": "3",
+    "table": "ir"
+   },
+   "expect": {
+    "seconds": 14400
+   }
+  },
+  {
+   "name": "the eighth is the last under the cap",
+   "decider": "backoff",
+   "case": {
+    "attempts": 8,
+    "table": "ir"
+   },
+   "expect": {
+    "seconds": 460800
+   }
+  },
+  {
+   "name": "the ninth is the cap",
+   "decider": "backoff",
+   "case": {
+    "attempts": 9,
+    "table": "ir"
+   },
+   "expect": {
+    "seconds": 604800
+   }
+  },
+  {
+   "name": "ten thousand refusals wait no longer",
+   "decider": "backoff",
+   "case": {
+    "attempts": 10000,
+    "table": "ir"
+   },
+   "expect": {
+    "seconds": 604800
+   }
+  },
+  {
+   "name": "steps are counted as attempts",
+   "decider": "ceiling",
+   "case": {
+    "word": "steps-at-most",
+    "table": "ir"
+   },
+   "expect": {
+    "reads": "attempts"
+   }
+  },
+  {
+   "name": "a promise is not a ceiling",
+   "decider": "ceiling",
+   "case": {
+    "word": "first-reply-within",
+    "table": "ir"
+   },
+   "expect": {
+    "reads": null
+   }
+  },
+  {
+   "name": "a word every object has is not a ceiling",
+   "decider": "ceiling",
+   "case": {
+    "word": "constructor",
+    "table": "ir"
+   },
+   "expect": {
+    "reads": null
+   }
+  },
+  {
+   "name": "the fewest cases a suite needs, where the site says none",
+   "decider": "minimum-cases",
+   "case": {
+    "table": "gate"
+   },
+   "expect": {
+    "cases": 1
+   }
+  },
+  {
+   "name": "the least a proposal has to improve by, where the deployment says none",
+   "decider": "worth-it-over",
+   "case": {
+    "table": "ir"
+   },
+   "expect": {
+    "share": 0.05
+   }
+  },
+  {
+   "name": "an agent's own binding is its owner's, and never lands alone",
+   "decider": "proposal-target",
+   "case": {
+    "level": "L0",
+    "into": "binding",
+    "table": "ir"
+   },
+   "expect": {
+    "merged-by": "agent-owner",
+    "auto-accept": "no"
+   }
+  },
+  {
+   "name": "a deployment's own knob is its field owner's and may land alone",
+   "decider": "proposal-target",
+   "case": {
+    "level": "L2",
+    "into": "deployment",
+    "table": "ir"
+   },
+   "expect": {
+    "merged-by": "field-owner",
+    "auto-accept": "tuned-and-free"
+   }
+  },
+  {
+   "name": "a deployment's shape is the platform team's",
+   "decider": "proposal-target",
+   "case": {
+    "level": "L4",
+    "into": "deployment",
+    "table": "ir"
+   },
+   "expect": {
+    "merged-by": "platform-team",
+    "auto-accept": "tuned-and-free"
+   }
+  },
+  {
+   "name": "a level with no row for a record is the platform team's, and a person merges it",
+   "decider": "proposal-target",
+   "case": {
+    "level": "L2",
+    "into": "record",
+    "table": "ir"
+   },
+   "expect": {
+    "merged-by": "platform-team",
+    "auto-accept": "no"
+   }
+  },
+  {
+   "name": "a level with no row at all goes by what is written into, and a person merges it",
+   "decider": "proposal-target",
+   "case": {
+    "level": "O",
+    "into": "deployment",
+    "table": "ir"
+   },
+   "expect": {
+    "merged-by": "field-owner",
+    "auto-accept": "no"
+   }
+  }
+ ]
+}

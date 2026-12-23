@@ -1,0 +1,48 @@
+description: picture-model-a at the steps and formats its row records.
+cluster: site-c
+work:
+  encode-prompt: {kind: encode-prompt, counted-in: tokens, hands-on-every: request, uses-part: text-encoder}
+  denoise: {kind: denoise, counted-in: steps, hands-on-every: request, uses-part: denoiser, answers: exact-up-to-numerics}
+  decode-image: {kind: decode-image, counted-in: items, hands-on-every: request, uses-part: decoder, answers: exact-up-to-numerics}
+pools:
+  painters:
+    engine: picture-engine
+    can-run: [encode-prompt, denoise]
+    runs: [encode-prompt, denoise]
+    models: [picture-model-a]
+    unit: {devices-per-pod: 1}
+    runs-on:
+      devices: [{class: gpu-80g}]
+    settings:
+      sampling.steps: "30"
+    precision:
+      parts: {text-encoder: bf16, denoiser: bf16}
+  decoders:
+    engine: picture-engine
+    can-run: [decode-image]
+    runs: [decode-image]
+    models: [picture-model-a]
+    unit: {devices-per-pod: 1}
+    runs-on:
+      devices: [{class: gpu-80g}]
+    precision:
+      parts: {decoder: fp8}
+hand-offs:
+  latents:
+    from: painters
+    to: decoders
+    carries: latents
+    every: request
+    over: [tcp]
+route:
+  starts-at: encode-prompt
+  then:
+    - {from: encode-prompt, to: denoise}
+    - {from: denoise, to: decode-image, carries: latents}
+  answers-from: decode-image
+  admits: {queued-at-most: 6}
+  when-the-picker-is-down: refuse
+replicas:
+  pools:
+    painters: {at-least: 1, at-most: 8, follows: queue-depth}
+    decoders: {at-least: 1, at-most: 4, follows: queue-depth}

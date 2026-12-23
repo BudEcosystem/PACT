@@ -22,7 +22,7 @@
 
 import {
   type Action, type Limits, type Meter, type Reached,
-  ceilings, limitsFrom, limitsNotRead, newMeter, reached, sentence, stepCeiling,
+  ceilings, limitsFrom, limitsNotRead, newMeter, reached, reading, sentence, stepCeiling,
   stepsAtMost, unmeterable, ceilingsNothingCanReach,
 } from "./limits.ts";
 import {
@@ -31,6 +31,8 @@ import {
   toolsOffered,
 } from "./loops.ts";
 import { saidYes } from "./yes-no.ts";
+import type { Counted } from "./serving/counted.ts";
+import { type StepCounts, newAsked, record } from "./serving/trace.ts";
 
 export type ToolCall = { name: string; args: Record<string, unknown> };
 export type Turn = { text: string; toolCalls?: ToolCall[] };
@@ -52,7 +54,9 @@ export interface Transport {
   // Optional: what the last model call cost. Absent on a transport that cannot
   // say — a scripted model has no price and no tokeniser — and what cannot be
   // measured is reported as unenforced rather than guessed at.
-  usage?(): [number, number];
+  //
+  // The money half is `null` for a call nobody can price: unknown is never zero.
+  usage?(): [number, number | null];
   // Optional: whether the catalogue publishes a PRICE for the bound model, which
   // is a different question from whether tokens can be counted. A locally-served
   // row may publish a window and no `cost:` block — the air-gapped case — and
@@ -65,6 +69,15 @@ export interface Transport {
   // calls, so an author's spend cap was reported as enforced against a money
   // meter that never left zero.
   pricesMoney?: boolean;
+  // Optional: the last model call told apart — what went in, what came out, how
+  // much of it a cache served, and anything else it carried, such as pictures.
+  // `usage` keeps its two figures and its meaning; this is beside it. `null`, or
+  // no method at all, is a call nobody counted, which is recorded as that and
+  // never as a call of nothing.
+  counted?(): Counted | null;
+  // Optional: every quantity this transport can count, by the schema's names, so
+  // "there were no pictures" and "nobody counts pictures here" stay apart.
+  counts?: string[];
 }
 
 // One written procedure, in the author's own field names — this is the shape
@@ -321,6 +334,11 @@ export type RunResult = {
   // change what "the same trace" means. The path is how you see that the loop
   // document did something.
   phases: string[];
+  // One entry per model call of this agent's own loop, in order: what it
+  // carried, and when. The closing request after a ceiling is one of them.
+  // Beside `steps` and not on them, because `steps` is the trace seven
+  // transports are held to byte-for-byte and a clock is not part of it.
+  askedOfTheModel: StepCounts[];
   // What a person would be shown when a ceiling's action is `ask-a-person`.
   // Beside `output` rather than inside it, because `output` is what the run
   // produced and the two ports are compared on it byte-for-byte.
@@ -610,6 +628,7 @@ export async function run(
       unenforced: withoutPlugins,
       unretrieved: [],
       phases: [],
+      askedOfTheModel: [],
     };
   }
   // A7. Every declared set, named before anything else happens. PACT retrieves
@@ -665,6 +684,7 @@ export async function run(
       unenforced: [],
       unretrieved,
       phases: [],
+      askedOfTheModel: [],
     };
   }
 
@@ -768,6 +788,7 @@ export async function run(
   const visits: Record<string, number> = {};
   let phaseName = loop.startsAt;
   const meter: Meter = newMeter(clock());
+  const asked = newAsked();
   // The two questions, asked separately. A transport that counts tokens but whose
   // model the catalogue prices at nothing keeps `tokens-at-most` and loses only
   // the money cap — which is the distinction the one-boolean version could not
@@ -939,6 +960,7 @@ export async function run(
         return {
           output: e.message, steps, halted: "loop-error",
           stoppedBy: null, unmetered, unenforced, unretrieved, phases,
+          askedOfTheModel: asked.steps,
         };
       }
       throw e;
@@ -948,12 +970,15 @@ export async function run(
   const ranOut = async (r: Reached, at: number): Promise<RunResult> => {
     const base = {
       steps, halted: r.ceiling.halted, stoppedBy: r, unmetered, unenforced, unretrieved, phases,
+      askedOfTheModel: asked.steps,
     };
     if (r.action === "answer-with-what-it-has") {
       // One closing call with NO tools offered, so the model has to answer from
       // what it already has. Outside the budget on purpose: charging for all the
       // work and then withholding the answer helps nobody.
+      const askedAt = reading(meter, "seconds", clock());
       const [text] = await transport.modelCall(spec.instructions, history, []);
+      record(asked, transport, askedAt, reading(meter, "seconds", clock()));
       steps.push({ index: at, text, tools: [], results: [] });
       return { ...base, output: text };
     }
@@ -1002,6 +1027,7 @@ export async function run(
         output: steps.length ? steps[steps.length - 1].text : "",
         steps, halted: gaveUp ? "stage-limit" : "final",
         stoppedBy: null, unmetered, unenforced, unretrieved, phases,
+        askedOfTheModel: asked.steps,
       };
     }
     phaseName = phase.name;
@@ -1017,6 +1043,7 @@ export async function run(
       return {
         output: "", steps, halted: "suspended",
         stoppedBy: null, unmetered, unenforced, unretrieved, phases,
+        askedOfTheModel: asked.steps,
       };
     }
 
@@ -1039,6 +1066,7 @@ export async function run(
     const readable = new Set(skillsOffered(phase, skills.map((s) => s.name)));
     const stepSkills = skills.filter((s) => readable.has(s.name));
 
+    const askedAt = reading(meter, "seconds", clock());
     const [text, calls] = await transport.modelCall(
       systemFor(
         spec.instructions,
@@ -1052,10 +1080,14 @@ export async function run(
       history,
       stepTools,
     );
+    record(asked, transport, askedAt, reading(meter, "seconds", clock()));
     if (transport.usage) {
       const [tokens, money] = transport.usage();
       meter.tokens += tokens;
-      meter.money += money;
+      if (money !== null) meter.money += money;
+      // The cap over a call with no price holds part of a bill, so it is named
+      // now, though the transport could promise it before the run began.
+      else unmetered.push(...unmeterable(limits, true, false).filter((f) => !unmetered.includes(f)));
       const spent = reached(limits, meter, clock());
       if (spent) return ranOut(spent, i);
     }
@@ -1084,6 +1116,7 @@ export async function run(
         return {
           output: text, steps, halted: "final",
           stoppedBy: null, unmetered, unenforced, unretrieved, phases,
+          askedOfTheModel: asked.steps,
         };
       }
       // A stage that finished its say on the way somewhere else. Those words go
@@ -1165,6 +1198,7 @@ export async function run(
       return {
         output: text, steps, halted: "final",
         stoppedBy: null, unmetered, unenforced, unretrieved, phases,
+        askedOfTheModel: asked.steps,
       };
     }
     phaseName = nxt;

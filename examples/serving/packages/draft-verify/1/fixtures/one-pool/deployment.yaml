@@ -1,0 +1,28 @@
+# draft-verify@1 alone: chat-model-b on one pool that guesses ahead with a
+# table of earlier text, so no draft model is needed. Illustrative.
+description: draft-verify@1 alone, chat-model-b on one pool guessing ahead.
+cluster: site-a
+uses:
+  - {package: draft-verify, version: 1, roles: {writers: together, verifying: write-answer}}
+work:
+  read-prompt: {kind: prefill, counted-in: tokens, hands-on-every: request}
+  write-answer: {counted-in: tokens}
+pools:
+  together:
+    engine: token-engine-b
+    can-run: [read-prompt, write-answer]
+    runs: [read-prompt, write-answer]
+    models: [chat-model-b]
+    unit: {devices-per-pod: 2, parallel: {tp: 2}}
+    runs-on: {devices: [{class: gpu-80g}]}
+    settings:
+      spec.method: ngram
+route:
+  starts-at: read-prompt
+  then:
+    - {from: read-prompt, to: write-answer}
+  answers-from: write-answer
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    together: {at-least: 1, at-most: 4, follows: queue-depth}

@@ -1,0 +1,79 @@
+# docs/102 §5.2's composite: five packages and nothing merged by hand. Every
+# line below is a place a package leaves open (`fill-in:`), a value a
+# package's `decided:` names, or a key no package sets. The prompt is read on
+# one pool and the answer written on another (pd-split@2); the writing pool
+# spreads its experts over eight devices (wide-ep@1) and guesses ahead
+# (draft-verify@1); the reading pool keeps the conversations (kv-tiers@1); and
+# both replay captured graphs (graph-capture@1). Every figure is illustrative.
+description: moe-model-a read and written on separate pools, experts wide, guessing ahead, a conversation cache and captured graphs.
+cluster: site-a
+# Each package is pinned by its digest: a published version never changes.
+uses:
+  - package: pd-split
+    version: 2
+    digest: "sha256:bd14d9a322d58de5a070f01026646701a65776789dab61c9222209dc86787251"
+    roles: {readers: readers, writers: writers}
+  - package: wide-ep
+    version: 1
+    digest: "sha256:fb81139754ef18216c4acdb77c4c997eb0d12e0e68121a8c9cc150c3ab07b9a8"
+    roles: {experts: writers, generating: write-answer}
+  - package: kv-tiers
+    version: 1
+    digest: "sha256:623b7d13c58451a8aa635e6e19265bc1df0e154a75fd49951fa36689329d8e3a"
+    roles: {home: readers}
+  - package: draft-verify
+    version: 1
+    digest: "sha256:f3322530a2a378225544550bf4ae5b9006cb6fd784ae979d7dcad9b448d60c7b"
+    roles: {writers: writers, verifying: write-answer}
+  - package: graph-capture
+    version: 1
+    digest: "sha256:6a2495ea3e5ec9fd5a62c7604dbf17d28553d556e1d60267b698de5b8320b51b"
+    roles: {target: [readers, writers]}
+pools:
+  readers:
+    engine: token-engine-b
+    models: [moe-model-a]
+    unit: {devices-per-pod: 2, parallel: {tp: 2}}
+    runs-on: {devices: [{class: gpu-80g}]}
+    settings:
+      compile.graphs: piecewise
+      compile.capture-sizes: "1, 2, 4, 8"
+      compile.cache.artefact: compile-cache
+  writers:
+    engine: token-engine-b
+    models: [moe-model-a]
+    unit:
+      devices-per-pod: 8
+      parallel: {dp: 8, ep: 8}
+    runs-on: {devices: [{class: gpu-80g}]}
+    settings:
+      spec.method: mtp
+      compile.graphs: full-decode-only
+      compile.capture-sizes: "1, 2, 4, 8, 16"
+      compile.cache.artefact: compile-cache
+keeps:
+  conversations:
+    tiers:
+      host: {holds: 512 GiB}
+      nvme: {holds: 4 TB}
+    forgets: {after: 60s}
+route:
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    readers: {at-least: 2, at-most: 8, follows: queue-depth}
+    writers: {at-least: 1, at-most: 4, follows: running-requests}
+  ratio:
+    - {of: readers, to: writers, at-least: 0.25, at-most: 4}
+  devices-at-most: 48
+promises:
+  first-reply-within: 2s
+  per-word-under: 60ms
+  statistic: p95
+expects:
+  arrivals: {per-second: 40, pattern: poisson}
+  requests:
+    - share: 1
+      in: {text-tokens: {typical: 3000, at-most: 32000}}
+      out: {text-tokens: {typical: 400, at-most: 4000}}
+  turns: {per-session: "4", gap: 41s}

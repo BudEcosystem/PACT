@@ -1,8 +1,19 @@
 # Command line
 
-Seven verbs. None of them ever executes author code, and six are
-**read-only** — `pact build` is the one that writes, and only into a folder
-that is not there yet.
+The verbs come in two halves: those an author runs on an agent's tree, and those
+a host runs on its catalogue of deployments. None of them ever executes author
+code, applies anything to a machine, or touches a network. Most only print.
+The ones that write a file do so only when an option names where:
+
+| Verb | Writes when given |
+|---|---|
+| `pact build` | `--to <folder>` (required; a folder that is not there yet, or empty) |
+| `pact check` | `--lock`: `lock.yaml` beside each deployment of a host's catalogue |
+| `pact render` | `--to <folder>`: the objects a target reads |
+| `pact demand` | `--into <deployment>`: that deployment's `expects.yaml` |
+| `pact bundle` | `--to <folder>`: the bundle |
+| `pact ir`, `pact propose --accept` | `--into <folder>`: the graph, or the ledger |
+| `pact plan` | `--to <folder>`: the drafted deployment, bound by nobody |
 
 !!! quote "Why the CLI cannot run your agent"
     *"Validation that runs the thing being validated is not validation, it is a
@@ -18,12 +29,43 @@ pact discover [PATH]  Find every PACT workspace under PATH and print an
                       inventory a runtime can index (no build step)
 pact card <agent> [PATH]
                       Print one agent's A2A Agent Card
+pact fill <agent> [PATH]
+                      Print one agent's words filled for one run
 pact write    [PATH]  Print the workspace as one PACT-language file
 pact build <FILE> --to <FOLDER>
                       Write the folder a PACT-language file stands for
 pact about            Say which commit this `pact` was built from
 pact help             Show this message
 ```
+
+A host's catalogue (a folder with `catalog.yaml` at its top):
+
+```
+pact compile  [PATH]  Print a deployment resolved, as JSON
+pact render <DEPLOYMENT> --target <T>
+                      Write it as the objects a target reads
+pact demand <WORKSPACE> --traces <FILE>
+                      Derive what a workspace asks of its models
+pact walk <DEPLOYMENT>
+                      Print the route walker's plan
+pact publish <DEPLOYMENT>
+                      Print the catalogue rows its measurements publish
+pact observe <DEPLOYMENT> --target <T> --objects <FOLDER>
+                      Read a target's objects back as observed state
+pact plan-change <DEPLOYMENT> --observed <FILE> --target <T>
+                      Plan one live change from what is running
+pact bundle <DEPLOYMENT> --from <FOLDER> --to <FOLDER>
+                      Gather, or with --verify check, a locked revision's
+                      artefacts for a site with no way out
+pact ir <DEPLOYMENT>  Print the optimiser's graph of one deployment
+pact propose <DEPLOYMENT>
+                      Propose changes, or land one on the revision it was
+                      proposed against
+pact plan <CATALOGUE> --demand <FILE>
+                      Recommend a deployment for a demand
+```
+
+`pact help` lists every option of each.
 
 `PATH` defaults to the current directory.
 
@@ -170,6 +212,11 @@ class. It says so if you try.
 `pact check` tells you whether a suite is **well-formed**. This tells you whether
 it **passes**.
 
+`--traces-to FILE` also writes what each step of each example asked of its model.
+`pact demand PATH --traces FILE` reads it. An example with a step nobody could
+count is left out and named on stderr; with none left, no file is written and the
+exit code is 3. It cannot be used with `--propose` or `--from-trace`.
+
 ## Options
 
 | Option | Effect |
@@ -189,6 +236,65 @@ and left where they are.
 The folder of YAML and Markdown that a `.pact` file stands for, written into
 `--to <folder>`, which must not exist yet or must be empty. What was written is
 read back and compared with the file before the command says it is done.
+
+---
+
+## `pact plan-change`
+
+Plans one live change of a deployment from what is running now. It prints the
+plan, or refuses with what stands in the way; it applies nothing.
+
+```console
+$ pact observe deployments/chat-a --target kserve --objects objects/ --json > seen.json
+$ pact plan-change deployments/chat-a --observed observed.yaml --target kserve
+```
+
+`pact observe --json` prints what a target's objects say: `observed-version`,
+`deployment`, `units`, `co-writers`, `splits`, `gateway-replicas` and `fields`.
+Five things no object says, so you add them before planning:
+
+| Key | What it is |
+|---|---|
+| `taken-at` | when the objects were read, in seconds from an origin of your choosing |
+| `running` | each revision that is running: its `spec`, `lock` and `short`, and what `pact compile` printed for it, inline (`compiled:`) or as a file beside this one (`file:`) |
+| `control-plane` | what the running control plane reads: its `schema`, `walker-ir` and `reconciler`; a revision that needs a newer one is refused |
+| `time-sync` | `true` once the machines' clocks are known to agree; an op that holds a lease is refused until then |
+| `capacity` | the devices of each class of the cluster: how many there are, and how many are free |
+
+A whole file, YAML or JSON:
+
+```yaml
+observed-version: 1
+deployment: chat-a
+taken-at: 1200
+control-plane: {schema: pact.dev/v1, walker-ir: "2", reconciler: "1"}
+time-sync: true
+units:
+  - unit: "chat-a#pool/together/unit"
+    pool: together
+    revision: 3f2a9c1b7d4e
+    replicas: 2
+    ready: 2
+splits: {3f2a9c1b7d4e: 1.0}      # revision -> its share of the traffic, 0 to 1
+running:
+  - spec: "sha256:…"             # `revision.spec` in what `pact compile` prints
+    lock: "sha256:…"             # `digest` in the revision's `lock.yaml`
+    short: 3f2a9c1b7d4e          # the first twelve hex digits of `lock`
+    file: revisions/3f2a9c1b7d4e.json
+capacity:
+  accelerator-80g: {free: 4, total: 16}
+```
+
+`unit` is a unit's id, as `pact compile` prints it, or the label a target
+carries it as: `pact observe` turns the second into the first where it can. A
+key the file does not have is refused by name, and so is a count or a share no
+target could be in. A stored compile output that is not the revision it is
+filed under is refused too, and a file is compared with its own `digest`.
+
+What a revision's lock pins is read from its compile output
+(`revision.inputs`), or from an `inputs:` map in its `running` entry. That is
+how a model's row or a site that moved under a running revision is seen. When
+neither says it, the plan carries the flag `lock-inputs-not-known:<short>`.
 
 ---
 

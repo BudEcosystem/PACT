@@ -1,0 +1,31 @@
+description: The tiers package alone, on one pool that reads the input and writes the output.
+cluster: site-a
+uses:
+  - {package: tiers, version: 1, roles: {home: together}}
+work:
+  read-input: {kind: read-input, counted-in: tokens, hands-on-every: request}
+  write-output: {kind: write-output, counted-in: tokens, hands-on-every: step}
+pools:
+  together:
+    engine: token-engine
+    can-run: [read-input, write-output]
+    runs: [read-input, write-output]
+    models: [chat-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+route:
+  starts-at: read-input
+  then:
+    - {from: read-input, to: write-output}
+  answers-from: write-output
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    together: {at-least: 1, at-most: 4, follows: queue-depth}
+keeps:
+  conversations:
+    tiers:
+      host: {holds: 64 GiB}
+    forgets: {after: 60s}
+expects:
+  turns: {gap: 41s}

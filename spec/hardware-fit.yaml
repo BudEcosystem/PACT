@@ -74,3 +74,131 @@ fits:
     says: "needs 16 GiB of memory, and this machine has 15.6 GB"
     because: GiB are binary, so 16 GiB is more than 15.6 GB
   - {memory: "900 GB", served-elsewhere: yes, machine: {memory: "8 GB"}, fits: yes, because: a runtime reaches it off this machine}
+
+# The memory budget of one member of a pool on a host's catalogue
+# (docs/101 §4.11b, §4.12e; docs/102 §6.7). It is never authored: the checker
+# (`check_units` in `crates/pact-loader/src/hardware.rs`) sums these terms, in
+# this order, and refuses a unit whose sum is more than it holds
+# (`loader/a-unit-that-cannot-hold-its-model`), printing every term.
+budget:
+  terms:
+    - term: weights
+      from: the model row's `size`, or each of its `parts:` a work the pool runs `uses-part`
+      counted: "size × the bits of the number format they are held in ÷ 8 — `precision.weights`, else the row's `checkpoint-precision`, as the engine's `precisions:` token gives its `bits`"
+    - term: engine
+      from: each of the engine record's `memory.terms` that gives an `amount`, in the record's order
+      counted: "once per unit, once per device or once per part held, as its `per:` says; on the machine where it `lives-on: host`"
+    - term: kept
+      from: "the `holds` of each `medium: device` or `medium: host` tier of a keep the pool holds — the keep's `home`, or any pool whose engine keeps its kind"
+      counted: once per unit; a `host` tier on the machine
+  sides:
+    - {side: device, sums: every term not on the machine, holds: "devices × memory × device-fraction × share"}
+    - {side: host, sums: "every term that `lives-on: host`", holds: "pods × host-memory"}
+    - {side: cpu, sums: "every term, on a class of `kind: cpu`", holds: "pods × host-memory, or devices × memory where host-memory is not written"}
+  rounding:
+    weights: to the nearest whole byte
+    capacity: down to a whole byte
+    printed: in GB (10^9 bytes) to one decimal place, a whole number without its decimal
+  unknown: >-
+    a term written `unknown` leaves its side undecided, which is reported and
+    never refused — unless the terms that are written already come to more
+    than the side holds
+  not-written: a term, a figure or a capacity that is not written at all is left out, and decides nothing
+
+# The weights term: a parameter count at a number of bits.
+weights:
+  - {parameters: "7B", bits: 16, bytes: 14000000000}
+  - {parameters: "7.6B", bits: 16, bytes: 15200000000}
+  - {parameters: "12B", bits: 8, bytes: 12000000000}
+  - {parameters: "4.7B", bits: 4, bytes: 2350000000}
+  - {parameters: "1.24B", bits: 4, bytes: 620000000}
+  - {parameters: "500M", bits: 16, bytes: 1000000000}
+
+# One member of a pool on one device class, against its terms. `unit:` gives
+# `devices` (over all its machines), `pods` (one when not written), the
+# class's `memory` and `host-memory`, `device-fraction` and `share` (one when
+# not written) and `kind`. `fits:` is `yes`, `no` (with the side, `on:`, that
+# overflows first, the device before the machine), `unknown`, or `undecided`
+# where no side has both terms and a capacity. `says:` is printed word for
+# word, for pool `p` on class `c`.
+units:
+  - unit: {devices: 1, memory: "80 GB"}
+    terms: [{what: "weights of 'm' (7B at 16 bits)", amount: "14 GB"}]
+    fits: yes
+    because: the device holds the weights
+  - unit: {devices: 1, memory: "16 GB"}
+    terms: [{what: weights, amount: "16 GB"}]
+    fits: yes
+    because: a sum equal to the device fits
+  - unit: {devices: 2, memory: "80 GB", device-fraction: 0.9}
+    terms:
+      - {what: "weights of 'm' (7B at 16 bits)", amount: "14 GB"}
+      - {what: "'kv' (2 × 40 GB, per device)", amount: "80 GB"}
+      - {what: "kept 'conversations' on its tier 'device'", amount: "60 GB"}
+    fits: no
+    on: device
+    says: "Pool 'p' needs 154 GB of device memory on 'c' — weights of 'm' (7B at 16 bits) 14 GB + 'kv' (2 × 40 GB, per device) 80 GB + kept 'conversations' on its tier 'device' 60 GB — and one member has 144 GB: 2 devices × 80 GB × 0.9 of each."
+    because: every term counts, and the pool may fill only 0.9 of each device
+  - unit: {devices: 2, memory: "80 GB", device-fraction: 0.9}
+    terms:
+      - {what: weights, amount: "14 GB"}
+      - {what: kv, amount: "80 GB"}
+    fits: yes
+    because: the same unit without the kept tier
+  - unit: {devices: 1, memory: "16 GB"}
+    terms: [{what: weights, amount: "16 GiB"}]
+    fits: no
+    on: device
+    because: 16 GiB is more than 16 GB
+  - unit: {devices: 1, memory: "80 GB"}
+    terms:
+      - {what: weights, amount: "14 GB"}
+      - {what: "'activations'", amount: unknown}
+    fits: unknown
+    because: a term written unknown leaves the fit open
+  - unit: {devices: 1, memory: "16 GB"}
+    terms:
+      - {what: weights, amount: "20 GB"}
+      - {what: "'activations'", amount: unknown}
+    fits: no
+    on: device
+    because: what is written already overflows, and an unknown term only adds to it
+  - unit: {devices: 1, memory: "80 GB", host-memory: "64 GB"}
+    terms:
+      - {what: weights, amount: "14 GB"}
+      - {what: "'staging'", amount: "100 GB", lives-on: host}
+    fits: no
+    on: host
+    says: "Pool 'p' needs 100 GB of the machine's memory on 'c' — 'staging' 100 GB — and one member has 64 GB: 1 machine × 64 GB."
+    because: a term on the machine is held to the machine's memory, not the device's
+  - unit: {devices: 8, pods: 2, memory: "80 GB", host-memory: "512 GB"}
+    terms:
+      - {what: weights, amount: "140 GB"}
+      - {what: "'staging'", amount: "600 GB", lives-on: host}
+    fits: yes
+    because: a unit over two machines has both machines' memory
+  - unit: {devices: 1, kind: cpu, host-memory: "64 GB", memory: "999 GB"}
+    terms:
+      - {what: "weights of part 'decoder'", amount: "80 GB"}
+      - {what: "'context'", amount: "2 GB"}
+    fits: no
+    on: host
+    because: a CPU class's capacity is its machine's memory, for every term
+  - unit: {devices: 2, kind: cpu, memory: "32 GB"}
+    terms: [{what: weights, amount: "40 GB"}]
+    fits: yes
+    because: a CPU class that writes no host memory holds devices × memory
+  - unit: {devices: 1, memory: "80 GB", share: 0.5}
+    terms: [{what: weights, amount: "33.4 GB"}]
+    fits: yes
+    because: half a device holds half its memory
+  - unit: {devices: 1, memory: "80 GB", share: 0.5}
+    terms: [{what: weights, amount: "45 GB"}]
+    fits: no
+    on: device
+    says: "Pool 'p' needs 45 GB of device memory on 'c' — weights 45 GB — and one member has 40 GB: 1 device × 80 GB × a share of 0.5."
+    because: a share of a device is a share of its memory
+  - unit: {devices: 1}
+    terms: [{what: weights, amount: "14 GB"}]
+    fits: undecided
+    because: a class that does not say its memory decides nothing

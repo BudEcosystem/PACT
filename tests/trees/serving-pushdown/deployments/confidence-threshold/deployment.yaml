@@ -1,0 +1,36 @@
+# CONFIDENCE THRESHOLD — confidence-vote@1: eight traces start together;
+# when two have finished, the gauge works out a threshold from their
+# confidence and the route names it `s`; the traces that follow carry `s` as
+# `stop.confidence-below`, which the engine's plugin tests per token; the
+# voter combines the traces by confidence. Nothing is computed by the route.
+# Every figure is illustrative.
+description: solver-model-a tracing eight times, stopped early below a threshold set from the first two.
+cluster: site-p
+uses:
+  - {package: confidence-vote, version: 1, digest: "sha256:db28a34120e27eccad0a3c9a05ff034d8eceb42b4769d7e823e48cc4a870c1cf", roles: {writers: writers, gauge: gauge, voter: voter}}
+pools:
+  writers:
+    engine: fork-engine
+    models: [solver-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+  gauge:
+    engine: operator-engine
+    models: [operator-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+  voter:
+    engine: operator-engine
+    models: [operator-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+route:
+  api: chat
+  then:
+    - {from: read-prompt, to: trace, together: {width: "8", warmup: "2"}}
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    writers: {at-least: 1, at-most: 4, follows: queue-depth}
+    gauge: {at-least: 1, at-most: 2, follows: queue-depth}
+    voter: {at-least: 1, at-most: 2, follows: queue-depth}

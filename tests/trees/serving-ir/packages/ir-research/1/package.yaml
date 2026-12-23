@@ -1,0 +1,28 @@
+# ir-research@1 — aggregated@1's shape, written down and run by nobody yet
+# (`status: research`): a deployment that uses it checks, and is never bound.
+# For the optimiser IR's choice nodes (phases 5-6, slice S1). Illustrative.
+description: Reading the prompt and writing the answer on one pool, as a paper describes it.
+roles: [together]
+shape:
+  work:
+    read-prompt: {kind: prefill, counted-in: tokens, hands-on-every: request}
+    write-answer: {kind: decode, counted-in: tokens, hands-on-every: step}
+  pools:
+    together:
+      can-run: [read-prompt, write-answer]
+      runs: [read-prompt, write-answer]
+  route:
+    starts-at: read-prompt
+    then:
+      - {from: read-prompt, to: write-answer}
+    answers-from: write-answer
+    chooses-by:
+      - {scorer: load}
+    api: chat
+fill-in:
+  - {path: pools.together.models, type: model-name}
+  - {path: pools.together.runs-on.devices, type: device-request}
+  - {path: replicas.pools.together, type: count-range}
+requires:
+  together: [work-kinds.prefill, work-kinds.decode]
+status: research

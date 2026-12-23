@@ -1,0 +1,72 @@
+{
+  "workspace": "chat-desk",
+  "digest": "sha256:5a1d3f0c6e2b4a7d9c8e1f2a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e",
+  "runs": 4,
+  "volume": "the host's: how often requests arrive is in neither the tree nor the trace, so `pact demand` never writes it; write `arrivals:` in deployments/<d>/expects.yaml",
+  "against": null,
+  "demands": [
+    {
+      "workspace": "chat-desk",
+      "agent": "chat-desk",
+      "model": "chat-model-x",
+      "promises": {
+        "first-reply-within": "1s",
+        "per-word-under": "25ms"
+      },
+      "implied": [],
+      "requests": [
+        {
+          "share": 1.0,
+          "in": {
+            "at-least": 400.0,
+            "typical": 1200.0,
+            "p95": 4000.0,
+            "at-most": 6000.0,
+            "samples": 24
+          },
+          "out": {
+            "at-least": 60.0,
+            "typical": 200.0,
+            "p95": 400.0,
+            "at-most": 420.0,
+            "samples": 24
+          },
+          "images": null,
+          "audio-seconds": null
+        }
+      ],
+      "turns": {
+        "per-session": {
+          "at-least": 3.0,
+          "typical": 6.0,
+          "p95": 9.0,
+          "at-most": 10.0,
+          "samples": 4
+        },
+        "gap-seconds": {
+          "at-least": 3.0,
+          "typical": 8.0,
+          "p95": 30.0,
+          "at-most": 34.0,
+          "samples": 20
+        }
+      },
+      "reuse": null,
+      "rounds": {},
+      "requirements": {},
+      "residency": null,
+      "totals": {
+        "input-without-reuse": 28800,
+        "input-with-reuse": 28800
+      },
+      "volume": "the host's",
+      "refusals": [],
+      "unknown": {
+        "reuse": "no step of the trace says how much of its prompt repeats the step before"
+      },
+      "gap-mean-seconds": 9.5,
+      "runs": 4
+    }
+  ],
+  "into": null
+}

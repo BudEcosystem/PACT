@@ -1,0 +1,58 @@
+description: A token engine as built at site A, with the evidence its answers rest on.
+kind: released
+build: {version: "1.0"}
+record-basis: exact
+work-kinds:
+  read-input:
+    source: the engine's manual, serving modes
+    counted-in: tokens
+    exact-by: batch-invariant
+  write-output:
+    source: the engine's manual, serving modes
+    counted-in: tokens
+    streams: tokens
+    exact-by: bitwise-verified
+  draft:
+    source: the engine's manual, drafting ahead and checking the draft
+    counted-in: tokens
+    exact-by: bitwise-verified
+    at-best: verified
+parallel-axes:
+  tp:
+    source: the engine's manual, splitting a model across devices
+    occupies: multiplies
+payloads:
+  kv:
+    source: the engine's manual, handing state between instances
+    engine-state: yes
+transports:
+  rdma: {source: "the engine's manual, connectors"}
+  tcp: {source: "the engine's manual, connectors"}
+keeps:
+  kv:
+    source: the engine's manual, its own paged cache
+    grows: yes
+precisions:
+  bf16:
+    source: the engine's manual, number formats
+    bits: 16
+  q8:
+    source: the engine's manual, eight-bit weights
+    bits: 8
+  fp8:
+    source: the engine's manual, packing state in eight bits
+    bits: 8
+    lossy: yes
+settings:
+  spec.drafts-per-round:
+    source: the engine's manual, drafting ahead
+    bound-at: live
+    lossy-values: ["8"]
+hand-off-protocol:
+  kv/connector-a:
+    dispatch: sequential-forward
+    source: the engine's manual, connector A
+metrics:
+  running-requests: requests_running
+  queue-depth: requests_waiting
+  acceptance-rate: drafts_accepted_share

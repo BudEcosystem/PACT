@@ -1,0 +1,20 @@
+description: An engine that draws pictures, one at a time per process.
+kind: released
+build: {version: "1.0"}
+record-basis: exact
+work-kinds:
+  draw:
+    source: the engine's manual, making a picture
+    counted-in: steps
+    sized-by: [images, image-size, steps]
+    streams: nothing
+    per-call-at-most: {images: 1}
+    at-once-per-process: 1
+parallel-axes:
+  tp:
+    source: the engine's manual, one device per process
+    occupies: multiplies
+precisions:
+  bf16:
+    source: the engine's manual, number formats
+    bits: 16

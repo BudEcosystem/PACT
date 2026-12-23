@@ -1,0 +1,46 @@
+# chat-model-f with prompts and answers on separate pools (fx-split@1), and
+# a conversation cache kept on the machine and in the site's shared store.
+# Every figure is illustrative.
+description: chat-model-f with prompts and answers on separate pools, and a conversation cache.
+cluster: site-f
+uses:
+  - {package: fx-split, version: 1, digest: "sha256:f3f483eb05bb9ec7dbf1ea4b890394c20f938d289473fe96048a49f92568af69", roles: {readers: fx-pool-readers, writers: fx-pool-writers}}
+pools:
+  fx-pool-readers:
+    engine: fx-engine
+    models: [chat-model-f]
+    unit: {devices-per-pod: 2, parallel: {tp: 2}}
+    runs-on: {devices: [{class: gpu-80g}]}
+  fx-pool-writers:
+    engine: fx-engine
+    models: [chat-model-f]
+    unit: {devices-per-pod: 2, parallel: {tp: 2}}
+    runs-on: {devices: [{class: gpu-80g}]}
+keeps:
+  conversations:
+    kind: kv
+    tiers:
+      host: {medium: host, scope: node, holds: 128 GiB}
+      remote: {medium: remote-pool, scope: cluster, store: fx-store}
+    forgets: {by: lease, after: 60s}
+    found-by: session-prefix
+    home: fx-pool-readers
+hand-offs:
+  reload: {from: conversations, to: fx-pool-readers, carries: kv, every: turn, how: pull}
+route:
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    fx-pool-readers: {at-least: 1, at-most: 4, follows: queue-depth}
+    fx-pool-writers: {at-least: 1, at-most: 8, follows: running-requests}
+promises:
+  first-reply-within: 1s
+  per-word-under: 50ms
+  statistic: p95
+expects:
+  arrivals: {per-second: 10, pattern: poisson}
+  requests:
+    - share: 1
+      in: {text-tokens: {typical: 3000, at-most: 16000}}
+      out: {text-tokens: {typical: 300, at-most: 2000}}
+  turns: {per-session: "4", gap: 30s}

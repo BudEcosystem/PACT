@@ -180,6 +180,44 @@ const LOCAL: &str = "qwen2.5-7b-instruct";
 /// Read off the file rather than listed here. A schema edit that adds a sixth
 /// model binding adds a case to this test by existing, which is the whole point:
 /// the defect being held is a list of these written out in Rust.
+/// The groups an agent's tree can never write: every field that names one
+/// is `host-only: yes`, or sits in a group that is itself one of these.
+fn host_only_groups(groups: &pact_doc::Map) -> std::collections::BTreeSet<String> {
+    let referenced = |ty: &str| -> Vec<String> {
+        ty.split(|c: char| c.is_whitespace() || c == ',')
+            .filter_map(|w| w.strip_prefix("group:"))
+            .map(|g| g.trim_matches(|c: char| !c.is_alphanumeric() && c != '-').to_string())
+            .collect()
+    };
+    // (group named, the group whose field names it, that field is host-only)
+    let mut edges: Vec<(String, String, bool)> = Vec::new();
+    for (group, entry) in groups {
+        for (_, f) in entry.node.get("fields").and_then(pact_doc::Node::as_map).into_iter().flatten() {
+            let ty = f.node.get("type").and_then(pact_doc::Node::as_str).unwrap_or_default();
+            let host = f.node.get("host-only").and_then(pact_doc::Node::as_str) == Some("yes");
+            for named in referenced(ty) {
+                edges.push((named, group.clone(), host));
+            }
+        }
+    }
+    let mut out: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    loop {
+        let before = out.len();
+        for (named, _, _) in &edges {
+            if out.contains(named) {
+                continue;
+            }
+            let mut from = edges.iter().filter(|(n, _, _)| n == named).peekable();
+            if from.peek().is_some() && from.all(|(_, g, host)| *host || out.contains(g)) {
+                out.insert(named.clone());
+            }
+        }
+        if out.len() == before {
+            return out;
+        }
+    }
+}
+
 fn model_binding_fields() -> Vec<(String, String)> {
     let node =
         pact_doc::parse_yaml(SPEC, camino::Utf8Path::new("spec/schema.yaml")).expect("parses");
@@ -187,8 +225,16 @@ fn model_binding_fields() -> Vec<(String, String)> {
         .get("groups")
         .and_then(pact_doc::Node::as_map)
         .expect("the specification has groups");
+    let host = host_only_groups(groups);
     let mut out = Vec::new();
     for (group, entry) in groups {
+        // A group reached only through `host-only: yes` fields is written in
+        // a host's catalogue and refused in an agent's tree
+        // (`schema/a-machine-in-the-tree`), so no workspace binds a model
+        // through it and `allow-egress:` has nothing to hold there.
+        if host.contains(group.as_str()) {
+            continue;
+        }
         let Some(fields) = entry.node.get("fields").and_then(pact_doc::Node::as_map) else {
             continue;
         };
@@ -476,6 +522,13 @@ fn slug(group: &str, field: &str) -> String {
 #[test]
 fn every_field_the_specification_binds_a_model_with_has_a_tree_here() {
     let fields = model_binding_fields();
+    // `binding.judges` names a model too, in a host's record of a workspace
+    // it bound (`bindings/`), which no agent's tree can write: it is the one
+    // field set aside as host-only, and nothing an agent writes is.
+    let node = pact_doc::parse_yaml(SPEC, camino::Utf8Path::new("spec/schema.yaml")).expect("parses");
+    let host = host_only_groups(node.get("groups").and_then(pact_doc::Node::as_map).unwrap());
+    assert!(host.contains("binding") && !host.contains("agent") && !host.contains("workspace") && !host.contains("catalog"), "{host:?}");
+    assert!(!fields.iter().any(|(g, _)| g == "binding"), "{fields:?}");
     assert!(
         fields.len() >= 6,
         "the specification declares {} fields with `names: {MODELS}`, and there were six \

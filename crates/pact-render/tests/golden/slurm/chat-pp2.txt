@@ -1,0 +1,38 @@
+=== chat-pp2-stages.sbatch
+#!/bin/bash
+# pact/deployment: chat-pp2
+# pact/pool: stages
+# pact/unit: chat-pp2#pool/stages/unit
+# pact/revision: <revision>
+# pact/replica: 0
+#SBATCH --job-name=chat-pp2-stages
+#SBATCH --time=7-00:00:00
+#SBATCH --nodes=2
+#SBATCH --ntasks-per-node=1
+#SBATCH --gpus-per-node=4
+#SBATCH --switches=1
+#SBATCH --nodelist=node-b1,node-b2
+srun --kill-on-bad-exit=1 bash chat-pp2-stages.ranks.sh
+=== chat-pp2-stages.ranks.sh
+#!/bin/bash
+# pact/deployment: chat-pp2
+# pact/pool: stages
+# pact/unit: chat-pp2#pool/stages/unit
+# pact/revision: <revision>
+# pact/replica: 0
+export ENGINE_METRICS_PORT=9400
+export PACT_LEADER_ADDRESS="$(scontrol show hostnames "$SLURM_JOB_NODELIST" | head -n 1)"
+case "$SLURM_PROCID" in
+0) exec apptainer exec docker://registry.example/token-engine-a:1.4 /usr/bin/token-engine-a serve chat-model-c --port 8000 --devices 4 --tp 4 --pp 2 ;;
+1) exec apptainer exec docker://registry.example/token-engine-a:1.4 /usr/bin/token-engine-a serve chat-model-c --headless --node-rank "$SLURM_PROCID" --nodes 2 --leader "$PACT_LEADER_ADDRESS" --leader-port 29500 --tp 4 --pp 2 ;;
+esac
+=== chat-pp2-endpoints.yaml
+"endpoints":
+  - "name": "chat-pp2-stages"
+    "address": "10.0.1.11"
+    "port": "8000"
+    "labels":
+      "pact/deployment": "chat-pp2"
+      "pact/pool": "stages"
+      "pact/revision": "<revision>"
+      "pact/unit": "88016b203707"

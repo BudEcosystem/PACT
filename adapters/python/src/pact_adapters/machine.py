@@ -13,54 +13,75 @@ could not read, where it is written.
 
 from __future__ import annotations
 
+import math
 import os
 import re
 from dataclasses import dataclass
+from fractions import Fraction
+
+#: What may stand around a figure and between it and its unit: Unicode's own white
+#: space, the no-break space of a pasted `24 GB` among it. Python's `\s` and `strip()`
+#: also take U+001C to U+001F, which the checker does not.
+SPACE = (
+    "\t\n\v\f\r \x85\xa0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+    "\u2028\u2029\u202f\u205f\u3000"
+)
 
 #: A parameter count: a number and an optional `K`, `M`, `B` or `T`
 #: (thousand, million, billion, trillion), either case — `7.6B`, `405b`, `500M`.
-_COUNT = re.compile(r"^(\d+(?:\.\d+)?)\s*([kKmMbBtT]?)$")
+#: The digits are ASCII; `\d` would take any script's.
+_COUNT = re.compile(rf"([0-9]+(?:\.[0-9]+)?)[{SPACE}]*([kKmMbBtT]?)")
 _COUNT_SCALE = {"": 1, "k": 10**3, "m": 10**6, "b": 10**9, "t": 10**12}
 
 #: An amount of memory: a number and a unit, with or without a space between —
 #: decimal `KB`, `MB`, `GB`, `TB` or binary `KiB`, `MiB`, `GiB`, `TiB`. A bare
 #: number is refused: bytes and gigabytes differ by a factor nobody should guess.
-_BYTES = re.compile(r"^(\d+(?:\.\d+)?)\s*([KMGT]i?B)$")
+_BYTES = re.compile(rf"([0-9]+(?:\.[0-9]+)?)[{SPACE}]*([KMGT]i?B)")
 _BYTES_SCALE = {
     "KB": 10**3, "MB": 10**6, "GB": 10**9, "TB": 10**12,
     "KiB": 2**10, "MiB": 2**20, "GiB": 2**30, "TiB": 2**40,
 }
 
 
-def parameters_of(written: object) -> "float | None":
+def count_of(written: object) -> "Fraction | None":
     """A `size:` figure's value as a number of parameters, or `None` when it does not read.
 
-    `unknown` reads as `None` too; the checker tells the two apart.
+    Exactly as written: `56.5832K` is 56583.2, which no double holds, and a unit filled
+    to its last byte is decided by the difference. `unknown` reads as `None` too; the
+    checker tells the two apart.
     """
     if isinstance(written, bool) or not isinstance(written, str | int | float):
         return None
-    match = _COUNT.match(str(written).strip())
+    match = _COUNT.fullmatch(str(written).strip(SPACE))
     if match is None:
         return None
-    count = float(match.group(1)) * _COUNT_SCALE[match.group(2).lower()]
+    count = Fraction(match.group(1)) * _COUNT_SCALE[match.group(2).lower()]
     return count if count > 0 else None
+
+
+def parameters_of(written: object) -> "float | None":
+    """`count_of` as the number a catalogue row keeps."""
+    count = count_of(written)
+    return None if count is None else float(count)
 
 
 def bytes_of(written: object) -> "int | None":
     """A `requires.memory:` figure's value in bytes, or `None` when it does not read."""
     if not isinstance(written, str):
         return None
-    match = _BYTES.match(written.strip())
+    match = _BYTES.fullmatch(written.strip(SPACE))
     if match is None:
         return None
-    amount = round(float(match.group(1)) * _BYTES_SCALE[match.group(2)])
+    # Taken exactly, and a half goes up; `round` sends one to the even number.
+    amount = math.floor(Fraction(match.group(1)) * _BYTES_SCALE[match.group(2)] + Fraction(1, 2))
     return amount if amount > 0 else None
 
 
 def shown(amount: int) -> str:
-    """Bytes as a sentence prints them: gigabytes to one decimal, `.0` dropped — `8 GB`, `15.6 GB`."""
-    text = f"{amount / 10**9:.1f}"
-    return f"{text[:-2] if text.endswith('.0') else text} GB"
+    """Bytes as a sentence prints them: gigabytes to one decimal, a half going up, `.0`
+    dropped — `8 GB`, `15.6 GB`."""
+    whole, tenth = divmod((amount + 5 * 10**7) // 10**8, 10)
+    return f"{whole}.{tenth} GB" if tenth else f"{whole} GB"
 
 
 @dataclass(frozen=True)

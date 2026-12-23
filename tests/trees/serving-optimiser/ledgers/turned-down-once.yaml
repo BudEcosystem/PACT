@@ -1,0 +1,6 @@
+# A ledger in the format `pact_ir::optimise::read_ledger` reads (D10). A
+# proposal's base and patch digest move with the specification, so the tests
+# write BASE and PATCH over with the ones they compute before reading it.
+ledger-version: 1
+entries:
+  - {base: "BASE", patch: "PATCH", load: unstated, outcome: rejected, at: 1000, attempts: 1}

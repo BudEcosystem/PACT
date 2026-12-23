@@ -1,0 +1,34 @@
+=== machine-01/chat-a-together.env
+# pact/deployment: chat-a
+# pact/pool: together
+# pact/unit: chat-a#pool/together/unit
+# pact/revision: <revision>
+# pact/replica: 0
+# pact/rank: 0
+ENGINE_METRICS_PORT=9400
+ACCELERATOR_VISIBLE_DEVICES=0
+=== machine-01/chat-a-together.service
+# pact/deployment: chat-a
+# pact/pool: together
+# pact/unit: chat-a#pool/together/unit
+# pact/revision: <revision>
+# pact/replica: 0
+# pact/rank: 0
+[Unit]
+Description=pool together of deployment chat-a, machine rank 0 of replica 0
+StartLimitBurst=5
+StartLimitIntervalSec=10s
+[Service]
+EnvironmentFile=/etc/pact/chat-a-together.env
+ExecStart=/usr/bin/podman run --rm --network=host --env=ACCELERATOR_VISIBLE_DEVICES --env=ENGINE_METRICS_PORT "--health-cmd=curl -fsS http://127.0.0.1:8000/alive" --health-interval=30s --health-on-failure=kill registry.example/token-engine-a:1.4 serve chat-model-a --port 8000 --devices 1 --tp 1 --pp 1 --max-running-requests 128
+Restart=on-failure
+=== chat-a-endpoints.yaml
+"endpoints":
+  - "name": "chat-a-together"
+    "address": "10.0.0.11"
+    "port": "8000"
+    "labels":
+      "pact/deployment": "chat-a"
+      "pact/pool": "together"
+      "pact/revision": "<revision>"
+      "pact/unit": "b376eb06ee42"

@@ -88,6 +88,7 @@ from .judge import LOCAL_RUNTIME, graded_by, judge_of, local_ask, served_here
 from .learning import CAN_BE_APPLIED, Learner, Outcome, Proposal
 from .resolve import ModelEntry, load_catalogue, needs_of, price_of, resolve
 from .populations import Population, slices
+from .serving.trace import trace_of, why_no_trace
 from .slo import against_the_catalogue
 from .yes_no import said_yes
 
@@ -188,6 +189,13 @@ OPTIONS:
                         baseline, and compares held-out scores. Nothing here
                         invents a proposal — a person writes it, PACT answers
                         whether it may be applied and whether it helps.
+    --traces-to FILE    Also write what each step of each example asked of its
+                        model: tokens in and out, what a cache served, pictures
+                        and sound where they are counted, and when. FILE is
+                        what `pact demand PATH --traces FILE` reads. It is
+                        written once, at the end. An example with a step nobody
+                        could count is left out and named, never written as
+                        zero. Not with --propose or --from-trace.
     --help              Show this message (also written -h)
 
 EXIT CODES:
@@ -196,6 +204,9 @@ EXIT CODES:
     With `--propose`, 0 means the gate applied the change and 1 means it did
     not. 1 is the ordinary answer for a workspace whose `enabled:` is
     `propose-only`: the gate held the edit for a person, which is it working.
+
+    With `--traces-to`, 3 also means no trace was written: no example was run
+    whole and counted, or FILE cannot be written. The report above it stands.
 """
 
 
@@ -270,6 +281,37 @@ class Scored:
         if self.money.outcome == "FAIL":
             return 1
         return {"PASS": 0, "FAIL": 1}.get(self.verdict.outcome, 2)
+
+
+@dataclass
+class Traced:
+    """What a scoring run asked of its model, for `--traces-to`.
+
+    Beside `Scored` and not in it: the report is the same whether or not anybody
+    asked for the trace, and a field of `Scored` is a line of the report.
+    """
+
+    workspace: str = ""
+    runs: list[dict[str, Any]] = field(default_factory=list)
+    #: The examples the trace does not hold, each with why, in case order.
+    left_out: list[tuple[str, str]] = field(default_factory=list)
+
+    def add(self, case: str, agent: str, result: RunResult) -> None:
+        run_of_it = result.as_traced(case, agent)
+        if run_of_it is None:
+            self.left_out.append((case, why_no_trace(result)))
+        elif not run_of_it["steps"]:
+            self.left_out.append((case, "it asked its model nothing"))
+        else:
+            self.runs.append(run_of_it)
+
+    def stopped(self, case: str, never_run: "list[str]") -> None:
+        """`case` raised part way, and the ones after it were not tried."""
+        self.left_out.append((case, "the model stopped answering part way through it"))
+        self.left_out += [
+            (key, "it was not run, because the model had stopped answering")
+            for key in never_run
+        ]
 
 
 def render(scored: Scored) -> str:
@@ -408,6 +450,7 @@ def score(
     model: str = "",
     serving_at: str = DEFAULT_SERVING_AT,
     choose: bool = False,
+    traced: "Traced | None" = None,
 ) -> Scored:
     """Load the tree, run every case, grade it, and say what happened.
 
@@ -415,7 +458,8 @@ def score(
     bar, the rules, the population, which agent, which model and what it needs
     all come out of their files; the two options that are not in any file —
     where the model is being served, and which of several agents to score — are
-    the two this takes.
+    the two this takes. `traced`, when given, is filled with what the runs that
+    were scored asked of their model; nothing about the score depends on it.
     """
     root = Path(path).resolve()
     scored = Scored(workspace=_shown(root))
@@ -431,6 +475,8 @@ def score(
         return scored
 
     scored.agent = key
+    if traced is not None:
+        traced.workspace = str(document.get("name") or "")
     spec = AgentSpec.from_document(document, key, source=root)
     scored.agent_name = spec.name
     # The file this agent's own `evals:` line points at, so a workspace that
@@ -541,7 +587,8 @@ def score(
 
     transport_for = _transport_for(tag, serving_at, root)
     results, money_movers, ran, latencies = _run_every_case(
-        spec, cases, rules, transport_for, document, grader, root
+        spec, cases, rules, transport_for, document, grader, root,
+        agent=key, traced=traced,
     )
     # The author's own `finishes-within:` against what actually happened. This
     # module's header has said all along that `Slo.assess` *"refuses rather than
@@ -650,6 +697,8 @@ def _run_every_case(
     document: dict[str, Any],
     grader=None,
     root: "Path | None" = None,
+    agent: str = "",
+    traced: "Traced | None" = None,
 ) -> tuple[list[CaseOutcome], set[str], tuple[str, ...], list[float]]:
     """Every case, run and graded, plus which of them moved money.
 
@@ -698,7 +747,7 @@ def _run_every_case(
         if spec.team else None
     )
 
-    for case in cases:
+    for tried, case in enumerate(cases, start=1):
         try:
             began = time.monotonic()
             result = asyncio.run(
@@ -713,7 +762,11 @@ def _run_every_case(
             # results than cases, which `score` turns into UNDECIDED — never as
             # a failed case, because a case nobody could run is not a case the
             # agent got wrong.
+            if traced is not None:
+                traced.stopped(case.key, [c.key for c in cases[tried:]])
             break
+        if traced is not None:
+            traced.add(case.key, agent, result)
         results.append(check(case, result, rules, grader, scores))
         if set(_calls(result)) & money_actions:
             movers.add(case.key)
@@ -1695,6 +1748,7 @@ def _suite_of(document: dict[str, Any], key: str, root: Path) -> Path:
 #: different things — the rule `pact-cli`'s own `OPTIONS` is held to.
 OPTIONS: tuple[str, ...] = (
     "--agent", "--model", "--serving-at", "--propose", "--from-trace", "--called",
+    "--traces-to",
 )
 #: Options that are a flag rather than a name=value pair.
 FLAGS: tuple[str, ...] = ("--choose-model",)
@@ -1719,6 +1773,14 @@ def main(argv: "list[str] | None" = None) -> int:
     if trouble is not None:
         sys.stderr.write(str(trouble))
         return 3
+
+    if "--traces-to" in options:
+        # Before anything runs: a suite is minutes of a model's time, and a
+        # mistake in this one word should not cost them.
+        trouble = _cannot_trace(options)
+        if trouble is not None:
+            sys.stderr.write(str(trouble))
+            return 3
 
     if "--from-trace" in options:
         # A different job again: this writes a FILE rather than printing a
@@ -1768,16 +1830,94 @@ def main(argv: "list[str] | None" = None) -> int:
         stream.write(render_proposal(proposed))
         return proposed.exit_code
 
+    traced = Traced() if "--traces-to" in options else None
     scored = score(
         path,
         agent=options.get("--agent", ""),
         model=options.get("--model", ""),
         serving_at=options.get("--serving-at", DEFAULT_SERVING_AT),
         choose="--choose-model" in options,
+        traced=traced,
     )
     stream = sys.stderr if scored.problem is not None else sys.stdout
     stream.write(render(scored))
+    if traced is None or scored.problem is not None:
+        return scored.exit_code
+    said = _write_the_trace(options["--traces-to"], traced)
+    if said is not None:
+        sys.stderr.write(str(said))
+        if said.severity == "error":
+            return 3
     return scored.exit_code
+
+
+def _cannot_trace(options: dict[str, str]) -> "Problem | None":
+    """Why `--traces-to` cannot be done with the rest of this command line."""
+    for other, instead in (
+        ("--propose", "measures an edit"),
+        ("--from-trace", "writes a case and runs nothing"),
+    ):
+        if other in options:
+            return Problem(
+                severity="error", rule="scoring/traces-to-with-another-job",
+                file=COMMAND_LINE, line=1,
+                message=f"`--traces-to` writes what scoring the agent as it stands "
+                        f"asked of its model, and `{other}` {instead}",
+                fix=f"run it twice: once with `{other}`, once with `--traces-to`",
+            )
+    given = options["--traces-to"]
+    to = Path(given)
+    if to.is_dir():
+        what, how = "is a folder", f"name a file in it, like `--traces-to {to / 'trace.json'}`"
+    elif not to.absolute().parent.is_dir():
+        what, how = "is in a folder that is not there", "make the folder first, or name another file"
+    else:
+        return None
+    return Problem(
+        severity="error", rule="scoring/traces-to-nowhere", file=COMMAND_LINE, line=1,
+        message=f"`--traces-to {given}` {what}, so the trace could not be written", fix=how,
+    )
+
+
+def _write_the_trace(given: str, traced: Traced) -> "Problem | None":
+    """The trace, whole or not at all, and what it does not hold.
+
+    Through a file beside it and a rename, so whoever reads FILE never meets half
+    of one, and a run that wrote nothing leaves what was there alone.
+    """
+    left_out = "; ".join(f"`{case}`: {why}" for case, why in traced.left_out)
+    if not traced.runs:
+        return Problem(
+            severity="error", rule="scoring/no-trace-to-write", file=COMMAND_LINE, line=1,
+            message=f"no trace was written to {given}, because no example was run whole "
+                    f"and counted" + (f" ({left_out})" if left_out else ""),
+            fix="score it on a model that is being served and reports the tokens of "
+                "each call",
+        )
+    # A link goes on pointing where it did.
+    to = Path(given).resolve()
+    beside = to.with_name(f".{to.name}.{os.getpid()}.tmp")
+    try:
+        beside.write_text(
+            json.dumps(trace_of(traced.workspace, traced.runs), indent=1, ensure_ascii=False) + "\n",
+            encoding="utf-8",
+        )
+        os.replace(beside, to)
+    except OSError as why:
+        beside.unlink(missing_ok=True)
+        return Problem(
+            severity="error", rule="scoring/traces-to-nowhere", file=COMMAND_LINE, line=1,
+            message=f"the trace could not be written to {given}: {why.strerror or why}",
+            fix="name a file this user can write",
+        )
+    if left_out:
+        return Problem(
+            severity="warning", rule="scoring/left-out-of-the-trace", file=COMMAND_LINE, line=1,
+            message=f"{len(traced.left_out)} example(s) are not in {given}: {left_out}",
+            fix="nothing to type if the rest are enough; a demand derived from this "
+                "trace is of the examples it holds",
+        )
+    return None
 
 
 def _parse(args: list[str]) -> tuple[str, dict[str, str], "Problem | None"]:

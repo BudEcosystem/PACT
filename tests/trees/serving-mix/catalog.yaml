@@ -1,0 +1,18 @@
+# Mixed hardware (docs/101 §4.11n): one pool on two kinds of device
+# at once, chosen by load, promising what its slowest kind keeps. The clean
+# side of the refusals in crates/pact-cli/tests/a_mix_promises_its_slowest_group.rs.
+# Every name is neutral and every figure illustrative.
+version: 1
+models:
+  chat-model-a:
+    description: A chat model served on two kinds of device at once.
+    served-by:
+      - {runtime: token-engine, deployment: chat-mixed}
+    size:
+      value: 7B
+      provenance: {source: the model card's parameter count}
+    requires:
+      memory:
+        value: 16 GB
+        provenance: {source: the model card's weights at sixteen bits}
+    checkpoint-precision: bf16

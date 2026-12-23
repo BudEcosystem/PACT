@@ -1,0 +1,181 @@
+# The worked serving catalogue: one deployment for every family of model a
+# host serves, the eight architecture packages of phase 1, and one deployment
+# built from five of them with nothing merged by hand (docs/101 §4.12, §9;
+# docs/102 §5). Check it with `pact check examples/serving`.
+#
+# Every name is neutral and every figure is illustrative: nothing here was
+# measured, priced or read from a real machine.
+version: 1
+models:
+  chat-model-a:
+    description: A chat model one device holds.
+    kind: language
+    served-by:
+      - runtime: token-engine-a
+        deployment: chat-a
+    size:
+      value: 8B
+      provenance: {source: the model card's parameter count (illustrative)}
+    requires:
+      memory:
+        value: 16 GB
+        provenance: {source: the model card's weights at sixteen bits (illustrative)}
+    checkpoint-precision: bf16
+  chat-model-b:
+    description: A chat model whose prompts and answers are served on separate pools.
+    kind: language
+    served-by:
+      - runtime: token-engine-b
+        deployment: chat-b-pd
+        called-as: chat-b
+        serves: [chat]
+    cost:
+      input-per-mtok: 0.40 USD
+      output-per-mtok: 1.20 USD
+      cache-read-per-mtok: 0.10 USD
+    size:
+      value: 32B
+      provenance: {source: the model card's parameter count (illustrative)}
+    requires:
+      memory:
+        value: 64 GB
+        provenance: {source: the model card's weights at sixteen bits (illustrative)}
+    checkpoint-precision: bf16
+    facts:
+      fingerprint: "chat-model-b weights r1, tokenizer r1"
+  chat-model-c:
+    description: A chat model too large for one machine of site B, served in two pipeline stages.
+    kind: language
+    served-by:
+      - runtime: token-engine-a
+        deployment: chat-pp2
+    size:
+      value: 120B
+      provenance: {source: the model card's parameter count (illustrative)}
+    requires:
+      memory:
+        value: 240 GB
+        provenance: {source: the model card's weights at sixteen bits (illustrative)}
+    checkpoint-precision: bf16
+  moe-model-a:
+    description: A chat model whose layers route each token to a few of many experts.
+    kind: language
+    served-by:
+      - runtime: token-engine-b
+        deployment: moe-pd
+    size:
+      value: 16B
+      provenance: {source: the model card's parameter count (illustrative)}
+    requires:
+      memory:
+        value: 32 GB
+        provenance: {source: the model card's weights at sixteen bits (illustrative)}
+    checkpoint-precision: bf16
+    facts:
+      fingerprint: "moe-model-a weights r1, tokenizer r1"
+      routed-experts: "64"
+  decision-model-a:
+    description: A model that reads a text once and answers many short questions about it.
+    kind: decision
+    served-by:
+      - runtime: decision-engine
+        deployment: decide
+    size:
+      value: 1B
+      provenance: {source: the model card's parameter count (illustrative)}
+    requires:
+      memory:
+        value: 2 GB
+        provenance: {source: the model card's weights at sixteen bits (illustrative)}
+    checkpoint-precision: bf16
+    cost:
+      per: {questions: 0.0001 USD}
+  vector-model-a:
+    description: A model that turns each text it is given into a vector.
+    kind: embedding
+    served-by:
+      - runtime: item-engine
+        deployment: embed-items
+    size:
+      value: 500M
+      provenance: {source: the model card's parameter count (illustrative)}
+    requires:
+      memory:
+        value: 1 GB
+        provenance: {source: the model card's weights at sixteen bits (illustrative)}
+    checkpoint-precision: bf16
+    cost:
+      per: {items: 0.00001 USD}
+  rank-model-a:
+    description: A model that scores how well each of several texts answers one query.
+    kind: reranking
+    served-by:
+      - runtime: item-engine
+        deployment: rerank-items
+    size:
+      value: 600M
+      provenance: {source: the model card's parameter count (illustrative)}
+    requires:
+      memory:
+        value: 1.2 GB
+        provenance: {source: the model card's weights at sixteen bits (illustrative)}
+    checkpoint-precision: bf16
+    cost:
+      per: {items: 0.00002 USD}
+  picture-model-a:
+    description: A model that draws a picture from a line of text, made of three parts.
+    kind: image-generation
+    served-by:
+      - runtime: image-engine
+        deployment: picture
+    checkpoint-precision: bf16
+    parts:
+      text-encoder:
+        does: encode-prompt
+        size:
+          value: 4.7B
+          provenance: {source: the model card's parts (illustrative)}
+      denoiser:
+        does: denoise
+        size:
+          value: 12B
+          provenance: {source: the model card's parts (illustrative)}
+      decoder:
+        does: decode-image
+        size:
+          value: 80M
+          provenance: {source: the model card's parts (illustrative)}
+    cost:
+      per: {images: 0.003 USD}
+  listen-model-a:
+    description: A model that writes down what it hears while the caller is still speaking.
+    kind: transcription
+    served-by:
+      - runtime: listen-engine
+        deployment: listen
+    size:
+      value: 1B
+      provenance: {source: the model card's parameter count (illustrative)}
+    requires:
+      memory:
+        value: 2 GB
+        provenance: {source: the model card's weights at sixteen bits (illustrative)}
+    checkpoint-precision: bf16
+    cost:
+      per: {audio-seconds: 0.0002 USD}
+  speak-model-a:
+    description: A model that reads text aloud.
+    kind: speech
+    served-by:
+      - runtime: speak-engine
+        deployment: speak
+    size:
+      value: 500M
+      provenance: {source: the model card's parameter count (illustrative)}
+    requires:
+      memory:
+        value: 1 GB
+        provenance: {source: the model card's weights at sixteen bits (illustrative)}
+    checkpoint-precision: bf16
+    cost:
+      per: {characters: 0.00001 USD}

@@ -1,0 +1,40 @@
+# wide-ep@1 alone: moe-model-a's answers written by one pool of eight devices,
+# experts on the same ranks as the data-parallel members, so dp 8 with ep 8 is
+# eight devices. The prompt is read on a pool of its own, written by hand.
+# Illustrative.
+description: wide-ep@1 alone, moe-model-a's experts over the eight devices of one machine.
+cluster: site-a
+uses:
+  - {package: wide-ep, version: 1, roles: {experts: writers, generating: write-answer}}
+work:
+  read-prompt: {kind: prefill, counted-in: tokens, hands-on-every: request}
+  write-answer: {counted-in: tokens}
+pools:
+  readers:
+    engine: token-engine-b
+    can-run: [read-prompt]
+    runs: [read-prompt]
+    models: [moe-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+  writers:
+    engine: token-engine-b
+    models: [moe-model-a]
+    unit:
+      devices-per-pod: 8
+      parallel: {dp: 8, ep: 8}
+    runs-on:
+      devices: [{class: gpu-80g}]
+hand-offs:
+  kv: {from: readers, to: writers, carries: kv, every: request, over: [rdma]}
+route:
+  starts-at: read-prompt
+  then:
+    - {from: read-prompt, to: write-answer, carries: kv}
+  answers-from: write-answer
+  admits: {memory-under: 0.9}
+  when-the-picker-is-down: refuse
+replicas:
+  pools:
+    readers: {at-least: 1, at-most: 4, follows: queue-depth}
+    writers: {at-least: 1, at-most: 2, follows: running-requests}

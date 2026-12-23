@@ -1,0 +1,17 @@
+description: Site C, eight-device machines and machines with no device.
+devices:
+  gpu-80g:
+    kind: gpu
+    per-node: 8
+    scale-up: 8
+    memory: 80 GB
+    host-memory: 128 GB
+  cpu-64g:
+    kind: cpu
+    per-node: 1
+    host-memory: 64 GB
+sharing: [exclusive, fraction]
+levels:
+  node: {contains: []}
+  rack: {contains: [node]}
+over: [tcp]

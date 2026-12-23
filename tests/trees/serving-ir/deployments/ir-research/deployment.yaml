@@ -1,0 +1,37 @@
+# A choice with no legal alternative (docs/102 §7.3; phases 5-6, slice S1):
+# the package chosen is research, so nothing binds it, and every package
+# `instead-of` names is one the catalogue does not have. The IR refuses the
+# choice (`ir/a-choice-with-no-legal-alternative`); the checker does not.
+# Laid over a copy of examples/serving. Illustrative.
+description: chat-model-a on one pool of a research package, set against packages that do not exist.
+cluster: site-a
+uses:
+  - {package: ir-research, version: 1, digest: "sha256:5f76511cd59e892e12c668b66f5b1d2ad95f9c174e9173d745a3a3c362463691", roles: {together: together}}
+pools:
+  together:
+    engine: token-engine-a
+    models: [chat-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+route:
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    together: {at-least: 1, at-most: 4, follows: queue-depth}
+decided:
+  uses:
+    how: pinned
+    source: the paper the package follows
+    instead-of:
+      - {value: "gone@3", because: it was withdrawn}
+      - {value: "aggregated@9", because: no ninth version was ever published}
+promises:
+  first-reply-within: 1s
+  per-word-under: 50ms
+  statistic: p95
+expects:
+  arrivals: {per-second: 5, pattern: poisson}
+  requests:
+    - share: 1
+      in: {text-tokens: {typical: 600, at-most: 4000}}
+      out: {text-tokens: {typical: 200, at-most: 1000}}

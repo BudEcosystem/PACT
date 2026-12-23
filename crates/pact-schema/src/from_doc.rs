@@ -91,14 +91,29 @@ impl Schema {
                 // And the pairings that hold only for one value of this field.
                 // Written `needed-when: {enough-is: enough-of-them}` — the field
                 // that becomes necessary, and the value of THIS field that makes
-                // it so. See `Field::needed_when`.
+                // it so. See `Field::needed_when`. Several values that each
+                // make one field necessary are written as a list —
+                // `needed-when: {law: [tuned, derived]}` — and read as one
+                // pair per value.
                 let needed_when: Vec<(String, String)> = f
                     .get("needed-when")
                     .and_then(Node::as_map)
                     .map(|m| {
                         m.iter()
-                            .filter_map(|(want, entry)| {
-                                Some((want.clone(), entry.node.as_str()?.trim().to_string()))
+                            .flat_map(|(want, entry)| {
+                                let values: Vec<String> = match entry.node.as_list() {
+                                    Some(items) => items
+                                        .iter()
+                                        .filter_map(|v| Some(v.as_str()?.trim().to_string()))
+                                        .collect(),
+                                    None => entry
+                                        .node
+                                        .as_str()
+                                        .map(|v| v.trim().to_string())
+                                        .into_iter()
+                                        .collect(),
+                                };
+                                values.into_iter().map(move |v| (want.clone(), v))
                             })
                             .collect()
                     })
@@ -278,6 +293,30 @@ impl Schema {
                         field.template = f.get("template").and_then(as_bool).unwrap_or(false);
                         // docs/97 §5.4 — see `Field::kernel_ops`.
                         field.kernel_ops = names(f, "kernel-op");
+                        // docs/101 §2 and docs/102 §4.4, §5.1, §5.2 — see
+                        // `Field::host_only`, `Field::partial`,
+                        // `Field::keyed_by` and `Field::bound_at`. Each is
+                        // held against the field's own type, or against the
+                        // closed list of bind times, below and in
+                        // `check_serving_attributes_say_something`.
+                        field.host_only = f.get("host-only").and_then(as_bool).unwrap_or(false);
+                        field.partial = f.get("partial").and_then(as_bool).unwrap_or(false);
+                        field.keyed_by = names(f, "keyed-by");
+                        field.bound_at = f
+                            .get("bound-at")
+                            .and_then(Node::as_str)
+                            .map(|s| s.trim().to_string());
+                        // docs/102 §6.3 — see `Field::unrendered_allowed`
+                        // and `Field::absent_means`, held in
+                        // `check_render_attributes_say_something`.
+                        field.unrendered_allowed = f
+                            .get("unrendered-allowed")
+                            .and_then(Node::as_str)
+                            .map(|s| s.trim().to_string());
+                        field.absent_means = f
+                            .get("absent-means")
+                            .and_then(scalar_text)
+                            .map(|s| s.trim().to_string());
                         group.fields.push(field);
                     }
                     None => diags.push(Diagnostic::error(
@@ -301,7 +340,169 @@ impl Schema {
         // yet while the group that carries the attribute is being read.
         check_satisfiers_name_something_real(&schema, diags);
         check_model_attributes_say_something(&schema, diags);
+        check_serving_attributes_say_something(&schema, diags);
+        check_render_attributes_say_something(&schema, diags);
         schema
+    }
+}
+
+/// The four bind times a `bound-at:` may name (docs/102 §4.4), coarse to fine.
+/// A closed kernel, like the attribute names themselves: a fifth is a change to
+/// what a runtime can do, not a line of YAML.
+const BIND_TIMES: [&str; 4] = ["start", "live", "request", "step"];
+
+/// `partial:`, `keyed-by:` and `bound-at:` each mean something only on a field
+/// of the right shape, and only in the words they have.
+///
+/// The same shape as `schema/key-names-without-keys`: an attribute that loads
+/// and can never act is a check the specification claims and nothing makes.
+/// `keyed-by: [form]` on a list whose entries have no `form` would merge every
+/// two packages' entries as one, and `bound-at: soon` would read as `start` by
+/// default, silently. Held after every group is built, because the group a
+/// `list of group:` names is routinely declared below the field that names it.
+fn check_serving_attributes_say_something(schema: &Schema, diags: &mut Diagnostics) {
+    let refuse = |rule: &'static str, what: String, diags: &mut Diagnostics| {
+        diags.push(Diagnostic::error(
+            rule,
+            pact_diag::Span::whole_file(camino::Utf8Path::new("spec/schema.yaml")),
+            what,
+            "This is a problem with the specification itself, not with your file. \
+             Please report it.",
+        ));
+    };
+    for group in schema.groups() {
+        for field in &group.fields {
+            let at = format!("{}.{}", group.name, field.name);
+            if field.partial && !matches!(field.ty, Ty::Group(_)) {
+                refuse(
+                    "schema/partial-on-no-group",
+                    format!(
+                        "'{at}' says it holds part of a document, and it is {}, not a set of \
+                         settings.",
+                        field.ty.describe()
+                    ),
+                    diags,
+                );
+            }
+            if !field.keyed_by.is_empty() {
+                let item = match &field.ty {
+                    Ty::ListOf(inner) => match inner.as_ref() {
+                        Ty::Group(kind) => Some(kind.as_str()),
+                        _ => None,
+                    },
+                    _ => None,
+                };
+                match item.map(|kind| (kind, schema.group(kind))) {
+                    None => refuse(
+                        "schema/keyed-by-on-no-list",
+                        format!(
+                            "'{at}' says which settings its entries merge by, and it is {}, \
+                             not a list of sets of settings.",
+                            field.ty.describe()
+                        ),
+                        diags,
+                    ),
+                    Some((kind, None)) => refuse(
+                        "schema/keyed-by-names-no-field",
+                        format!("'{at}' merges its entries by settings of '{kind}', which is not described."),
+                        diags,
+                    ),
+                    Some((kind, Some(g))) => {
+                        for key in &field.keyed_by {
+                            if !g.fields.iter().any(|f| &f.name == key) {
+                                refuse(
+                                    "schema/keyed-by-names-no-field",
+                                    format!(
+                                        "'{at}' merges its entries by '{key}', and an entry \
+                                         ('{kind}') has no '{key}'."
+                                    ),
+                                    diags,
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+            if let Some(when) = &field.bound_at
+                && !BIND_TIMES.contains(&when.as_str())
+            {
+                refuse(
+                    "schema/no-such-bind-time",
+                    format!(
+                        "'{at}' says it is bound at '{when}', and the bind times are {}.",
+                        BIND_TIMES.join(", ")
+                    ),
+                    diags,
+                );
+            }
+        }
+    }
+}
+
+/// The two words an `unrendered-allowed:` may say (docs/102 §6.3). A closed
+/// kernel: a third is a change to what the render harness does.
+pub const RENDER_ALLOWANCES: [&str; 2] = ["never", "best-effort"];
+
+/// A scalar written as text, a number or a yes/no, in its plain spelling.
+fn scalar_text(node: &Node) -> Option<String> {
+    match &node.value {
+        pact_doc::Value::Str(s) => Some(s.clone()),
+        pact_doc::Value::Int(i) => Some(i.to_string()),
+        pact_doc::Value::Float(f) => Some(f.to_string()),
+        pact_doc::Value::Bool(b) => Some(if *b { "yes" } else { "no" }.to_string()),
+        _ => None,
+    }
+}
+
+/// `unrendered-allowed:` says one of its two words, and a `never` field says
+/// what its absence means.
+///
+/// The same shape as `check_serving_attributes_say_something`: an attribute
+/// that loads and can never act is a check the specification claims and
+/// nothing makes. `unrendered-allowed: nevr` would read as `best-effort` by
+/// default, silently, and a `never` field that is optional and says nothing
+/// of its absence leaves the one choice the attribute exists to take away —
+/// what the target does when nothing is written — to the target.
+fn check_render_attributes_say_something(schema: &Schema, diags: &mut Diagnostics) {
+    let refuse = |rule: &'static str, what: String, diags: &mut Diagnostics| {
+        diags.push(Diagnostic::error(
+            rule,
+            pact_diag::Span::whole_file(camino::Utf8Path::new("spec/schema.yaml")),
+            what,
+            "This is a problem with the specification itself, not with your file. \
+             Please report it.",
+        ));
+    };
+    for group in schema.groups() {
+        for field in &group.fields {
+            let at = format!("{}.{}", group.name, field.name);
+            if let Some(word) = &field.unrendered_allowed {
+                if !RENDER_ALLOWANCES.contains(&word.as_str()) {
+                    refuse(
+                        "schema/no-such-render-allowance",
+                        format!(
+                            "'{at}' says it may be left unrendered '{word}', and the words are {}.",
+                            RENDER_ALLOWANCES.join(" and ")
+                        ),
+                        diags,
+                    );
+                } else if word == "never"
+                    && !field.required
+                    && !matches!(field.ty, Ty::Group(_))
+                    && field.absent_means.as_deref().is_none_or(|m| m.trim().is_empty())
+                {
+                    refuse(
+                        "schema/a-never-field-that-says-nothing-when-absent",
+                        format!(
+                            "'{at}' may never be left to a render target, may be left out, and \
+                             does not say what leaving it out means, so the target's own \
+                             default would decide it."
+                        ),
+                        diags,
+                    );
+                }
+            }
+        }
     }
 }
 

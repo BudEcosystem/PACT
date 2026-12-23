@@ -97,6 +97,9 @@ cd adapters/python && uv run python -m pact_adapters.evals <PATH>
 `pact check` tells you the suite is **well-formed**. This tells you it
 **passes**.
 
+Add `--traces-to FILE` to also write what each step of each example asked of its
+model. `pact demand PATH --traces FILE` reads it, for whoever serves that model.
+
 ## What the score is used for
 
 **Model portability.** A model is bound only if it passes:

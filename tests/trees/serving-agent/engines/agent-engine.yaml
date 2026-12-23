@@ -1,0 +1,152 @@
+# An engine whose sidecar can be asked for every change it can make: each verb
+# with the call that makes it (or none, for a change made by replacing the
+# unit), what must hold first, what stopping it halfway leaves, what the unit
+# does when its lease runs out, and whether it can be undone.
+description: A token engine with an agent half, adapters and known failures at start.
+kind: released
+build: {version: "2.0"}
+record-basis: exact
+work-kinds:
+  read-input:
+    source: the engine's manual, serving modes
+    counted-in: tokens
+  write-output:
+    source: the engine's manual, serving modes
+    counted-in: tokens
+    streams: tokens
+parallel-axes:
+  tp:
+    source: the engine's manual, splitting a model across devices
+    occupies: multiplies
+precisions:
+  bf16:
+    source: the engine's manual, number formats
+    bits: 16
+transports:
+  tcp: {source: "the engine's manual, connectors"}
+settings:
+  batch.max-running:
+    source: the engine's manual, scheduling
+    name: --max-running
+  memory.device-fraction:
+    source: the engine's manual, memory
+    name: --device-memory-fraction
+  adapters.slots:
+    source: the engine's manual, adapters
+    name: --max-adapters
+  adapters.rank-at-most:
+    source: the engine's manual, adapters
+    name: --max-adapter-rank
+verbs:
+  describe:
+    source: "the engine's manual, what it reports at start"
+    call: {shape: http, method: GET, path: /describe}
+    needs-first: []
+    if-pre-empted: abort-safe
+    on-lease-expiry: nothing
+    reversible: yes
+  drain:
+    source: "the engine's manual, stopping without losing requests"
+    call: {shape: http, method: POST, path: /drain}
+    needs-first: []
+    if-pre-empted: abort-safe
+    on-lease-expiry: resume
+    reversible: yes
+    undone-by: resume
+  resume:
+    source: "the engine's manual, taking requests again"
+    call: {shape: http, method: POST, path: /resume}
+    needs-first: [drained]
+    if-pre-empted: abort-safe
+    on-lease-expiry: resume
+    reversible: yes
+    undone-by: drain
+  replace:
+    source: "the engine's manual, replacing a process"
+    call: {shape: restart}
+    needs-first: [drained]
+    if-pre-empted: completes
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      unit-down-for: {value: 60s, provenance: {source: "the engine's manual, restart time"}}
+  resize:
+    source: "the engine's manual, growing and shrinking a unit"
+    call:
+      shape: http-then-poll
+      method: POST
+      path: /resize
+      body:
+        /request: {minted: uuid}
+        /axis: {literal: tp}
+      status-pointer: /state
+      until-value: done
+    needs-first: [listed-elastic]
+    if-pre-empted: poison-unit
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      unit-paused-for: {value: 20s, provenance: {source: "the engine's manual, resizing"}}
+  weights.update:
+    source: "the engine's manual, loading new weights in place"
+    call: {shape: file-replace-then-reload, file: /weights/current, reload-path: /reload}
+    needs-first: [drained]
+    if-pre-empted: poison-unit
+    on-lease-expiry: hold
+    reversible: unknown
+    costs:
+      unit-down-for: {value: 30s, provenance: {source: "the engine's manual, reloading weights"}}
+  memory.release:
+    source: "the engine's manual, sleeping"
+    call: {shape: signal, signal: USR1}
+    needs-first: [idle]
+    if-pre-empted: abort-safe
+    on-lease-expiry: resume
+    reversible: yes
+    undone-by: memory.resume
+  memory.resume:
+    source: "the engine's manual, waking"
+    call: {shape: signal, signal: USR2}
+    needs-first: []
+    if-pre-empted: abort-safe
+    on-lease-expiry: resume
+    reversible: yes
+  adapters.load:
+    source: "the engine's manual, loading an adapter"
+    call:
+      shape: http
+      method: POST
+      path: /adapters
+      body:
+        /request: {minted: uuid}
+    needs-first: [slots-free]
+    if-pre-empted: abort-safe
+    on-lease-expiry: hold
+    reversible: yes
+    undone-by: adapters.unload
+    costs:
+      loads-within: {value: 2s, provenance: {source: "the engine's manual, loading an adapter"}}
+  adapters.unload:
+    source: "the engine's manual, unloading an adapter"
+    call: {shape: http, method: DELETE, path: /adapters}
+    needs-first: []
+    if-pre-empted: abort-safe
+    on-lease-expiry: hold
+    reversible: yes
+    undone-by: adapters.load
+  scale:
+    source: "the engine's manual, adding and removing instances"
+    needs-first: []
+    if-pre-empted: abort-safe
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      starts-within: {value: 90s, provenance: {source: "the engine's manual, start time of one instance"}}
+boot-failures:
+  out-of-device-memory:
+    pattern: "not enough device memory for the cache"
+    means: the cache did not fit beside the weights
+    source: the engine's manual, errors at start
+metrics:
+  running-requests: requests_running
+  queue-depth: requests_waiting

@@ -1,0 +1,17 @@
+description: A pool that guesses several words ahead and checks them in one step.
+roles: [writers]
+shape:
+  pools:
+    writers:
+      settings: {spec.drafts-per-round: "4"}
+fill-in:
+  - {path: pools.writers.settings.spec.method, type: setting-value}
+  - {path: pools.writers.settings.spec.draft-model, type: model-name, needed-when: {setting: spec.method, is: draft-model}}
+requires: {writers: [settings.spec.method, metrics.acceptance-rate]}
+decided:
+  pools.writers.settings.spec.drafts-per-round:
+    how: tuned
+    law: step-bounded
+    within: [1, 8]
+    steered-by: [acceptance-rate]
+status: released

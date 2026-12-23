@@ -1,0 +1,34 @@
+# A picture model served as parts, run at the fidelity its row records
+# (docs/102 §17.10, rule 15's added causes): the refiner runs the sampling
+# steps the row's `facts.steps` says, and each part in the format it is
+# published in. The clean side of the refusals in
+# crates/pact-cli/tests/rule_15_a_setting_below_the_model_fact_is_approximate.rs
+# and crates/pact-cli/tests/rule_15_a_quantised_part_is_approximate.rs.
+# Every name is neutral and every figure illustrative.
+version: 1
+models:
+  picture-model-a:
+    description: A model that draws a picture from a line of text, in three parts.
+    kind: image-generation
+    served-by:
+      - {runtime: picture-engine, deployment: pictures}
+    checkpoint-precision: bf16
+    facts:
+      steps: "30"
+    parts:
+      text-encoder:
+        does: encode-prompt
+        size:
+          value: 4.7B
+          provenance: {source: the model card's parameter count}
+      denoiser:
+        does: denoise
+        size:
+          value: 12B
+          provenance: {source: the model card's parameter count}
+      decoder:
+        does: decode-image
+        checkpoint-precision: fp8
+        size:
+          value: 80M
+          provenance: {source: the model card's parameter count}

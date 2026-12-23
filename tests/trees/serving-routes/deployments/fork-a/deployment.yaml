@@ -1,0 +1,23 @@
+# Three attempts start together after the input is read, and one step waits
+# for all of them before they are combined.
+description: text-model-a answering three times at once and combining the answers.
+cluster: site-a
+work:
+  read-input: {kind: read-input, counted-in: tokens, hands-on-every: request}
+  attempt: {kind: attempt, counted-in: tokens, hands-on-every: request}
+  combine: {kind: combine, counted-in: tokens, hands-on-every: request}
+pools:
+  writers:
+    engine: token-engine
+    can-run: [read-input, attempt, combine]
+    runs: [read-input, attempt, combine]
+    models: [text-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g, count: 1}]}
+route:
+  starts-at: read-input
+  then:
+    - {from: read-input, to: attempt, together: {width: "3", shares: prefix}}
+    - {from: attempt, to: combine, waits-for: {until: all}}
+  answers-from: combine
+  admits: {memory-under: 0.9}

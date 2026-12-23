@@ -927,6 +927,20 @@ script, which fails on the first one that does not hold:
    checks the workspace that holds it. With `--check-shipped` the script runs
    the checker on every citation and fails if any does not load.
 
+> **Note, 2026-12-21: the serving operations joined the kernel.** A host's
+> catalogue says how a model is served with the same seven primitives
+> (`docs/102-ONE-SPEC-FROM-SILICON-TO-AGENT-GRAPH.md` §4.1), and eleven
+> operations passed §0's test there: `actor.pool`, `actor.unit`,
+> `actor.precision`, `store.tier`, `store.hand-off`, `check.capability`,
+> `check.fit`, `check.relation`, `allowance.devices`, `allowance.bind-time`
+> and `allowance.exposure`. Each is a row of `spec/kernel.yaml` under one of
+> the seven, which now lists **87** operations; no primitive was added and
+> there is no second table. The counts in this section are the agent
+> patterns' and stand as written: the 203 constructions are typed against the
+> 76, and the eleven are written in a host's catalogue, not in an agent
+> pattern. Fifteen more serving candidates were not admitted because an
+> operation above already means them; doc 102 §17 lists every decision.
+
 What the three levels establish differs, and the difference should be kept
 in view. Level 3 is the strongest: the pattern exists as PACT today. Level 2
 shows that a construction uses only operations the primitives have, which is
@@ -1032,6 +1046,16 @@ The script fails if a group in the schema has no entry, or if an entry names a
 group that is not in the schema. A keyword added to the schema without a
 decision about what it is made of therefore stops the script rather than going
 uncounted.
+
+> **Note, 2026-12-22: the serving keywords are mapped too.** The counts of this
+> document are those of the November revision and stand as written. With a host's
+> catalogue in the schema the script now maps 1,416 keywords in 208 groups, 857 of
+> them with a `kernel-op:`, and 840 closed-choice words on 204 keywords. By main
+> ingredient the keywords are Store 375, Actor 262, Check 258, Flow 202, Allowance
+> 182, Shape 52, Origin 39, and 46 with no behaviour. Every primitive still carries
+> its share, and none was added. Of the 87 operations, 76 are used by a pattern, and
+> the other 11 are written only in a host's catalogue, which the script computes. The
+> two scripts now run in the adapter suite (`test_the_coverage_scripts_run.py`).
 
 | Primitive | Keywords where it is the **main** ingredient | Keywords it takes **any** part in |
 |---|---|---|

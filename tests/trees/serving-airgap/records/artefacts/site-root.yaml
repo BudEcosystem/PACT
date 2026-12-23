@@ -1,0 +1,5 @@
+# The root every signature in the site's bundles is checked against.
+# Illustrative.
+description: The edge site's signature root.
+artefact: signature-root
+digest: "sha256:8b830fb51e4b8acb3c7652edbb834b4a848322d5652e6ac1a8dacd0ba3a405d7"

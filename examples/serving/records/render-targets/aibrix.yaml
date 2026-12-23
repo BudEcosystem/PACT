@@ -1,0 +1,199 @@
+# AIBrix as a render target (docs/102 §9.2): one StormService per deployment,
+# one role per pool (and per member of a unit, and per device class a pool is
+# split over), the pod template of each role written through the Kubernetes
+# substrate's slots. Every place below was read in the AIBrix sources that
+# survive in the upstream clone: the English source strings of its translated
+# design and feature pages, and the PodAutoscaler's generated types. Where a
+# place is named only in prose ("each role's pod template", "role names such
+# as prefill and decode") the citation is that prose, and the field's spelling
+# follows the Kubernetes convention the page names it by; the done note of the
+# slice lists each one. Nothing here names a place no surviving file shows.
+description: AIBrix, which runs a deployment's pools as the roles of one StormService and routes prefill and decode pairs in its gateway.
+build: {version: "0.8"}
+renderer: aibrix
+substrate: kubernetes
+objects:
+  # The StormService is in the orchestration group: its own controller's
+  # condition names say so (aibrix-stormservice.po:1197-1200, the line cited).
+  # The group's version, v1alpha1, is read where the multi-node page names it
+  # for the group's other kinds (multi-node-inference.po:282).
+  storm-service:
+    api-version: "orchestration.aibrix.ai/v1alpha1"
+    kind: StormService
+    read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/designs/aibrix-stormservice.po:1197-1200"
+  # Never emitted. Listed so observe() knows one when a cluster returns it.
+  pod-autoscaler:
+    api-version: "autoscaling.aibrix.ai/v1alpha1"
+    kind: PodAutoscaler
+    read-from: "read from aibrix api/autoscaling/v1alpha1/groupversion_info.go:29"
+modes:
+  native:
+    carries:
+      - pools.*.engine
+      - pools.*.models
+      - pools.*.settings
+      - pools.*.precision
+      - pools.*.can-run
+      - pools.*.runs
+      - pools.*.unit.pods
+      - pools.*.unit.devices-per-pod
+      - pools.*.unit.parallel
+      - pools.*.unit.members
+      - pools.*.runs-on.devices
+      - work.*
+      - replicas.pools.*.at-least
+      - replicas.ratio
+      - route.then
+      - route.starts-at
+      - route.answers-from
+      - hand-offs.*.on-failure
+      - hand-offs.*.stale-at-most
+      - hand-offs.*.from
+      - hand-offs.*.to
+      - hand-offs.*.within
+      - hand-offs.*.carries
+      - keeps.*.stale-at-most
+      - changes.*.in-flight
+      - changes.*.drain-within
+    loses:
+      - "the gateway runs a prefill and decode step only under its `pd` strategy, which each request selects by the `routing-strategy` header (or a model config annotation whose key no surviving file shows): the caller, or a walker in front, sets it"
+      - "a caller's `routing-strategy` header can replace the strategy for its own request: the switch that pins it is not written (co-writer strategy-header)"
+      - "no `spec.selector` and no RoleSet template labels are written: the StormService types are not in the clone this record was read from (its api/orchestration/v1alpha1 is empty), so whether the CRD requires them is unread (owner question); a site whose CRD does must add them before it applies"
+  staged:
+    carries:
+      - pools.*.engine
+      - pools.*.models
+      - pools.*.settings
+      - pools.*.precision
+      - pools.*.can-run
+      - pools.*.runs
+      - pools.*.unit.pods
+      - pools.*.unit.devices-per-pod
+      - pools.*.unit.parallel
+      - pools.*.unit.members
+      - pools.*.runs-on.devices
+      - work.*
+      - replicas.pools.*.at-least
+      - replicas.ratio
+      - route.then
+      - route.starts-at
+      - route.answers-from
+      - hand-offs.*.on-failure
+      - hand-offs.*.stale-at-most
+      - hand-offs.*.from
+      - hand-offs.*.to
+      - hand-offs.*.within
+      - hand-offs.*.carries
+      - keeps.*.stale-at-most
+      - changes.*.in-flight
+      - changes.*.drain-within
+    loses:
+      - "the gateway routes inside each role only: every step between roles it cannot pair is carried by the walker, a hop in front of the gateway"
+      - "no `spec.selector` and no RoleSet template labels are written: the StormService types are not in the clone this record was read from (its api/orchestration/v1alpha1 is empty), so whether the CRD requires them is unread (owner question); a site whose CRD does must add them before it applies"
+co-writers:
+  # Never emitted: C9 is the one writer of every count.
+  pod-autoscaler:
+    touches: ["replicas.pools.*"]
+    disabled-by: omitting
+    read-from: "read from aibrix api/autoscaling/v1alpha1/zz_generated.deepcopy.go:133-139"
+  # A request's `routing-strategy` header picks the gateway's strategy for that
+  # request. `lockedRoutingStrategy` pins it, inside a model config annotation
+  # whose key no surviving file shows, so it has no slot: it stays on, and a
+  # render that reads what it touches is refused.
+  strategy-header:
+    touches: ["route.chooses-by"]
+    disabled-by: setting
+    read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/features/gateway-routing/pd-disaggregation.po:552-554"
+rollout-coupling: per-role
+limits:
+  pooled-replicas:
+    value: "1"
+    says: "in Pooled mode `spec.replicas` stays 1 and each role is scaled through its own `replicas`"
+    read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/designs/aibrix-stormservice.po:128-131"
+  mode-and-update:
+    says: "a declared `spec.mode` chooses the update path; `Replica` with `InPlaceUpdate` is rejected"
+    read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/designs/aibrix-stormservice.po:139-146"
+  multi-node-update:
+    says: "a role whose podGroupSize is above 1 is updated by recreating its pods"
+    read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/designs/aibrix-stormservice.po:1168-1172"
+  pooled-autoscaling:
+    says: "independent scaling of each role in Pooled mode is not supported by AIBrix's own autoscaler"
+    read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/designs/aibrix-stormservice.po:1302-1306"
+  one-template-per-role:
+    says: "every pod of a role's group starts from the role's one pod template, told apart only by the variables the controller injects"
+    read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/features/model-serving/multi-node-inference.po:659-662"
+slots:
+  mode:
+    - {path: mode, within: spec, read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/designs/aibrix-stormservice.po:112-114"}
+  replicas:
+    - {path: replicas, within: spec, read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/designs/aibrix-stormservice.po:128-129"}
+  update-strategy:
+    - {path: updateStrategy.type, within: spec, read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/designs/aibrix-stormservice.po:139-144"}
+  roles:
+    - {path: roles, within: spec.template.spec, read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/designs/aibrix-stormservice.po:129-130"}
+  role-name:
+    - {path: name, within: "spec.template.spec.roles[]", read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/designs/aibrix-stormservice.po:656-659"}
+  role-replicas:
+    - {path: replicas, within: "spec.template.spec.roles[]", read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/designs/aibrix-stormservice.po:129-130"}
+  role-pod-group-size:
+    - {path: podGroupSize, within: "spec.template.spec.roles[]", read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/designs/aibrix-stormservice.po:615-619"}
+  role-drain-timeout:
+    - {path: drain.timeoutSeconds, within: "spec.template.spec.roles[]", read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/designs/aibrix-stormservice.po:225-237"}
+  role-template:
+    - {path: template, within: "spec.template.spec.roles[]", read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/features/model-serving/multi-engine.po:201-202"}
+  # The labels below are written into a role's pod template, beside the
+  # standard ones; their keys are spelled under `spellings.pod-labels`.
+  role-label:
+    - {path: "*", within: metadata.labels, read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/features/gateway-routing/pd-disaggregation.po:486-497"}
+  model-label:
+    - {path: "*", within: metadata.labels, read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/features/model-serving/multi-engine.po:221-229"}
+  port-label:
+    - {path: "*", within: metadata.labels, read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/features/model-serving/multi-engine.po:247-256"}
+  metric-port-label:
+    - {path: "*", within: metadata.labels, read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/features/model-serving/multi-engine.po:260-266"}
+  # The engine the gateway reads a pod's metrics (and, under `pd`, its
+  # transfer protocol) as; with none it reads every pod as vLLM.
+  engine-label:
+    # The values it takes, and that none is read as vLLM: multi-engine.po:85-91.
+    - {path: "*", within: metadata.labels, read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/features/model-serving/multi-engine.po:26-31"}
+supplies:
+  node-rank: {as: "$(POD_GROUP_INDEX)", read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/features/model-serving/multi-node-inference.po:659-662"}
+  leader-address: {as: "$(PODSET_NAME)-0.$(STORM_SERVICE_NAME)", read-from: "read from aibrix docs/source/locale/zh_CN/LC_MESSAGES/features/model-serving/multi-node-inference.po:689-691"}
+spellings:
+  # A role is labelled for the gateway only when every work it runs is of one
+  # kind spelled here; `hands-to` is the kind the gateway's `pd` strategy hands
+  # a request on to (pd-disaggregation.po:156-167).
+  work-kinds:
+    prefill: {role-name: prefill, hands-to: decode}
+    decode: {role-name: decode}
+  # Scorers as the gateway's own strategies (aibrix-gateway.po:111, :185),
+  # named in what a render reports; no surviving file places the switch that
+  # would select one for a model.
+  scorers:
+    load: {strategy: least-request}
+    prefix-hit: {strategy: prefix-cache}
+  # `spec.mode` and the StormService update strategy for each scaling shape
+  # (aibrix-stormservice.po:112-114, :139-146, :920-924, :1015-1017): every
+  # count tied by a pinned ratio scales whole RoleSets; any other shape keeps
+  # one RoleSet and scales roles.
+  scaling:
+    pinned: {mode: Replica, update-strategy: RollingUpdate}
+    bounded: {mode: Pooled, update-strategy: InPlaceUpdate}
+  # Which AIBrix engine each of the catalogue's engines is at this site, as
+  # the gateway names engines (multi-engine.po:91), and the pod annotations
+  # its `pd` strategy needs of that engine and this target does not write
+  # (pd-disaggregation.po:274-277). This site's builds (illustrative).
+  engines:
+    token-engine-a: {engine-label: sglang, pd-needs: "model.aibrix.ai/sglang-bootstrap-port"}
+    token-engine-b: {engine-label: vllm}
+    decision-engine: {engine-label: vllm}
+    item-engine: {engine-label: vllm}
+    listen-engine: {engine-label: vllm}
+    speak-engine: {engine-label: vllm}
+    image-engine: {engine-label: vllm}
+  pod-labels:
+    engine: {key: "model.aibrix.ai/engine"}
+    role: {key: role-name}
+    model: {key: "model.aibrix.ai/name"}
+    port: {key: "model.aibrix.ai/port"}
+    metric-port: {key: "model.aibrix.ai/metric-port"}

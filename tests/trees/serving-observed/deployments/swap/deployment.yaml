@@ -1,0 +1,51 @@
+# A role change (docs/102 §8.1): two pools that can each read prompts and
+# write answers; today the front reads and the back writes. A revision that
+# swaps them changes `runs` only — a change of topology carried out by
+# replacing units, never by routing. Laid over examples/serving. Every figure
+# is illustrative.
+description: chat-model-b on two pools able to swap what they do.
+cluster: site-a
+work:
+  read-prompt: {kind: prefill, counted-in: tokens, hands-on-every: request}
+  write-answer: {kind: decode, counted-in: tokens, hands-on-every: step}
+pools:
+  front:
+    engine: token-engine-b
+    can-run: [read-prompt, write-answer]
+    runs: [read-prompt]
+    models: [chat-model-b]
+    unit: {devices-per-pod: 2, parallel: {tp: 2}}
+    runs-on: {devices: [{class: gpu-80g}]}
+  back:
+    engine: token-engine-b
+    can-run: [read-prompt, write-answer]
+    runs: [write-answer]
+    models: [chat-model-b]
+    unit: {devices-per-pod: 2, parallel: {tp: 2}}
+    runs-on: {devices: [{class: gpu-80g}]}
+hand-offs:
+  forward:
+    from: front
+    to: back
+    carries: kv
+    every: request
+    over: [rdma]
+    protocol: kv/connector-a
+  backward:
+    from: back
+    to: front
+    carries: kv
+    every: request
+    over: [rdma]
+    protocol: kv/connector-a
+route:
+  starts-at: read-prompt
+  then:
+    - {from: read-prompt, to: write-answer, carries: kv}
+  answers-from: write-answer
+  admits: {memory-under: 0.9}
+  when-the-picker-is-down: refuse
+replicas:
+  pools:
+    front: {at-least: 1, at-most: 4, follows: queue-depth}
+    back: {at-least: 1, at-most: 4, follows: running-requests}

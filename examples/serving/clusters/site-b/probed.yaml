@@ -1,0 +1,9 @@
+# Written by a probe, never by hand (docs/101 §4.11c). Illustrative.
+probed-at: "2026-12-01T00:00:00Z"
+facts:
+  devices-seen: "12"
+  machines-seen: "3"
+machines:
+  node-b1: {address: "10.0.1.11", class: gpu-48g, devices: 4}
+  node-b2: {address: "10.0.1.12", class: gpu-48g, devices: 4}
+  node-b3: {address: "10.0.1.13", class: gpu-48g, devices: 4}

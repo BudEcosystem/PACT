@@ -1,0 +1,17 @@
+# staged-diffusion@1 alone: picture-model-a at its own sixteen bits on one
+# device. Illustrative.
+description: staged-diffusion@1 alone, picture-model-a on one device.
+cluster: site-a
+uses:
+  - {package: staged-diffusion, version: 1, roles: {painters: painters}}
+pools:
+  painters:
+    engine: image-engine
+    models: [picture-model-a]
+    unit: {devices-per-pod: 1}
+    runs-on: {devices: [{class: gpu-80g}]}
+route:
+  admits: {queued-at-most: 4}
+replicas:
+  pools:
+    painters: {at-least: 1, at-most: 2, follows: queue-depth}

@@ -1,0 +1,4 @@
+# A scorer that sends a request to the member with the least work in flight,
+# read from the queue each engine reports.
+description: Picks the least loaded member.
+build: {version: "1.0"}

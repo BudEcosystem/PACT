@@ -1,0 +1,76 @@
+# An engine that runs operators: small functions of the answers a route
+# gathers, each a work kind, served as an ordinary pool (docs/102 §5.4 (9),
+# (10); Q1 closed: an operator pool is configuration). It takes the one
+# neutral hand-off between stages, whose answer says `decided` for a join
+# (`spec/serving-fit.yaml` `stage-contract:`). Every arithmetic a run-time
+# rule needs is here, in the operator, never in the route or the walker.
+# Each `source:` is an illustrative pointer, and every figure is illustrative.
+description: An engine that runs operators over the answers a route gathers.
+kind: released
+build: {version: "1.0"}
+record-basis: exact
+stage-contract: {source: "the engine's manual, the stage contract and its decided flag (illustrative)"}
+work-kinds:
+  extract:
+    source: the engine's manual, reading the final answer out of a worked one (illustrative)
+    counted-in: items
+    streams: nothing
+  combine:
+    source: the engine's manual, combining several answers into one, by count or by weight (illustrative)
+    counted-in: items
+    streams: nothing
+  signal:
+    source: the engine's manual, a threshold from the confidence of finished answers (illustrative)
+    counted-in: items
+    streams: nothing
+  allocate:
+    source: the engine's manual, how many answers a request is worth (illustrative)
+    counted-in: items
+    streams: nothing
+parallel-axes:
+  tp:
+    source: the engine's manual, splitting a model across devices (illustrative)
+    occupies: multiplies
+transports:
+  tcp: {source: "the engine's manual, how it is called (illustrative)"}
+keeps:
+  state:
+    source: the engine's manual, a fixed working area (illustrative)
+    grows: no
+    in-place: yes
+precisions:
+  bf16:
+    source: the engine's manual, number formats (illustrative)
+    bits: 16
+verbs:
+  replace:
+    source: "the engine's manual, replacing a process (illustrative)"
+    call: {shape: restart}
+    needs-first: [drained]
+    if-pre-empted: completes
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      unit-down-for: {value: 30s, provenance: {source: "the engine's manual, restart time (illustrative)"}}
+metrics:
+  queue-depth: calls_waiting
+memory:
+  terms:
+    overhead:
+      source: the engine's manual, what the process itself takes (illustrative)
+      amount: 1 GB
+      per: unit
+image: {ref: "registry.example/operator-engine:1.0", command: [/usr/bin/operator-engine]}
+ports:
+  api: {number: 8000, serves: [api, health]}
+launch:
+  leader: [serve, model.name, --port, "port:api"]
+  runs-only:
+    extract: [--operator, extract]
+    combine: [--operator, combine]
+    signal: [--operator, signal]
+    allocate: [--operator, allocate]
+  start-order: together
+  serves-from: leader
+probes:
+  ready: {path: /ready, port: api}

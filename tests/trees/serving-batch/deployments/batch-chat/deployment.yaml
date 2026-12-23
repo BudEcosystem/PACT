@@ -1,0 +1,31 @@
+# An overlay onto `examples/serving`: chat-model-a served from batch jobs on
+# site B (docs/102 §6.7, rotate before walltime), two replicas of one
+# machine each. Each job ends at the scheduler's walltime, so each is
+# replaced before then at the revision it runs. Every figure is illustrative.
+description: chat-model-a on two batch jobs of site B, each replaced before its walltime.
+cluster: site-b
+uses:
+  - {package: aggregated, version: 1, digest: "sha256:f3868d6497414f69da50b803da28dc85445b4d28aff4d9052d6b8a61a2a363c7", roles: {together: together}}
+pools:
+  together:
+    engine: token-engine-a
+    models: [chat-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-48g}]}
+    settings:
+      batch.max-running: "64"
+route:
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    together: {at-least: 2, at-most: 2}
+promises:
+  first-reply-within: 2s
+  per-word-under: 80ms
+  statistic: p95
+expects:
+  arrivals: {per-second: 2, pattern: poisson}
+  requests:
+    - share: 1
+      in: {text-tokens: {typical: 600, at-most: 4000}}
+      out: {text-tokens: {typical: 200, at-most: 1000}}

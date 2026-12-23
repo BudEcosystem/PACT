@@ -1,0 +1,12 @@
+# A record patch: the platform team merges it, whatever it writes.
+description: Describe the load scorer as reading every second.
+status: released
+matches: {node: actor.unit, level: L4, pool-has: {unit.parallel.tp: present}}
+applies-when:
+  - {metric: picker-lag, statistic: mean, over: 1h, more-than: "1"}
+produces:
+  into: record
+  record: scorers/load
+  patch:
+    description: Picks the least loaded member, read every second.
+obligation: exact

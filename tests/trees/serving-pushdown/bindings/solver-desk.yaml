@@ -1,0 +1,20 @@
+# What the resolver recorded when it bound tests/trees/serving-pushdown-desk
+# here: its agent to solver-model-a, its suite by digest, and — merged by the
+# agent's owner — `served-as:`, the opt-in to serving the loop's attempt stage
+# as one forked request of `votes` under the rewrite `served-vote`. Every
+# digest is held equal to the workspace by
+# `answer_more_than_once_serves_as_a_fork_with_the_same_suite_and_ceilings`.
+workspace: solver-desk
+digest: "sha256:c37e02a305d0acea4ba57fd929382b1368af3e9422681ac8e15eec85555bd83c"
+binds:
+  - agent: solver
+    model: solver-model-a
+    served-as:
+      loop: loops.three-tries.steps.attempt
+      workspace-digest: "sha256:c37e02a305d0acea4ba57fd929382b1368af3e9422681ac8e15eec85555bd83c"
+      deployment: votes
+      rewrite: served-vote
+suite:
+  digest: "sha256:8c4978160acef650218ad8f4ea509131e2597a47325afded380e382cd55f5e6a"
+  cases: 2
+  must-pass: 100%

@@ -39,6 +39,41 @@ USAGE:
     pact build <FILE> --to <FOLDER>
                           Write the folder of YAML and Markdown that a
                           PACT-language file stands for
+    pact compile  [PATH]  Print a host's deployment resolved, as JSON — one
+                          deployment's folder, or every deployment of a
+                          catalogue
+    pact render <PATH> --target <TARGET>
+                          Write one deployment out as the objects a target
+                          reads, with the ops that would apply them
+    pact demand <WORKSPACE> --traces <FILE> [--agent <A>] [--against <DEPLOYMENT|CATALOGUE>] [--model <ROW>] [--into <DEPLOYMENT>] [--json]
+                          Derive what a workspace asks of its models from an
+                          eval trace, and compare it with a deployment
+    pact walk <DEPLOYMENT> [--json]
+                          Print the route walker's plan of one deployment
+    pact publish <DEPLOYMENT> [--json]
+                          Print the catalogue rows a deployment's
+                          measurements publish
+    pact observe <DEPLOYMENT> --target <T> --objects <FOLDER> [--json]
+                          Read a target's objects back as observed state
+    pact plan-change <DEPLOYMENT> --observed <FILE> --target <T> [--target <T2>…] [--bundle <FOLDER>] [--json]
+                          Plan one live change from what is observed running
+    pact bundle <DEPLOYMENT> --from <FOLDER> --to <FOLDER>
+    pact bundle <BUNDLE> --verify [--against <DEPLOYMENT>]
+                          Gather a locked revision's artefacts for a site with
+                          no way out, or verify a bundle
+    pact ir <DEPLOYMENT> [--workspace <W> --traces <T> [--agent <A>]] [--observed <O>] [--describe <F>]… [--profile <P>] [--target <T>]… [--level <L>] [--into <DIR>] [--json]
+                          Print the optimiser's graph of one deployment, from
+                          its agents down to its kernels, or write it to a
+                          folder keyed by its spec and lock
+    pact propose <DEPLOYMENT> [the inputs] [--minimise cost|energy|devices|latency:<word>]… [--ledger <L>] [--at <TICK>] [--json]
+    pact propose <DEPLOYMENT> [the inputs] --accept <PROPOSAL> --head <SPEC@LOCK> [--ledger <L> [--into <DIR>]] [--at <TICK>] [--json]
+                          Propose changes to a deployment ranked by what they
+                          save, or land one only on the revision it was
+                          proposed against. The inputs are `pact ir`'s but
+                          --target and --level, which it does not read
+    pact plan <CATALOGUE> --demand <FILE> | --workspace <W> --traces <T> --agent <A> [--model <ROW>] [--cluster <C>] [--prefer cheapest|fastest|balanced] [--to <DIR>] [--json]
+                          Recommend a deployment for a demand, saying what
+                          lost and why; it never binds anything
     pact about            Say which commit this `pact` was built from, and
                           whether it was built with uncommitted changes
     pact help             Show this message (also written -h or --help)
@@ -50,8 +85,66 @@ OPTIONS:
     --deny-warnings       Fail the run on a warning as well as on a problem. For
                           a pipeline, where a run with warnings and a run
                           without them are the same green tick.
-    --to <folder>         For `pact build`: the folder to write, which must not
-                          exist yet or must be empty.
+    --to <folder>         For `pact build`, `pact render` and `pact plan`: the
+                          folder to write, which must not exist yet or must be
+                          empty.
+    --target <name>       For `pact render`, `ir`: a render target of
+                          the catalogue, by its record's name under
+                          `records/render-targets/`. Give it once for each
+                          target of the set.
+    --mode <mode>         For `pact render`: native, staged or sidecar. Without
+                          it each target tries its record's modes in order.
+    --lock                For `pact check` of a host's catalogue or one of its
+                          deployments: write each deployment's revision lock
+                          (`lock.yaml` beside it) when nothing it reads is wrong.
+    --json                For `pact demand`, `walk`, `publish`, `observe`,
+                          `plan-change`, `ir`, `propose`, `plan`: print one
+                          JSON document and nothing else.
+    --traces <file>       For `pact demand`, `ir`, `propose`, `plan`: the eval
+                          trace to derive demand from.
+    --agent <name>        For `pact demand`, `ir`, `propose`, `plan`: one agent
+                          of the workspace.
+    --against <path>      For `pact demand`: the deployment (or catalogue) to
+                          compare the demand with. For `pact bundle --verify`:
+                          the deployment whose lock says what the bundle holds.
+    --model <row>         For `pact demand`: the catalogue row to bind against.
+                          For `pact plan`: the row the deployment is to serve.
+    --into <path>         For `pact demand`: the deployment whose `expects.yaml`
+                          to write. For `pact ir`: the folder to write the
+                          graph into, as one file named after its spec and lock.
+                          For `pact propose --accept`: the folder to write the
+                          ledger into, with the outcome recorded (with --ledger).
+    --observed <file>     For `pact plan-change`, `ir`, `propose`: the observed
+                          state to plan from or read.
+    --bundle <folder>     For `pact plan-change`: the bundle a site with no way
+                          out holds, whose artefacts the plan may use.
+    --workspace <path>    For `pact ir`, `propose`, `plan`: the workspace whose
+                          agents the deployment serves.
+    --describe <file>     For `pact ir`, `propose`: what one engine instance
+                          says of itself. Give it once for each.
+    --profile <file>      For `pact ir`, `propose`: what a profiler observed
+                          of the deployment's pools.
+    --level <level>       For `pact ir`: print only the nodes at one level,
+                          L0 to L6, R or O.
+    --minimise <term>     For `pact propose`: what to save — cost, energy,
+                          devices or latency:<promise word>. Give it once for
+                          each, most important first.
+    --ledger <file>       For `pact propose`: the proposals already turned
+                          down, so they are not made again too soon. With
+                          --accept and --into, the outcome is recorded in a
+                          copy written there.
+    --at <tick>           For `pact propose`: the time to propose at, in the
+                          ledger's seconds.
+    --accept <proposal>   For `pact propose`: the proposal to land.
+    --head <spec@lock>    For `pact propose --accept`: the revision the
+                          deployment is at now.
+    --demand <file>       For `pact plan`: the demand to plan for, as `pact
+                          demand --json` prints it.
+    --cluster <name>      For `pact plan`: only this cluster.
+    --prefer <word>       For `pact plan`: cheapest, fastest or balanced.
+    --objects <folder>    For `pact observe`: the target objects to read back.
+    --from <folder>       For `pact bundle`: the folder to gather artefacts from.
+    --verify              For `pact bundle`: verify a bundle instead of making one.
     --base-url <url>      For `pact card`: where your agents actually answer.
                           Without it the card carries the path and no host — a
                           tree is not deployed anywhere, and an address PACT
@@ -92,6 +185,32 @@ const OPTIONS: &[&str] = &[
     "--remembered",
     "--field",
     "--leave-out-broken-agents",
+    "--target",
+    "--mode",
+    "--lock",
+    "--json",
+    "--traces",
+    "--agent",
+    "--against",
+    "--model",
+    "--into",
+    "--observed",
+    "--objects",
+    "--from",
+    "--verify",
+    "--bundle",
+    "--workspace",
+    "--describe",
+    "--profile",
+    "--level",
+    "--minimise",
+    "--ledger",
+    "--at",
+    "--accept",
+    "--head",
+    "--demand",
+    "--cluster",
+    "--prefer",
 ];
 
 /// The options that are followed by a value, which is theirs and not a path.
@@ -101,6 +220,29 @@ const TAKES_A_VALUE: &[&str] = &[
     "--run-inputs",
     "--remembered",
     "--field",
+    "--target",
+    "--mode",
+    "--traces",
+    "--agent",
+    "--against",
+    "--model",
+    "--into",
+    "--observed",
+    "--objects",
+    "--from",
+    "--bundle",
+    "--workspace",
+    "--describe",
+    "--profile",
+    "--level",
+    "--minimise",
+    "--ledger",
+    "--at",
+    "--accept",
+    "--head",
+    "--demand",
+    "--cluster",
+    "--prefer",
 ];
 
 /// What a diagnostic points at when the mistake is in the command rather than in
@@ -153,6 +295,9 @@ macro_rules! out_raw {
         }
     }};
 }
+
+// After the two macros above, which its modules print through.
+mod serving;
 
 fn main() {
     match run() {
@@ -423,7 +568,77 @@ fn run() -> Result<i32> {
 
     match cmd {
         "about" => about(),
-        "check" => check(&path, quiet, unsafe_spec, deny_warnings),
+        "check" if args.iter().any(|a| a == "--lock") => match serving::place_of(&path) {
+            Some(place) => serving::lock::write_locks(&path, &place, &find_spec(unsafe_spec).text()?, BUILTIN_CATALOGUE),
+            None => Ok(not_a_catalogue("check --lock", &path)),
+        },
+        "check" => match serving::deployment_folder(&path) {
+            Some(place) => serving::check_deployment(
+                &path,
+                &place,
+                &find_spec(unsafe_spec).text()?,
+                BUILTIN_CATALOGUE,
+                quiet,
+                deny_warnings,
+            ),
+            None => check(&path, quiet, unsafe_spec, deny_warnings),
+        },
+        "compile" => match serving::place_of(&path) {
+            Some(place) => serving::compile::run(&path, &place, &find_spec(unsafe_spec).text()?, BUILTIN_CATALOGUE),
+            None => Ok(not_a_catalogue("compile", &path)),
+        },
+        "render" => {
+            let targets: Vec<String> = args
+                .iter()
+                .enumerate()
+                .filter(|(_, a)| *a == "--target")
+                .filter_map(|(i, _)| args.get(i + 1).cloned())
+                .collect();
+            let value_of = |flag: &str| {
+                args.iter()
+                    .position(|a| a == flag)
+                    .and_then(|i| args.get(i + 1))
+                    .map(String::as_str)
+            };
+            let to = value_of("--to").map(Utf8PathBuf::from);
+            match serving::place_of(&path) {
+                Some(place) => serving::render::run(
+                    &path,
+                    &place,
+                    &find_spec(unsafe_spec).text()?,
+                    BUILTIN_CATALOGUE,
+                    &targets,
+                    value_of("--mode"),
+                    to.as_deref(),
+                ),
+                None => Ok(not_a_catalogue("render", &path)),
+            }
+        }
+        // Phases 3-6: one file per command under `serving/`, each given the
+        // whole command line to read its own options from.
+        "demand" | "walk" | "publish" | "observe" | "plan-change" | "bundle" | "ir" | "propose" | "plan" => {
+            let spec = find_spec(unsafe_spec).text()?;
+            let inv = serving::Invocation {
+                path: &path,
+                args: &args,
+                spec_text: &spec,
+                builtin_models: BUILTIN_CATALOGUE,
+                unsafe_spec,
+                json: args.iter().any(|a| a == "--json"),
+            };
+            match cmd {
+                "demand" => serving::demand::run(&inv),
+                "walk" => serving::walk::run(&inv),
+                "publish" => serving::publish::run(&inv),
+                "observe" => serving::observe::run(&inv),
+                "plan-change" => serving::plan_change::run(&inv),
+                // Phases 5-6.
+                "ir" => serving::ir::run(&inv),
+                "propose" => serving::propose::run(&inv),
+                "plan" => serving::plan::run(&inv),
+                _ => serving::bundle::run(&inv),
+            }
+        }
         "show" => show(&path, unsafe_spec, leave_out_broken),
         "waits" => waits_cmd(&path, unsafe_spec),
         "discover" => discover_cmd(&path, unsafe_spec, leave_out_broken),
@@ -471,8 +686,9 @@ fn run() -> Result<i32> {
             // typo suggestion is the same `suggest::closest` the option refusal
             // two functions up already uses.
             let verbs = [
-                "check", "show", "waits", "discover", "card", "fill", "write", "build", "about",
-                "help",
+                "check", "show", "waits", "discover", "card", "fill", "write", "build", "compile",
+                "render", "demand", "walk", "publish", "observe", "plan-change", "bundle", "ir",
+                "propose", "plan", "about", "help",
             ];
             let fix = match pact_schema::suggest::closest(other, &verbs) {
                 Some(near) => format!("Did you mean `pact {near}`?"),
@@ -490,6 +706,24 @@ fn run() -> Result<i32> {
             Ok(2)
         }
     }
+}
+
+/// The refusal for a serving command pointed at something that is not a
+/// host's catalogue or one of its deployments. Exit 2: nothing was read.
+fn not_a_catalogue(command: &str, path: &Utf8PathBuf) -> i32 {
+    eprint!(
+        "{}",
+        refuse(
+            "cli/not-a-catalogue",
+            format!(
+                "'{path}' is not a host's catalogue (a folder with `catalog.yaml` at the top) \
+                 nor one of its deployments' folders."
+            ),
+            format!("Run `pact {command}` on a catalogue's folder, or on `<catalogue>/deployments/<name>`."),
+        )
+        .render()
+    );
+    2
 }
 
 fn load(path: &Utf8PathBuf) -> Result<(Option<pact_doc::Node>, Diagnostics)> {
@@ -1593,7 +1827,19 @@ fn validate_leaving_out(
     // got as far as being one or the other.
     &'static str,
 )> {
-    let (mut node, mut diags) = load(path)?;
+    // A host's catalogue is a whole FOLDER, even when it was named by its top
+    // file: `pact check site/catalog.yaml` checks the deployments, engines and
+    // clusters beside it, because a `served-by.deployment:` line in that file
+    // names one of them.
+    let catalogue = is_a_catalogue(path);
+    let target = match (catalogue, path.is_file()) {
+        (true, true) => path
+            .parent()
+            .filter(|p| !p.as_str().is_empty())
+            .map_or_else(|| Utf8PathBuf::from("."), Utf8Path::to_path_buf),
+        _ => path.clone(),
+    };
+    let (mut node, mut diags) = load(&target)?;
     if !left_out.is_empty()
         && let Some(agents) = node
             .as_mut()
@@ -1633,6 +1879,13 @@ fn validate_leaving_out(
     } else {
         (String::new(), pact_schema::Schema::new())
     };
+
+    // A host's catalogue is the third kind `pact check` knows (docs/101 §2):
+    // what a workspace's figures and patterns, `based-on:` and interfaces do
+    // has no meaning in it, so it takes its own path from here.
+    if catalogue && node.is_some() {
+        return validate_catalogue(&target, node, diags, &spec, &sd, &source, &text);
+    }
 
     // Where every figure and pattern landed, recorded as it happens because it
     // cannot be recomputed afterwards: both are REMOVED once resolved, which is
@@ -2078,6 +2331,10 @@ fn validate_leaving_out(
         // What a model needs of the machine that runs it, read the way a runtime
         // holding a machine to it will read it (`spec/hardware-fit.yaml`).
         pact_loader::hardware::check(root, &mut diags);
+        // What a workspace's own catalogue rows are held to about serving
+        // (docs/101): prices written once, parts that exist. The host's half
+        // never reaches here — the schema refused it above.
+        pact_loader::serving::rows::check_workspace(root, &schema, BUILTIN_CATALOGUE, &mut diags);
         // A row of the workspace's own catalogue copied from the distribution's,
         // which the distribution has corrected since.
         pact_loader::copies::check(root, BUILTIN_CATALOGUE, &mut diags);
@@ -2086,6 +2343,101 @@ fn validate_leaving_out(
         diags.sort();
     }
     Ok((node, diags, substituted, validated_as))
+}
+
+/// The file that says a folder is a host's catalogue, in both spellings.
+const CATALOGUE_SELF_FILES: [&str; 2] = ["catalog.yaml", "catalog.yml"];
+
+/// Whether `path` is a host's catalogue (docs/101 §2): a folder whose top file
+/// is `catalog.yaml`, or that file itself — and NOT a workspace's own
+/// `models/` folder, nor a folder that also says it is a workspace or an agent.
+/// Those keep the meaning they had before catalogues were a kind: the
+/// workspace's catalogue is part of the workspace, and a folder with two self
+/// files has the loader's own refusal.
+fn is_a_catalogue(path: &Utf8PathBuf) -> bool {
+    if !path.exists() {
+        return false;
+    }
+    let folder = holding_folder(path);
+    let named = if path.is_dir() {
+        holds_self_file(&folder, &CATALOGUE_SELF_FILES)
+    } else {
+        path.file_name()
+            .is_some_and(|n| CATALOGUE_SELF_FILES.contains(&n))
+    };
+    named
+        && !holds_self_file(&folder, &WORKSPACE_SELF_FILES)
+        && !holds_self_file(&folder, &AGENT_SELF_FILES)
+        && enclosing_workspace(path).is_none()
+}
+
+/// A host's catalogue, validated: the third kind `pact check` knows, beside a
+/// workspace and an agent (docs/101 §2, docs/102 §2).
+///
+/// In order: the files named after a kind inside its collections are given
+/// back their names; every deployment that `uses:` packages is merged with
+/// them, before the schema sees anything (as `based-on:` is for a workspace);
+/// the schema holds the whole catalogue in HOST mode, the one place a
+/// `host-only:` line may be written; the rows' figures are read; and then the
+/// serving rules (`pact_loader::serving`) run over the merged deployments.
+fn validate_catalogue(
+    target: &Utf8Path,
+    mut node: Option<pact_doc::Node>,
+    mut diags: Diagnostics,
+    spec: &pact_schema::Schema,
+    sd: &Diagnostics,
+    source: &SpecSource,
+    text: &str,
+) -> Result<(
+    Option<pact_doc::Node>,
+    Diagnostics,
+    Vec<pact_loader::report::Substitution>,
+    &'static str,
+)> {
+    if sd.has_errors() {
+        eprintln!(
+            "The specification itself has problems ({}):",
+            source.describe()
+        );
+        eprint!("{}", sd.render());
+        bail!("cannot validate against a broken specification");
+    }
+    if let SpecSource::Unsafe(_) = source {
+        eprintln!(
+            "note: validated against {} (sha256 {}), not the built-in specification.",
+            source.describe(),
+            spec_digest(text)
+        );
+    }
+    let ungoverned = governance_is_complete(text);
+    if !ungoverned.is_empty() {
+        bail!(
+            "the specification at {} leaves {} field(s) with no `surface:` or `tier:` — \
+             {} — so nothing could say which changes to them need a person. Refusing to \
+             validate against it.",
+            source.describe(),
+            ungoverned.len(),
+            ungoverned.join(", ")
+        );
+    }
+    let Some(loaded) = node.take() else {
+        diags.sort();
+        return Ok((None, diags, Vec::new(), "catalogue"));
+    };
+    if spec.group("catalog").is_none() {
+        bail!(
+            "the specification at {} describes no 'catalog' kind",
+            source.describe()
+        );
+    }
+    let checked =
+        pact_loader::serving::check_loaded(target, loaded, diags, spec, BUILTIN_CATALOGUE);
+    let revisions = serving::lock::stale_revisions(&checked);
+    node = Some(checked.merged);
+    diags = checked.diags;
+    diags.extend(revisions);
+    diags.sort();
+    Ok((node, diags, Vec::new(), "catalogue"))
 }
 
 /// [`validate_as`], for a caller that does not ask what kind of document it
@@ -2100,6 +2452,16 @@ fn validate(
 )> {
     let (node, diags, substituted, _) = validate_as(path, unsafe_spec)?;
     Ok((node, diags, substituted))
+}
+
+/// A workspace loaded and validated whole, as `pact check` reads it: the
+/// document (when it loads) and every problem. For `pact demand`, which
+/// derives demand only from a workspace that loads clean.
+// Read by `serving::demand` once slice S1 builds it.
+#[allow(dead_code)]
+pub(crate) fn load_workspace(path: &Utf8Path, unsafe_spec: bool) -> Result<(Option<pact_doc::Node>, Diagnostics)> {
+    let isolated = isolate(&path.to_path_buf(), unsafe_spec, false)?;
+    Ok((isolated.node, isolated.diags))
 }
 
 /// A workspace as a runtime reads it: whole when it loads, or without the
@@ -3246,7 +3608,14 @@ fn write_cmd(path: &Utf8PathBuf) -> Result<i32> {
     let Some(root) = node else {
         bail!("nothing loadable found at '{path}'");
     };
-    match pact_lang::write(&root) {
+    // A host's catalogue is printed as one: a `catalogue` block and a block
+    // for each engine, cluster, deployment, package and record.
+    let printed = if is_a_catalogue(path) {
+        pact_lang::write_catalogue(&root)
+    } else {
+        pact_lang::write(&root)
+    };
+    match printed {
         Ok(written) => {
             out_raw!("{}", written.text);
             if !written.left_as_files.is_empty() {
@@ -3271,7 +3640,8 @@ fn write_cmd(path: &Utf8PathBuf) -> Result<i32> {
 /// not there yet or is empty, and it reads back what it wrote: the folder is
 /// loaded and compared with the file, and a folder that does not say the same
 /// thing is replaced by the one form that always does — a single
-/// `workspace.yaml`.
+/// `workspace.yaml`, or for a host's catalogue (a file with a `catalogue`
+/// block) a single `catalog.yaml`.
 fn build_cmd(path: &Utf8PathBuf, named: bool, to: Option<Utf8PathBuf>) -> Result<i32> {
     let is_pact = path.extension().is_some_and(|e| e.eq_ignore_ascii_case(pact_lang::EXTENSION));
     if !named || !path.is_file() || !is_pact {
@@ -3321,6 +3691,7 @@ fn build_cmd(path: &Utf8PathBuf, named: bool, to: Option<Utf8PathBuf>) -> Result
         bail!("nothing loadable found at '{path}'");
     };
     let said = pact_doc::canonical_string(&root);
+    let catalogue = written_as_a_catalogue(path);
     let put = |files: &[(String, String)]| -> Result<bool> {
         for (name, text) in files {
             let file = to.join(name);
@@ -3332,22 +3703,34 @@ fn build_cmd(path: &Utf8PathBuf, named: bool, to: Option<Utf8PathBuf>) -> Result
         let (back, problems) = load(&to)?;
         Ok(!problems.has_errors() && back.is_some_and(|b| pact_doc::canonical_string(&b) == said))
     };
-    let files = pact_lang::write::tree(&root).map_err(anyhow::Error::msg)?;
+    let (files, single, what) = if catalogue {
+        let files = pact_lang::write::catalogue_tree(&root).map_err(anyhow::Error::msg)?;
+        (files, "catalog.yaml", "catalogue")
+    } else {
+        let files = pact_lang::write::tree(&root).map_err(anyhow::Error::msg)?;
+        (files, "workspace.yaml", "workspace")
+    };
     let mut written = files.len();
     if !put(&files)? {
         std::fs::remove_dir_all(&to)?;
         let whole = pact_lang::write::one_file(&root).map_err(anyhow::Error::msg)?;
         written = 1;
-        if !put(&[("workspace.yaml".to_string(), whole)])? {
+        if !put(&[(single.to_string(), whole)])? {
             std::fs::remove_dir_all(&to)?;
             bail!(
-                "the folder written from '{path}' did not read back as the same workspace, so \
+                "the folder written from '{path}' did not read back as the same {what}, so \
                  it was removed. This is a defect in `pact build`."
             );
         }
     }
-    out!("Wrote {written} file(s) to {to}. `pact check {to}` reads the same workspace as `pact check {path}`.");
+    out!("Wrote {written} file(s) to {to}. `pact check {to}` reads the same {what} as `pact check {path}`.");
     Ok(0)
+}
+
+/// Whether the PACT-language file at `path` describes a host's catalogue: it
+/// has a `catalogue` block (`pact_lang::says_it_is_a_catalogue`).
+fn written_as_a_catalogue(path: &Utf8Path) -> bool {
+    std::fs::read_to_string(path).is_ok_and(|text| pact_lang::says_it_is_a_catalogue(&text))
 }
 
 fn show(path: &Utf8PathBuf, unsafe_spec: bool, leave_out_broken: bool) -> Result<i32> {

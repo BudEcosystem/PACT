@@ -52,6 +52,10 @@ pub struct Elsewhere {
     /// The fields whose `names:`/`key-names:` cover those sections — the lines
     /// an author may legitimately write the name on.
     pub named_on: Vec<String>,
+    /// What the tree is called in a sentence: `workspace`, or `catalogue` for a
+    /// host's catalogue (docs/101 §2), where "this workspace has that" is
+    /// untrue of the tree the author is looking at.
+    pub tree: &'static str,
 }
 
 /// The name, looked for everywhere this workspace could be keeping it.
@@ -107,6 +111,7 @@ pub fn find(
     Some(Elsewhere {
         sections,
         named_on: named_on.into_iter().collect(),
+        tree: if root_group == "catalog" { "catalogue" } else { "workspace" },
     })
 }
 
@@ -193,7 +198,8 @@ impl Elsewhere {
     /// the rule that makes the line wrong anyway.
     pub fn because(&self, field: &str, places: &str) -> String {
         format!(
-            "and this workspace has that under {} — '{field}' can only name what is in {places}.",
+            "and this {} has that under {} — '{field}' can only name what is in {places}.",
+            self.tree,
             phrase(&self.sections)
         )
     }
@@ -225,8 +231,9 @@ impl Elsewhere {
         out.push('.');
         if let Some(add) = add_a_file {
             out.push_str(&format!(
-                " Do not {add}: that would be a second copy of a document this workspace \
-                 already has, and only one of the two would be the one anybody edits."
+                " Do not {add}: that would be a second copy of a document this {} \
+                 already has, and only one of the two would be the one anybody edits.",
+                self.tree
             ));
         }
         out

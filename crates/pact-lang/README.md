@@ -41,12 +41,46 @@ file, so an error found later by any rule points at the line the author wrote.
 
 | File | What is in it |
 |---|---|
-| `src/lib.rs` | The table of header words (`agent` → `agents:`), the five single documents, and `slug`, which makes a name from a sentence |
-| `src/read.rs` | The reader: `read(text, file) -> Parsed { node, diagnostics }` |
+| `src/lib.rs` | The table of header words (`agent` → `agents:`), the five single documents, the catalogue's header words and where each is filed, and `slug`, which makes a name from a sentence |
+| `src/read.rs` | The reader: `read(text, file) -> Parsed { node, diagnostics }`, and `read_in` for a file read as a catalogue's |
 | `src/read/flow.rs` | Statements: a workflow's steps written in the order they run, read into `steps:`, `starts-at:` and each step's `then:` |
-| `src/write.rs` | The printer: `write(root)` for one `.pact` file, `tree(root)` for a folder, `one_file(root)` for a single `workspace.yaml` |
+| `src/write.rs` | The printer: `write(root)` for one `.pact` file, `tree(root)` for a folder, `one_file(root)` for a single `workspace.yaml`; `write_catalogue(root)` and `catalogue_tree(root)` for a host's catalogue |
 | `src/write/flow.rs` | Statements, printed: only for the wirings an order of lines can say, and settings for the rest |
 | `src/emit.rs` | How one value becomes text: when a string needs quotes, when a list fits on one line, when text can be a block |
+
+## A host's catalogue
+
+A file with a `catalogue` block describes a host's catalogue (docs/101 §2),
+not a workspace. The block holds the catalogue's own settings
+(`catalog.yaml`: `version:`, the model rows, measurements, rewrites), and
+five more header words file an entry where the folder form puts it
+(`CATALOGUE` in `lib.rs`):
+
+```text
+catalogue
+  version: 1
+
+engine token-engine-a                 # engines/token-engine-a.yaml
+  kind: released
+
+deployment chat-a                     # deployments/chat-a/deployment.yaml
+  cluster: site-a
+
+package pd-split 2                    # packages/pd-split/2/package.yaml
+  description: Two pools.
+
+record scorers load                   # records/scorers/load.yaml
+  description: The member with the shortest queue.
+```
+
+`read_in(text, file, Form::Catalogue)` reads a file as a catalogue's even
+without the `catalogue` block. In a workspace's file `deployment` keeps its
+meaning (an entry of `models: {deployments: …}`, refused by the specification
+as a machine in the tree), and `engine`, `cluster`, `package` and `record` are
+`lang/a-catalogue-block-in-a-workspace`. `write_catalogue` prints a catalogue
+with the same ladder and read-back as `write`; `write::catalogue_tree` is the
+folder `pact build` writes, with `probed:` and `lock:` in files of their own
+(`OWN_FILES`) and a package's fixtures in folders of their own.
 
 ## How the reader works
 
@@ -146,6 +180,8 @@ gains a collection and this table does not.
 | `tests/every_sentence_means_one_thing.rs` | each sentence against the settings it stands for; each mistake against its rule and its line |
 | `crates/pact-cli/tests/the_language_and_the_folder_are_one_workspace.rs` | every workspace under `examples/` printed and read back to the same document; `pact build`; several files in one folder; the header-word table |
 | `crates/pact-cli/tests/discovery.rs` | a workspace written both ways has one digest |
+| `tests/a_catalogue_is_filed_where_its_folders_put_it.rs` | each catalogue header against the place it is filed; the two forms of `deployment` |
+| `crates/pact-cli/tests/a_catalogue_written_as_one_pact_file.rs` | `examples/serving` printed, built back and loaded to one digest; a `.pact` inside a catalogue checked as its YAML; every catalogue collection placed |
 
 ```bash
 cargo test -p pact-lang

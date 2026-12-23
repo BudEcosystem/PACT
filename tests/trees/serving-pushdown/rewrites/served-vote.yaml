@@ -1,0 +1,49 @@
+# An agent's loop that works a question through several times
+# independently, served as one forked request of a deployment that runs
+# served-vote@1 (docs/101 §7.4; docs/102 §5.4 (9), §7.5). It proposes a
+# binding patch the agent's owner merges (`served-as:`), never a workspace
+# edit: the loop's text stays the source of meaning. The served form answers
+# only approximately like the agent's own (the attempts no longer read one
+# conversation), so a full eval gate vouches for it.
+#
+# `meters:` says, for each ceiling an agent may write, the quantity the
+# served form reports for every attempt (`spec/serving-ir.yaml` `ceilings:`);
+# a ceiling not listed here has no meter on the served form, and a loop whose
+# agent writes it is not lowered (V15). `origin:` keeps each attempt's answer
+# labelled as the model's (V14).
+description: An agent's loop of independent attempts, served as one forked request.
+status: service
+matches:
+  node: flow.ask
+  level: L0
+  kind: think
+  attrs: {forks: "yes"}
+#
+# Every name the patch writes is bound from the match, never a literal: the
+# agent whose loop the stage is a step of, the model it calls, the stage's
+# path in the workspace (what `served-as.loop` holds, not the IR's id) and the
+# workspace's digest the owner agrees against. A binding's `binds:` is keyed
+# by agent, so the patch changes the solver's line and leaves the others.
+binds:
+  agent: matched.agent
+  model: matched.model
+  stage: matched.path
+  workspace: matched.workspace-digest
+  deployment: matched.deployment
+applies-when:
+  - {fact: deployment.route.starts-at, present: yes}
+produces:
+  into: binding
+  patch:
+    binds:
+      - agent: "bind:agent"
+        model: "bind:model"
+        served-as: {loop: "bind:stage", workspace-digest: "bind:workspace", deployment: "bind:deployment", rewrite: served-vote}
+obligation: approximate
+meters:
+  tokens-at-most: tokens
+  cost-per-request-under: cost
+  steps-at-most: attempts
+  runs-for-at-most: time
+origin:
+  model: model

@@ -16,7 +16,8 @@ from langchain_core.outputs import ChatGeneration, ChatResult
 from ..harness import ToolCall
 from ..resolve import default_model, window_of
 from ..script import Script
-from ._metering import can_price, priced, tokens_in, what_the_summariser_cost
+from ..serving.counted import Counted
+from ._metering import can_price, carried, what_is_counted, priced, tokens_in, what_the_summariser_cost
 from ._summarise import summarise_with
 from ._tool_choice import can_choose
 
@@ -119,13 +120,20 @@ class LangChainTransport:
         #: because `usage()` is asked AFTER `model_call` returns and the message
         #: is not carried past it.
         self._counted: tuple[int, int] = (0, 0)
+        #: Whether that message said both counts. They read 0 above when it did
+        #: not, and a call nobody counted is not a call of nothing.
+        self._said = False
+        #: The cache reads and writes among them, each `None` when it was not said.
+        self._cached: "tuple[int | None, int | None]" = (None, None)
         #: What the last summarising call cost, priced on the SUMMARISER's row.
         #: `None` means nobody could price it.
         self._summary: "tuple[int, float] | None" = (0, 0.0)
+        #: What this transport can count on every call (`harness.Transport`).
+        self.counts = what_is_counted(script)
         #: Whether the catalogue publishes a price for the bound model. See
         #: `AnthropicTransport.__init__` for why this is not the same question as
         #: whether `usage()` exists.
-        self.prices_money = can_price(self.model, self.workspace)
+        self.prices_money = can_price(self.model, self.workspace, self.counts)
 
     def usage(self) -> tuple[int, "float | None"]:
         """What the last call carried, and what the catalogue says it cost.
@@ -135,7 +143,19 @@ class LangChainTransport:
         fullest statement of why the price comes from the catalogue rather than
         from here is on `AnthropicTransport.usage`.
         """
-        return priced(self.model, *self._counted, workspace=self.workspace)
+        return priced(
+            self.model, *self._counted, workspace=self.workspace, counted=self.counted()
+        )
+
+    def counted(self) -> "Counted | None":
+        """The last call, counted: what `usage()` totals, told apart (`harness.Transport`).
+
+        `None` when the message did not say both counts. LangChain breaks the prompt down in
+        `input_token_details` where the provider did, and has no entry where it did not.
+        """
+        if not self._said:
+            return None
+        return carried(self.script, self.counts, *self._counted, *self._cached)
 
     def summary_usage(self) -> "tuple[int, float] | None":
         """What the last summarising call cost, on the model that made it.
@@ -335,6 +355,10 @@ class LangChainTransport:
             int(used.get("input_tokens") or 0),
             int(used.get("output_tokens") or 0),
         )
+        # Both figures or neither: a 0 above for one it left out is nobody's count.
+        self._said = None not in (used.get("input_tokens"), used.get("output_tokens"))
+        told = used.get("input_token_details") or {}
+        self._cached = (told.get("cache_read"), told.get("cache_creation"))
         calls = [ToolCall(name=c["name"], args=c.get("args") or {}) for c in (msg.tool_calls or [])]
         return (msg.content or ""), calls
 

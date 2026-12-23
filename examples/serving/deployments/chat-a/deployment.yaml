@@ -1,0 +1,31 @@
+# Language, on the first token engine: the prompt read and the answer written
+# on one pool (aggregated@1). The engine's cache grows with the requests in
+# flight, so admission draws a memory line. Every figure is illustrative.
+description: chat-model-a on one pool of one device, streaming its answer.
+cluster: site-a
+uses:
+  - {package: aggregated, version: 1, digest: "sha256:f3868d6497414f69da50b803da28dc85445b4d28aff4d9052d6b8a61a2a363c7", roles: {together: together}}
+pools:
+  together:
+    engine: token-engine-a
+    models: [chat-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g}]}
+    settings:
+      batch.max-running: "128"
+    speaks: {tool-calls: json-calls, reasoning: think-tags}
+route:
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    together: {at-least: 1, at-most: 4, follows: queue-depth}
+promises:
+  first-reply-within: 1s
+  per-word-under: 50ms
+  statistic: p95
+expects:
+  arrivals: {per-second: 5, pattern: poisson}
+  requests:
+    - share: 1
+      in: {text-tokens: {typical: 600, at-most: 4000}}
+      out: {text-tokens: {typical: 200, at-most: 1000}}

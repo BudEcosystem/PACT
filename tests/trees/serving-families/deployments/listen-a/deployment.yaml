@@ -1,0 +1,33 @@
+# A caller's session sticks to one member for as long as it lasts, so a
+# change that replaces a member gives running sessions time to end.
+description: listen-model-a writing down live speech, one session per caller.
+cluster: site-a
+work:
+  listen: {kind: listen, counted-in: seconds, hands-on-every: chunk}
+pools:
+  listeners:
+    engine: listen-engine
+    can-run: [listen]
+    runs: [listen]
+    models: [listen-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g, count: 1}]}
+route:
+  starts-at: listen
+  answers-from: listen
+  api: realtime
+  sticks-by: session
+  admits: {sessions-at-most: 64}
+changes:
+  - {does: replace, in-flight: drain, drain-within: 120s}
+promises:
+  first-reply-within: 300ms
+  per-word-under: 100ms
+  keeps-pace: 1.2
+  statistic: p95
+expects:
+  arrivals: {per-second: 2, pattern: poisson}
+  requests:
+    - share: 1
+      in: {audio-seconds: {typical: 30, at-most: 120}, session-seconds: {typical: 40, p95: 60}}
+      out: {text-tokens: {typical: 80}}

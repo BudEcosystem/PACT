@@ -1,0 +1,57 @@
+# served-vote@1 — docs/102 §5.4 (9): an agent's "answer more than once"
+# loop (doc 101 §7.4, `pact:loop/answer-more-than-once` with `forks: yes`)
+# served as one request. The prompt is read once; several attempts start
+# together from it, sharing the cache of its start; an operator reads each
+# attempt's final answer, and another combines them, saying `decided` when
+# the rest need not be waited for. The walker computes nothing: the width is
+# a count the deployment writes, the decision is the voter's.
+#
+# The agent's loop stays the source of meaning: a binding opts in to this
+# form with `served-as:`, under a rewrite whose meters and origin labels the
+# served form keeps (V14, V15). Each attempt's completion is billed on the
+# step out of it, inside the fork, so the walker reports every attempt's
+# usage in the units of the agent's ceilings.
+#
+# Changes from the sketch are listed in docs/102 §17.13: the prompt is read
+# in its own work and the fork is the step out of it (a route's `together:`
+# starts what its `to` reaches); `requires` names only record sections a
+# record can list (`keeps.kv`, not `keeps.kv.found-by.prefix`, which no
+# record group holds); the roles are named for their pools.
+description: Several attempts at one prompt started together, each answer read out, and the answers combined.
+roles: [writers, extractor, voter]
+shape:
+  work:
+    read-prompt: {kind: prefill, counted-in: tokens, hands-on-every: request}
+    attempt: {kind: decode, counted-in: tokens, hands-on-every: step}
+    extract: {kind: extract, counted-in: items, hands-on-every: request}
+    vote: {kind: combine, counted-in: items, hands-on-every: request}
+  pools:
+    writers:
+      can-run: [read-prompt, attempt]
+      runs: [read-prompt, attempt]
+    extractor:
+      can-run: [extract]
+      runs: [extract]
+    voter:
+      can-run: [vote]
+      runs: [vote]
+  route:
+    starts-at: read-prompt
+    then:
+      - {from: read-prompt, to: attempt, together: {shares: prefix}, bills: prompt}
+      - {from: attempt, to: extract, bills: completion}
+      - {from: extract, to: vote, waits-for: {until: all-or-decided}, bills: none}
+    answers-from: vote
+  hand-offs:
+    attempts: {from: writers, to: extractor, every: request, over: [tcp], on-failure: fail}
+    answers: {from: extractor, to: voter, every: request, over: [tcp], on-failure: fail}
+fill-in:
+  - {path: route.then.0.together.width, type: count}
+  - {path: pools.writers.engine, type: engine-name}
+  - {path: pools.extractor.engine, type: engine-name}
+  - {path: pools.voter.engine, type: engine-name}
+requires:
+  writers: [work-kinds.decode, keeps.kv]
+  extractor: [work-kinds.extract]
+  voter: [work-kinds.combine]
+status: service

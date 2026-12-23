@@ -1,0 +1,42 @@
+# kv-tiers@1 — docs/102 §5.4 (5). A conversation cache kept on the device, on
+# the machine and on its disks, found again by the prompt's start, keyed by
+# the whole state fingerprint (no `valid-while:` is written, so a revision with
+# another fingerprint never reads these entries). A deployment may add a
+# shared remote tier, and then names its store. Changes from the sketch are
+# listed in docs/102 §17.8.
+description: A conversation cache on the device, the machine and its disks, found again by the prompt's start.
+roles: [home]
+shape:
+  keeps:
+    conversations:
+      kind: kv
+      tiers:
+        device: {medium: device, scope: unit}
+        host: {medium: host, scope: node}
+        nvme: {medium: nvme, scope: node}
+      forgets: {by: lease}
+      found-by: prefix
+      shared-as: dedup
+      kept-apart-by: tenant
+      home: home
+      stale-at-most: none
+  hand-offs:
+    reload: {from: conversations, to: home, carries: kv, every: turn, how: pull}
+  route:
+    chooses-by:
+      - {scorer: prefix-hit, keeps: conversations, weight: 4}
+      - {scorer: load}
+fill-in:
+  - {path: keeps.conversations.tiers.host.holds, type: bytes}
+  - {path: keeps.conversations.tiers.nvme.holds, type: bytes}
+  - {path: keeps.conversations.tiers.remote.store, type: store-name, needed-when: {tier-used: remote}}
+requires:
+  home: [keeps.kv, payloads.kv]
+decided:
+  keeps.conversations.forgets.after:
+    how: derived
+    law: at-least-quantile
+    quantile: p95
+    inputs: [expects.turns.gap]
+    because: a cached conversation must outlive the gap between its turns
+status: released

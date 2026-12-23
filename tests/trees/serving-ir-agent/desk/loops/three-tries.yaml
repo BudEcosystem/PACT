@@ -1,0 +1,16 @@
+description: Work the question through three times, independently, then settle.
+starts-at: attempt
+steps:
+  attempt:
+    does: think
+    forks: yes
+    says: Work the question through from the beginning and give your answer.
+    at-most: 3
+    then:
+      answered: attempt
+      too-many-times: settle
+  settle:
+    does: answer
+    says: Give the answer most of the attempts reached, and say plainly if they disagreed.
+    then:
+      answered: done

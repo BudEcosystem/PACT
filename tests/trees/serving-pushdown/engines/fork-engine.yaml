@@ -1,0 +1,92 @@
+# A token engine that answers one prompt several times at once, the copies
+# sharing the cache of the prompt's start, and takes the one neutral hand-off
+# between stages (docs/102 §6.6). Its per-token confidence test arrives with a
+# plugin (`records/engine-plugins/confidence-stop.yaml`). Each `source:` is an
+# illustrative pointer, and every figure is illustrative.
+description: A token engine whose copies of one request share the cache of its start.
+kind: released
+build: {version: "1.0"}
+record-basis: exact
+platforms:
+  - {platform: device-runtime, range: ">=12.0"}
+stage-contract: {source: "the engine's manual, the stage contract (illustrative)"}
+work-kinds:
+  prefill:
+    source: the engine's manual, serving modes (illustrative)
+    counted-in: tokens
+    sized-by: [text-tokens]
+    streams: nothing
+  decode:
+    source: the engine's manual, serving modes (illustrative)
+    counted-in: tokens
+    sized-by: [text-tokens]
+    streams: tokens
+parallel-axes:
+  tp:
+    source: the engine's manual, splitting each layer across devices (illustrative)
+    occupies: multiplies
+    collective: all-reduce
+payloads:
+  kv:
+    source: the engine's manual, its cache of a request (illustrative)
+    engine-state: yes
+    attributes: [layout, number-format, block-size]
+transports:
+  tcp: {source: "the engine's manual, plain sockets (illustrative)"}
+keeps:
+  kv:
+    source: the engine's manual, its own paged cache, shared by requests that start alike (illustrative)
+    grows: yes
+    in-place: yes
+precisions:
+  bf16:
+    source: the engine's manual, number formats (illustrative)
+    bits: 16
+settings:
+  batch.max-running:
+    source: the engine's manual, how many requests run at once (illustrative)
+    name: --max-running
+    into: flag
+    bound-at: start
+verbs:
+  replace:
+    source: "the engine's manual, replacing a process (illustrative)"
+    call: {shape: restart}
+    needs-first: [drained]
+    if-pre-empted: completes
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      unit-down-for: {value: 60s, provenance: {source: "the engine's manual, restart time (illustrative)"}}
+  drain:
+    source: "the engine's manual, stopping without losing requests (illustrative)"
+    call: {shape: http, method: POST, path: /drain}
+    needs-first: []
+    if-pre-empted: abort-safe
+    on-lease-expiry: resume
+    reversible: yes
+metrics:
+  running-requests: requests_running
+  queue-depth: requests_waiting
+memory:
+  terms:
+    kv:
+      source: the engine's manual, how much each device sets aside for its cache (illustrative)
+      amount: 8 GB
+      per: device
+      lives-on: device
+    overhead:
+      source: the engine's manual, what the process itself takes (illustrative)
+      amount: 1 GB
+      per: unit
+image: {ref: "registry.example/fork-engine:1.0", command: [/usr/bin/fork-engine]}
+ports:
+  api: {number: 8000, serves: [api, health]}
+  metrics: {number: 9400, serves: [metrics]}
+launch:
+  leader: [serve, model.name, --port, "port:api", --tp, parallel.tp]
+  start-order: leader-first
+  serves-from: leader
+probes:
+  ready: {path: /ready, port: api}
+  alive: {path: /alive, port: api}

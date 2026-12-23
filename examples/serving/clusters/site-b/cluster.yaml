@@ -1,0 +1,23 @@
+# Site B: racks of machines with four 48 GB devices each, where a model too
+# large for one machine is served across two (the pp-2 example). Every figure
+# is illustrative.
+description: Site B, racks of machines with four devices each.
+region: region-2
+devices:
+  gpu-48g:
+    kind: gpu
+    per-node: 4
+    scale-up: 4
+    memory: 48 GB
+    host-memory: 512 GB
+    platform: {name: device-runtime, version: "12.4"}
+    requested-as: {kubernetes: example.com/accelerator, bare-metal: ACCELERATOR_VISIBLE_DEVICES}
+    node-labels: {example.com/device-class: gpu-48g}
+sharing: [exclusive]
+levels:
+  node: {contains: []}
+  rack: {contains: [node]}
+over: [rdma, tcp]
+profile: site
+storage:
+  models: {kind: shared-filesystem, at: /mnt/models, holds: [weights]}

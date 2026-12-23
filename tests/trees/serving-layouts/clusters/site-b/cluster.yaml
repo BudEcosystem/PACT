@@ -1,0 +1,13 @@
+description: Site B, racks of four-device machines.
+devices:
+  gpu-40g:
+    kind: gpu
+    per-node: 4
+    scale-up: 4
+    memory: 40 GB
+    host-memory: 256 GB
+sharing: [exclusive, fraction]
+levels:
+  node: {contains: []}
+  rack: {contains: [node]}
+over: [rdma, tcp]

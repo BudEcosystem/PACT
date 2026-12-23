@@ -77,17 +77,19 @@ fn pairs() -> Vec<Pair> {
                 continue;
             };
             for (owed, ventry) in when {
-                out.push(Pair {
-                    group: group.clone(),
-                    field: field.clone(),
-                    value: ventry
-                        .node
-                        .as_str()
-                        .expect("a value to match")
-                        .trim()
-                        .to_string(),
-                    owed: owed.clone(),
-                });
+                // One value, or a list of values that each owe the companion.
+                let values: Vec<&Node> = match ventry.node.as_list() {
+                    Some(items) => items.iter().collect(),
+                    None => vec![&ventry.node],
+                };
+                for value in values {
+                    out.push(Pair {
+                        group: group.clone(),
+                        field: field.clone(),
+                        value: value.as_str().expect("a value to match").trim().to_string(),
+                        owed: owed.clone(),
+                    });
+                }
             }
         }
     }
@@ -231,6 +233,21 @@ const SENTENCES: &[(&str, &str, &str)] = &[
         "asks-when-it-changes",
         "which question to put to them when the server changed",
     ),
+    // docs/101 §4.10: a value `pinned` by something outside the deployment
+    // says what pinned it. Its help opens with examples of what that can be,
+    // so it is named by a `summary:`.
+    ("decision", "source", "the sweep, default or contract that set the value"),
+    // docs/101 §4.10 with docs/102 §5.1: `tuned` and `derived` owe a law,
+    // `derived` its inputs, `free` its margin and its promise.
+    ("decision", "law", "the rule that computes or steers the value"),
+    ("decision", "inputs", "what the value is computed from"),
+    ("decision", "within", "how far from its bounds or from the best plan the value may go"),
+    ("decision", "for", "which promise the value is chosen to keep"),
+    // docs/102 §7.5 (phase 5): a rewrite's `refines-within` obligation owes
+    // its margin, and a patch into a record owes which record. Both helps
+    // name the value that makes them owed, so each has a `summary:`.
+    ("rewrite", "within", "the margin it may differ by"),
+    ("rewrite-produces", "record", "which subject and name the patch is written into"),
 ];
 
 fn expected(pair: &Pair) -> Option<&'static str> {
@@ -334,12 +351,12 @@ fn the_settings_that_carry_a_summary_are_named_by_it_and_not_by_their_help() {
         .filter(|p| !field_strings(&p.group, &p.owed).0.is_empty())
         .count();
     assert_eq!(
-        with_summary, 19,
+        with_summary, 25,
         "seven of the ten pairings needed a `summary:` when this was written — `port.every`, \
          `teamwork.enough-is`, `teamwork.gives-up-after`, and the four `asks:` fields — and the \
          three a workflow's stage added (`call`, `chooses-between`, `over`) need one each, as do \
          the two a wait and a table added (`question.enough-is`, `value.rows-are`) and the two \
-         a failure plan added (its `asks:` and `undo:`), a `run-code` stage's `fuel:`, a sampled frame's `sample:` and `reviewed-by:`, and the question a changed MCP server is asked under (`asks-when-it-changes:`). If that count moved, the table above still holds; this line is here so a `summary:` \
+         a failure plan added (its `asks:` and `undo:`), a `run-code` stage's `fuel:`, a sampled frame's `sample:` and `reviewed-by:`, the question a changed MCP server is asked under (`asks-when-it-changes:`), and what set a deployment's pinned value (`decision.source`), and three a decision owes by its `how:` (`decision.inputs`, `decision.within`, `decision.for`), and the two a rewrite owes (`rewrite.within`, `rewrite-produces.record`). If that count moved, the table above still holds; this line is here so a `summary:` \
          cannot be quietly deleted and replaced by a fallback that happens to read."
     );
 }

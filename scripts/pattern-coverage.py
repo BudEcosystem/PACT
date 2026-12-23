@@ -33,14 +33,17 @@ Three checks run on every recipe, and the script fails if any fails:
      of the seven primitives (docs/97-PRIMITIVES.md section 2 and 5.4). A
      recipe is therefore typed against the kernel, not free prose.
   3. Every operation in OPS is used by at least one pattern. An operation no
-     pattern needs would be a candidate for removal.
+     pattern needs would be a candidate for removal. One kind is excused, and
+     only by computation (`catalogue_only`): an operation every field of which
+     belongs to a host's catalogue, so that no agent's own files could write
+     it. There is no list of excused operations to add to.
 
 OPS is read from spec/kernel.yaml, which also records, for each operation, the
 PACT keyword that is that operation today. `--ops` prints it, with the fields
 of spec/schema.yaml whose `kernel-op:` names it.
 `--check-shipped` runs `pact check` on every shipped example a recipe cites.
 """
-import json, sys, collections, pathlib
+import json, re, sys, collections, pathlib
 import yaml
 
 SNAPSHOT = pathlib.Path(__file__).resolve().parent.parent / "research/extracts/agentic-patterns-2026-11-10.json"
@@ -742,6 +745,31 @@ SHIPPED = {
  "fair-share-task-queues-with-heartbeat-leases": "examples/kernel/work-queue",
 }
 
+def catalogue_only(groups):
+    """The operations only a host's catalogue can write, worked out from the schema.
+
+    The groups an agent's own files reach are walked from `workspace`, never through a
+    `host-only: yes` line and never into `catalog` (the document a host's `catalog.yaml` is, and
+    what a workspace's `models/` holds a copy of). An operation is the catalogue's when it has
+    fields and every one is outside that walk. One written as syntax inside a value has no field
+    and is never excused; nor is one with a single field an agent's files can hold.
+    """
+    def held_in(kind): return re.findall(r"group:([a-z0-9-]+)", str(kind))
+    agents, todo = set(), ["workspace"]
+    while todo:
+        g = todo.pop()
+        if g in agents or g == "catalog": continue
+        agents.add(g)
+        todo += [x for f in groups[g]["fields"].values() if not f.get("host-only") for x in held_in(f.get("type"))]
+    assert "agent" in agents and "deployment" not in agents, "the walk from `workspace` went wrong"
+    where = collections.defaultdict(list)
+    for g, gv in groups.items():
+        for f in (gv.get("fields") or {}).values():
+            ops = f.get("kernel-op", [])
+            for op in [ops] if isinstance(ops, str) else ops: where[op].append(g in agents and not f.get("host-only"))
+    return {op for op, by_an_agent in where.items() if not any(by_an_agent)}
+
+
 def main(argv):
     pats = json.loads(SNAPSHOT.read_text())["patterns"]
     slugs = {p["slug"] for p in pats}
@@ -754,7 +782,10 @@ def main(argv):
         for op in ops.split():
             assert op in OPS, (slug, op)
             used[op] += 1
-    unused = sorted(set(OPS) - set(used)); assert not unused, unused
+    schema = yaml.safe_load((SNAPSHOT.parent.parent.parent / "spec/schema.yaml").read_text())
+    hosts = catalogue_only(schema["groups"]) - set(used)
+    unused = sorted(set(OPS) - set(used) - hosts)
+    assert not unused, f"used by no pattern, and an agent's files can write them: {unused}"
     for slug, path in SHIPPED.items():
         assert slug in R, slug
         assert (SNAPSHOT.parent.parent.parent / path).exists(), path
@@ -764,7 +795,8 @@ def main(argv):
         parts = ps.split("+"); first[parts[0]] += 1
         for p in parts: prim[p] += 1
     print("patterns in snapshot:", len(pats), "recipes:", len(R), "unmapped:", len(missing))
-    print("kernel operations:", len(OPS), "all used; proposed (no keyword yet):", sum(1 for v in OPS.values() if "proposed" in v[2]))
+    print("kernel operations:", len(OPS), "used by a pattern:", len(used), "only in a host's catalogue:", len(hosts), "proposed (no keyword yet):", sum(1 for v in OPS.values() if "proposed" in v[2]))
+    print("only in a host's catalogue:", ", ".join(sorted(hosts)))
     print("shipped PACT artifacts cited:", len(SHIPPED), "covering", len(set(SHIPPED)), "patterns")
     print("by kind:", dict(kinds.most_common()))
     print("main primitive:", dict(first.most_common()))
@@ -774,7 +806,6 @@ def main(argv):
     for c in sorted(bycat): print(f"  {c}: {dict(bycat[c])}")
     if "--ops" in argv:
         fields = collections.defaultdict(list)
-        schema = yaml.safe_load((SNAPSHOT.parent.parent.parent / "spec/schema.yaml").read_text())
         for g, gv in schema["groups"].items():
             for f, fv in (gv.get("fields") or {}).items():
                 ops = fv.get("kernel-op", []) if isinstance(fv, dict) else []

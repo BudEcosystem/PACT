@@ -1,0 +1,3 @@
+# The eval trace `pact demand --traces` reads lives beside the catalogue's
+# files and is not one of them (docs/101 §5.1).
+refund-desk-run.json

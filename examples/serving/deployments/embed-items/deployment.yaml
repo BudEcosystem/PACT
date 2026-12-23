@@ -1,0 +1,33 @@
+# Embedding: texts in, one vector each out. The engine keeps nothing that grows
+# with the calls in flight, so there is no memory line to draw. The device is
+# asked for by what it has, not by its name. Every figure is illustrative.
+description: vector-model-a turning batches of texts into vectors.
+cluster: site-a
+work:
+  to-vectors: {kind: embed, counted-in: items, hands-on-every: request}
+pools:
+  encoders:
+    engine: item-engine
+    can-run: [to-vectors]
+    runs: [to-vectors]
+    models: [vector-model-a]
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on:
+      devices: [{needs: {memory: ">= 24 GB"}, share: 0.25}]
+      sharing: fraction
+route:
+  starts-at: to-vectors
+  answers-from: to-vectors
+  api: embeddings
+  admits: {queued-at-most: 512}
+replicas:
+  pools:
+    encoders: {at-least: 1, at-most: 8, follows: queue-depth}
+promises:
+  finishes-within: 100ms
+  statistic: p95
+expects:
+  arrivals: {per-second: 50, pattern: poisson}
+  requests:
+    - share: 1
+      in: {items: {typical: 8, at-most: 64}, item-tokens: {typical: 200, at-most: 512}}

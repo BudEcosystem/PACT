@@ -98,6 +98,7 @@ fn does(kind: &str) -> &'static str {
         "transcription" => "turns speech into words",
         "speech" => "turns words into speech",
         "reranking" => "puts passages in order",
+        "image-generation" => "makes pictures from a description",
         _ => "does something else",
     }
 }

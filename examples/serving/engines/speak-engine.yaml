@@ -1,0 +1,68 @@
+# An engine that reads text aloud and streams the sound as it makes it. It
+# keeps nothing between calls. Each `source:` is an illustrative pointer, and
+# every figure is illustrative.
+description: An engine that reads text aloud, streaming the sound as it is made.
+kind: released
+build: {version: "0.4"}
+record-basis: exact
+work-kinds:
+  synthesize:
+    source: the engine's manual, streaming speech (illustrative)
+    counted-in: characters
+    sized-by: [characters]
+    streams: audio
+    per-call-at-most: {characters: 4000}
+parallel-axes:
+  tp:
+    source: the engine's manual, one device per process (illustrative)
+    occupies: multiplies
+transports:
+  tcp: {source: "the engine's manual, how it is called (illustrative)"}
+precisions:
+  bf16:
+    source: the engine's manual, number formats (illustrative)
+    bits: 16
+settings:
+  voice.default:
+    source: the engine's manual, voices (illustrative)
+    name: --voice
+    into: flag
+    bound-at: request
+verbs:
+  replace:
+    source: "the engine's manual, replacing a process (illustrative)"
+    call: {shape: restart}
+    needs-first: [drained]
+    if-pre-empted: completes
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      unit-down-for: {value: 60s, provenance: {source: "the engine's manual, restart time (illustrative)"}}
+metrics:
+  queue-depth: requests_waiting
+memory:
+  terms:
+    activations:
+      source: the engine's manual, working space (illustrative)
+      amount: 1 GB
+      per: unit
+    overhead:
+      source: the engine's manual, what the process itself takes (illustrative)
+      amount: 1 GB
+      per: unit
+
+# How the engine is packaged and started, for every renderer: illustrative,
+# and written in references (`port:`, `var:`, `model.`) that the renderer fills.
+image: {ref: "registry.example/speak-engine:0.4", command: [/usr/bin/speak-engine]}
+ports:
+  api: {number: 8000, serves: [api, health]}
+  metrics: {number: 9400, serves: [metrics]}
+launch:
+  leader: [serve, model.name, --port, "port:api", --devices, "var:devices-per-node"]
+  start-order: together
+  serves-from: leader
+env:
+  ENGINE_METRICS_PORT: "port:metrics"
+probes:
+  ready: {path: /ready, port: api}
+  alive: {path: /alive, port: api}

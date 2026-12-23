@@ -1,0 +1,54 @@
+# Every decision here names a line the deployment writes, and every bind time
+# is no later than the schema and the engine allow.
+description: chat-model-a on one pool, with its batch tuned while serving.
+cluster: site-a
+work:
+  read-input: {kind: read-input, counted-in: tokens, hands-on-every: request}
+  write-output: {kind: write-output, counted-in: tokens, hands-on-every: step}
+pools:
+  together:
+    engine: token-engine
+    can-run: [read-input, write-output]
+    runs: [read-input, write-output]
+    models: [chat-model-a]
+    settings:
+      memory.device-fraction: "0.9"
+      requests.at-once: "64"
+      queue.order: arrival
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g, count: 1}]}
+route:
+  starts-at: read-input
+  then:
+    - {from: read-input, to: write-output}
+  answers-from: write-output
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    together: {at-least: 1, at-most: 4, follows: queue-depth}
+changes:
+  - does: resize-batch
+    writes: pools.together.settings.requests.at-once
+    on: signal
+decided:
+  pools.together.settings.requests.at-once:
+    how: tuned
+    law: step-bounded
+    by: resize-batch
+    within: [16, 128]
+    bound-at: live
+  pools.together.settings.memory.device-fraction:
+    how: pinned
+    source: the site's memory sweep
+    bound-at: start
+  pools.together.settings.queue.order:
+    how: pinned
+    source: the engine's default
+  replicas.pools.together.at-most:
+    how: pinned
+    source: the site's device budget
+    bound-at: live
+  pools.together.unit.parallel.tp:
+    how: pinned
+    source: one device holds the model
+    bound-at: start

@@ -1,0 +1,19 @@
+# Bind time and decisions (docs/101 §4.10, docs/102 §4.4): one deployment
+# whose `decided:` pins, tunes and narrows values, against an engine record
+# that says which of its settings may change while serving. Every name is
+# neutral and every figure illustrative.
+version: 1
+models:
+  chat-model-a:
+    description: A chat model served on site A.
+    served-by:
+      - runtime: token-engine
+        deployment: chat-one
+    size:
+      value: 7B
+      provenance: {source: the model card's parameter count}
+    requires:
+      memory:
+        value: 16 GB
+        provenance: {source: the model card's weights at sixteen bits}
+    checkpoint-precision: bf16

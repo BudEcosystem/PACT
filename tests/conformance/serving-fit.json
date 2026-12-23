@@ -1,0 +1,2690 @@
+{
+ "about": "What one line of a deployment, its cluster or its hardware means: how a figure reads, which versions a range admits, whether a layout, a share, a set of replica bounds or a unit's memory fits. The rules are `spec/serving-fit.yaml` and `spec/hardware-fit.yaml`, whose own rows every port replays as well; these are the cases those rows leave out. A number in a case may be written as a number or as its text. A case is `{name, decider, case, expect}`; `decider` is the function's name in every port (`adapters/python/tests/serving_kit.py`, `adapters/typescript/src/serving/index.ts`), `case` is what it is handed and `expect` is its whole answer, compared key for key. A value that does not read answers `{refused: <why, word for word>}`. Replayed by `crates/pact-loader`, by the Python port and by the TypeScript one.",
+ "cases": [
+  {
+   "name": "a count with spaces around it is the count",
+   "decider": "quantity",
+   "case": {
+    "quantity": "text-tokens",
+    "written": " 600 "
+   },
+   "expect": {
+    "reads": 600
+   }
+  },
+  {
+   "name": "a count given as a number is that number",
+   "decider": "quantity",
+   "case": {
+    "quantity": "text-tokens",
+    "written": 600
+   },
+   "expect": {
+    "reads": 600
+   }
+  },
+  {
+   "name": "a count with an exponent is the number it comes to",
+   "decider": "quantity",
+   "case": {
+    "quantity": "text-tokens",
+    "written": "1e3"
+   },
+   "expect": {
+    "reads": 1000
+   }
+  },
+  {
+   "name": "a count with a line between its digits does not read",
+   "decider": "quantity",
+   "case": {
+    "quantity": "text-tokens",
+    "written": "1_000"
+   },
+   "expect": {
+    "refused": "a quantity is a bare number in its own unit; `text-tokens` already says what it counts"
+   }
+  },
+  {
+   "name": "a count with a comma between its digits does not read",
+   "decider": "quantity",
+   "case": {
+    "quantity": "text-tokens",
+    "written": "1,000"
+   },
+   "expect": {
+    "refused": "a quantity is a bare number in its own unit; `text-tokens` already says what it counts"
+   }
+  },
+  {
+   "name": "a hexadecimal count reads as a width by a height, which only a picture has",
+   "decider": "quantity",
+   "case": {
+    "quantity": "text-tokens",
+    "written": "0x5"
+   },
+   "expect": {
+    "refused": "only a picture's size is a width by a height"
+   }
+  },
+  {
+   "name": "a count nobody wrote is not a number",
+   "decider": "quantity",
+   "case": {
+    "quantity": "text-tokens",
+    "written": ""
+   },
+   "expect": {
+    "refused": "not a number"
+   }
+  },
+  {
+   "name": "digits of another script are not a number",
+   "decider": "quantity",
+   "case": {
+    "quantity": "text-tokens",
+    "written": "٦٠٠"
+   },
+   "expect": {
+    "refused": "not a number"
+   }
+  },
+  {
+   "name": "an endless count is too big to count with",
+   "decider": "quantity",
+   "case": {
+    "quantity": "text-tokens",
+    "written": "inf"
+   },
+   "expect": {
+    "refused": "a number too big to count with"
+   }
+  },
+  {
+   "name": "a picture's height past counting is refused as a number, not as a shape",
+   "decider": "quantity",
+   "case": {
+    "quantity": "image-size",
+    "written": "512x99999999999999999999"
+   },
+   "expect": {
+    "refused": "a number too big to count with"
+   }
+  },
+  {
+   "name": "a picture with a side left out has no size",
+   "decider": "quantity",
+   "case": {
+    "quantity": "image-size",
+    "written": "1024x"
+   },
+   "expect": {
+    "refused": "a picture's size is a width by a height: `1024x1024`"
+   }
+  },
+  {
+   "name": "a picture has two sides and no third",
+   "decider": "quantity",
+   "case": {
+    "quantity": "image-size",
+    "written": "1024x1024x3"
+   },
+   "expect": {
+    "refused": "a picture's size is a width by a height: `1024x1024`"
+   }
+  },
+  {
+   "name": "a rate each stream keeps on its own",
+   "decider": "rate",
+   "case": {
+    "written": "30 per second per stream"
+   },
+   "expect": {
+    "count": 30,
+    "per": "second",
+    "per-stream": true
+   }
+  },
+  {
+   "name": "a rate with spaces around and between its words is the rate",
+   "decider": "rate",
+   "case": {
+    "written": "  20  per   minute "
+   },
+   "expect": {
+    "count": 20,
+    "per": "minute",
+    "per-stream": false
+   }
+  },
+  {
+   "name": "a rate of nothing with a point is still nothing",
+   "decider": "rate",
+   "case": {
+    "written": "0.0 per hour"
+   },
+   "expect": {
+    "refused": "a rate of nothing promises nothing"
+   }
+  },
+  {
+   "name": "a rate below nothing promises nothing",
+   "decider": "rate",
+   "case": {
+    "written": "-5 per second"
+   },
+   "expect": {
+    "refused": "a rate of nothing promises nothing"
+   }
+  },
+  {
+   "name": "a rate with a line between its digits has no count",
+   "decider": "rate",
+   "case": {
+    "written": "1_000 per minute"
+   },
+   "expect": {
+    "refused": "a rate is a count per length of time: `20 per minute`"
+   }
+  },
+  {
+   "name": "a rate with no length of time after `per` is not finished",
+   "decider": "rate",
+   "case": {
+    "written": "20 per"
+   },
+   "expect": {
+    "refused": "a rate is a count per length of time: `20 per minute`"
+   }
+  },
+  {
+   "name": "a rate nobody wrote has no count",
+   "decider": "rate",
+   "case": {
+    "written": ""
+   },
+   "expect": {
+    "refused": "a rate is a count per length of time: `20 per minute`"
+   }
+  },
+  {
+   "name": "a rate per stream is counted over a length of time first",
+   "decider": "rate",
+   "case": {
+    "written": "20 per stream"
+   },
+   "expect": {
+    "refused": "counted per second, per minute or per hour"
+   }
+  },
+  {
+   "name": "a rate is per stream or not, and never per two things",
+   "decider": "rate",
+   "case": {
+    "written": "20 per second per stream per caller"
+   },
+   "expect": {
+    "refused": "the only thing a rate is counted per, after its length of time, is `per stream`"
+   }
+  },
+  {
+   "name": "a memory line at all of the memory is a line",
+   "decider": "admission",
+   "case": {
+    "written": "1.0"
+   },
+   "expect": {
+    "reads": 1
+   }
+  },
+  {
+   "name": "a memory line just past all of the memory is refused",
+   "decider": "admission",
+   "case": {
+    "written": "1.01"
+   },
+   "expect": {
+    "refused": "a share of memory is no more than all of it"
+   }
+  },
+  {
+   "name": "a memory line given as a number is that share",
+   "decider": "admission",
+   "case": {
+    "written": 0.9
+   },
+   "expect": {
+    "reads": 0.9
+   }
+  },
+  {
+   "name": "a memory line that is not a number says so",
+   "decider": "admission",
+   "case": {
+    "written": "nan"
+   },
+   "expect": {
+    "refused": "not a number"
+   }
+  },
+  {
+   "name": "an endless memory line is more than all of it",
+   "decider": "admission",
+   "case": {
+    "written": "inf"
+   },
+   "expect": {
+    "refused": "a share of memory is no more than all of it"
+   }
+  },
+  {
+   "name": "a memory line in per cent is not a share",
+   "decider": "admission",
+   "case": {
+    "written": "90%"
+   },
+   "expect": {
+    "refused": "not a number"
+   }
+  },
+  {
+   "name": "a cache that says neither yes nor no draws no line",
+   "decider": "admission",
+   "case": {
+    "grows": "sometimes"
+   },
+   "expect": {
+    "needs-line": false
+   }
+  },
+  {
+   "name": "a pace just below real time falls behind",
+   "decider": "pace",
+   "case": {
+    "written": "0.999"
+   },
+   "expect": {
+    "refused": "a pace below 1.0 handles sound slower than it arrives, so a live stream falls behind"
+   }
+  },
+  {
+   "name": "a pace of real time exactly keeps up",
+   "decider": "pace",
+   "case": {
+    "written": " 1.0 "
+   },
+   "expect": {
+    "reads": 1
+   }
+  },
+  {
+   "name": "a pace written as so many times is not a number",
+   "decider": "pace",
+   "case": {
+    "written": "1.2x"
+   },
+   "expect": {
+    "refused": "a pace is a ratio to real time, written as a number — `1.2`"
+   }
+  },
+  {
+   "name": "a pace nobody wrote is not a number",
+   "decider": "pace",
+   "case": {
+    "written": ""
+   },
+   "expect": {
+    "refused": "a pace is a ratio to real time, written as a number — `1.2`"
+   }
+  },
+  {
+   "name": "a version with fewer parts is the same version when the rest are nothing",
+   "decider": "version",
+   "case": {
+    "written": "==1.0.0",
+    "against": [
+     "1.0",
+     "1",
+     "1.0.1"
+    ]
+   },
+   "expect": {
+    "reads": [
+     "== 1.0.0"
+    ],
+    "admits": [
+     true,
+     true,
+     false
+    ]
+   }
+  },
+  {
+   "name": "a version with more parts is the same version when the rest are nothing",
+   "decider": "version",
+   "case": {
+    "written": "==1.0",
+    "against": [
+     "1.0.0",
+     "1.0.0.1"
+    ]
+   },
+   "expect": {
+    "reads": [
+     "== 1.0"
+    ],
+    "admits": [
+     true,
+     false
+    ]
+   }
+  },
+  {
+   "name": "parts of a version are numbers, so ten is above nine",
+   "decider": "version",
+   "case": {
+    "written": ">=0.9",
+    "against": [
+     "0.10",
+     "0.9",
+     "0.8.99"
+    ]
+   },
+   "expect": {
+    "reads": [
+     ">= 0.9"
+    ],
+    "admits": [
+     true,
+     true,
+     false
+    ]
+   }
+  },
+  {
+   "name": "a version is below one it only starts like",
+   "decider": "version",
+   "case": {
+    "written": "<0.10",
+    "against": [
+     "0.9",
+     "0.1",
+     "0.10.0"
+    ]
+   },
+   "expect": {
+    "reads": [
+     "< 0.10"
+    ],
+    "admits": [
+     true,
+     true,
+     false
+    ]
+   }
+  },
+  {
+   "name": "a part of a version is held as its number",
+   "decider": "version",
+   "case": {
+    "written": ">=01.010",
+    "against": [
+     "1.10",
+     "1.9"
+    ]
+   },
+   "expect": {
+    "reads": [
+     ">= 1.10"
+    ],
+    "admits": [
+     true,
+     false
+    ]
+   }
+  },
+  {
+   "name": "a range of one version is written with two ends",
+   "decider": "version",
+   "case": {
+    "written": ">=1.0,<=1.0.0",
+    "against": [
+     "1",
+     "1.0.0.1"
+    ]
+   },
+   "expect": {
+    "reads": [
+     ">= 1.0",
+     "<= 1.0.0"
+    ],
+    "admits": [
+     true,
+     false
+    ]
+   }
+  },
+  {
+   "name": "there is a version between any two that differ",
+   "decider": "version",
+   "case": {
+    "written": ">1.0,<1.0.1",
+    "against": [
+     "1.0.0.5",
+     "1.0",
+     "1.0.1"
+    ]
+   },
+   "expect": {
+    "reads": [
+     "> 1.0",
+     "< 1.0.1"
+    ],
+    "admits": [
+     true,
+     false,
+     false
+    ]
+   }
+  },
+  {
+   "name": "the tightest of two lower ends decides whether any version is left",
+   "decider": "version",
+   "case": {
+    "written": ">1.0,>=1.0,<=1.0",
+    "against": []
+   },
+   "expect": {
+    "refused": "a range that admits no version says nothing: no build is ever in it"
+   }
+  },
+  {
+   "name": "a version with four parts is bounded at its second by a tilde",
+   "decider": "version",
+   "case": {
+    "written": "~1.4.2",
+    "against": []
+   },
+   "expect": {
+    "refused": "`~` is not one of `>=`, `<=`, `>`, `<`, `==`: write `>=1.4.2,<1.5`"
+   }
+  },
+  {
+   "name": "the second part of a range is held to the same words",
+   "decider": "version",
+   "case": {
+    "written": ">=1.0,2.0",
+    "against": []
+   },
+   "expect": {
+    "refused": "a bare version says no comparison: write `==2.0`"
+   }
+  },
+  {
+   "name": "letters in a version are refused with the whole sentence",
+   "decider": "version",
+   "case": {
+    "written": ">=1.0rc1",
+    "against": []
+   },
+   "expect": {
+    "refused": "a version is whole numbers joined by dots, with no letters"
+   }
+  },
+  {
+   "name": "a comma at the end of a range is refused with the whole sentence",
+   "decider": "version",
+   "case": {
+    "written": "==1.0, ",
+    "against": []
+   },
+   "expect": {
+    "refused": "a comma joins two parts, so it never ends a range"
+   }
+  },
+  {
+   "name": "the coarser side of a step is the one named, whichever side it is",
+   "decider": "cadence",
+   "case": {
+    "from": "layer",
+    "to": "session",
+    "order": [
+     "session",
+     "turn",
+     "request",
+     "phase",
+     "chunk",
+     "round",
+     "step",
+     "layer"
+    ]
+   },
+   "expect": {
+    "crosses": true,
+    "coarser": "session"
+   }
+  },
+  {
+   "name": "a chunk is the finest that crosses",
+   "decider": "cadence",
+   "case": {
+    "from": "round",
+    "to": "chunk",
+    "order": [
+     "session",
+     "turn",
+     "request",
+     "phase",
+     "chunk",
+     "round",
+     "step",
+     "layer"
+    ]
+   },
+   "expect": {
+    "crosses": true,
+    "coarser": "chunk"
+   }
+  },
+  {
+   "name": "a round is the coarsest that does not cross",
+   "decider": "cadence",
+   "case": {
+    "from": "step",
+    "to": "round",
+    "order": [
+     "session",
+     "turn",
+     "request",
+     "phase",
+     "chunk",
+     "round",
+     "step",
+     "layer"
+    ]
+   },
+   "expect": {
+    "crosses": false,
+    "coarser": "round"
+   }
+  },
+  {
+   "name": "a word that is no cadence decides nothing",
+   "decider": "cadence",
+   "case": {
+    "from": "hourly",
+    "to": "request",
+    "order": [
+     "session",
+     "turn",
+     "request",
+     "phase",
+     "chunk",
+     "round",
+     "step",
+     "layer"
+    ]
+   },
+   "expect": {
+    "crosses": null,
+    "coarser": null
+   }
+  },
+  {
+   "name": "an axis the engine does not relate multiplies beside one it does",
+   "decider": "layout",
+   "case": {
+    "parallel": {
+     "dp": 2,
+     "ep": 2,
+     "tp": 2
+    },
+    "relations": {
+     "ep": {
+      "occupies": "same-ranks-as",
+      "of": "dp"
+     }
+    },
+    "devices-per-pod": 8
+   },
+   "expect": {
+    "fills": 4,
+    "faults": [],
+    "fits": false,
+    "says": "'parallel' multiplies to 4 ('ep' uses the same devices as 'dp'), and this unit has 8 devices.",
+    "fix": "Make 'devices-per-pod' × 'pods' equal dp × tp — here, write `tp: 4`."
+   }
+  },
+  {
+   "name": "an axis related to nothing it names multiplies",
+   "decider": "layout",
+   "case": {
+    "parallel": {
+     "tp": 2,
+     "sp": 2
+    },
+    "relations": {
+     "sp": {
+      "occupies": "within"
+     }
+    },
+    "devices-per-pod": 4
+   },
+   "expect": {
+    "fills": 4,
+    "faults": [],
+    "fits": true,
+    "says": "'parallel' multiplies to 4, and this unit has 4 devices.",
+    "fix": null
+   }
+  },
+  {
+   "name": "a loop of relations takes devices, so none vanish in it",
+   "decider": "layout",
+   "case": {
+    "parallel": {
+     "x": 2,
+     "y": 2
+    },
+    "relations": {
+     "x": {
+      "occupies": "within",
+      "of": "y"
+     },
+     "y": {
+      "occupies": "within",
+      "of": "x"
+     }
+    },
+    "devices-per-pod": 4
+   },
+   "expect": {
+    "fills": 4,
+    "faults": [],
+    "fits": true,
+    "says": "'parallel' multiplies to 4, and this unit has 4 devices.",
+    "fix": null
+   }
+  },
+  {
+   "name": "two axes that add no devices are both named, and a count with no whole answer says to change the machines",
+   "decider": "layout",
+   "case": {
+    "parallel": {
+     "dp": 3,
+     "tp": 4,
+     "ep": 3,
+     "sp": 2
+    },
+    "relations": {
+     "ep": {
+      "occupies": "same-ranks-as",
+      "of": "dp"
+     },
+     "sp": {
+      "occupies": "within",
+      "of": "tp"
+     }
+    },
+    "devices-per-pod": 8
+   },
+   "expect": {
+    "fills": 12,
+    "faults": [],
+    "fits": false,
+    "says": "'parallel' multiplies to 12 ('ep' uses the same devices as 'dp'; 'sp' splits within 'tp'), and this unit has 8 devices.",
+    "fix": "Make 'devices-per-pod' × 'pods' equal dp × tp — here, write `devices-per-pod: 12`."
+   }
+  },
+  {
+   "name": "a count no line of the unit can meet names the sum and nothing to type",
+   "decider": "layout",
+   "case": {
+    "parallel": {
+     "dp": 3,
+     "tp": 5
+    },
+    "pods": 2,
+    "devices-per-pod": 4
+   },
+   "expect": {
+    "fills": 15,
+    "faults": [],
+    "fits": false,
+    "says": "'parallel' multiplies to 15, and this unit has 2 × 4 = 8 devices.",
+    "fix": "Make 'devices-per-pod' × 'pods' equal dp × tp."
+   }
+  },
+  {
+   "name": "everything wrong with a layout is said, sizes first, then the nesting",
+   "decider": "layout",
+   "case": {
+    "parallel": {
+     "tp": 4,
+     "sp": 3,
+     "ep": 8
+    },
+    "relations": {
+     "sp": {
+      "occupies": "within",
+      "of": "tp"
+     },
+     "ep": {
+      "occupies": "same-ranks-as",
+      "of": "tp"
+     }
+    },
+    "nesting": [
+     "sp",
+     "tp",
+     "pp"
+    ],
+    "devices-per-pod": 4
+   },
+   "expect": {
+    "fills": 4,
+    "faults": [
+     "does-not-divide",
+     "more-ranks-than-the-layout",
+     "nesting-names-nothing",
+     "nested-outside"
+    ],
+    "fits": false,
+    "says": "'parallel' multiplies to 4 ('sp' splits within 'tp'; 'ep' uses the same devices as 'tp'), and this unit has 4 devices.",
+    "fix": null
+   }
+  },
+  {
+   "name": "three pools joined through a middle one add up on one device",
+   "decider": "share",
+   "case": {
+    "cluster": [
+     "exclusive",
+     "fraction"
+    ],
+    "pools": {
+     "a": {
+      "sharing": "fraction",
+      "share": 0.4
+     },
+     "b": {
+      "sharing": "fraction",
+      "share": 0.4,
+      "with": [
+       "a",
+       "c"
+      ]
+     },
+     "c": {
+      "sharing": "fraction",
+      "share": 0.4
+     }
+    }
+   },
+   "expect": {
+    "faults": [
+     "over"
+    ],
+    "fits": false,
+    "says": "Pools 'a', 'b' and 'c' share their devices and take 0.4 + 0.4 + 0.4 = 1.2 of each, which is more than all of it."
+   }
+  },
+  {
+   "name": "shares that add up to all of the device fit, whatever a sum of doubles makes of them",
+   "decider": "share",
+   "case": {
+    "cluster": [
+     "exclusive",
+     "fraction"
+    ],
+    "pools": {
+     "a": {
+      "sharing": "fraction",
+      "share": 0.2
+     },
+     "b": {
+      "sharing": "fraction",
+      "share": 0.4,
+      "with": [
+       "a"
+      ]
+     },
+     "c": {
+      "sharing": "fraction",
+      "share": 0.3,
+      "with": [
+       "a"
+      ]
+     },
+     "d": {
+      "sharing": "fraction",
+      "share": 0.1,
+      "with": [
+       "a"
+      ]
+     }
+    }
+   },
+   "expect": {
+    "faults": [],
+    "fits": true,
+    "says": null
+   }
+  },
+  {
+   "name": "pools that name nobody are on devices of their own",
+   "decider": "share",
+   "case": {
+    "cluster": [
+     "exclusive",
+     "fraction"
+    ],
+    "pools": {
+     "a": {
+      "sharing": "fraction",
+      "share": 0.7
+     },
+     "b": {
+      "sharing": "fraction",
+      "share": 0.7
+     }
+    }
+   },
+   "expect": {
+    "faults": [],
+    "fits": true,
+    "says": null
+   }
+  },
+  {
+   "name": "a cluster that lists no way of sharing says it allows exclusive",
+   "decider": "share",
+   "case": {
+    "cluster": [],
+    "pools": {
+     "a": {
+      "sharing": "fraction",
+      "share": 0.5
+     }
+    }
+   },
+   "expect": {
+    "faults": [
+     "not-allowed"
+    ],
+    "fits": false,
+    "says": "Pool 'a' shares its devices by 'fraction', and cluster 'site-a' lets a device be shared only by 'exclusive'."
+   }
+  },
+  {
+   "name": "a share of nothing is no share",
+   "decider": "share",
+   "case": {
+    "cluster": [
+     "exclusive",
+     "fraction"
+    ],
+    "pools": {
+     "a": {
+      "sharing": "fraction",
+      "share": 0
+     }
+    }
+   },
+   "expect": {
+    "faults": [
+     "not-a-fraction"
+    ],
+    "fits": false,
+    "says": "Pool 'a' takes 0 of a device, and a share is more than nothing and at most the whole device."
+   }
+  },
+  {
+   "name": "half a device nobody else may use sits idle",
+   "decider": "share",
+   "case": {
+    "cluster": [
+     "exclusive",
+     "fraction"
+    ],
+    "pools": {
+     "a": {
+      "share": 0.5
+     }
+    }
+   },
+   "expect": {
+    "faults": [
+     "share-of-an-exclusive-device"
+    ],
+    "fits": false,
+    "says": "Pool 'a' takes 0.5 of a device, and shares its devices with nothing (`sharing: exclusive`), so the rest of the device sits idle."
+   }
+  },
+  {
+   "name": "a pool already at fault is not added up with the ones it shares with",
+   "decider": "share",
+   "case": {
+    "cluster": [
+     "exclusive",
+     "fraction"
+    ],
+    "pools": {
+     "a": {
+      "sharing": "time-slice",
+      "share": 0.8,
+      "with": [
+       "b"
+      ]
+     },
+     "b": {
+      "sharing": "fraction",
+      "share": 0.8
+     }
+    }
+   },
+   "expect": {
+    "faults": [
+     "not-allowed"
+    ],
+    "fits": false,
+    "says": "Pool 'a' shares its devices by 'time-slice', and cluster 'site-a' lets a device be shared only by 'exclusive' and 'fraction'."
+   }
+  },
+  {
+   "name": "two devices each given out twice are two faults",
+   "decider": "share",
+   "case": {
+    "cluster": [
+     "exclusive",
+     "fraction"
+    ],
+    "pools": {
+     "a": {
+      "sharing": "fraction",
+      "share": 0.6,
+      "with": [
+       "d"
+      ]
+     },
+     "b": {
+      "sharing": "fraction",
+      "share": 0.7,
+      "with": [
+       "c"
+      ]
+     },
+     "c": {
+      "sharing": "fraction",
+      "share": 0.7
+     },
+     "d": {
+      "sharing": "fraction",
+      "share": 0.6
+     }
+    }
+   },
+   "expect": {
+    "faults": [
+     "over",
+     "over"
+    ],
+    "fits": false,
+    "says": "Pools 'b' and 'c' share their devices and take 0.7 + 0.7 = 1.4 of each, which is more than all of it."
+   }
+  },
+  {
+   "name": "a pool said to share with one that is not there shares with nobody",
+   "decider": "share",
+   "case": {
+    "cluster": [
+     "exclusive",
+     "fraction"
+    ],
+    "pools": {
+     "a": {
+      "sharing": "fraction",
+      "share": 0.6,
+      "with": [
+       "gone"
+      ]
+     },
+     "b": {
+      "sharing": "fraction",
+      "share": 0.6
+     }
+    }
+   },
+   "expect": {
+    "faults": [],
+    "fits": true,
+    "says": null
+   }
+  },
+  {
+   "name": "a ratio over pools with no most count leaves both unbounded",
+   "decider": "replicas",
+   "case": {
+    "pools": {
+     "a": {},
+     "b": {}
+    },
+    "ratio": [
+     {
+      "of": "a",
+      "to": "b",
+      "at-least": 2
+     }
+    ]
+   },
+   "expect": {
+    "holds": true,
+    "narrows-to": {
+     "a": [
+      2,
+      null
+     ],
+     "b": [
+      1,
+      null
+     ]
+    },
+    "conflict": null
+   }
+  },
+  {
+   "name": "a ratio with no ends bounds nothing",
+   "decider": "replicas",
+   "case": {
+    "pools": {
+     "a": {
+      "at-most": 4
+     },
+     "b": {}
+    },
+    "ratio": [
+     {
+      "of": "a",
+      "to": "b"
+     }
+    ]
+   },
+   "expect": {
+    "holds": true,
+    "narrows-to": {
+     "a": [
+      1,
+      4
+     ],
+     "b": [
+      1,
+      null
+     ]
+    },
+    "conflict": null
+   }
+  },
+  {
+   "name": "bounds that meet only because a member is whole",
+   "decider": "replicas",
+   "case": {
+    "pools": {
+     "a": {
+      "at-most": 3
+     },
+     "b": {
+      "at-least": 3,
+      "at-most": 3
+     }
+    },
+    "ratio": [
+     {
+      "of": "a",
+      "to": "b",
+      "at-least": 0.7,
+      "at-most": 1.1
+     }
+    ]
+   },
+   "expect": {
+    "holds": true,
+    "narrows-to": {
+     "a": [
+      3,
+      3
+     ],
+     "b": [
+      3,
+      3
+     ]
+    },
+    "conflict": null
+   }
+  },
+  {
+   "name": "a tenth of thirty members is three and not four",
+   "decider": "replicas",
+   "case": {
+    "pools": {
+     "a": {
+      "at-most": 3
+     },
+     "b": {
+      "at-least": 30
+     }
+    },
+    "ratio": [
+     {
+      "of": "a",
+      "to": "b",
+      "at-least": 0.1
+     }
+    ]
+   },
+   "expect": {
+    "holds": true,
+    "narrows-to": {
+     "a": [
+      3,
+      3
+     ],
+     "b": [
+      30,
+      30
+     ]
+    },
+    "conflict": null
+   }
+  },
+  {
+   "name": "a ratio of 1.1 over fifty members is fifty-five and not fifty-six",
+   "decider": "replicas",
+   "case": {
+    "pools": {
+     "a": {
+      "at-most": 55
+     },
+     "b": {
+      "at-least": 50
+     }
+    },
+    "ratio": [
+     {
+      "of": "a",
+      "to": "b",
+      "at-least": 1.1
+     }
+    ]
+   },
+   "expect": {
+    "holds": true,
+    "narrows-to": {
+     "a": [
+      55,
+      55
+     ],
+     "b": [
+      50,
+      50
+     ]
+    },
+    "conflict": null
+   }
+  },
+  {
+   "name": "a count in the thousands of millions is a count, not one without end",
+   "decider": "replicas",
+   "case": {
+    "pools": {
+     "a": {
+      "at-least": 3000000000
+     }
+    }
+   },
+   "expect": {
+    "holds": true,
+    "narrows-to": {
+     "a": [
+      3000000000,
+      null
+     ]
+    },
+    "conflict": null
+   }
+  },
+  {
+   "name": "three pools bounded through the middle one",
+   "decider": "replicas",
+   "case": {
+    "pools": {
+     "a": {
+      "at-least": 4
+     },
+     "b": {},
+     "c": {
+      "at-most": 3
+     }
+    },
+    "ratio": [
+     {
+      "of": "a",
+      "to": "b",
+      "at-most": 2
+     },
+     {
+      "of": "b",
+      "to": "c",
+      "at-most": 1
+     }
+    ]
+   },
+   "expect": {
+    "holds": true,
+    "narrows-to": {
+     "a": [
+      4,
+      6
+     ],
+     "b": [
+      2,
+      3
+     ],
+     "c": [
+      2,
+      3
+     ]
+    },
+    "conflict": null
+   }
+  },
+  {
+   "name": "the bound that starts a chain is named at its other end",
+   "decider": "replicas",
+   "case": {
+    "pools": {
+     "a": {
+      "at-least": 8
+     },
+     "b": {},
+     "c": {
+      "at-most": 3
+     }
+    },
+    "ratio": [
+     {
+      "of": "a",
+      "to": "b",
+      "at-most": 2
+     },
+     {
+      "of": "b",
+      "to": "c",
+      "at-most": 1
+     }
+    ]
+   },
+   "expect": {
+    "holds": false,
+    "narrows-to": null,
+    "conflict": [
+     "a.at-least",
+     "c.at-most",
+     "ratio.0.at-most",
+     "ratio.1.at-most"
+    ]
+   }
+  },
+  {
+   "name": "half a device each is half a device each",
+   "decider": "replicas",
+   "case": {
+    "pools": {
+     "a": {
+      "devices": 0.5
+     },
+     "b": {
+      "devices": 1
+     }
+    },
+    "devices-at-most": 4
+   },
+   "expect": {
+    "holds": true,
+    "narrows-to": {
+     "a": [
+      1,
+      6
+     ],
+     "b": [
+      1,
+      3
+     ]
+    },
+    "conflict": null
+   }
+  },
+  {
+   "name": "a pool that takes no device is not held to the devices",
+   "decider": "replicas",
+   "case": {
+    "pools": {
+     "a": {
+      "devices": 0
+     },
+     "b": {
+      "devices": 2
+     }
+    },
+    "devices-at-most": 5
+   },
+   "expect": {
+    "holds": true,
+    "narrows-to": {
+     "a": [
+      1,
+      null
+     ],
+     "b": [
+      1,
+      2
+     ]
+    },
+    "conflict": null
+   }
+  },
+  {
+   "name": "a pool that may stop entirely takes no device at its least",
+   "decider": "replicas",
+   "case": {
+    "pools": {
+     "a": {
+      "at-least": 0,
+      "devices": 8
+     },
+     "b": {
+      "devices": 4
+     }
+    },
+    "devices-at-most": 4
+   },
+   "expect": {
+    "holds": true,
+    "narrows-to": {
+     "a": [
+      0,
+      0
+     ],
+     "b": [
+      1,
+      1
+     ]
+    },
+    "conflict": null
+   }
+  },
+  {
+   "name": "a ratio to a pool that is not there bounds nothing",
+   "decider": "replicas",
+   "case": {
+    "pools": {
+     "a": {
+      "at-least": 2
+     }
+    },
+    "ratio": [
+     {
+      "of": "a",
+      "to": "gone",
+      "at-most": 1
+     }
+    ]
+   },
+   "expect": {
+    "holds": true,
+    "narrows-to": {
+     "a": [
+      2,
+      null
+     ]
+    },
+    "conflict": null
+   }
+  },
+  {
+   "name": "74.5 GiB is a little less than 80 GB",
+   "decider": "device",
+   "case": {
+    "needs": {
+     "memory": "< 80 GB"
+    },
+    "classes": {
+     "big": {
+      "kind": "gpu",
+      "memory": "80 GB",
+      "per-node": 8,
+      "facts": {
+       "link": "fast",
+       "lanes": 16
+      }
+     },
+     "small": {
+      "kind": "gpu",
+      "memory": "74.5 GiB",
+      "per-node": 4,
+      "facts": {
+       "link": "slow"
+      }
+     },
+     "host": {
+      "kind": "cpu",
+      "host-memory": "512 GB"
+     }
+    }
+   },
+   "expect": {
+    "matches": [
+     "small"
+    ]
+   }
+  },
+  {
+   "name": "a fact matched by what it is not leaves out a class that does not say it",
+   "decider": "device",
+   "case": {
+    "needs": {
+     "link": "!= fast"
+    },
+    "classes": {
+     "big": {
+      "kind": "gpu",
+      "memory": "80 GB",
+      "per-node": 8,
+      "facts": {
+       "link": "fast",
+       "lanes": 16
+      }
+     },
+     "small": {
+      "kind": "gpu",
+      "memory": "74.5 GiB",
+      "per-node": 4,
+      "facts": {
+       "link": "slow"
+      }
+     },
+     "host": {
+      "kind": "cpu",
+      "host-memory": "512 GB"
+     }
+    }
+   },
+   "expect": {
+    "matches": [
+     "small"
+    ]
+   }
+  },
+  {
+   "name": "a memory with no unit is not an amount",
+   "decider": "device",
+   "case": {
+    "needs": {
+     "memory": ">= 80"
+    },
+    "classes": {
+     "big": {
+      "kind": "gpu",
+      "memory": "80 GB",
+      "per-node": 8,
+      "facts": {
+       "link": "fast",
+       "lanes": 16
+      }
+     },
+     "small": {
+      "kind": "gpu",
+      "memory": "74.5 GiB",
+      "per-node": 4,
+      "facts": {
+       "link": "slow"
+      }
+     },
+     "host": {
+      "kind": "cpu",
+      "host-memory": "512 GB"
+     }
+    }
+   },
+   "expect": {
+    "unreadable": true
+   }
+  },
+  {
+   "name": "a machine's memory is not a device's",
+   "decider": "device",
+   "case": {
+    "needs": {
+     "host-memory": ">= 512 GB"
+    },
+    "classes": {
+     "big": {
+      "kind": "gpu",
+      "memory": "80 GB",
+      "per-node": 8,
+      "facts": {
+       "link": "fast",
+       "lanes": 16
+      }
+     },
+     "small": {
+      "kind": "gpu",
+      "memory": "74.5 GiB",
+      "per-node": 4,
+      "facts": {
+       "link": "slow"
+      }
+     },
+     "host": {
+      "kind": "cpu",
+      "host-memory": "512 GB"
+     }
+    }
+   },
+   "expect": {
+    "matches": [
+     "host"
+    ]
+   }
+  },
+  {
+   "name": "a number asked of a class that says a word is not matched",
+   "decider": "device",
+   "case": {
+    "needs": {
+     "link": ">= 1"
+    },
+    "classes": {
+     "big": {
+      "kind": "gpu",
+      "memory": "80 GB",
+      "per-node": 8,
+      "facts": {
+       "link": "fast",
+       "lanes": 16
+      }
+     },
+     "small": {
+      "kind": "gpu",
+      "memory": "74.5 GiB",
+      "per-node": 4,
+      "facts": {
+       "link": "slow"
+      }
+     },
+     "host": {
+      "kind": "cpu",
+      "host-memory": "512 GB"
+     }
+    }
+   },
+   "expect": {
+    "matches": []
+   }
+  },
+  {
+   "name": "a number is a number however it is written",
+   "decider": "device",
+   "case": {
+    "needs": {
+     "lanes": "== 16.0"
+    },
+    "classes": {
+     "big": {
+      "kind": "gpu",
+      "memory": "80 GB",
+      "per-node": 8,
+      "facts": {
+       "link": "fast",
+       "lanes": 16
+      }
+     },
+     "small": {
+      "kind": "gpu",
+      "memory": "74.5 GiB",
+      "per-node": 4,
+      "facts": {
+       "link": "slow"
+      }
+     },
+     "host": {
+      "kind": "cpu",
+      "host-memory": "512 GB"
+     }
+    }
+   },
+   "expect": {
+    "matches": [
+     "big"
+    ]
+   }
+  },
+  {
+   "name": "a comparison with nothing after it does not read",
+   "decider": "device",
+   "case": {
+    "needs": {
+     "kind": "="
+    },
+    "classes": {
+     "big": {
+      "kind": "gpu",
+      "memory": "80 GB",
+      "per-node": 8,
+      "facts": {
+       "link": "fast",
+       "lanes": 16
+      }
+     },
+     "small": {
+      "kind": "gpu",
+      "memory": "74.5 GiB",
+      "per-node": 4,
+      "facts": {
+       "link": "slow"
+      }
+     },
+     "host": {
+      "kind": "cpu",
+      "host-memory": "512 GB"
+     }
+    }
+   },
+   "expect": {
+    "unreadable": true
+   }
+  },
+  {
+   "name": "a request that does not read is refused though another line has no class",
+   "decider": "device",
+   "case": {
+    "needs": {
+     "per-node": 64,
+     "memory": "lots"
+    },
+    "classes": {
+     "big": {
+      "kind": "gpu",
+      "memory": "80 GB",
+      "per-node": 8,
+      "facts": {
+       "link": "fast",
+       "lanes": 16
+      }
+     },
+     "small": {
+      "kind": "gpu",
+      "memory": "74.5 GiB",
+      "per-node": 4,
+      "facts": {
+       "link": "slow"
+      }
+     },
+     "host": {
+      "kind": "cpu",
+      "host-memory": "512 GB"
+     }
+    }
+   },
+   "expect": {
+    "unreadable": true
+   }
+  },
+  {
+   "name": "a class does not have a fact because every object has one of that name",
+   "decider": "device",
+   "case": {
+    "needs": {
+     "constructor": "!= x"
+    },
+    "classes": {
+     "c": {
+      "facts": {
+       "link": "fast"
+      }
+     }
+    }
+   },
+   "expect": {
+    "matches": []
+   }
+  },
+  {
+   "name": "half a byte goes up",
+   "decider": "weights",
+   "case": {
+    "parameters": "1",
+    "bits": 4
+   },
+   "expect": {
+    "bytes": 1
+   }
+  },
+  {
+   "name": "bits that do not come to a byte are added up first",
+   "decider": "weights",
+   "case": {
+    "parameters": "3",
+    "bits": 3
+   },
+   "expect": {
+    "bytes": 1
+   }
+  },
+  {
+   "name": "a size that is not known weighs nothing anybody can say",
+   "decider": "weights",
+   "case": {
+    "parameters": "unknown",
+    "bits": 16
+   },
+   "expect": {
+    "bytes": null
+   }
+  },
+  {
+   "name": "a small unit is the same unit",
+   "decider": "weights",
+   "case": {
+    "parameters": "7b",
+    "bits": 16
+   },
+   "expect": {
+    "bytes": 14000000000
+   }
+  },
+  {
+   "name": "80 GiB does not go into 80 GB",
+   "decider": "unit",
+   "case": {
+    "unit": {
+     "devices": 1,
+     "memory": "80 GB"
+    },
+    "terms": [
+     {
+      "what": "weights",
+      "amount": "80 GiB"
+     }
+    ]
+   },
+   "expect": {
+    "fits": false,
+    "on": "device",
+    "says": "Pool 'p' needs 85.9 GB of device memory on 'c' — weights 85.9 GB — and one member has 80 GB: 1 device × 80 GB."
+   }
+  },
+  {
+   "name": "80 GB goes into 80 GiB",
+   "decider": "unit",
+   "case": {
+    "unit": {
+     "devices": 1,
+     "memory": "80 GiB"
+    },
+    "terms": [
+     {
+      "what": "weights",
+      "amount": "80 GB"
+     }
+    ]
+   },
+   "expect": {
+    "fits": true,
+    "on": null,
+    "says": null
+   }
+  },
+  {
+   "name": "a cpu class with no memory of its machine written holds its devices' memory, for every term",
+   "decider": "unit",
+   "case": {
+    "unit": {
+     "devices": 2,
+     "pods": 3,
+     "kind": "cpu",
+     "memory": "32 GB"
+    },
+    "terms": [
+     {
+      "what": "weights",
+      "amount": "40 GB"
+     },
+     {
+      "what": "'staging'",
+      "amount": "30 GB",
+      "lives-on": "host"
+     }
+    ]
+   },
+   "expect": {
+    "fits": false,
+    "on": "host",
+    "says": "Pool 'p' needs 70 GB of the machine's memory on 'c' — weights 40 GB + 'staging' 30 GB — and one member has 64 GB: 2 × 32 GB."
+   }
+  },
+  {
+   "name": "a cpu class that says no memory at all decides nothing",
+   "decider": "unit",
+   "case": {
+    "unit": {
+     "devices": 1,
+     "kind": "cpu"
+    },
+    "terms": [
+     {
+      "what": "weights",
+      "amount": "40 GB"
+     }
+    ]
+   },
+   "expect": {
+    "fits": "undecided",
+    "on": null,
+    "says": null
+   }
+  },
+  {
+   "name": "an unknown term beside terms that already overflow is printed as unknown",
+   "decider": "unit",
+   "case": {
+    "unit": {
+     "devices": 1,
+     "memory": "16 GB"
+    },
+    "terms": [
+     {
+      "what": "weights",
+      "amount": "20 GB"
+     },
+     {
+      "what": "'activations'",
+      "amount": "unknown"
+     }
+    ]
+   },
+   "expect": {
+    "fits": false,
+    "on": "device",
+    "says": "Pool 'p' needs 20 GB of device memory on 'c' — weights 20 GB + 'activations' unknown — and one member has 16 GB: 1 device × 16 GB."
+   }
+  },
+  {
+   "name": "an unknown term on the device does not hide a machine that overflows",
+   "decider": "unit",
+   "case": {
+    "unit": {
+     "devices": 2,
+     "pods": 2,
+     "memory": "80 GB",
+     "host-memory": "64 GB"
+    },
+    "terms": [
+     {
+      "what": "weights",
+      "amount": "unknown"
+     },
+     {
+      "what": "'staging'",
+      "amount": "200 GB",
+      "lives-on": "host"
+     }
+    ]
+   },
+   "expect": {
+    "fits": false,
+    "on": "host",
+    "says": "Pool 'p' needs 200 GB of the machine's memory on 'c' — 'staging' 200 GB — and one member has 128 GB: 2 machines × 64 GB."
+   }
+  },
+  {
+   "name": "a device that overflows is said before a machine that does",
+   "decider": "unit",
+   "case": {
+    "unit": {
+     "devices": 2,
+     "memory": "10 GB",
+     "host-memory": "10 GB",
+     "device-fraction": 0.8,
+     "share": 0.5
+    },
+    "terms": [
+     {
+      "what": "weights",
+      "amount": "9 GB"
+     },
+     {
+      "what": "'staging'",
+      "amount": "20 GB",
+      "lives-on": "host"
+     }
+    ]
+   },
+   "expect": {
+    "fits": false,
+    "on": "device",
+    "says": "Pool 'p' needs 9 GB of device memory on 'c' — weights 9 GB — and one member has 8 GB: 2 devices × 10 GB × 0.8 of each × a share of 0.5."
+   }
+  },
+  {
+   "name": "a term on a machine whose memory is not written is not held to the device",
+   "decider": "unit",
+   "case": {
+    "unit": {
+     "devices": 1,
+     "memory": "16 GB"
+    },
+    "terms": [
+     {
+      "what": "weights",
+      "amount": "14 GB"
+     },
+     {
+      "what": "'staging'",
+      "amount": "900 GB",
+      "lives-on": "host"
+     }
+    ]
+   },
+   "expect": {
+    "fits": true,
+    "on": null,
+    "says": null
+   }
+  },
+  {
+   "name": "nothing to hold decides nothing",
+   "decider": "unit",
+   "case": {
+    "unit": {
+     "devices": 1,
+     "memory": "16 GB"
+    },
+    "terms": []
+   },
+   "expect": {
+    "fits": "undecided",
+    "on": null,
+    "says": null
+   }
+  },
+  {
+   "name": "half of a tenth of a GB is printed up",
+   "decider": "unit",
+   "case": {
+    "unit": {
+     "devices": 1,
+     "memory": "1250 MB"
+    },
+    "terms": [
+     {
+      "what": "weights",
+      "amount": "1450 MB"
+     }
+    ]
+   },
+   "expect": {
+    "fits": false,
+    "on": "device",
+    "says": "Pool 'p' needs 1.5 GB of device memory on 'c' — weights 1.5 GB — and one member has 1.3 GB: 1 device × 1.3 GB."
+   }
+  },
+  {
+   "name": "what a machine has is said in GB however it was written",
+   "decider": "hardware",
+   "case": {
+    "memory": "20 GB",
+    "machine": {
+     "memory": "16 GiB"
+    }
+   },
+   "expect": {
+    "fits": false,
+    "says": "needs 20 GB of memory, and this machine has 17.2 GB"
+   }
+  },
+  {
+   "name": "a model that needs exactly what the machine has runs on it",
+   "decider": "hardware",
+   "case": {
+    "memory": "16 GiB",
+    "machine": {
+     "memory": "16 GiB"
+    }
+   },
+   "expect": {
+    "fits": true,
+    "says": null
+   }
+  },
+  {
+   "name": "an accelerator-only model is not held to the machine's own memory",
+   "decider": "hardware",
+   "case": {
+    "memory": "20 GB",
+    "accelerator": "gpu",
+    "machine": {
+     "memory": "8 GB",
+     "accelerator-memory": "24 GB"
+    }
+   },
+   "expect": {
+    "fits": true,
+    "says": null
+   }
+  },
+  {
+   "name": "a model that records no memory still needs the accelerator it says",
+   "decider": "hardware",
+   "case": {
+    "memory": "unknown",
+    "accelerator": "gpu",
+    "machine": {
+     "accelerator-memory": "none"
+    }
+   },
+   "expect": {
+    "fits": false,
+    "says": "runs only on an accelerator, and this machine has none"
+   }
+  },
+  {
+   "name": "a model that runs without one is not left out for want of an accelerator",
+   "decider": "hardware",
+   "case": {
+    "memory": "4 GB",
+    "accelerator": "none",
+    "machine": {
+     "memory": "8 GB",
+     "accelerator-memory": "none"
+    }
+   },
+   "expect": {
+    "fits": true,
+    "says": null
+   }
+  },
+  {
+   "name": "a model also served elsewhere is reached there",
+   "decider": "hardware",
+   "case": {
+    "memory": "20 GB",
+    "accelerator": "gpu",
+    "machine": {
+     "accelerator-memory": "none"
+    },
+    "served-elsewhere": true
+   },
+   "expect": {
+    "fits": true,
+    "says": null
+   }
+  },
+  {
+   "name": "a machine nothing is known of leaves nothing out",
+   "decider": "hardware",
+   "case": {
+    "memory": "900 GB",
+    "accelerator": "gpu",
+    "machine": {
+     "memory": "8 GB"
+    }
+   },
+   "expect": {
+    "fits": true,
+    "says": null
+   }
+  },
+  {
+   "name": "devices each given out twice are said in the order the last pool joined to stands",
+   "decider": "share",
+   "case": {
+    "cluster": [
+     "exclusive",
+     "fraction"
+    ],
+    "pools": {
+     "a": {
+      "sharing": "fraction",
+      "share": 0.6,
+      "with": [
+       "d"
+      ]
+     },
+     "b": {
+      "sharing": "fraction",
+      "share": 0.7,
+      "with": [
+       "c"
+      ]
+     },
+     "c": {
+      "sharing": "fraction",
+      "share": 0.7
+     },
+     "d": {
+      "sharing": "fraction",
+      "share": 0.6
+     }
+    }
+   },
+   "expect": {
+    "faults": [
+     "over",
+     "over"
+    ],
+    "fits": false,
+    "says": "Pools 'b' and 'c' share their devices and take 0.7 + 0.7 = 1.4 of each, which is more than all of it."
+   }
+  },
+  {
+   "name": "a cap of 0.29 over a hundred members is twenty-nine and not twenty-eight",
+   "decider": "replicas",
+   "case": {
+    "pools": {
+     "a": {},
+     "b": {
+      "at-most": 100
+     }
+    },
+    "ratio": [
+     {
+      "of": "a",
+      "to": "b",
+      "at-most": 0.29
+     }
+    ]
+   },
+   "expect": {
+    "holds": true,
+    "narrows-to": {
+     "a": [
+      1,
+      29
+     ],
+     "b": [
+      4,
+      100
+     ]
+    },
+    "conflict": null
+   }
+  },
+  {
+   "name": "a quantity that is no number says so",
+   "decider": "quantity",
+   "case": {
+    "quantity": "steps",
+    "written": "nan"
+   },
+   "expect": {
+    "refused": "not a number"
+   }
+  },
+  {
+   "name": "a rate of no number is not a rate of nothing",
+   "decider": "rate",
+   "case": {
+    "written": "nan per minute"
+   },
+   "expect": {
+    "refused": "a rate is a count per length of time: `20 per minute`"
+   }
+  },
+  {
+   "name": "a rate too big to hold is not a rate of nothing",
+   "decider": "rate",
+   "case": {
+    "written": "1e999 per minute"
+   },
+   "expect": {
+    "refused": "a number too big to count with"
+   }
+  },
+  {
+   "name": "a pace of no number is not a slow one",
+   "decider": "pace",
+   "case": {
+    "written": "nan"
+   },
+   "expect": {
+    "refused": "a pace is a ratio to real time, written as a number — `1.2`"
+   }
+  },
+  {
+   "name": "a pace too big to hold is not a slow one",
+   "decider": "pace",
+   "case": {
+    "written": "1e999"
+   },
+   "expect": {
+    "refused": "a number too big to count with"
+   }
+  },
+  {
+   "name": "no version is below nothing",
+   "decider": "version",
+   "case": {
+    "written": "<0",
+    "against": []
+   },
+   "expect": {
+    "refused": "a range that admits no version says nothing: no build is ever in it"
+   }
+  },
+  {
+   "name": "a unit that fills 0.57 of its device exactly fits",
+   "decider": "unit",
+   "case": {
+    "unit": {
+     "devices": 1,
+     "memory": "100 GB",
+     "device-fraction": 0.57
+    },
+    "terms": [
+     {
+      "what": "weights",
+      "amount": "57 GB"
+     }
+    ]
+   },
+   "expect": {
+    "fits": true,
+    "on": null,
+    "says": null
+   }
+  },
+  {
+   "name": "a unit that fills 0.7 of its device exactly fits",
+   "decider": "unit",
+   "case": {
+    "unit": {
+     "devices": 1,
+     "memory": "24 GB",
+     "device-fraction": 0.7
+    },
+    "terms": [
+     {
+      "what": "weights",
+      "amount": "16.8 GB"
+     }
+    ]
+   },
+   "expect": {
+    "fits": true,
+    "on": null,
+    "says": null
+   }
+  },
+  {
+   "name": "a fraction and a share written to many places are still multiplied out",
+   "decider": "unit",
+   "case": {
+    "unit": {
+     "devices": 8,
+     "memory": "80 GB",
+     "device-fraction": 0.3333333333333333,
+     "share": 0.3333333333333333
+    },
+    "terms": [
+     {
+      "what": "weights",
+      "amount": "71 GB"
+     }
+    ]
+   },
+   "expect": {
+    "fits": true,
+    "on": null,
+    "says": null
+   }
+  },
+  {
+   "name": "a no-break space beside a count is a space",
+   "decider": "quantity",
+   "case": {
+    "quantity": "text-tokens",
+    "written": " 600 "
+   },
+   "expect": {
+    "reads": 600
+   }
+  },
+  {
+   "name": "a no-break space parts an amount from its unit",
+   "decider": "unit",
+   "case": {
+    "unit": {
+     "devices": 1,
+     "memory": "24 GB"
+    },
+    "terms": [
+     {
+      "what": "weights",
+      "amount": "25 GB"
+     }
+    ]
+   },
+   "expect": {
+    "fits": false,
+    "on": "device",
+    "says": "Pool 'p' needs 25 GB of device memory on 'c' — weights 25 GB — and one member has 24 GB: 1 device × 24 GB."
+   }
+  },
+  {
+   "name": "a no-break space parts what a machine has from its unit",
+   "decider": "hardware",
+   "case": {
+    "memory": "24 GB",
+    "machine": {
+     "memory": "16 GB"
+    }
+   },
+   "expect": {
+    "fits": false,
+    "says": "needs 24 GB of memory, and this machine has 16 GB"
+   }
+  },
+  {
+   "name": "a no-break space in a class's memory is a space",
+   "decider": "device",
+   "case": {
+    "needs": {
+     "memory": ">= 80 GB"
+    },
+    "classes": {
+     "big": {
+      "kind": "gpu",
+      "memory": "80 GB"
+     },
+     "small": {
+      "kind": "gpu",
+      "memory": "24 GB"
+     }
+    }
+   },
+   "expect": {
+    "matches": [
+     "big"
+    ]
+   }
+  },
+  {
+   "name": "a no-break space parts a count of parameters from its unit",
+   "decider": "weights",
+   "case": {
+    "parameters": "7 B",
+    "bits": 4
+   },
+   "expect": {
+    "bytes": 3500000000
+   }
+  },
+  {
+   "name": "a count of parameters is taken exactly",
+   "decider": "weights",
+   "case": {
+    "parameters": "266.3067M",
+    "bits": "5"
+   },
+   "expect": {
+    "bytes": 166441688
+   }
+  },
+  {
+   "name": "half a byte of an exact count goes up",
+   "decider": "weights",
+   "case": {
+    "parameters": "56.5832K",
+    "bits": "5"
+   },
+   "expect": {
+    "bytes": 35365
+   }
+  },
+  {
+   "name": "an amount is a whole number of bytes, half of one going up",
+   "decider": "unit",
+   "case": {
+    "unit": {
+     "devices": "1",
+     "memory": "65.2545 KB"
+    },
+    "terms": [
+     {
+      "what": "weights",
+      "amount": "65.255 KB"
+     }
+    ]
+   },
+   "expect": {
+    "fits": true,
+    "on": null,
+    "says": null
+   }
+  },
+  {
+   "name": "an axis of nothing is no axis",
+   "decider": "layout",
+   "case": {
+    "parallel": {
+     "tensor": "0",
+     "data": "8"
+    },
+    "pods": "1",
+    "devices-per-pod": "8"
+   },
+   "expect": {
+    "fills": 8,
+    "faults": [],
+    "fits": true,
+    "says": "'parallel' multiplies to 8, and this unit has 8 devices.",
+    "fix": null
+   }
+  },
+  {
+   "name": "axes are said in the order written, a name of digits among them",
+   "decider": "layout",
+   "case": {
+    "parallel": {
+     "tp": 2,
+     "3": 2
+    },
+    "devices-per-pod": 8
+   },
+   "expect": {
+    "fills": 4,
+    "faults": [],
+    "fits": false,
+    "says": "'parallel' multiplies to 4, and this unit has 8 devices.",
+    "fix": "Make 'devices-per-pod' × 'pods' equal tp × 3 — here, write `3: 4`."
+   }
+  },
+  {
+   "name": "pools are named in the order written, a name of digits among them",
+   "decider": "share",
+   "case": {
+    "cluster": [
+     "fraction"
+    ],
+    "pools": {
+     "b": {
+      "sharing": "fraction",
+      "share": 0.6
+     },
+     "5": {
+      "sharing": "fraction",
+      "share": 0.6,
+      "with": [
+       "b"
+      ]
+     }
+    }
+   },
+   "expect": {
+    "faults": [
+     "over"
+    ],
+    "fits": false,
+    "says": "Pools 'b' and '5' share their devices and take 0.6 + 0.6 = 1.2 of each, which is more than all of it."
+   }
+  },
+  {
+   "name": "classes are named in the order written, a name of digits among them",
+   "decider": "device",
+   "case": {
+    "needs": {
+     "kind": "gpu"
+    },
+    "classes": {
+     "big": {
+      "kind": "gpu",
+      "memory": "80 GB"
+     },
+     "5": {
+      "kind": "gpu",
+      "memory": "24 GB"
+     }
+    }
+   },
+   "expect": {
+    "matches": [
+     "big",
+     "5"
+    ]
+   }
+  },
+  {
+   "name": "a conflict names pools in the order of their names, not as written",
+   "decider": "replicas",
+   "case": {
+    "pools": {
+     "writers": {
+      "at-least": 4
+     },
+     "readers": {
+      "at-most": 1
+     }
+    },
+    "ratio": [
+     {
+      "of": "readers",
+      "to": "writers",
+      "at-least": 1
+     }
+    ]
+   },
+   "expect": {
+    "holds": false,
+    "narrows-to": null,
+    "conflict": [
+     "readers.at-most",
+     "writers.at-least",
+     "ratio.0.at-least"
+    ]
+   }
+  },
+  {
+   "name": "two ratios that cannot both hold are refused, however near one another",
+   "decider": "replicas",
+   "case": {
+    "pools": {
+     "a": {},
+     "b": {}
+    },
+    "ratio": [
+     {
+      "of": "a",
+      "to": "b",
+      "at-least": 1.5
+     },
+     {
+      "of": "b",
+      "to": "a",
+      "at-least": 0.6666666667
+     }
+    ]
+   },
+   "expect": {
+    "holds": false,
+    "narrows-to": null,
+    "conflict": [
+     "b.at-least",
+     "ratio.0.at-least",
+     "ratio.1.at-least"
+    ]
+   }
+  },
+  {
+   "name": "two ratios a hair apart are refused in a bounded number of passes",
+   "decider": "replicas",
+   "case": {
+    "pools": {
+     "a": {},
+     "b": {}
+    },
+    "ratio": [
+     {
+      "of": "a",
+      "to": "b",
+      "at-least": 1.0000001
+     },
+     {
+      "of": "b",
+      "to": "a",
+      "at-least": 0.9999999
+     }
+    ]
+   },
+   "expect": {
+    "holds": false,
+    "narrows-to": null,
+    "conflict": [
+     "b.at-least",
+     "ratio.0.at-least",
+     "ratio.1.at-least"
+    ]
+   }
+  },
+  {
+   "name": "a part of a version too big to count with does not read",
+   "decider": "version",
+   "case": {
+    "written": ">=18446744073709551616",
+    "against": []
+   },
+   "expect": {
+    "refused": "a number too big to count with"
+   }
+  },
+  {
+   "name": "the largest part that is counted with",
+   "decider": "version",
+   "case": {
+    "written": "==18446744073709551615",
+    "against": [
+     "18446744073709551615",
+     "1"
+    ]
+   },
+   "expect": {
+    "reads": [
+     "== 18446744073709551615"
+    ],
+    "admits": [
+     true,
+     false
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,230 @@
+# A second token engine, as built at site A: it can split prompts from
+# answers, spread a model's experts over many devices, guess several words
+# ahead and replay captured graphs. Each `source:` is an illustrative pointer
+# to where a reader would confirm the line, and every figure is illustrative.
+description: A token engine that can serve prompts and answers on separate pools, spread experts wide, guess ahead and replay captured graphs.
+kind: released
+build: {version: "2.1"}
+record-basis: exact
+platforms:
+  - {platform: device-runtime, range: ">=12.0"}
+work-kinds:
+  prefill:
+    source: the engine's manual, the chapter on serving modes (illustrative)
+    counted-in: tokens
+    sized-by: [text-tokens]
+    streams: nothing
+  decode:
+    source: the engine's manual, the chapter on serving modes (illustrative)
+    counted-in: tokens
+    sized-by: [text-tokens]
+    streams: tokens
+  draft:
+    source: the engine's manual, guessing several words ahead (illustrative)
+    counted-in: tokens
+    at-best: verified
+parallel-axes:
+  tp:
+    source: the engine's manual, splitting each layer across devices (illustrative)
+    occupies: multiplies
+    collective: all-reduce
+  dp:
+    source: the engine's manual, members that share nothing but the experts (illustrative)
+    occupies: multiplies
+  ep:
+    source: the engine's manual, experts spread over the data-parallel members (illustrative)
+    occupies: same-ranks-as
+    of: dp
+    divides: [model.routed-experts]
+    collective: all-to-all
+payloads:
+  kv:
+    source: the engine's manual, handing a request's cache to another instance (illustrative)
+    engine-state: yes
+    attributes: [layout, number-format, block-size]
+transports:
+  rdma: {source: "the engine's manual, the chapter on connectors (illustrative)"}
+  tcp: {source: "the engine's manual, the chapter on connectors (illustrative)"}
+keeps:
+  kv:
+    source: the engine's manual, its own paged cache, which grows with the requests in flight (illustrative)
+    grows: yes
+    in-place: yes
+precisions:
+  bf16:
+    source: the engine's manual, number formats (illustrative)
+    bits: 16
+  fp8:
+    source: the engine's manual, number formats; packing to eight bits changes the numbers (illustrative)
+    bits: 8
+    lossy: yes
+settings:
+  cache.block-size:
+    source: the engine's manual, the pages its cache is kept in (illustrative)
+    name: --block-size
+    into: flag
+    bound-at: start
+  cache.layout:
+    source: the engine's manual, how a page of its cache is laid out (illustrative)
+    name: --cache-layout
+    into: flag
+    bound-at: start
+  spec.method:
+    source: the engine's manual, guessing several words ahead (illustrative)
+    name: --speculative-method
+    into: flag
+    bound-at: start
+    values: [draft-model, ngram, mtp]
+  spec.draft-model:
+    source: the engine's manual, guessing several words ahead (illustrative)
+    name: --speculative-model
+    into: flag
+    bound-at: start
+  spec.drafts-per-round:
+    source: the engine's manual, guessing several words ahead (illustrative)
+    name: --num-speculative-tokens
+    into: flag
+    bound-at: start
+  compile.graphs:
+    source: the engine's manual, captured graphs (illustrative)
+    name: --graph-mode
+    into: flag
+    bound-at: start
+    values: [none, piecewise, full, full-decode-only]
+  compile.capture-sizes:
+    source: the engine's manual, captured graphs (illustrative)
+    name: --graph-capture-sizes
+    into: flag
+    bound-at: start
+  compile.cache.artefact:
+    source: the engine's manual, loading captured graphs from a file (illustrative)
+    name: --graph-cache-dir
+    into: flag
+    bound-at: start
+  expert.placement:
+    source: the engine's manual, balancing the load across experts (illustrative)
+    name: --expert-placement
+    into: flag
+    bound-at: live
+    values: [static, balanced]
+    written-as: {static: fixed, balanced: dynamic}
+verbs:
+  replace:
+    source: "the engine's manual, replacing a process (illustrative)"
+    call: {shape: restart}
+    needs-first: [drained]
+    if-pre-empted: completes
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      unit-down-for: {value: 60s, provenance: {source: "the engine's manual, restart time (illustrative)"}}
+  scale:
+    source: "the engine's manual, adding and removing instances (illustrative)"
+    needs-first: []
+    if-pre-empted: abort-safe
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      starts-within: {value: 90s, provenance: {source: "the engine's manual, start time of one instance (illustrative)"}}
+  drain:
+    source: "the engine's manual, stopping without losing requests (illustrative)"
+    call: {shape: http, method: POST, path: /drain}
+    needs-first: []
+    if-pre-empted: abort-safe
+    on-lease-expiry: resume
+    reversible: yes
+  resize:
+    source: "the engine's manual, changing the size of a running unit (illustrative)"
+    call: {shape: http-then-poll, method: POST, path: /resize, status-pointer: /state, until-value: done}
+    needs-first: [listed-elastic]
+    if-pre-empted: poison-unit
+    on-lease-expiry: hold
+    reversible: yes
+  rebalance-pools:
+    source: "the engine's manual, moving members between serving modes (illustrative)"
+    needs-first: [drained]
+    if-pre-empted: completes
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      unit-down-for: {value: 60s, provenance: {source: "the engine's manual, restart time in another serving mode (illustrative)"}}
+  replace-role:
+    source: "the engine's manual, a member restarted in another serving mode (illustrative)"
+    needs-first: [drained]
+    if-pre-empted: poison-unit
+    on-lease-expiry: hold
+    reversible: unknown
+    costs:
+      unit-down-for: {value: 60s, provenance: {source: "the engine's manual, restart time in another serving mode (illustrative)"}}
+  rebalance-experts:
+    source: "the engine's manual, moving experts between devices (illustrative)"
+    call: {shape: http, method: POST, path: /rebalance}
+    needs-first: [listed-in-place]
+    if-pre-empted: poison-unit
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      paused-for: {value: 5s, provenance: {source: "the engine's manual, moving experts between devices (illustrative)"}}
+  resize-unit:
+    source: "the engine's manual, changing the size of a running unit (illustrative)"
+    call: {shape: http-then-poll, method: POST, path: /resize, status-pointer: /state, until-value: done}
+    needs-first: [listed-elastic]
+    if-pre-empted: poison-unit
+    on-lease-expiry: hold
+    reversible: yes
+    costs:
+      paused-for: {value: 30s, provenance: {source: "the engine's manual, changing the size of a running unit (illustrative)"}}
+hand-off-protocol:
+  kv/connector-a:
+    dispatch: sequential-forward
+    source: the engine's manual, connector A (illustrative)
+  kv/connector-b:
+    dispatch: concurrent-rendezvous
+    source: the engine's manual, connector B (illustrative)
+parsers:
+  tool-calls:
+    json-calls: {source: "the engine's manual, tool calls (illustrative)"}
+metrics:
+  running-requests: requests_running
+  queue-depth: requests_waiting
+  queue-wait: request_queue_seconds
+  acceptance-rate: drafts_accepted_ratio
+  expert-load-skew: expert_load_imbalance
+memory:
+  terms:
+    kv:
+      source: the engine's manual, how much each device sets aside for its cache (illustrative)
+      amount: 8 GB
+      per: device
+      lives-on: device
+    activations:
+      source: the engine's manual, working space (illustrative)
+      amount: 2 GB
+      per: device
+    overhead:
+      source: the engine's manual, what the process itself takes (illustrative)
+      amount: 1 GB
+      per: unit
+
+# How the engine is packaged and started, for every renderer: illustrative,
+# and written in references (`port:`, `var:`, `model.`) that the renderer fills.
+image: {ref: "registry.example/token-engine-b:2.1", command: [/usr/bin/token-engine-b]}
+ports:
+  api: {number: 8000, serves: [api, health]}
+  metrics: {number: 9400, serves: [metrics]}
+  hand-off: {number: 8100, serves: [hand-off]}
+  coordination: {number: 29500, serves: [control]}
+launch:
+  leader: [serve, model.name, --port, "port:api", --devices, "var:devices-per-node", --tp, parallel.tp, --dp, parallel.dp, --ep, parallel.ep]
+  workers: [serve, model.name, --headless, --node-rank, "var:node-rank", --nodes, "var:nodes", --leader, "var:leader-address", --leader-port, "port:coordination", --tp, parallel.tp, --dp, parallel.dp, --ep, parallel.ep]
+  # A member that only reads prompts, or only writes answers, is told so.
+  runs-only:
+    prefill: [--role, prefill]
+    decode: [--role, decode]
+  start-order: leader-first
+  serves-from: leader
+env:
+  ENGINE_METRICS_PORT: "port:metrics"
+probes:
+  ready: {path: /ready, port: api}
+  alive: {path: /alive, port: api}

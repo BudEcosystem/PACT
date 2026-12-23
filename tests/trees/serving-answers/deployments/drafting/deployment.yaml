@@ -1,0 +1,36 @@
+# docs/102 §5.4 (4), written out: the model drafts ahead and checks its own
+# draft on one pool. The draft's best is `verified`, so the answer that
+# returns through it is `verified` while the number of drafts a round stays
+# below the value the engine lists as changing answers.
+description: chat-model-a drafting ahead and checking the draft, on one pool.
+cluster: site-a
+work:
+  write-output: {kind: write-output, counted-in: tokens, hands-on-every: step, answers: verified}
+  draft: {kind: draft, counted-in: tokens, hands-on-every: step}
+pools:
+  writers:
+    engine: token-engine
+    can-run: [write-output, draft]
+    runs: [write-output, draft]
+    models: [chat-model-a]
+    settings: {spec.drafts-per-round: "4"}
+    unit: {devices-per-pod: 1, parallel: {tp: 1}}
+    runs-on: {devices: [{class: gpu-80g, count: 1}]}
+route:
+  starts-at: write-output
+  then:
+    - {from: write-output, to: draft}
+    - {from: draft, to: write-output}
+  rounds:
+    - {work: draft, at-most: "8"}
+  answers-from: write-output
+  admits: {memory-under: 0.9}
+replicas:
+  pools:
+    writers: {at-least: 1, at-most: 4, follows: queue-depth}
+decided:
+  pools.writers.settings.spec.drafts-per-round:
+    how: tuned
+    law: step-bounded
+    within: [1, 4]
+    steered-by: [acceptance-rate]

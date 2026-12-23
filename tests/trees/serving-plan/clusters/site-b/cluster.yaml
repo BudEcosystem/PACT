@@ -1,0 +1,17 @@
+# Site B: machines with four small devices each, cheap by the hour.
+# Every figure is illustrative.
+description: Site B, machines with four small devices each.
+devices:
+  small-24g:
+    kind: gpu
+    per-node: 4
+    scale-up: 4
+    memory: 24 GB
+    host-memory: 256 GB
+    memory-bandwidth: {value: "1 TB/s", provenance: {source: "the device's data sheet (illustrative)"}}
+    price:
+      on-demand: {value: "0.80 USD", provenance: {source: "the site's rate card, per device-hour (illustrative)"}}
+sharing: [exclusive]
+levels:
+  node: {contains: []}
+over: [tcp]

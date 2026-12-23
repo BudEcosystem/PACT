@@ -1,0 +1,26 @@
+description: Asks the solver and the helper at once and keeps both answers.
+accepts:
+  question: text
+answers-with:
+  answers: list of text
+starts-at: both
+steps:
+  both:
+    does: together
+    combines-by:
+      answers: keep-all
+    steps:
+      solve:
+        does: call
+        call: solver
+        bind: {question: input.question}
+      look:
+        does: call
+        call: helper
+        bind: {question: input.question}
+    then:
+      answered: reply
+  reply:
+    does: answer
+    bind:
+      answers: steps.both.answers

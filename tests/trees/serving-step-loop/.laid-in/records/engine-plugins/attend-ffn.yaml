@@ -1,0 +1,26 @@
+# A plugin that would let step-engine build one unit from an attention
+# member and a feed-forward member, handing activations between them every
+# layer: what afd-split@1 requires. No engine read offers this (unverified:
+# no attention–FFN split was found in the engine clones read, docs/102 §5.4
+# (2)); this record exists only so a test can lay it into a copy of the
+# catalogue and see the research gate lift. It is kept under `.laid-in/`,
+# which a catalogue does not read, so the tree checks without it.
+# Illustrative.
+description: A plugin that builds one unit from an attention member and a feed-forward member, activations handed every layer.
+build: {version: "0.1"}
+versions:
+  - {engine: step-engine, range: ">=2.0"}
+tokens:
+  unit-members:
+    attend:
+      source: "unverified: the plugin's readme, its unit of attention members (illustrative; no engine read offers it)"
+      exposure: plugin
+      cadence: layer
+    ffn:
+      source: "unverified: the plugin's readme, its unit of feed-forward members (illustrative; no engine read offers it)"
+      exposure: plugin
+      cadence: layer
+  payloads:
+    activations:
+      source: "unverified: the plugin's readme, the activations it hands between members (illustrative; no engine read offers it)"
+      exposure: plugin

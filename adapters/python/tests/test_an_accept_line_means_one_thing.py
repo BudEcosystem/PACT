@@ -2,7 +2,8 @@
 
 `spec/accept-when.yaml` is read here by `selection.parse` and in Rust by
 `accept::read` (`every_line_in_the_shared_table_is_read_as_it_says`); a row
-either reader disagrees with fails in that reader's own suite.
+either reader disagrees with fails in that reader's own suite. Its `speeds:` are
+decided by a third port as well (`adapters/typescript/src/serving/statistic.ts`).
 """
 
 from __future__ import annotations
@@ -18,6 +19,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import serving_kit as kit  # noqa: E402
 from pact_adapters import benchmarks, resolve, selection  # noqa: E402
 from pact_adapters.evals import Case, CaseOutcome, Verdict  # noqa: E402
 from trees import REPO, shown  # noqa: E402
@@ -93,6 +95,54 @@ def test_a_measurement_that_cannot_be_one_drops_its_figure(tmp_path: Path, row: 
     assert benchmark not in entry.scores and benchmark not in entry.measurements
     ok, why = entry.satisfies({"accept-when": (_line(f"{benchmark} >= 0"),)})
     assert not ok and f"no recorded {benchmark} score" in why
+
+
+def _speed_case(row: dict) -> dict:
+    """A row of `speeds:` as a `speed-line` case; a figure or a statistic left out is `None`."""
+    return {"value": None, "statistic": None, **{k: row[k] for k in ("written", "value", "statistic", "measured-at") if k in row}}
+
+
+def _speed_id(row: dict) -> str:
+    return (
+        f"{row['written']}, {row.get('value', 'unrecorded')} at {row.get('statistic', 'unstated')} "
+        f"for {row['measured-at']}"
+    )
+
+
+@pytest.mark.parametrize("row", TABLE["speeds"], ids=_speed_id)
+def test_a_recorded_speed_is_held_to_the_share_promised_as_the_table_says(tmp_path: Path, row: dict) -> None:
+    """Through a catalogue file on disk and `satisfies`, so the row's own words are read.
+
+    Mutations, measured: `held_before` that never asks `statistic.speed` fails the rows a
+    figure inside the line does not carry; one that asks before it judges the figure fails
+    `the figure is judged before its statistic`; dropping `_counted` fails
+    `first-words-within <= 0.7s`.
+    """
+    speed = {k: row[at] for k, at in (("first-words-within", "value"), ("statistic", "statistic")) if at in row}
+    (tmp_path / "models").mkdir()
+    (tmp_path / "models/catalog.yaml").write_text(yaml.safe_dump({"version": 1, "models": {"m": {"speed": speed}}}))
+    entry = resolve.load_catalogue(workspace=tmp_path).get("m")
+    needs = {"accept-when": (_line(row["written"]),), "measured-at": row["measured-at"]}
+    assert entry.satisfies(needs) == (row["holds"] is True, row["says"])
+
+
+def test_the_second_port_holds_a_recorded_speed_to_the_same_rows() -> None:
+    answers = kit.typescript("speed-line", [_speed_case(r) for r in TABLE["speeds"]])
+    for row, answer in zip(TABLE["speeds"], answers):
+        assert answer == {"holds": row["holds"] is True, "says": row["says"]}, _speed_id(row)
+
+
+@pytest.mark.parametrize("held", kit.cases("statistics"), ids=lambda c: c["name"])
+def test_a_shared_case_of_a_statistic_is_decided_as_it_says(held: dict) -> None:
+    assert kit.decide(held["decider"], held["case"]) == held["expect"]
+
+
+@pytest.mark.parametrize("decider", sorted(kit.FILES["statistics"]))
+def test_the_second_port_decides_the_shared_cases_of_a_statistic_as_they_say(decider: str) -> None:
+    held = kit.cases("statistics", decider)
+    assert held
+    for case, answer in zip(held, kit.typescript(decider, [c["case"] for c in held])):
+        assert answer == case["expect"], case["name"]
 
 
 AUTHORED_CATALOGUE = """\
